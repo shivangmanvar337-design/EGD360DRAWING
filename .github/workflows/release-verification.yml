@@ -1,0 +1,31 @@
+name: Post-Release Live Verification
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-live-ecosystem:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Verify Website HTTPS & version.json
+        run: |
+          curl -fsSI https://egd360drawing.web.app | head -n 5
+          curl -fsSL https://egd360drawing.web.app/version.json -o /tmp/live_version.json
+          node scripts/validate-version-manifest.mjs /tmp/live_version.json
+      - name: Verify Cloudflare Worker Health
+        run: |
+          curl -fsSL https://egd-pro-fcm-backend.shivangmanvar337.workers.dev/health
+      - name: Verify GitHub Release APK Asset Reachability
+        run: |
+          APK_URL=$(node -e "const d=JSON.parse(require('fs').readFileSync('/tmp/live_version.json','utf8')); console.log(d.apkDownloadUrl || d.android?.apkUrl || '');")
+          echo "Checking APK URL: $APK_URL"
+          curl -fsSIL "$APK_URL" | head -n 5

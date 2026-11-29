@@ -1,0 +1,15 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() { return isSignedIn() && (request.auth.token.admin == true || request.auth.token.role == 'developer'); }
+
+    match /chapters/{chapterId}/{folderId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() && request.resource.size < 25 * 1024 * 1024;
+    }
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

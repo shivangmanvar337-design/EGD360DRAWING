@@ -1,0 +1,145 @@
+name: Android Signed APK Build & Atomic Auto-Update Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Release versionName (e.g. 3.5.0)'
+        required: true
+        default: '3.5.0'
+      version_code:
+        description: 'Monotonic integer versionCode (e.g. 350)'
+        required: true
+        default: '350'
+      force_update:
+        description: 'Force mandatory update'
+        type: boolean
+        default: false
+      release_notes:
+        description: 'Release notes summary'
+        required: true
+        default: 'Automatic in-app updates, APK signature verification, and stability improvements.'
+
+permissions:
+  contents: write
+
+jobs:
+  build-sign-verify-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17 & Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2.1'
+
+      - name: Decode original signing keystore securely (no secret logging)
+        shell: bash
+        env:
+          EGD_KEYSTORE_BASE64: ${{ secrets.EGD_KEYSTORE_BASE64 }}
+          EGD_KEYSTORE_PASSWORD: ${{ secrets.EGD_KEYSTORE_PASSWORD }}
+          EGD_KEY_ALIAS: ${{ secrets.EGD_KEY_ALIAS }}
+          EGD_KEY_PASSWORD: ${{ secrets.EGD_KEY_PASSWORD }}
+        run: |
+          set +x
+          echo "$EGD_KEYSTORE_BASE64" | base64 --decode > android/egd360-release.jks
+          cat > android/keystore.properties << EOF
+          storeFile=${{ github.workspace }}/android/egd360-release.jks
+          storePassword=${EGD_KEYSTORE_PASSWORD}
+          keyAlias=${EGD_KEY_ALIAS}
+          keyPassword=${EGD_KEY_PASSWORD}
+          EOF
+
+      - name: Build Signed Release APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon
+
+      - name: Verify APK Signature, Package ID, Version & SHA-256
+        id: verify
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          BUILD_TOOLS=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/"* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          BADGING=$("$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "name='com.egd360.app'"
+          SHA=$(sha256sum "$APK" | awk '{print $1}')
+          echo "$SHA  EGD-PRO-RELEASE.apk" > EGD-PRO-RELEASE.apk.sha256
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          cp "$APK" EGD-PRO-RELEASE.apk
+          rm -f android/egd360-release.jks android/keystore.properties
+
+      - name: Publish Signed APK to GitHub Releases
+        id: release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version_name) }}
+          name: EGD Drafting Studio ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version_name) }}
+          body: |
+            ${{ inputs.release_notes || 'EGD Drafting Studio Release' }}
+
+            **APK SHA-256:** `${{ steps.verify.outputs.sha256 }}`
+          files: |
+            EGD-PRO-RELEASE.apk
+            EGD-PRO-RELEASE.apk.sha256
+
+      - name: Verify Live GitHub Release Asset URL (Atomic Gate)
+        run: |
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version_name) }}"
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/EGD-PRO-RELEASE.apk"
+          curl -fsSIL "$URL" | head -n 5
+
+      - name: Generate & Validate Atomic version.json
+        run: |
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version_name) }}"
+          VNAME="${{ inputs.version_name || '3.5.0' }}"
+          VCODE="${{ inputs.version_code || '350' }}"
+          FORCE="${{ inputs.force_update || 'false' }}"
+          NOTES="${{ inputs.release_notes || 'Automatic update release.' }}"
+          SHA="${{ steps.verify.outputs.sha256 }}"
+          APK_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/EGD-PRO-RELEASE.apk"
+          NOW=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          cp website/version.json /tmp/prev_version.json
+          python3 - <<PY
+          import json
+          d = json.load(open('website/version.json'))
+          d['latestVersionName'] = '$VNAME'
+          d['latestVersionCode'] = int('$VCODE')
+          d['minimumSupportedVersionCode'] = 330
+          d['forceUpdate'] = ('$FORCE'.lower() == 'true')
+          d['updateMessage'] = 'A new version of EGD Drafting Studio is available.'
+          d['releaseNotes'] = ['$NOTES']
+          d['apkDownloadUrl'] = '$APK_URL'
+          d['sha256'] = '$SHA'
+          d['publishedAt'] = '$NOW'
+          d['android']['latestVersionName'] = '$VNAME'
+          d['android']['latestVersionCode'] = int('$VCODE')
+          d['android']['forceUpdate'] = d['forceUpdate']
+          d['android']['apkUrl'] = '$APK_URL'
+          d['android']['sha256'] = '$SHA'
+          d['android']['releaseNotes'] = '$NOTES'
+          json.dump(d, open('website/version.json', 'w'), indent=2)
+          PY
+          node scripts/validate-version-manifest.mjs website/version.json --prev /tmp/prev_version.json
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: egd-signed-release-apk
+          path: |
+            EGD-PRO-RELEASE.apk
+            EGD-PRO-RELEASE.apk.sha256
+            website/version.json
+          retention-days: 30

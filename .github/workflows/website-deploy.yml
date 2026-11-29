@@ -1,0 +1,65 @@
+name: Website Automatic Deploy (Firebase Hosting Spark)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'website/**'
+      - 'scripts/validate-version-manifest.mjs'
+      - '.github/workflows/website-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: egd-website-deploy
+  cancel-in-progress: false
+
+jobs:
+  validate-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate required website files & version.json
+        run: |
+          test -f website/index.html
+          test -f website/404.html
+          test -f website/firebase.json
+          test -f website/version.json
+          node scripts/validate-version-manifest.mjs website/version.json
+          # Ensure no APK binaries are inside Firebase Hosting public directory (Spark restriction)
+          if find website -name "*.apk" | grep -q .; then
+            echo "ERROR: APK binaries must not be hosted in Firebase Hosting on Spark plan."
+            exit 1
+          fi
+
+      - name: Prepare Firebase Hosting directory
+        run: |
+          mkdir -p deploy_stage/public
+          cp -r website/* deploy_stage/public/
+          cp website/firebase.json website/.firebaserc website/firestore.rules website/database.rules.json deploy_stage/
+          python3 -c "import json; d=json.load(open('deploy_stage/firebase.json')); d['hosting']['site']='egd360drawing'; d['hosting']['public']='public'; json.dump(d,open('deploy_stage/firebase.json','w'),indent=2)"
+
+      - name: Deploy Website & Rules to Firebase Hosting (Spark Free)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG }}
+          projectId: gen-lang-client-0312185195
+          channelId: live
+          target: egd360drawing
+          entryPoint: ./deploy_stage
+
+      - name: Verify live HTTPS website & version.json
+        run: |
+          curl -fsSI https://egd360drawing.web.app | head -n 5
+          curl -fsSL https://egd360drawing.web.app/version.json -o /tmp/live_version.json
+          node scripts/validate-version-manifest.mjs /tmp/live_version.json

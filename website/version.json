@@ -1,0 +1,33 @@
+{
+  "appName": "EGD DRAFTING STUDIO",
+  "packageId": "com.egd360.app",
+  "websiteUrl": "https://egd360drawing.web.app",
+  "latestVersionName": "3.5.0",
+  "latestVersionCode": 350,
+  "minimumSupportedVersionCode": 330,
+  "forceUpdate": false,
+  "updateMessage": "A new version of EGD Drafting Studio is available.",
+  "releaseNotes": [
+    "Automated GitHub Releases & Firebase Spark update pipeline",
+    "In-app APK SHA-256 and signing certificate verification",
+    "Update Dashboard in Settings & safe Website Refresh banner"
+  ],
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.5.0/EGD-PRO-RELEASE.apk",
+  "sha256": "",
+  "publishedAt": "2026-11-29T06:30:00Z",
+  "android": {
+    "latestVersionCode": 350,
+    "latestVersionName": "3.5.0",
+    "minSupportedVersionCode": 330,
+    "forceUpdate": false,
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.5.0/EGD-PRO-RELEASE.apk",
+    "sha256": "",
+    "releaseNotes": "Automated GitHub Releases, APK signature verification, and Update Dashboard."
+  },
+  "website": {
+    "latestVersion": "3.5.0",
+    "buildTimestamp": "2026-11-29T06:30:00Z",
+    "forceReload": false,
+    "releaseNotes": "Chapter-wise 3 Folders (Questions, Text Solution, Interactive Sheet Drawing) & Safe Auto-Refresh."
+  }
+}

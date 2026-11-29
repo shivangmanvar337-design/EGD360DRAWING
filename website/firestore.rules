@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.uid == '0EoG5jitg4RF0kv0uPlYU0yFCCl1' ||
+        request.auth.token.admin == true ||
+        request.auth.token.role == 'developer'
+      );
+    }
+
+    match /auth_otp_transactions/{txId} { allow read, write: if false; }
+    match /auth_rate_limits/{key} { allow read, write: if false; }
+    match /auth_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) && !('role' in request.resource.data) && !('admin' in request.resource.data) && !('subscriptionStatus' in request.resource.data);
+      allow update: if (isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','admin','subscriptionStatus'])) || isAdmin();
+      allow delete: if isAdmin();
+
+      match /devices/{deviceId} {
+        allow read, write: if isOwner(uid) || isAdmin();
+      }
+      match /files/{fileId} {
+        allow read, create, update, delete: if isOwner(uid) || isAdmin();
+      }
+      // Purchases & subscriptions are strictly server/admin-verified (clients can read own records, never self-grant PRO)
+      match /purchases/{purchaseId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if isAdmin();
+      }
+      match /subscriptions/{subscriptionId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if isAdmin();
+      }
+    }
+
+    match /fcm_devices/{deviceId} { allow read, write: if isAdmin(); }
+
+    match /chapters/{chapterId}/folders/{folderId}/contents/{contentId} {
+      allow read: if (isSignedIn() && resource.data.status == 'published' && resource.data.isActive == true) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /published_content/{contentId} {
+      allow read: if (isSignedIn() && (resource.data.published == true || resource.data.status == 'published')) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /notificationLogs/{notificationId} { allow read, write: if isAdmin(); }
+  }
+}

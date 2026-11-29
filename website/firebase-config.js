@@ -1,0 +1,14 @@
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyDHcyWoN9dBwiYJZIwQPW-D87WqZDO5wQ4",
+  authDomain: "gen-lang-client-0312185195.firebaseapp.com",
+  databaseURL: "https://gen-lang-client-0312185195-default-rtdb.firebaseio.com",
+  projectId: "gen-lang-client-0312185195",
+  storageBucket: "gen-lang-client-0312185195.firebasestorage.app",
+  messagingSenderId: "348975638533",
+  appId: "1:348975638533:web:75a6f5ee02b76669e7546c",
+};
+
+window.firebaseConfig = firebaseConfig;
+window.EGD_FIREBASE_CONFIG = firebaseConfig;
+window.EGD_FCM_WORKER_URL = "https://shivangmanvar2009.egd360studio.workers.dev";

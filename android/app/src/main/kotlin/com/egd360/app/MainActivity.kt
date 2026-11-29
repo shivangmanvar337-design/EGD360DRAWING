@@ -1,0 +1,431 @@
+package com.egd360.app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.CookieManager
+import android.widget.FrameLayout
+import android.widget.Toast
+import org.json.JSONObject
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var webView: WebView
+    private lateinit var secureLockPrefs: SecureLockPrefs
+    private lateinit var biometricAuthManager: BiometricAuthManager
+    private lateinit var appLockManager: AppLockLifecycleManager
+    private lateinit var appUpdateManager: AppUpdateManager
+    private var latestToken: String = ""
+    private var latestFid: String = ""
+    private var pendingChapterId: String = ""
+    private var pendingFolder: String = ""
+    private var pendingContentId: String = ""
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val cb = filePathCallback
+        filePathCallback = null
+        if (cb == null) return@registerForActivityResult
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val data = result.data!!
+            val clip = data.clipData
+            if (clip != null && clip.itemCount > 0) {
+                val uris = Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+                cb.onReceiveValue(uris)
+            } else if (data.data != null) {
+                cb.onReceiveValue(arrayOf(data.data!!))
+            } else {
+                cb.onReceiveValue(null)
+            }
+        } else {
+            cb.onReceiveValue(null)
+        }
+    }
+
+    inner class AndroidUpdateBridge {
+        @JavascriptInterface
+        fun checkForUpdates() {
+            runOnUiThread {
+                if (this@MainActivity::appUpdateManager.isInitialized) {
+                    appUpdateManager.checkForUpdates(manualTrigger = true)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun getUpdateStatus(): String {
+            return if (this@MainActivity::appUpdateManager.isInitialized) {
+                appUpdateManager.getStatusJson()
+            } else {
+                "{}"
+            }
+        }
+
+        @JavascriptInterface
+        fun triggerUpdateNow() {
+            runOnUiThread {
+                if (this@MainActivity::appUpdateManager.isInitialized) {
+                    appUpdateManager.triggerUpdateNow()
+                }
+            }
+        }
+    }
+
+    inner class AndroidBiometricBridge {
+        @JavascriptInterface
+        fun getSecurityState(uid: String): String {
+            val cleanUid = uid.trim()
+            val cap = biometricAuthManager.getCapability()
+            val activeUid = cleanUid.ifEmpty { secureLockPrefs.getActiveUid() }
+            val s = secureLockPrefs.loadSettings(activeUid)
+            return JSONObject().apply {
+                put("nativeAndroid", true)
+                put("hardwareAvailable", cap.hardwareAvailable)
+                put("biometricEnrolled", cap.biometricEnrolled)
+                put("deviceCredentialAvailable", cap.deviceCredentialAvailable)
+                put("statusCode", cap.statusCode)
+                put("statusLabel", cap.statusLabel)
+                put("biometricEnabled", s.biometricEnabled)
+                put("appLockEnabled", s.appLockEnabled)
+                put("authMode", s.authMode)
+                put("lockDelayMs", s.lockDelayMs)
+                put("activeUid", activeUid)
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun saveSecuritySettings(
+            uid: String,
+            biometricEnabled: Boolean,
+            appLockEnabled: Boolean,
+            authMode: String,
+            lockDelayMs: Long
+        ): String {
+            val cleanUid = uid.trim().ifEmpty { secureLockPrefs.getActiveUid() }
+            if (cleanUid.isEmpty()) {
+                return JSONObject().apply {
+                    put("ok", false)
+                    put("error", "Please sign in with Firebase first.")
+                }.toString()
+            }
+            val normalizedMode = when (authMode) {
+                SecuritySettings.MODE_BIOMETRIC_ONLY -> SecuritySettings.MODE_BIOMETRIC_ONLY
+                SecuritySettings.MODE_DEVICE_CREDENTIAL -> SecuritySettings.MODE_DEVICE_CREDENTIAL
+                else -> SecuritySettings.MODE_BIOMETRIC_AND_DEVICE
+            }
+            secureLockPrefs.setActiveUid(cleanUid)
+            secureLockPrefs.saveSettings(
+                cleanUid,
+                SecuritySettings(
+                    biometricEnabled = biometricEnabled,
+                    appLockEnabled = appLockEnabled,
+                    authMode = normalizedMode,
+                    lockDelayMs = lockDelayMs.coerceAtLeast(0L)
+                )
+            )
+            return JSONObject().apply { put("ok", true) }.toString()
+        }
+
+        @JavascriptInterface
+        fun onUserAuthenticated(uid: String) {
+            runOnUiThread { appLockManager.onUserAuthenticated(uid) }
+        }
+
+        @JavascriptInterface
+        fun onUserLoggedOut() {
+            runOnUiThread { appLockManager.onUserLoggedOut() }
+        }
+
+        @JavascriptInterface
+        fun testBiometricAuth(mode: String) {
+            runOnUiThread {
+                biometricAuthManager.authenticate(
+                    mode = mode,
+                    title = "Test EGD Security",
+                    subtitle = "Authenticate to verify your Fingerprint, Face, or PIN"
+                ) { outcome ->
+                    val safeCode = outcome.errorCode.replace("'", "")
+                    val safeMsg = outcome.message.replace("\\", "\\\\").replace("'", "\\'")
+                    val js = "if(window.onNativeBiometricResult){window.onNativeBiometricResult(${outcome.success},'$safeCode','$safeMsg');}"
+                    runOnUiThread { webView.evaluateJavascript(js, null) }
+                }
+            }
+        }
+    }
+
+    inner class AndroidFileBridge {
+        @JavascriptInterface
+        fun saveAndOpenFile(dataUrl: String, fileName: String, mimeType: String, openViewer: Boolean) {
+            runOnUiThread {
+                try {
+                    val b64 = if (dataUrl.contains(",")) dataUrl.substringAfter(",") else dataUrl
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "egd_document.pdf" }
+
+                    // 1. Save to Downloads folder (MediaStore on Android 10+)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val values = ContentValues().apply {
+                            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        }
+                        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        if (uri != null) {
+                            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        }
+                    } else {
+                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                        dir.mkdirs()
+                        FileOutputStream(File(dir, safeName)).use { it.write(bytes) }
+                    }
+
+                    if (!openViewer) {
+                        Toast.makeText(this@MainActivity, "✅ Downloaded to Downloads/$safeName", Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+
+                    // 2. Open with Android's native PDF/Image viewer via FileProvider
+                    val cacheFile = File(cacheDir, safeName)
+                    FileOutputStream(cacheFile).use { it.write(bytes) }
+                    val contentUri = FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "${applicationContext.packageName}.fileprovider",
+                        cacheFile
+                    )
+                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(contentUri, mimeType)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    try {
+                        startActivity(Intent.createChooser(viewIntent, "Open $safeName"))
+                    } catch (_: Exception) {
+                        Toast.makeText(this@MainActivity, "✅ Saved to Downloads/$safeName", Toast.LENGTH_LONG).show()
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "File error: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        NotificationChannelManager.ensureChannel(this)
+        captureDeepLinkExtras(intent)
+
+        latestToken = FirebaseDeviceRegistrationManager.getCachedToken(this)
+        latestFid = FirebaseDeviceRegistrationManager.getCachedFid(this)
+
+        webView = WebView(this)
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = true
+            allowContentAccess = true
+            loadWithOverviewMode = true
+            useWideViewPort = true
+        }
+        secureLockPrefs = SecureLockPrefs(this)
+        biometricAuthManager = BiometricAuthManager(this)
+        appLockManager = AppLockLifecycleManager(this, secureLockPrefs, biometricAuthManager) {
+            runOnUiThread {
+                webView.evaluateJavascript("if(window.logoutUser){window.logoutUser();}else if(window.openAuthScreen){window.openAuthScreen('MAIN');}", null)
+            }
+        }
+        webView.addJavascriptInterface(AndroidFileBridge(), "AndroidFileBridge")
+        appUpdateManager = AppUpdateManager(this)
+        webView.addJavascriptInterface(AndroidBiometricBridge(), "AndroidBiometricBridge")
+        webView.addJavascriptInterface(AndroidUpdateBridge(), "AndroidUpdateBridge")
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                this@MainActivity.filePathCallback?.onReceiveValue(null)
+                this@MainActivity.filePathCallback = filePathCallback
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(
+                        Intent.EXTRA_MIME_TYPES,
+                        arrayOf("application/pdf", "image/jpeg", "image/jpg", "image/png", "image/*")
+                    )
+                }
+                return try {
+                    fileChooserLauncher.launch(Intent.createChooser(intent, "Select PDF or Image"))
+                    true
+                } catch (e: Exception) {
+                    this@MainActivity.filePathCallback = null
+                    false
+                }
+            }
+        }
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val url = request?.url?.toString() ?: return false
+                if (url.startsWith("egd-perm://")) {
+                    requestNotificationPermissionIfNeeded()
+                    return true
+                }
+                return false
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                injectRealTokenIntoWebView()
+                dispatchPendingDeepLink()
+            }
+        }
+        val rootContainer = FrameLayout(this)
+        rootContainer.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        appLockManager.attachOverlayTo(rootContainer)
+        setContentView(rootContainer)
+        appLockManager.checkInitialLockOnStartup()
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (this::appUpdateManager.isInitialized) appUpdateManager.checkForUpdates(manualTrigger = false)
+        }, 3000L)
+        webView.loadUrl("file:///android_asset/index.html?android_native_auth=1")
+
+        Handler(Looper.getMainLooper()).postDelayed({
+            requestNotificationPermissionIfNeeded()
+        }, 1200L)
+
+        FirebaseDeviceRegistrationManager.fetchAndRegister(this) { token, fid ->
+            latestToken = token
+            latestFid = fid
+            runOnUiThread { injectRealTokenIntoWebView() }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        try { CookieManager.getInstance().flush() } catch (_: Exception) {}
+        if (this::appLockManager.isInitialized) appLockManager.onActivityPaused()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (this::appLockManager.isInitialized) appLockManager.onActivityStopped()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (this::appLockManager.isInitialized) appLockManager.onActivityResumed()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureDeepLinkExtras(intent)
+        dispatchPendingDeepLink()
+    }
+
+    private fun captureDeepLinkExtras(i: Intent?) {
+        if (i == null) return
+        val ch = i.getStringExtra("targetChapterId") ?: ""
+        val folder = i.getStringExtra("targetFolder") ?: ""
+        val cid = i.getStringExtra("targetContentId") ?: ""
+        if (ch.isNotBlank() || cid.isNotBlank()) {
+            pendingChapterId = ch.ifBlank { "1" }
+            pendingFolder = folder.ifBlank { "Sheet Questions" }
+            pendingContentId = cid
+        }
+    }
+
+    private fun dispatchPendingDeepLink() {
+        if (!this::webView.isInitialized) return
+        if (pendingChapterId.isBlank() && pendingContentId.isBlank()) return
+        val ch = pendingChapterId.replace("'", "")
+        val fld = pendingFolder.replace("'", "")
+        val cid = pendingContentId.replace("'", "")
+        val js = "if(window.handleDeepLinkNotification){window.handleDeepLinkNotification('$ch','$fld','$cid');}"
+        Handler(Looper.getMainLooper()).postDelayed({
+            webView.evaluateJavascript(js, null)
+        }, 1800L)
+        pendingChapterId = ""
+        pendingFolder = ""
+        pendingContentId = ""
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    1001
+                )
+            }
+        }
+    }
+
+    private fun injectRealTokenIntoWebView() {
+        if (latestToken.isBlank()) return
+        val safeTok = latestToken.replace("\\", "\\\\").replace("'", "\\'")
+        val safeFid = latestFid.replace("\\", "\\\\").replace("'", "\\'")
+        val js = "if(window.onNativeFcmToken){window.onNativeFcmToken('$safeTok','$safeFid');}"
+        webView.evaluateJavascript(js, null)
+        Handler(Looper.getMainLooper()).postDelayed({
+            webView.evaluateJavascript(js, null)
+        }, 2200L)
+    }
+
+    private var lastBackPressTime: Long = 0L
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (!this::webView.isInitialized) {
+            super.onBackPressed()
+            return
+        }
+        webView.evaluateJavascript("window.handleAndroidBackPress ? window.handleAndroidBackPress() : 'HOME'") { res ->
+            val cleaned = res?.replace("\"", "")?.trim() ?: "HOME"
+            if (cleaned == "AT_HOME") {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressTime < 2000L) {
+                    super.onBackPressed()
+                } else {
+                    lastBackPressTime = now
+                    Toast.makeText(this, "Press Back again to exit EGD Drafting Studio", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+}
