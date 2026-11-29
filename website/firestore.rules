@@ -6,9 +6,18 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         request.auth.uid == '0EoG5jitg4RF0kv0uPlYU0yFCCl1' ||
+        request.auth.token.email == 'shivangmanvar337@gmail.com' ||
+        request.auth.token.email == 'shivangmanvar2009@gmail.com' ||
         request.auth.token.admin == true ||
         request.auth.token.role == 'developer'
       );
+    }
+
+    function isValidProgressDoc(activityId) {
+      return request.resource.data.keys().hasAll(['activityId', 'completed']) &&
+        request.resource.data.activityId is string &&
+        request.resource.data.activityId == activityId &&
+        request.resource.data.completed is bool;
     }
 
     match /auth_otp_transactions/{txId} { allow read, write: if false; }
@@ -18,12 +27,30 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Strict per-UID student progress collection (Android + Website synchronized)
+    match /students/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create, update: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
+
+      match /progress/{activityId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if (isOwner(uid) && isValidProgressDoc(activityId)) || isAdmin();
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create: if isOwner(uid) && !('role' in request.resource.data) && !('admin' in request.resource.data) && !('subscriptionStatus' in request.resource.data);
       allow update: if (isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','admin','subscriptionStatus'])) || isAdmin();
       allow delete: if isAdmin();
 
+      match /progress/{activityId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create, update: if (isOwner(uid) && isValidProgressDoc(activityId)) || isAdmin();
+        allow delete: if isOwner(uid) || isAdmin();
+      }
       match /devices/{deviceId} {
         allow read, write: if isOwner(uid) || isAdmin();
       }

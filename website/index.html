@@ -1219,7 +1219,7 @@ const STATE = {
   },
   recentlyViewed: JSON.parse(safeGet('egd_recent', '["CH1-Q1","CH2-Q3","CH3-Q2","CH6-Q1"]')),
   lastSavedQuestionId: safeGet('egd_last_saved_qid', 'CH1-Q1'),
-  completed: JSON.parse(safeGet('egd_completed', '{"CH1-Q1":true,"CH2-Q3":true,"CH3-Q2":true}')),
+  completed: {},
   favorites: JSON.parse(safeGet('egd_favorites', '{"CH1-Q1":true,"CH2-Q5":true,"CH4-Q4":true,"CH6-Q1":true}')),
   savedDrawings: JSON.parse(safeGet('egd_saved_drawings', '{}')),
   customPyq: JSON.parse(safeGet('egd_custom_pyq', '[]')),
@@ -1868,7 +1868,7 @@ function openAdminPanel() {
 // ============================================================================
 function renderHome() {
   const view = document.getElementById('appView');
-  const completedCount = Object.keys(STATE.completed).length;
+  const completedCount = (typeof window.getEgdCompletedCount === 'function') ? window.getEgdCompletedCount() : Object.keys(STATE.completed || {}).filter(k => STATE.completed[k] === true).length;
   view.innerHTML = `
     <div class="mob-frame">
       <div class="mob-appbar">
@@ -2069,928 +2069,7 @@ function openAdminPanel() {
 // ============================================================================
 function renderHome() {
   const view = document.getElementById('appView');
-  const completedCount = Object.keys(STATE.completed).length;
-  view.innerHTML = `
-    <div class="mob-frame">
-      <div class="mob-appbar">
-        <button class="mob-appbar-btn" onclick="openStudyHub()" title="Menu">☰</button>
-        <div style="text-align:center;">
-          <div style="font-size:17px;font-weight:900;">EGD Drafting Studio</div>
-          <div style="font-size:11px;color:#DBEAFE;font-weight:600;">Complete Engineering Drawing App</div>
-        </div>
-        <button class="mob-appbar-btn" onclick="openNotificationsScreen()" title="Notifications">🔔</button>
-      </div>
-      <div class="mob-body">
-        <div class="mob-hero-banner">
-          <div>
-            <div style="font-size:18px;font-weight:900;line-height:1.25;">Explore the World<br/>of Engineering Drawing</div>
-            <div style="font-size:12px;color:#BAE6FD;font-weight:700;margin-top:6px;">Learn | Practice | Excel</div>
-          </div>
-          <div style="font-size:46px;">📐</div>
-        </div>
-
-        <div class="mob-2x2">
-          <button class="mob-tile mob-tile-blue" onclick="openAllChapters()">
-            <span style="font-size:34px;">📖</span>
-            <span>Chapter-wise<br/>Drawing</span>
-          </button>
-          <button class="mob-tile mob-tile-green" onclick="openStudyHub()">
-            <span style="font-size:34px;">▶️</span>
-            <span>Step-by-Step<br/>Tutorials</span>
-          </button>
-          <button class="mob-tile mob-tile-orange" onclick="openWorkspace('CH1-Q1', 1)">
-            <span style="font-size:34px;">✏️</span>
-            <span>Drawing<br/>Canvas</span>
-          </button>
-          <button class="mob-tile mob-tile-purple" onclick="openProfileSettings()">
-            <span style="font-size:34px;">👤</span>
-            <span>My Profile</span>
-          </button>
-        </div>
-
-        <div class="mob-ch-row" onclick="openSyllabusFolder()" style="background:#ECFDF5;border-color:#6EE7B7;">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <span style="font-size:26px;">📗</span>
-            <div>
-              <div style="font-size:14.5px;font-weight:900;color:#065F46;">Complete Syllabus &amp; 22-Page PDF</div>
-              <div style="font-size:12px;color:#047857;font-weight:600;">GTU BE01R00061 • Pages 1–6 Basic Concepts</div>
-            </div>
-          </div>
-          <span style="font-weight:900;color:#059669;font-size:18px;">›</span>
-        </div>
-
-        <div class="mob-ch-row" onclick="openProgressScreen()">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <span style="font-size:24px;">📊</span>
-            <div>
-              <div style="font-size:14px;font-weight:800;color:#0F172A;">My Progress (${completedCount}/50 Completed)</div>
-              <div style="font-size:12px;color:#64748B;">7 Chapters • 4 Folders Each • 30-Step Solutions</div>
-            </div>
-          </div>
-          <span style="font-weight:900;color:#0047B3;font-size:18px;">›</span>
-        </div>
-      </div>
-      ${renderBottomNav('HOME')}
-    </div>
-  `;
-}
-
-function openStudyHub() {
-  stopStepAnimation();
-  STATE.screen = 'STUDY_HUB';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' }
-  ]);
-  renderStudyHub();
-}
-
-function openAllChapters() {
-  stopStepAnimation();
-  STATE.screen = 'ALL_CHAPTERS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📘 FOLDER 1: ALL CHAPTERS (Chapters 1–7)', action: 'openAllChapters()' }
-  ]);
-  renderAllChapters();
-}
-
-function openSyllabusFolder() {
-  stopStepAnimation();
-  STATE.screen = 'SYLLABUS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📜 FOLDER 2: SYLLABUS & BASIC CONCEPTS (Pages 1–6)', action: 'openSyllabusFolder()' }
-  ]);
-  renderSyllabusFolder();
-}
-
-function openChapterDetail(chapterId) {
-  stopStepAnimation();
-  STATE.selectedChapterId = chapterId;
-  STATE.screen = 'CHAPTER_DETAIL';
-  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
-    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` }
-  ]);
-  renderChapterDetail(ch);
-}
-
-function openQuestionList(chapterId, category) {
-  stopStepAnimation();
-  STATE.selectedChapterId = chapterId;
-  STATE.selectedCategory = category;
-  STATE.screen = 'QUESTION_LIST';
-  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
-    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` },
-    { label: category, action: `openQuestionList(${chapterId}, '${category}')` }
-  ]);
-  renderQuestionList(ch, category);
-}
-
-function openWorkspace(questionId, startStep = 1) {
-  stopStepAnimation();
-  STATE.selectedQuestionId = questionId;
-  STATE.stepIndex = startStep;
-  STATE.recentlyViewed = [questionId, ...STATE.recentlyViewed.filter(id => id !== questionId)].slice(0, 8);
-  safeSet('egd_recent', JSON.stringify(STATE.recentlyViewed));
-  STATE.screen = 'WORKSPACE';
-  const q = getQuestionById(questionId);
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: q.chapterName, action: q.chapterId ? `openChapterDetail(${q.chapterId})` : 'openSyllabusFolder()' },
-    { label: `${q.questionId}: ${q.originalNumber}`, action: `openWorkspace('${q.questionId}', 1)` }
-  ]);
-  renderWorkspace(q);
-}
-
-function openPdfViewer(pageNum = 1) {
-  stopStepAnimation();
-  STATE.pdfPage = pageNum;
-  STATE.screen = 'PDF_VIEWER';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: `📄 22-Page Original EGD PDF Viewer (Page ${pageNum} of 22)`, action: `openPdfViewer(${pageNum})` }
-  ]);
-  renderPdfViewer();
-}
-
-function openProgressScreen() {
-  stopStepAnimation();
-  STATE.screen = 'PROGRESS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📊 MY PROGRESS', action: 'openProgressScreen()' }
-  ]);
-  renderProgressScreen();
-}
-
-function openFavoritesScreen() {
-  stopStepAnimation();
-  STATE.screen = 'FAVORITES';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '⭐ MY FAVORITES', action: 'openFavoritesScreen()' }
-  ]);
-  renderFavoritesScreen();
-}
-
-function openProfileSettings() {
-  stopStepAnimation();
-  STATE.screen = 'SETTINGS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '👤 STUDENT PROFILE & SETTINGS (Firebase UID)', action: 'openProfileSettings()' }
-  ]);
-  renderProfileSettings();
-}
-
-function openAdminPanel() {
-  stopStepAnimation();
-  STATE.screen = 'ADMIN';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '🛠️ PROFESSOR / ADMIN MANAGEMENT PANEL', action: 'openAdminPanel()' }
-  ]);
-  renderAdminPanel();
-}
-
-// ============================================================================
-// SCREEN 1: HOME SCREEN ("What are you looking for?")
-// ============================================================================
-function renderHome() {
-  const allQs = getAllQuestions();
-  const completedCount = Object.keys(STATE.completed).filter(k => STATE.completed[k]).length;
-  const favCount = Object.keys(STATE.favorites).filter(k => STATE.favorites[k]).length;
-  const pct = Math.round((completedCount / allQs.length) * 100);
-
-  const view = document.getElementById('appView');
-  view.innerHTML = `
-
-    <!-- PHOTO 1 (RED 1): Exact Visual Dashboard Appearing Right After Login / Sign-Up -->
-    <div class="photo-app-shell" style="margin-bottom:24px;">
-      <div class="photo-top-bar">
-        <button class="photo-top-icon-btn" onclick="openStudyHub()" title="Menu">☰</button>
-        <div class="photo-top-title-center">
-          <div class="photo-egd-glow">EGD</div>
-          <div class="photo-egd-sub">Engineering Graphics &amp; Design</div>
-        </div>
-        <div style="display:flex;gap:8px;">
-          <button class="photo-top-icon-btn" onclick="document.getElementById('globalSearchInput').focus()" title="Search">🔍</button>
-          <button class="photo-top-icon-btn" onclick="openAuthScreen('LOGIN')" title="Account / Login">🔔</button>
-        </div>
-      </div>
-
-      <div class="photo-hero-banner-1">
-        <svg width="76" height="84" viewBox="0 0 80 90" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
-          <circle cx="40" cy="18" r="8" fill="#1E293B" stroke="#475569" stroke-width="3"/>
-          <rect x="37" y="4" width="6" height="8" rx="2" fill="#334155"/>
-          <path d="M36 24L14 82L20 84L40 28" fill="#94A3B8" stroke="#1E293B" stroke-width="2"/>
-          <path d="M44 24L66 82L60 84L40 28" fill="#CBD5E1" stroke="#1E293B" stroke-width="2"/>
-          <line x1="22" y1="54" x2="58" y2="54" stroke="#475569" stroke-width="3"/>
-        </svg>
-        <div class="photo-what-title">
-          What are you<br/>looking for?
-          <div class="photo-yellow-swish"></div>
-        </div>
-      </div>
-
-      <!-- Main EGD Study Hub Card (Clicks to Photo 2!) -->
-      <div class="photo-primary-hub-btn" onclick="openStudyHub()">
-        <div style="display:flex;align-items:center;gap:14px;">
-          <div style="font-size:44px;line-height:1;filter:drop-shadow(0 4px 6px rgba(0,0,0,0.25));">📁</div>
-          <div>
-            <div style="font-size:23px;font-weight:900;letter-spacing:-0.3px;">EGD Study Hub</div>
-            <div style="font-size:13px;color:#DBEAFE;font-weight:600;">Your Complete Learning Center</div>
-          </div>
-        </div>
-        <div class="photo-chevron-circle">›</div>
-      </div>
-
-      <!-- 2x2 Colorful Glossy Grid (My Favorites, My Progress, Download PDF, Settings) -->
-      <div class="photo-2x2-grid">
-        <div class="photo-tile-card photo-tile-purple" onclick="openFavoritesScreen()">
-          <div style="font-size:34px;">📖</div>
-          <div class="photo-tile-label">My Favorites</div>
-        </div>
-        <div class="photo-tile-card photo-tile-green" onclick="openProgressScreen()">
-          <div style="font-size:34px;">✅</div>
-          <div class="photo-tile-label">My Progress</div>
-        </div>
-        <div class="photo-tile-card photo-tile-orange" onclick="openPdfViewer(1)">
-          <div style="font-size:34px;">⬇️</div>
-          <div class="photo-tile-label">Download<br/>PDF</div>
-        </div>
-        <div class="photo-tile-card photo-tile-teal" onclick="openProfileSettings()">
-          <div style="font-size:34px;">⚙️</div>
-          <div class="photo-tile-label">Settings</div>
-        </div>
-      </div>
-
-      <div class="photo-bottom-motto">
-        Learn • Practice • Excel
-        <div class="photo-yellow-swish" style="width:210px;"></div>
-      </div>
-    </div>
-
-    <div class="hero-card">
-      <div>
-        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#BAE6FD;margin-bottom:4px;">
-          GTU BE01R00061 • GEC RAJKOT OFFICIAL LAB MANUAL • PACKAGE: com.egd360.app
-        </div>
-        <h1 class="hero-title">What are you looking for?</h1>
-        <p class="hero-sub">
-          Welcome back, <strong>${STATE.user.name}</strong>! Access all 7 EGD chapters, the complete 22-page original GTU lab manual PDF, real millimetre-grid CAD drawing board, and 30-step animated geometric constructions.
-        </p>
-      </div>
-      <div class="hero-stats">
-        <div class="stat-box">
-          <div class="stat-num">22</div>
-          <div class="stat-lbl">PDF Pages</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-num">${allQs.length}</div>
-          <div class="stat-lbl">Total Items</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-num">${completedCount}/${allQs.length}</div>
-          <div class="stat-lbl">Completed (${pct}%)</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-num">${favCount}</div>
-          <div class="stat-lbl">Favorites</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="folder-grid">
-      <!-- 1. EGD STUDY HUB -->
-      <div class="folder-card" style="--card-accent:#1D4ED8; --card-bg:#DBEAFE;" onclick="openStudyHub()">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon">📐</div>
-            <span class="folder-badge">2 Main Folders</span>
-          </div>
-          <div class="folder-title">EGD STUDY HUB</div>
-          <div class="folder-desc">
-            Open <strong>FOLDER 1: ALL CHAPTERS</strong> (Chapters 1–7 with Sheet, Assignment &amp; PYQ folders) and <strong>FOLDER 2: SYLLABUS</strong> (Official GTU Syllabus &amp; Basic Concepts).
-          </div>
-        </div>
-        <div class="folder-footer">
-          <span>ALL CHAPTERS + SYLLABUS</span>
-          <span>Open Folder →</span>
-        </div>
-      </div>
-
-      <!-- 2. MY PROGRESS -->
-      <div class="folder-card" style="--card-accent:#059669; --card-bg:#D1FAE5;" onclick="openProgressScreen()">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon">📊</div>
-            <span class="folder-badge">${pct}% Done</span>
-          </div>
-          <div class="folder-title">MY PROGRESS</div>
-          <div class="folder-desc">
-            Track chapter-wise completion across Scales, Curves, Projections of Lines, Planes, Solids, Orthographic Projections, and AutoCAD.
-          </div>
-        </div>
-        <div class="folder-footer">
-          <span>${completedCount} of ${allQs.length} Completed</span>
-          <span>View Analytics →</span>
-        </div>
-      </div>
-
-      <!-- 3. MY FAVORITES -->
-      <div class="folder-card" style="--card-accent:#D97706; --card-bg:#FEF3C7;" onclick="openFavoritesScreen()">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon">⭐</div>
-            <span class="folder-badge">${favCount} Saved</span>
-          </div>
-          <div class="folder-title">MY FAVORITES</div>
-          <div class="folder-desc">
-            Quickly jump to your bookmarked Sheet Questions, Assignment Problems, and saved interactive CAD drawings synced to Firestore.
-          </div>
-        </div>
-        <div class="folder-footer">
-          <span>Bookmarked Problems</span>
-          <span>Open Favorites →</span>
-        </div>
-      </div>
-
-      <!-- 4. SETTINGS -->
-      <div class="folder-card" style="--card-accent:#7C3AED; --card-bg:#EDE9FE;" onclick="openProfileSettings()">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon">⚙️</div>
-            <span class="folder-badge">UID &amp; Sync</span>
-          </div>
-          <div class="folder-title">SETTINGS</div>
-          <div class="folder-desc">
-            View and copy your dynamic <strong>Firebase UID</strong>, configure CAD grid snap defaults, bilingual mode (English + Gujarati), and Firestore security rules.
-          </div>
-        </div>
-        <div class="folder-footer">
-          <span>UID: ${STATE.user.uid.slice(0, 14)}…</span>
-          <span>Configure →</span>
-        </div>
-      </div>
-
-      <!-- 5. STUDENT PROFILE -->
-      <div class="folder-card" style="--card-accent:#0284C7; --card-bg:#E0F2FE;" onclick="openProfileSettings()">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon">🎓</div>
-            <span class="folder-badge">Verified Student</span>
-          </div>
-          <div class="folder-title">STUDENT PROFILE</div>
-          <div class="folder-desc">
-            <strong>${STATE.user.name}</strong> (${STATE.user.email}) • ${STATE.user.college} • ${STATE.user.semester}.
-          </div>
-        </div>
-        <div class="folder-footer">
-          <span>Firebase Auth Active</span>
-          <span>Manage Profile →</span>
-        </div>
-      </div>
-
-      <!-- 6. 22-PAGE PDF MANUAL & ADMIN -->
-      <div class="folder-card" style="--card-accent:#E11D48; --card-bg:#FFE4E6;" onclick="openPdfViewer(1)">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon">📄</div>
-            <span class="folder-badge">Pages 1–22</span>
-          </div>
-          <div class="folder-title">ORIGINAL 22-PAGE EGD PDF</div>
-          <div class="folder-desc">
-            Inspect every page of your uploaded GTU EGD Lab Manual (Pages 1–22) with verbatim questions, diagrams, dimensions, and page-to-canvas links.
-          </div>
-        </div>
-        <div class="folder-footer">
-          <span>100% Verbatim Verified</span>
-          <span>Open PDF Viewer →</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="panel-card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;background:linear-gradient(90deg,#EFF6FF,#F0FDF4);border-color:#93C5FD;">
-      <div>
-        <div style="font-size:15px;font-weight:800;color:#1E3A8A;">📐 Resume Last Saved Drawing &amp; Quick PDF Download</div>
-        <div style="font-size:12.5px;color:var(--text-muted);">
-          Last active drawing: <strong>${STATE.lastSavedQuestionId}</strong> • Recently viewed: ${STATE.recentlyViewed.slice(0, 4).join(', ')} • Motto: <em>Learn • Practice • Excel</em>
-        </div>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-emerald" onclick="resumeLastSavedDrawing()">▶ Resume Last Saved Drawing</button>
-        <button class="btn btn-amber" onclick="openPdfViewer(1)">⬇ Download PDF Manual</button>
-        <button class="btn btn-outline" onclick="openAdminPanel()">Open Professor Panel</button>
-        <button class="btn btn-primary" onclick="openWorkspace('CH1-Q1', 1)">Launch Interactive CAD Board →</button>
-      </div>
-    </div>
-  `;
-}
-
-// ============================================================================
-// SCREEN 2: EGD STUDY HUB (STRICTLY TWO MAIN FOLDERS: ALL CHAPTERS & SYLLABUS)
-// ============================================================================
-function renderStudyHub() {
-  const view = document.getElementById('appView');
-  view.innerHTML = `
-    <!-- PHOTO 2 (RED 2): EGD Study Hub Screen (Opens when clicking EGD Study Hub on Photo 1) -->
-    <div class="photo-app-shell" style="margin-bottom:24px;">
-      <div class="photo-top-bar">
-        <button class="photo-top-icon-btn" onclick="navigateHome()" title="Back to Home">←</button>
-        <div style="font-size:20px;font-weight:900;">EGD Study Hub</div>
-        <button class="photo-top-icon-btn" onclick="navigateHome()" title="Home">🏠</button>
-      </div>
-
-      <div class="photo-wave-banner-2">
-        <div style="font-size:46px;line-height:1;">📖</div>
-        <div>
-          <div style="font-size:22px;font-weight:900;">EGD Study Hub</div>
-          <div style="font-size:13px;color:#BAE6FD;font-weight:600;">Explore Chapters &amp; Syllabus</div>
-        </div>
-      </div>
-
-      <!-- Folder 1: All Chapters (Clicks to Photo 3!) -->
-      <div class="photo-folder-row-card" onclick="openAllChapters()">
-        <div style="display:flex;align-items:center;gap:14px;">
-          <div style="font-size:42px;line-height:1;">📁</div>
-          <div>
-            <div style="font-size:20px;font-weight:900;color:#0F296B;">All Chapters</div>
-            <div style="font-size:13.5px;color:#1E3A8A;font-weight:600;">Chapter 1 to 7</div>
-          </div>
-        </div>
-        <div class="photo-chevron-circle" style="background:#0052CC;">›</div>
-      </div>
-
-      <!-- Folder 2: Syllabus (Clicks to Photo 4! Strictly Outside All Chapters) -->
-      <div class="photo-folder-row-card" onclick="openSyllabusFolder()">
-        <div style="display:flex;align-items:center;gap:14px;">
-          <div style="font-size:42px;line-height:1;">🗂️</div>
-          <div>
-            <div style="font-size:20px;font-weight:900;color:#0F296B;">Syllabus</div>
-            <div style="font-size:13.5px;color:#1E3A8A;font-weight:600;">Complete Syllabus</div>
-          </div>
-        </div>
-        <div class="photo-chevron-circle" style="background:#0052CC;">›</div>
-      </div>
-
-      <!-- What's Inside Box -->
-      <div class="photo-whats-inside-card">
-        <div style="font-size:18px;font-weight:900;color:#0F296B;margin-bottom:10px;display:flex;align-items:center;gap:8px;">
-          <span style="font-size:22px;">⭐</span> What's Inside?
-        </div>
-        <div style="display:flex;flex-direction:column;gap:8px;font-size:14.5px;font-weight:700;color:#0F296B;">
-          <div>✅ All Chapters with Questions</div>
-          <div>✅ Syllabus Details</div>
-          <div>✅ Previous Year Questions</div>
-        </div>
-      </div>
-    </div>
-
-
-    <div class="hero-card">
-      <div>
-        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#BAE6FD;margin-bottom:4px;">
-          EGD STUDY HUB • STRICT TWO-FOLDER ARCHITECTURE
-        </div>
-        <h1 class="hero-title">EGD STUDY HUB</h1>
-        <p class="hero-sub">
-          Select <strong>FOLDER 1: ALL CHAPTERS</strong> for Chapters 1–7 problem sets (Sheet Questions, Assignment Questions, and PYQ) or <strong>FOLDER 2: SYLLABUS</strong> (kept strictly outside All Chapters) for the official GTU syllabus and Pages 1–6 Basic Concepts.
-        </p>
-      </div>
-    </div>
-
-    <div class="folder-grid" style="grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));">
-      <!-- FOLDER 1: ALL CHAPTERS -->
-      <div class="folder-card" style="--card-accent:#1D4ED8; --card-bg:#DBEAFE; min-height:240px;" onclick="openAllChapters()">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon" style="width:60px;height:60px;font-size:28px;">📘</div>
-            <span class="folder-badge">FOLDER 1 • 7 CHAPTERS</span>
-          </div>
-          <div class="folder-title" style="font-size:22px;">FOLDER 1: ALL CHAPTERS</div>
-          <div class="folder-desc" style="font-size:13.5px;">
-            Contains all <strong>7 Official EGD Chapters</strong> (Pages 7–22):<br/>
-            1. Scales • 2. Curves • 3. Projection of Straight Lines • 4. Projection of Planes • 5. Projection of Solids • 6. Orthographic Projection • 7. AutoCAD.<br/>
-            Each chapter includes <strong>SHEET QUESTIONS</strong>, <strong>ASSIGNMENT QUESTIONS</strong>, and <strong>PYQ</strong> folders.
-          </div>
-        </div>
-        <div class="folder-footer" style="font-size:13.5px;">
-          <span>44 Chapter Questions (20 Sheet + 24 Assignment)</span>
-          <span>Open All 7 Chapters →</span>
-        </div>
-      </div>
-
-      <!-- What's Inside Card matching reference screenshot -->
-      <div class="folder-card" style="--card-accent:#D97706; --card-bg:#FEF3C7; min-height:240px;" onclick="openAllChapters()">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon" style="width:60px;height:60px;font-size:28px;">⭐</div>
-            <span class="folder-badge">EGD DRAFTING STUDIO v2.4.0</span>
-          </div>
-          <div class="folder-title" style="font-size:22px;">What's Inside?</div>
-          <div class="folder-desc" style="font-size:14px;line-height:1.8;color:#0F172A;">
-            ✅ <strong>All Chapters with Questions</strong> (24 Sheet + 24 Assignment)<br/>
-            ✅ <strong>Syllabus Details</strong> (GTU BE01R00061 + Pages 1–6 Basic Concepts)<br/>
-            ✅ <strong>Previous Year Questions</strong> (Verified Exam Archive)<br/>
-            ✅ <strong>30-Step Mathematical CAD Solutions</strong> (Zero Video Dependency)
-          </div>
-        </div>
-        <div class="folder-footer" style="font-size:13.5px;">
-          <span>Learn • Practice • Excel</span>
-          <span>Explore Chapters 1–7 →</span>
-        </div>
-      </div>
-      <!-- FOLDER 2: SYLLABUS (Strictly outside ALL CHAPTERS) -->
-      <div class="folder-card" style="--card-accent:#059669; --card-bg:#D1FAE5; min-height:240px;" onclick="openSyllabusFolder()">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon" style="width:60px;height:60px;font-size:28px;">📜</div>
-            <span class="folder-badge">FOLDER 2 • OUTSIDE ALL CHAPTERS</span>
-          </div>
-          <div class="folder-title" style="font-size:22px;">FOLDER 2: SYLLABUS</div>
-          <div class="folder-desc" style="font-size:13.5px;">
-            Official <strong>GTU BE01R00061 Engineering Graphics &amp; Design Syllabus</strong>, unit-wise topics, chapter-wise mapping, plus <strong>Pages 1–6 Basic Concepts &amp; Sheet 1</strong> (Lines, Lettering, Title Block 185×65 mm, Dimensioning, Bisectors, Equal Divisions &amp; Universal Polygon) and <strong>Pages 10–11 Curve Theory</strong>.
-          </div>
-        </div>
-        <div class="folder-footer" style="font-size:13.5px;">
-          <span>Complete Syllabus + 6 Basic Concepts &amp; Sheet 1 Items</span>
-          <span>Open Official Syllabus →</span>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-// ============================================================================
-// SCREEN 3: ALL CHAPTERS SCREEN (7 CHAPTER CARDS)
-// ============================================================================
-function renderAllChapters() {
-  document.getElementById('appView').innerHTML = `
-    <div class="mob-frame">
-      <div class="mob-appbar">
-        <button class="mob-appbar-btn" onclick="navigateHome()">←</button>
-        <div style="font-size:18px;font-weight:900;">Chapters</div>
-        <button class="mob-appbar-btn" onclick="document.getElementById('globalSearchInput').focus()">🔍</button>
-      </div>
-      <div class="mob-body">
-        ${EGD_DATA.chapters.map(ch => `
-          <div class="mob-ch-row" onclick="openChapterDetail(${ch.id})">
-            <div style="display:flex;align-items:center;gap:12px;">
-              <div class="mob-ch-num">${ch.id}</div>
-              <div>
-                <div style="font-size:14.5px;font-weight:800;color:#0F172A;">${ch.title}</div>
-                <div style="font-size:11.5px;color:#64748B;font-weight:600;">Sheet • Assignment • PYQ • Theory (30 Steps)</div>
-              </div>
-            </div>
-            <span style="font-weight:900;color:#0047B3;font-size:18px;">›</span>
-          </div>
-        `).join('')}
-
-        <div class="mob-ch-row" onclick="openSyllabusFolder()" style="background:#ECFDF5;border-color:#6EE7B7;">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <div class="mob-ch-num" style="background:#059669;">S</div>
-            <div>
-              <div style="font-size:14.5px;font-weight:800;color:#065F46;">Syllabus (Complete Syllabus PDF)</div>
-              <div style="font-size:11.5px;color:#047857;font-weight:600;">Outside All Chapters • GTU BE01R00061</div>
-            </div>
-          </div>
-          <span style="font-weight:900;color:#059669;font-size:18px;">›</span>
-        </div>
-      </div>
-      ${renderBottomNav('PRACTICE')}
-    </div>
-  `;
-}
-
-function openSyllabusFolder() {
-  stopStepAnimation();
-  STATE.screen = 'SYLLABUS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📜 FOLDER 2: SYLLABUS & BASIC CONCEPTS (Pages 1–6)', action: 'openSyllabusFolder()' }
-  ]);
-  renderSyllabusFolder();
-}
-
-function openChapterDetail(chapterId) {
-  stopStepAnimation();
-  STATE.selectedChapterId = chapterId;
-  STATE.screen = 'CHAPTER_DETAIL';
-  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
-    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` }
-  ]);
-  renderChapterDetail(ch);
-}
-
-function openQuestionList(chapterId, category) {
-  stopStepAnimation();
-  STATE.selectedChapterId = chapterId;
-  STATE.selectedCategory = category;
-  STATE.screen = 'QUESTION_LIST';
-  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
-    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` },
-    { label: category, action: `openQuestionList(${chapterId}, '${category}')` }
-  ]);
-  renderQuestionList(ch, category);
-}
-
-function openWorkspace(questionId, startStep = 1) {
-  stopStepAnimation();
-  STATE.selectedQuestionId = questionId;
-  STATE.stepIndex = startStep;
-  STATE.recentlyViewed = [questionId, ...STATE.recentlyViewed.filter(id => id !== questionId)].slice(0, 8);
-  safeSet('egd_recent', JSON.stringify(STATE.recentlyViewed));
-  STATE.screen = 'WORKSPACE';
-  const q = getQuestionById(questionId);
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: q.chapterName, action: q.chapterId ? `openChapterDetail(${q.chapterId})` : 'openSyllabusFolder()' },
-    { label: `${q.questionId}: ${q.originalNumber}`, action: `openWorkspace('${q.questionId}', 1)` }
-  ]);
-  renderWorkspace(q);
-}
-
-function openPdfViewer(pageNum = 1) {
-  stopStepAnimation();
-  STATE.pdfPage = pageNum;
-  STATE.screen = 'PDF_VIEWER';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: `📄 22-Page Original EGD PDF Viewer (Page ${pageNum} of 22)`, action: `openPdfViewer(${pageNum})` }
-  ]);
-  renderPdfViewer();
-}
-
-function openProgressScreen() {
-  stopStepAnimation();
-  STATE.screen = 'PROGRESS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📊 MY PROGRESS', action: 'openProgressScreen()' }
-  ]);
-  renderProgressScreen();
-}
-
-function openFavoritesScreen() {
-  stopStepAnimation();
-  STATE.screen = 'FAVORITES';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '⭐ MY FAVORITES', action: 'openFavoritesScreen()' }
-  ]);
-  renderFavoritesScreen();
-}
-
-function openProfileSettings() {
-  stopStepAnimation();
-  STATE.screen = 'SETTINGS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '👤 STUDENT PROFILE & SETTINGS (Firebase UID)', action: 'openProfileSettings()' }
-  ]);
-  renderProfileSettings();
-}
-
-function openAdminPanel() {
-  stopStepAnimation();
-  STATE.screen = 'ADMIN';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '🛠️ PROFESSOR / ADMIN MANAGEMENT PANEL', action: 'openAdminPanel()' }
-  ]);
-  renderAdminPanel();
-}
-
-// ============================================================================
-// SCREEN 1: HOME SCREEN ("What are you looking for?")
-// ============================================================================
-function renderHome() {
-  const view = document.getElementById('appView');
-  const completedCount = Object.keys(STATE.completed).length;
-  view.innerHTML = `
-    <div class="mob-frame">
-      <div class="mob-appbar">
-        <button class="mob-appbar-btn" onclick="openStudyHub()" title="Menu">☰</button>
-        <div style="text-align:center;">
-          <div style="font-size:17px;font-weight:900;">EGD Drafting Studio</div>
-          <div style="font-size:11px;color:#DBEAFE;font-weight:600;">Complete Engineering Drawing App</div>
-        </div>
-        <button class="mob-appbar-btn" onclick="openNotificationsScreen()" title="Notifications">🔔</button>
-      </div>
-      <div class="mob-body">
-        <div class="mob-hero-banner">
-          <div>
-            <div style="font-size:18px;font-weight:900;line-height:1.25;">Explore the World<br/>of Engineering Drawing</div>
-            <div style="font-size:12px;color:#BAE6FD;font-weight:700;margin-top:6px;">Learn | Practice | Excel</div>
-          </div>
-          <div style="font-size:46px;">📐</div>
-        </div>
-
-        <div class="mob-2x2">
-          <button class="mob-tile mob-tile-blue" onclick="openAllChapters()">
-            <span style="font-size:34px;">📖</span>
-            <span>Chapter-wise<br/>Drawing</span>
-          </button>
-          <button class="mob-tile mob-tile-green" onclick="openStudyHub()">
-            <span style="font-size:34px;">▶️</span>
-            <span>Step-by-Step<br/>Tutorials</span>
-          </button>
-          <button class="mob-tile mob-tile-orange" onclick="openWorkspace('CH1-Q1', 1)">
-            <span style="font-size:34px;">✏️</span>
-            <span>Drawing<br/>Canvas</span>
-          </button>
-          <button class="mob-tile mob-tile-purple" onclick="openProfileSettings()">
-            <span style="font-size:34px;">👤</span>
-            <span>My Profile</span>
-          </button>
-        </div>
-
-        <div class="mob-ch-row" onclick="openSyllabusFolder()" style="background:#ECFDF5;border-color:#6EE7B7;">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <span style="font-size:26px;">📗</span>
-            <div>
-              <div style="font-size:14.5px;font-weight:900;color:#065F46;">Complete Syllabus &amp; 22-Page PDF</div>
-              <div style="font-size:12px;color:#047857;font-weight:600;">GTU BE01R00061 • Pages 1–6 Basic Concepts</div>
-            </div>
-          </div>
-          <span style="font-weight:900;color:#059669;font-size:18px;">›</span>
-        </div>
-
-        <div class="mob-ch-row" onclick="openProgressScreen()">
-          <div style="display:flex;align-items:center;gap:12px;">
-            <span style="font-size:24px;">📊</span>
-            <div>
-              <div style="font-size:14px;font-weight:800;color:#0F172A;">My Progress (${completedCount}/50 Completed)</div>
-              <div style="font-size:12px;color:#64748B;">7 Chapters • 4 Folders Each • 30-Step Solutions</div>
-            </div>
-          </div>
-          <span style="font-weight:900;color:#0047B3;font-size:18px;">›</span>
-        </div>
-      </div>
-      ${renderBottomNav('HOME')}
-    </div>
-  `;
-}
-
-function openStudyHub() {
-  stopStepAnimation();
-  STATE.screen = 'STUDY_HUB';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' }
-  ]);
-  renderStudyHub();
-}
-
-function openAllChapters() {
-  stopStepAnimation();
-  STATE.screen = 'ALL_CHAPTERS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📘 FOLDER 1: ALL CHAPTERS (Chapters 1–7)', action: 'openAllChapters()' }
-  ]);
-  renderAllChapters();
-}
-
-function openSyllabusFolder() {
-  stopStepAnimation();
-  STATE.screen = 'SYLLABUS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📜 FOLDER 2: SYLLABUS & BASIC CONCEPTS (Pages 1–6)', action: 'openSyllabusFolder()' }
-  ]);
-  renderSyllabusFolder();
-}
-
-function openChapterDetail(chapterId) {
-  stopStepAnimation();
-  STATE.selectedChapterId = chapterId;
-  STATE.screen = 'CHAPTER_DETAIL';
-  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
-    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` }
-  ]);
-  renderChapterDetail(ch);
-}
-
-function openQuestionList(chapterId, category) {
-  stopStepAnimation();
-  STATE.selectedChapterId = chapterId;
-  STATE.selectedCategory = category;
-  STATE.screen = 'QUESTION_LIST';
-  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
-    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` },
-    { label: category, action: `openQuestionList(${chapterId}, '${category}')` }
-  ]);
-  renderQuestionList(ch, category);
-}
-
-function openWorkspace(questionId, startStep = 1) {
-  stopStepAnimation();
-  STATE.selectedQuestionId = questionId;
-  STATE.stepIndex = startStep;
-  STATE.recentlyViewed = [questionId, ...STATE.recentlyViewed.filter(id => id !== questionId)].slice(0, 8);
-  safeSet('egd_recent', JSON.stringify(STATE.recentlyViewed));
-  STATE.screen = 'WORKSPACE';
-  const q = getQuestionById(questionId);
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
-    { label: q.chapterName, action: q.chapterId ? `openChapterDetail(${q.chapterId})` : 'openSyllabusFolder()' },
-    { label: `${q.questionId}: ${q.originalNumber}`, action: `openWorkspace('${q.questionId}', 1)` }
-  ]);
-  renderWorkspace(q);
-}
-
-function openPdfViewer(pageNum = 1) {
-  stopStepAnimation();
-  STATE.pdfPage = pageNum;
-  STATE.screen = 'PDF_VIEWER';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: `📄 22-Page Original EGD PDF Viewer (Page ${pageNum} of 22)`, action: `openPdfViewer(${pageNum})` }
-  ]);
-  renderPdfViewer();
-}
-
-function openProgressScreen() {
-  stopStepAnimation();
-  STATE.screen = 'PROGRESS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '📊 MY PROGRESS', action: 'openProgressScreen()' }
-  ]);
-  renderProgressScreen();
-}
-
-function openFavoritesScreen() {
-  stopStepAnimation();
-  STATE.screen = 'FAVORITES';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '⭐ MY FAVORITES', action: 'openFavoritesScreen()' }
-  ]);
-  renderFavoritesScreen();
-}
-
-function openProfileSettings() {
-  stopStepAnimation();
-  STATE.screen = 'SETTINGS';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '👤 STUDENT PROFILE & SETTINGS (Firebase UID)', action: 'openProfileSettings()' }
-  ]);
-  renderProfileSettings();
-}
-
-function openAdminPanel() {
-  stopStepAnimation();
-  STATE.screen = 'ADMIN';
-  setBreadcrumbs([
-    { label: '🏠 Home', action: 'navigateHome()' },
-    { label: '🛠️ PROFESSOR / ADMIN MANAGEMENT PANEL', action: 'openAdminPanel()' }
-  ]);
-  renderAdminPanel();
-}
-
-// ============================================================================
-// SCREEN 1: HOME SCREEN ("What are you looking for?")
-// ============================================================================
-function renderHome() {
-  const view = document.getElementById('appView');
-  const completedCount = Object.keys(STATE.completed).length;
+  const completedCount = (typeof window.getEgdCompletedCount === 'function') ? window.getEgdCompletedCount() : Object.keys(STATE.completed || {}).filter(k => STATE.completed[k] === true).length;
   view.innerHTML = `
     <div class="mob-frame">
       <div class="mob-appbar">
@@ -3710,7 +2789,928 @@ function openAdminPanel() {
 // ============================================================================
 function renderHome() {
   const view = document.getElementById('appView');
-  const completedCount = Object.keys(STATE.completed).length;
+  const completedCount = (typeof window.getEgdCompletedCount === 'function') ? window.getEgdCompletedCount() : Object.keys(STATE.completed || {}).filter(k => STATE.completed[k] === true).length;
+  view.innerHTML = `
+    <div class="mob-frame">
+      <div class="mob-appbar">
+        <button class="mob-appbar-btn" onclick="openStudyHub()" title="Menu">☰</button>
+        <div style="text-align:center;">
+          <div style="font-size:17px;font-weight:900;">EGD Drafting Studio</div>
+          <div style="font-size:11px;color:#DBEAFE;font-weight:600;">Complete Engineering Drawing App</div>
+        </div>
+        <button class="mob-appbar-btn" onclick="openNotificationsScreen()" title="Notifications">🔔</button>
+      </div>
+      <div class="mob-body">
+        <div class="mob-hero-banner">
+          <div>
+            <div style="font-size:18px;font-weight:900;line-height:1.25;">Explore the World<br/>of Engineering Drawing</div>
+            <div style="font-size:12px;color:#BAE6FD;font-weight:700;margin-top:6px;">Learn | Practice | Excel</div>
+          </div>
+          <div style="font-size:46px;">📐</div>
+        </div>
+
+        <div class="mob-2x2">
+          <button class="mob-tile mob-tile-blue" onclick="openAllChapters()">
+            <span style="font-size:34px;">📖</span>
+            <span>Chapter-wise<br/>Drawing</span>
+          </button>
+          <button class="mob-tile mob-tile-green" onclick="openStudyHub()">
+            <span style="font-size:34px;">▶️</span>
+            <span>Step-by-Step<br/>Tutorials</span>
+          </button>
+          <button class="mob-tile mob-tile-orange" onclick="openWorkspace('CH1-Q1', 1)">
+            <span style="font-size:34px;">✏️</span>
+            <span>Drawing<br/>Canvas</span>
+          </button>
+          <button class="mob-tile mob-tile-purple" onclick="openProfileSettings()">
+            <span style="font-size:34px;">👤</span>
+            <span>My Profile</span>
+          </button>
+        </div>
+
+        <div class="mob-ch-row" onclick="openSyllabusFolder()" style="background:#ECFDF5;border-color:#6EE7B7;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span style="font-size:26px;">📗</span>
+            <div>
+              <div style="font-size:14.5px;font-weight:900;color:#065F46;">Complete Syllabus &amp; 22-Page PDF</div>
+              <div style="font-size:12px;color:#047857;font-weight:600;">GTU BE01R00061 • Pages 1–6 Basic Concepts</div>
+            </div>
+          </div>
+          <span style="font-weight:900;color:#059669;font-size:18px;">›</span>
+        </div>
+
+        <div class="mob-ch-row" onclick="openProgressScreen()">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span style="font-size:24px;">📊</span>
+            <div>
+              <div style="font-size:14px;font-weight:800;color:#0F172A;">My Progress (${completedCount}/50 Completed)</div>
+              <div style="font-size:12px;color:#64748B;">7 Chapters • 4 Folders Each • 30-Step Solutions</div>
+            </div>
+          </div>
+          <span style="font-weight:900;color:#0047B3;font-size:18px;">›</span>
+        </div>
+      </div>
+      ${renderBottomNav('HOME')}
+    </div>
+  `;
+}
+
+function openStudyHub() {
+  stopStepAnimation();
+  STATE.screen = 'STUDY_HUB';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' }
+  ]);
+  renderStudyHub();
+}
+
+function openAllChapters() {
+  stopStepAnimation();
+  STATE.screen = 'ALL_CHAPTERS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📘 FOLDER 1: ALL CHAPTERS (Chapters 1–7)', action: 'openAllChapters()' }
+  ]);
+  renderAllChapters();
+}
+
+function openSyllabusFolder() {
+  stopStepAnimation();
+  STATE.screen = 'SYLLABUS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📜 FOLDER 2: SYLLABUS & BASIC CONCEPTS (Pages 1–6)', action: 'openSyllabusFolder()' }
+  ]);
+  renderSyllabusFolder();
+}
+
+function openChapterDetail(chapterId) {
+  stopStepAnimation();
+  STATE.selectedChapterId = chapterId;
+  STATE.screen = 'CHAPTER_DETAIL';
+  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
+    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` }
+  ]);
+  renderChapterDetail(ch);
+}
+
+function openQuestionList(chapterId, category) {
+  stopStepAnimation();
+  STATE.selectedChapterId = chapterId;
+  STATE.selectedCategory = category;
+  STATE.screen = 'QUESTION_LIST';
+  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
+    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` },
+    { label: category, action: `openQuestionList(${chapterId}, '${category}')` }
+  ]);
+  renderQuestionList(ch, category);
+}
+
+function openWorkspace(questionId, startStep = 1) {
+  stopStepAnimation();
+  STATE.selectedQuestionId = questionId;
+  STATE.stepIndex = startStep;
+  STATE.recentlyViewed = [questionId, ...STATE.recentlyViewed.filter(id => id !== questionId)].slice(0, 8);
+  safeSet('egd_recent', JSON.stringify(STATE.recentlyViewed));
+  STATE.screen = 'WORKSPACE';
+  const q = getQuestionById(questionId);
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: q.chapterName, action: q.chapterId ? `openChapterDetail(${q.chapterId})` : 'openSyllabusFolder()' },
+    { label: `${q.questionId}: ${q.originalNumber}`, action: `openWorkspace('${q.questionId}', 1)` }
+  ]);
+  renderWorkspace(q);
+}
+
+function openPdfViewer(pageNum = 1) {
+  stopStepAnimation();
+  STATE.pdfPage = pageNum;
+  STATE.screen = 'PDF_VIEWER';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: `📄 22-Page Original EGD PDF Viewer (Page ${pageNum} of 22)`, action: `openPdfViewer(${pageNum})` }
+  ]);
+  renderPdfViewer();
+}
+
+function openProgressScreen() {
+  stopStepAnimation();
+  STATE.screen = 'PROGRESS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📊 MY PROGRESS', action: 'openProgressScreen()' }
+  ]);
+  renderProgressScreen();
+}
+
+function openFavoritesScreen() {
+  stopStepAnimation();
+  STATE.screen = 'FAVORITES';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '⭐ MY FAVORITES', action: 'openFavoritesScreen()' }
+  ]);
+  renderFavoritesScreen();
+}
+
+function openProfileSettings() {
+  stopStepAnimation();
+  STATE.screen = 'SETTINGS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '👤 STUDENT PROFILE & SETTINGS (Firebase UID)', action: 'openProfileSettings()' }
+  ]);
+  renderProfileSettings();
+}
+
+function openAdminPanel() {
+  stopStepAnimation();
+  STATE.screen = 'ADMIN';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '🛠️ PROFESSOR / ADMIN MANAGEMENT PANEL', action: 'openAdminPanel()' }
+  ]);
+  renderAdminPanel();
+}
+
+// ============================================================================
+// SCREEN 1: HOME SCREEN ("What are you looking for?")
+// ============================================================================
+function renderHome() {
+  const view = document.getElementById('appView');
+  const completedCount = (typeof window.getEgdCompletedCount === 'function') ? window.getEgdCompletedCount() : Object.keys(STATE.completed || {}).filter(k => STATE.completed[k] === true).length;
+  view.innerHTML = `
+    <div class="mob-frame">
+      <div class="mob-appbar">
+        <button class="mob-appbar-btn" onclick="openStudyHub()" title="Menu">☰</button>
+        <div style="text-align:center;">
+          <div style="font-size:17px;font-weight:900;">EGD Drafting Studio</div>
+          <div style="font-size:11px;color:#DBEAFE;font-weight:600;">Complete Engineering Drawing App</div>
+        </div>
+        <button class="mob-appbar-btn" onclick="openNotificationsScreen()" title="Notifications">🔔</button>
+      </div>
+      <div class="mob-body">
+        <div class="mob-hero-banner">
+          <div>
+            <div style="font-size:18px;font-weight:900;line-height:1.25;">Explore the World<br/>of Engineering Drawing</div>
+            <div style="font-size:12px;color:#BAE6FD;font-weight:700;margin-top:6px;">Learn | Practice | Excel</div>
+          </div>
+          <div style="font-size:46px;">📐</div>
+        </div>
+
+        <div class="mob-2x2">
+          <button class="mob-tile mob-tile-blue" onclick="openAllChapters()">
+            <span style="font-size:34px;">📖</span>
+            <span>Chapter-wise<br/>Drawing</span>
+          </button>
+          <button class="mob-tile mob-tile-green" onclick="openStudyHub()">
+            <span style="font-size:34px;">▶️</span>
+            <span>Step-by-Step<br/>Tutorials</span>
+          </button>
+          <button class="mob-tile mob-tile-orange" onclick="openWorkspace('CH1-Q1', 1)">
+            <span style="font-size:34px;">✏️</span>
+            <span>Drawing<br/>Canvas</span>
+          </button>
+          <button class="mob-tile mob-tile-purple" onclick="openProfileSettings()">
+            <span style="font-size:34px;">👤</span>
+            <span>My Profile</span>
+          </button>
+        </div>
+
+        <div class="mob-ch-row" onclick="openSyllabusFolder()" style="background:#ECFDF5;border-color:#6EE7B7;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span style="font-size:26px;">📗</span>
+            <div>
+              <div style="font-size:14.5px;font-weight:900;color:#065F46;">Complete Syllabus &amp; 22-Page PDF</div>
+              <div style="font-size:12px;color:#047857;font-weight:600;">GTU BE01R00061 • Pages 1–6 Basic Concepts</div>
+            </div>
+          </div>
+          <span style="font-weight:900;color:#059669;font-size:18px;">›</span>
+        </div>
+
+        <div class="mob-ch-row" onclick="openProgressScreen()">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span style="font-size:24px;">📊</span>
+            <div>
+              <div style="font-size:14px;font-weight:800;color:#0F172A;">My Progress (${completedCount}/50 Completed)</div>
+              <div style="font-size:12px;color:#64748B;">7 Chapters • 4 Folders Each • 30-Step Solutions</div>
+            </div>
+          </div>
+          <span style="font-weight:900;color:#0047B3;font-size:18px;">›</span>
+        </div>
+      </div>
+      ${renderBottomNav('HOME')}
+    </div>
+  `;
+}
+
+function openStudyHub() {
+  stopStepAnimation();
+  STATE.screen = 'STUDY_HUB';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' }
+  ]);
+  renderStudyHub();
+}
+
+function openAllChapters() {
+  stopStepAnimation();
+  STATE.screen = 'ALL_CHAPTERS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📘 FOLDER 1: ALL CHAPTERS (Chapters 1–7)', action: 'openAllChapters()' }
+  ]);
+  renderAllChapters();
+}
+
+function openSyllabusFolder() {
+  stopStepAnimation();
+  STATE.screen = 'SYLLABUS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📜 FOLDER 2: SYLLABUS & BASIC CONCEPTS (Pages 1–6)', action: 'openSyllabusFolder()' }
+  ]);
+  renderSyllabusFolder();
+}
+
+function openChapterDetail(chapterId) {
+  stopStepAnimation();
+  STATE.selectedChapterId = chapterId;
+  STATE.screen = 'CHAPTER_DETAIL';
+  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
+    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` }
+  ]);
+  renderChapterDetail(ch);
+}
+
+function openQuestionList(chapterId, category) {
+  stopStepAnimation();
+  STATE.selectedChapterId = chapterId;
+  STATE.selectedCategory = category;
+  STATE.screen = 'QUESTION_LIST';
+  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
+    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` },
+    { label: category, action: `openQuestionList(${chapterId}, '${category}')` }
+  ]);
+  renderQuestionList(ch, category);
+}
+
+function openWorkspace(questionId, startStep = 1) {
+  stopStepAnimation();
+  STATE.selectedQuestionId = questionId;
+  STATE.stepIndex = startStep;
+  STATE.recentlyViewed = [questionId, ...STATE.recentlyViewed.filter(id => id !== questionId)].slice(0, 8);
+  safeSet('egd_recent', JSON.stringify(STATE.recentlyViewed));
+  STATE.screen = 'WORKSPACE';
+  const q = getQuestionById(questionId);
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: q.chapterName, action: q.chapterId ? `openChapterDetail(${q.chapterId})` : 'openSyllabusFolder()' },
+    { label: `${q.questionId}: ${q.originalNumber}`, action: `openWorkspace('${q.questionId}', 1)` }
+  ]);
+  renderWorkspace(q);
+}
+
+function openPdfViewer(pageNum = 1) {
+  stopStepAnimation();
+  STATE.pdfPage = pageNum;
+  STATE.screen = 'PDF_VIEWER';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: `📄 22-Page Original EGD PDF Viewer (Page ${pageNum} of 22)`, action: `openPdfViewer(${pageNum})` }
+  ]);
+  renderPdfViewer();
+}
+
+function openProgressScreen() {
+  stopStepAnimation();
+  STATE.screen = 'PROGRESS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📊 MY PROGRESS', action: 'openProgressScreen()' }
+  ]);
+  renderProgressScreen();
+}
+
+function openFavoritesScreen() {
+  stopStepAnimation();
+  STATE.screen = 'FAVORITES';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '⭐ MY FAVORITES', action: 'openFavoritesScreen()' }
+  ]);
+  renderFavoritesScreen();
+}
+
+function openProfileSettings() {
+  stopStepAnimation();
+  STATE.screen = 'SETTINGS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '👤 STUDENT PROFILE & SETTINGS (Firebase UID)', action: 'openProfileSettings()' }
+  ]);
+  renderProfileSettings();
+}
+
+function openAdminPanel() {
+  stopStepAnimation();
+  STATE.screen = 'ADMIN';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '🛠️ PROFESSOR / ADMIN MANAGEMENT PANEL', action: 'openAdminPanel()' }
+  ]);
+  renderAdminPanel();
+}
+
+// ============================================================================
+// SCREEN 1: HOME SCREEN ("What are you looking for?")
+// ============================================================================
+function renderHome() {
+  const allQs = getAllQuestions();
+  const completedCount = Object.keys(STATE.completed).filter(k => STATE.completed[k]).length;
+  const favCount = Object.keys(STATE.favorites).filter(k => STATE.favorites[k]).length;
+  const pct = Math.round((completedCount / allQs.length) * 100);
+
+  const view = document.getElementById('appView');
+  view.innerHTML = `
+
+    <!-- PHOTO 1 (RED 1): Exact Visual Dashboard Appearing Right After Login / Sign-Up -->
+    <div class="photo-app-shell" style="margin-bottom:24px;">
+      <div class="photo-top-bar">
+        <button class="photo-top-icon-btn" onclick="openStudyHub()" title="Menu">☰</button>
+        <div class="photo-top-title-center">
+          <div class="photo-egd-glow">EGD</div>
+          <div class="photo-egd-sub">Engineering Graphics &amp; Design</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="photo-top-icon-btn" onclick="document.getElementById('globalSearchInput').focus()" title="Search">🔍</button>
+          <button class="photo-top-icon-btn" onclick="openAuthScreen('LOGIN')" title="Account / Login">🔔</button>
+        </div>
+      </div>
+
+      <div class="photo-hero-banner-1">
+        <svg width="76" height="84" viewBox="0 0 80 90" fill="none" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+          <circle cx="40" cy="18" r="8" fill="#1E293B" stroke="#475569" stroke-width="3"/>
+          <rect x="37" y="4" width="6" height="8" rx="2" fill="#334155"/>
+          <path d="M36 24L14 82L20 84L40 28" fill="#94A3B8" stroke="#1E293B" stroke-width="2"/>
+          <path d="M44 24L66 82L60 84L40 28" fill="#CBD5E1" stroke="#1E293B" stroke-width="2"/>
+          <line x1="22" y1="54" x2="58" y2="54" stroke="#475569" stroke-width="3"/>
+        </svg>
+        <div class="photo-what-title">
+          What are you<br/>looking for?
+          <div class="photo-yellow-swish"></div>
+        </div>
+      </div>
+
+      <!-- Main EGD Study Hub Card (Clicks to Photo 2!) -->
+      <div class="photo-primary-hub-btn" onclick="openStudyHub()">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div style="font-size:44px;line-height:1;filter:drop-shadow(0 4px 6px rgba(0,0,0,0.25));">📁</div>
+          <div>
+            <div style="font-size:23px;font-weight:900;letter-spacing:-0.3px;">EGD Study Hub</div>
+            <div style="font-size:13px;color:#DBEAFE;font-weight:600;">Your Complete Learning Center</div>
+          </div>
+        </div>
+        <div class="photo-chevron-circle">›</div>
+      </div>
+
+      <!-- 2x2 Colorful Glossy Grid (My Favorites, My Progress, Download PDF, Settings) -->
+      <div class="photo-2x2-grid">
+        <div class="photo-tile-card photo-tile-purple" onclick="openFavoritesScreen()">
+          <div style="font-size:34px;">📖</div>
+          <div class="photo-tile-label">My Favorites</div>
+        </div>
+        <div class="photo-tile-card photo-tile-green" onclick="openProgressScreen()">
+          <div style="font-size:34px;">✅</div>
+          <div class="photo-tile-label">My Progress</div>
+        </div>
+        <div class="photo-tile-card photo-tile-orange" onclick="openPdfViewer(1)">
+          <div style="font-size:34px;">⬇️</div>
+          <div class="photo-tile-label">Download<br/>PDF</div>
+        </div>
+        <div class="photo-tile-card photo-tile-teal" onclick="openProfileSettings()">
+          <div style="font-size:34px;">⚙️</div>
+          <div class="photo-tile-label">Settings</div>
+        </div>
+      </div>
+
+      <div class="photo-bottom-motto">
+        Learn • Practice • Excel
+        <div class="photo-yellow-swish" style="width:210px;"></div>
+      </div>
+    </div>
+
+    <div class="hero-card">
+      <div>
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#BAE6FD;margin-bottom:4px;">
+          GTU BE01R00061 • GEC RAJKOT OFFICIAL LAB MANUAL • PACKAGE: com.egd360.app
+        </div>
+        <h1 class="hero-title">What are you looking for?</h1>
+        <p class="hero-sub">
+          Welcome back, <strong>${STATE.user.name}</strong>! Access all 7 EGD chapters, the complete 22-page original GTU lab manual PDF, real millimetre-grid CAD drawing board, and 30-step animated geometric constructions.
+        </p>
+      </div>
+      <div class="hero-stats">
+        <div class="stat-box">
+          <div class="stat-num">22</div>
+          <div class="stat-lbl">PDF Pages</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num">${allQs.length}</div>
+          <div class="stat-lbl">Total Items</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num">${completedCount}/${allQs.length}</div>
+          <div class="stat-lbl">Completed (${pct}%)</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num">${favCount}</div>
+          <div class="stat-lbl">Favorites</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="folder-grid">
+      <!-- 1. EGD STUDY HUB -->
+      <div class="folder-card" style="--card-accent:#1D4ED8; --card-bg:#DBEAFE;" onclick="openStudyHub()">
+        <div>
+          <div class="folder-icon-row">
+            <div class="folder-icon">📐</div>
+            <span class="folder-badge">2 Main Folders</span>
+          </div>
+          <div class="folder-title">EGD STUDY HUB</div>
+          <div class="folder-desc">
+            Open <strong>FOLDER 1: ALL CHAPTERS</strong> (Chapters 1–7 with Sheet, Assignment &amp; PYQ folders) and <strong>FOLDER 2: SYLLABUS</strong> (Official GTU Syllabus &amp; Basic Concepts).
+          </div>
+        </div>
+        <div class="folder-footer">
+          <span>ALL CHAPTERS + SYLLABUS</span>
+          <span>Open Folder →</span>
+        </div>
+      </div>
+
+      <!-- 2. MY PROGRESS -->
+      <div class="folder-card" style="--card-accent:#059669; --card-bg:#D1FAE5;" onclick="openProgressScreen()">
+        <div>
+          <div class="folder-icon-row">
+            <div class="folder-icon">📊</div>
+            <span class="folder-badge">${pct}% Done</span>
+          </div>
+          <div class="folder-title">MY PROGRESS</div>
+          <div class="folder-desc">
+            Track chapter-wise completion across Scales, Curves, Projections of Lines, Planes, Solids, Orthographic Projections, and AutoCAD.
+          </div>
+        </div>
+        <div class="folder-footer">
+          <span>${completedCount} of ${allQs.length} Completed</span>
+          <span>View Analytics →</span>
+        </div>
+      </div>
+
+      <!-- 3. MY FAVORITES -->
+      <div class="folder-card" style="--card-accent:#D97706; --card-bg:#FEF3C7;" onclick="openFavoritesScreen()">
+        <div>
+          <div class="folder-icon-row">
+            <div class="folder-icon">⭐</div>
+            <span class="folder-badge">${favCount} Saved</span>
+          </div>
+          <div class="folder-title">MY FAVORITES</div>
+          <div class="folder-desc">
+            Quickly jump to your bookmarked Sheet Questions, Assignment Problems, and saved interactive CAD drawings synced to Firestore.
+          </div>
+        </div>
+        <div class="folder-footer">
+          <span>Bookmarked Problems</span>
+          <span>Open Favorites →</span>
+        </div>
+      </div>
+
+      <!-- 4. SETTINGS -->
+      <div class="folder-card" style="--card-accent:#7C3AED; --card-bg:#EDE9FE;" onclick="openProfileSettings()">
+        <div>
+          <div class="folder-icon-row">
+            <div class="folder-icon">⚙️</div>
+            <span class="folder-badge">UID &amp; Sync</span>
+          </div>
+          <div class="folder-title">SETTINGS</div>
+          <div class="folder-desc">
+            View and copy your dynamic <strong>Firebase UID</strong>, configure CAD grid snap defaults, bilingual mode (English + Gujarati), and Firestore security rules.
+          </div>
+        </div>
+        <div class="folder-footer">
+          <span>UID: ${STATE.user.uid.slice(0, 14)}…</span>
+          <span>Configure →</span>
+        </div>
+      </div>
+
+      <!-- 5. STUDENT PROFILE -->
+      <div class="folder-card" style="--card-accent:#0284C7; --card-bg:#E0F2FE;" onclick="openProfileSettings()">
+        <div>
+          <div class="folder-icon-row">
+            <div class="folder-icon">🎓</div>
+            <span class="folder-badge">Verified Student</span>
+          </div>
+          <div class="folder-title">STUDENT PROFILE</div>
+          <div class="folder-desc">
+            <strong>${STATE.user.name}</strong> (${STATE.user.email}) • ${STATE.user.college} • ${STATE.user.semester}.
+          </div>
+        </div>
+        <div class="folder-footer">
+          <span>Firebase Auth Active</span>
+          <span>Manage Profile →</span>
+        </div>
+      </div>
+
+      <!-- 6. 22-PAGE PDF MANUAL & ADMIN -->
+      <div class="folder-card" style="--card-accent:#E11D48; --card-bg:#FFE4E6;" onclick="openPdfViewer(1)">
+        <div>
+          <div class="folder-icon-row">
+            <div class="folder-icon">📄</div>
+            <span class="folder-badge">Pages 1–22</span>
+          </div>
+          <div class="folder-title">ORIGINAL 22-PAGE EGD PDF</div>
+          <div class="folder-desc">
+            Inspect every page of your uploaded GTU EGD Lab Manual (Pages 1–22) with verbatim questions, diagrams, dimensions, and page-to-canvas links.
+          </div>
+        </div>
+        <div class="folder-footer">
+          <span>100% Verbatim Verified</span>
+          <span>Open PDF Viewer →</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;background:linear-gradient(90deg,#EFF6FF,#F0FDF4);border-color:#93C5FD;">
+      <div>
+        <div style="font-size:15px;font-weight:800;color:#1E3A8A;">📐 Resume Last Saved Drawing &amp; Quick PDF Download</div>
+        <div style="font-size:12.5px;color:var(--text-muted);">
+          Last active drawing: <strong>${STATE.lastSavedQuestionId}</strong> • Recently viewed: ${STATE.recentlyViewed.slice(0, 4).join(', ')} • Motto: <em>Learn • Practice • Excel</em>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-emerald" onclick="resumeLastSavedDrawing()">▶ Resume Last Saved Drawing</button>
+        <button class="btn btn-amber" onclick="openPdfViewer(1)">⬇ Download PDF Manual</button>
+        <button class="btn btn-outline" onclick="openAdminPanel()">Open Professor Panel</button>
+        <button class="btn btn-primary" onclick="openWorkspace('CH1-Q1', 1)">Launch Interactive CAD Board →</button>
+      </div>
+    </div>
+  `;
+}
+
+// ============================================================================
+// SCREEN 2: EGD STUDY HUB (STRICTLY TWO MAIN FOLDERS: ALL CHAPTERS & SYLLABUS)
+// ============================================================================
+function renderStudyHub() {
+  const view = document.getElementById('appView');
+  view.innerHTML = `
+    <!-- PHOTO 2 (RED 2): EGD Study Hub Screen (Opens when clicking EGD Study Hub on Photo 1) -->
+    <div class="photo-app-shell" style="margin-bottom:24px;">
+      <div class="photo-top-bar">
+        <button class="photo-top-icon-btn" onclick="navigateHome()" title="Back to Home">←</button>
+        <div style="font-size:20px;font-weight:900;">EGD Study Hub</div>
+        <button class="photo-top-icon-btn" onclick="navigateHome()" title="Home">🏠</button>
+      </div>
+
+      <div class="photo-wave-banner-2">
+        <div style="font-size:46px;line-height:1;">📖</div>
+        <div>
+          <div style="font-size:22px;font-weight:900;">EGD Study Hub</div>
+          <div style="font-size:13px;color:#BAE6FD;font-weight:600;">Explore Chapters &amp; Syllabus</div>
+        </div>
+      </div>
+
+      <!-- Folder 1: All Chapters (Clicks to Photo 3!) -->
+      <div class="photo-folder-row-card" onclick="openAllChapters()">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div style="font-size:42px;line-height:1;">📁</div>
+          <div>
+            <div style="font-size:20px;font-weight:900;color:#0F296B;">All Chapters</div>
+            <div style="font-size:13.5px;color:#1E3A8A;font-weight:600;">Chapter 1 to 7</div>
+          </div>
+        </div>
+        <div class="photo-chevron-circle" style="background:#0052CC;">›</div>
+      </div>
+
+      <!-- Folder 2: Syllabus (Clicks to Photo 4! Strictly Outside All Chapters) -->
+      <div class="photo-folder-row-card" onclick="openSyllabusFolder()">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <div style="font-size:42px;line-height:1;">🗂️</div>
+          <div>
+            <div style="font-size:20px;font-weight:900;color:#0F296B;">Syllabus</div>
+            <div style="font-size:13.5px;color:#1E3A8A;font-weight:600;">Complete Syllabus</div>
+          </div>
+        </div>
+        <div class="photo-chevron-circle" style="background:#0052CC;">›</div>
+      </div>
+
+      <!-- What's Inside Box -->
+      <div class="photo-whats-inside-card">
+        <div style="font-size:18px;font-weight:900;color:#0F296B;margin-bottom:10px;display:flex;align-items:center;gap:8px;">
+          <span style="font-size:22px;">⭐</span> What's Inside?
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:14.5px;font-weight:700;color:#0F296B;">
+          <div>✅ All Chapters with Questions</div>
+          <div>✅ Syllabus Details</div>
+          <div>✅ Previous Year Questions</div>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="hero-card">
+      <div>
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#BAE6FD;margin-bottom:4px;">
+          EGD STUDY HUB • STRICT TWO-FOLDER ARCHITECTURE
+        </div>
+        <h1 class="hero-title">EGD STUDY HUB</h1>
+        <p class="hero-sub">
+          Select <strong>FOLDER 1: ALL CHAPTERS</strong> for Chapters 1–7 problem sets (Sheet Questions, Assignment Questions, and PYQ) or <strong>FOLDER 2: SYLLABUS</strong> (kept strictly outside All Chapters) for the official GTU syllabus and Pages 1–6 Basic Concepts.
+        </p>
+      </div>
+    </div>
+
+    <div class="folder-grid" style="grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));">
+      <!-- FOLDER 1: ALL CHAPTERS -->
+      <div class="folder-card" style="--card-accent:#1D4ED8; --card-bg:#DBEAFE; min-height:240px;" onclick="openAllChapters()">
+        <div>
+          <div class="folder-icon-row">
+            <div class="folder-icon" style="width:60px;height:60px;font-size:28px;">📘</div>
+            <span class="folder-badge">FOLDER 1 • 7 CHAPTERS</span>
+          </div>
+          <div class="folder-title" style="font-size:22px;">FOLDER 1: ALL CHAPTERS</div>
+          <div class="folder-desc" style="font-size:13.5px;">
+            Contains all <strong>7 Official EGD Chapters</strong> (Pages 7–22):<br/>
+            1. Scales • 2. Curves • 3. Projection of Straight Lines • 4. Projection of Planes • 5. Projection of Solids • 6. Orthographic Projection • 7. AutoCAD.<br/>
+            Each chapter includes <strong>SHEET QUESTIONS</strong>, <strong>ASSIGNMENT QUESTIONS</strong>, and <strong>PYQ</strong> folders.
+          </div>
+        </div>
+        <div class="folder-footer" style="font-size:13.5px;">
+          <span>44 Chapter Questions (20 Sheet + 24 Assignment)</span>
+          <span>Open All 7 Chapters →</span>
+        </div>
+      </div>
+
+      <!-- What's Inside Card matching reference screenshot -->
+      <div class="folder-card" style="--card-accent:#D97706; --card-bg:#FEF3C7; min-height:240px;" onclick="openAllChapters()">
+        <div>
+          <div class="folder-icon-row">
+            <div class="folder-icon" style="width:60px;height:60px;font-size:28px;">⭐</div>
+            <span class="folder-badge">EGD DRAFTING STUDIO v2.4.0</span>
+          </div>
+          <div class="folder-title" style="font-size:22px;">What's Inside?</div>
+          <div class="folder-desc" style="font-size:14px;line-height:1.8;color:#0F172A;">
+            ✅ <strong>All Chapters with Questions</strong> (24 Sheet + 24 Assignment)<br/>
+            ✅ <strong>Syllabus Details</strong> (GTU BE01R00061 + Pages 1–6 Basic Concepts)<br/>
+            ✅ <strong>Previous Year Questions</strong> (Verified Exam Archive)<br/>
+            ✅ <strong>30-Step Mathematical CAD Solutions</strong> (Zero Video Dependency)
+          </div>
+        </div>
+        <div class="folder-footer" style="font-size:13.5px;">
+          <span>Learn • Practice • Excel</span>
+          <span>Explore Chapters 1–7 →</span>
+        </div>
+      </div>
+      <!-- FOLDER 2: SYLLABUS (Strictly outside ALL CHAPTERS) -->
+      <div class="folder-card" style="--card-accent:#059669; --card-bg:#D1FAE5; min-height:240px;" onclick="openSyllabusFolder()">
+        <div>
+          <div class="folder-icon-row">
+            <div class="folder-icon" style="width:60px;height:60px;font-size:28px;">📜</div>
+            <span class="folder-badge">FOLDER 2 • OUTSIDE ALL CHAPTERS</span>
+          </div>
+          <div class="folder-title" style="font-size:22px;">FOLDER 2: SYLLABUS</div>
+          <div class="folder-desc" style="font-size:13.5px;">
+            Official <strong>GTU BE01R00061 Engineering Graphics &amp; Design Syllabus</strong>, unit-wise topics, chapter-wise mapping, plus <strong>Pages 1–6 Basic Concepts &amp; Sheet 1</strong> (Lines, Lettering, Title Block 185×65 mm, Dimensioning, Bisectors, Equal Divisions &amp; Universal Polygon) and <strong>Pages 10–11 Curve Theory</strong>.
+          </div>
+        </div>
+        <div class="folder-footer" style="font-size:13.5px;">
+          <span>Complete Syllabus + 6 Basic Concepts &amp; Sheet 1 Items</span>
+          <span>Open Official Syllabus →</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ============================================================================
+// SCREEN 3: ALL CHAPTERS SCREEN (7 CHAPTER CARDS)
+// ============================================================================
+function renderAllChapters() {
+  document.getElementById('appView').innerHTML = `
+    <div class="mob-frame">
+      <div class="mob-appbar">
+        <button class="mob-appbar-btn" onclick="navigateHome()">←</button>
+        <div style="font-size:18px;font-weight:900;">Chapters</div>
+        <button class="mob-appbar-btn" onclick="document.getElementById('globalSearchInput').focus()">🔍</button>
+      </div>
+      <div class="mob-body">
+        ${EGD_DATA.chapters.map(ch => `
+          <div class="mob-ch-row" onclick="openChapterDetail(${ch.id})">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div class="mob-ch-num">${ch.id}</div>
+              <div>
+                <div style="font-size:14.5px;font-weight:800;color:#0F172A;">${ch.title}</div>
+                <div style="font-size:11.5px;color:#64748B;font-weight:600;">Sheet • Assignment • PYQ • Theory (30 Steps)</div>
+              </div>
+            </div>
+            <span style="font-weight:900;color:#0047B3;font-size:18px;">›</span>
+          </div>
+        `).join('')}
+
+        <div class="mob-ch-row" onclick="openSyllabusFolder()" style="background:#ECFDF5;border-color:#6EE7B7;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="mob-ch-num" style="background:#059669;">S</div>
+            <div>
+              <div style="font-size:14.5px;font-weight:800;color:#065F46;">Syllabus (Complete Syllabus PDF)</div>
+              <div style="font-size:11.5px;color:#047857;font-weight:600;">Outside All Chapters • GTU BE01R00061</div>
+            </div>
+          </div>
+          <span style="font-weight:900;color:#059669;font-size:18px;">›</span>
+        </div>
+      </div>
+      ${renderBottomNav('PRACTICE')}
+    </div>
+  `;
+}
+
+function openSyllabusFolder() {
+  stopStepAnimation();
+  STATE.screen = 'SYLLABUS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📜 FOLDER 2: SYLLABUS & BASIC CONCEPTS (Pages 1–6)', action: 'openSyllabusFolder()' }
+  ]);
+  renderSyllabusFolder();
+}
+
+function openChapterDetail(chapterId) {
+  stopStepAnimation();
+  STATE.selectedChapterId = chapterId;
+  STATE.screen = 'CHAPTER_DETAIL';
+  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
+    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` }
+  ]);
+  renderChapterDetail(ch);
+}
+
+function openQuestionList(chapterId, category) {
+  stopStepAnimation();
+  STATE.selectedChapterId = chapterId;
+  STATE.selectedCategory = category;
+  STATE.screen = 'QUESTION_LIST';
+  const ch = EGD_DATA.chapters.find(c => c.id === chapterId);
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' },
+    { label: ch ? ch.title : `Chapter ${chapterId}`, action: `openChapterDetail(${chapterId})` },
+    { label: category, action: `openQuestionList(${chapterId}, '${category}')` }
+  ]);
+  renderQuestionList(ch, category);
+}
+
+function openWorkspace(questionId, startStep = 1) {
+  stopStepAnimation();
+  STATE.selectedQuestionId = questionId;
+  STATE.stepIndex = startStep;
+  STATE.recentlyViewed = [questionId, ...STATE.recentlyViewed.filter(id => id !== questionId)].slice(0, 8);
+  safeSet('egd_recent', JSON.stringify(STATE.recentlyViewed));
+  STATE.screen = 'WORKSPACE';
+  const q = getQuestionById(questionId);
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📂 EGD STUDY HUB', action: 'openStudyHub()' },
+    { label: q.chapterName, action: q.chapterId ? `openChapterDetail(${q.chapterId})` : 'openSyllabusFolder()' },
+    { label: `${q.questionId}: ${q.originalNumber}`, action: `openWorkspace('${q.questionId}', 1)` }
+  ]);
+  renderWorkspace(q);
+}
+
+function openPdfViewer(pageNum = 1) {
+  stopStepAnimation();
+  STATE.pdfPage = pageNum;
+  STATE.screen = 'PDF_VIEWER';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: `📄 22-Page Original EGD PDF Viewer (Page ${pageNum} of 22)`, action: `openPdfViewer(${pageNum})` }
+  ]);
+  renderPdfViewer();
+}
+
+function openProgressScreen() {
+  stopStepAnimation();
+  STATE.screen = 'PROGRESS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '📊 MY PROGRESS', action: 'openProgressScreen()' }
+  ]);
+  renderProgressScreen();
+}
+
+function openFavoritesScreen() {
+  stopStepAnimation();
+  STATE.screen = 'FAVORITES';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '⭐ MY FAVORITES', action: 'openFavoritesScreen()' }
+  ]);
+  renderFavoritesScreen();
+}
+
+function openProfileSettings() {
+  stopStepAnimation();
+  STATE.screen = 'SETTINGS';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '👤 STUDENT PROFILE & SETTINGS (Firebase UID)', action: 'openProfileSettings()' }
+  ]);
+  renderProfileSettings();
+}
+
+function openAdminPanel() {
+  stopStepAnimation();
+  STATE.screen = 'ADMIN';
+  setBreadcrumbs([
+    { label: '🏠 Home', action: 'navigateHome()' },
+    { label: '🛠️ PROFESSOR / ADMIN MANAGEMENT PANEL', action: 'openAdminPanel()' }
+  ]);
+  renderAdminPanel();
+}
+
+// ============================================================================
+// SCREEN 1: HOME SCREEN ("What are you looking for?")
+// ============================================================================
+function renderHome() {
+  const view = document.getElementById('appView');
+  const completedCount = (typeof window.getEgdCompletedCount === 'function') ? window.getEgdCompletedCount() : Object.keys(STATE.completed || {}).filter(k => STATE.completed[k] === true).length;
   view.innerHTML = `
     <div class="mob-frame">
       <div class="mob-appbar">
@@ -4738,16 +4738,7 @@ function renderSyllabusFolder() {
         <div style="font-size:20px;font-weight:900;">Syllabus</div>
         <button class="photo-top-icon-btn" onclick="navigateHome()" title="Home">🏠</button>
       </div>
-      <div class="photo-4-green-syllabus-card" onclick="openPdfViewer(1)">
-        <div style="display:flex;align-items:center;gap:14px;">
-          <div style="font-size:40px;line-height:1;">📗</div>
-          <div>
-            <div style="font-size:20px;font-weight:900;color:#0F296B;">Syllabus</div>
-            <div style="font-size:14px;color:#14532D;font-weight:700;">Complete Syllabus PDF</div>
-          </div>
-        </div>
-        <div class="photo-chevron-circle" style="background:#15803D;">›</div>
-      </div>
+      <!-- Default green Syllabus placeholder card removed in v3.6.0 -->
     </div>
 <div style="font-size:12px;font-weight:700;color:#BAE6FD;">FOLDER 2: SYLLABUS • KEPT STRICTLY OUTSIDE ALL CHAPTERS</div>
         <h2 class="hero-title">Official GTU EGD Syllabus &amp; Pages 1–6 Basic Concepts</h2>
@@ -6353,6 +6344,7 @@ function renderAdminPanel() {
               </select>
               <select id="notifChInp" class="search-input" style="width:100%;">
                 ${EGD_DATA.chapters.map(c => `<option value="${c.id}">Deep-Link: ${c.shortTitle || c.title}</option>`).join('')}
+                <option value="8">Deep-Link: Chapter 8 – Syllabus</option>
               </select>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;"><select id="notifPlatformInp" class="search-input" style="width:100%;"><option value="both">Platform: Android + Website</option><option value="android">Platform: Android Only</option><option value="web">Platform: Website Only</option></select><select id="notifAudienceInp" class="search-input" style="width:100%;"><option value="all">Audience: All Students</option><option value="individual">Audience: Individual UID</option><option value="topic">Audience: Topic Subscribers</option></select></div><button class="btn btn-emerald" style="width:100%;justify-content:center;padding:10px;" onclick="if(confirm('Confirm sending this FCM push notification?')) sendDeveloperPushNotification()">
@@ -7559,6 +7551,7 @@ function renderAdminPanel() {
               </select>
               <select id="notifChInp" class="search-input" style="width:100%;">
                 ${EGD_DATA.chapters.map(c => `<option value="${c.id}">Deep-Link: ${c.shortTitle || c.title}</option>`).join('')}
+                <option value="8">Deep-Link: Chapter 8 – Syllabus</option>
               </select>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;"><select id="notifPlatformInp" class="search-input" style="width:100%;"><option value="both">Platform: Android + Website</option><option value="android">Platform: Android Only</option><option value="web">Platform: Website Only</option></select><select id="notifAudienceInp" class="search-input" style="width:100%;"><option value="all">Audience: All Students</option><option value="individual">Audience: Individual UID</option><option value="topic">Audience: Topic Subscribers</option></select></div><button class="btn btn-emerald" style="width:100%;justify-content:center;padding:10px;" onclick="if(confirm('Confirm sending this FCM push notification?')) sendDeveloperPushNotification()">
@@ -8635,6 +8628,7 @@ function renderAdminPanel() {
               </select>
               <select id="notifChInp" class="search-input" style="width:100%;">
                 ${EGD_DATA.chapters.map(c => `<option value="${c.id}">Deep-Link: ${c.shortTitle || c.title}</option>`).join('')}
+                <option value="8">Deep-Link: Chapter 8 – Syllabus</option>
               </select>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;"><select id="notifPlatformInp" class="search-input" style="width:100%;"><option value="both">Platform: Android + Website</option><option value="android">Platform: Android Only</option><option value="web">Platform: Website Only</option></select><select id="notifAudienceInp" class="search-input" style="width:100%;"><option value="all">Audience: All Students</option><option value="individual">Audience: Individual UID</option><option value="topic">Audience: Topic Subscribers</option></select></div><button class="btn btn-emerald" style="width:100%;justify-content:center;padding:10px;" onclick="if(confirm('Confirm sending this FCM push notification?')) sendDeveloperPushNotification()">
@@ -9581,6 +9575,7 @@ function renderAdminPanel() {
               </select>
               <select id="notifChInp" class="search-input" style="width:100%;">
                 ${EGD_DATA.chapters.map(c => `<option value="${c.id}">Deep-Link: ${c.shortTitle || c.title}</option>`).join('')}
+                <option value="8">Deep-Link: Chapter 8 – Syllabus</option>
               </select>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;"><select id="notifPlatformInp" class="search-input" style="width:100%;"><option value="both">Platform: Android + Website</option><option value="android">Platform: Android Only</option><option value="web">Platform: Website Only</option></select><select id="notifAudienceInp" class="search-input" style="width:100%;"><option value="all">Audience: All Students</option><option value="individual">Audience: Individual UID</option><option value="topic">Audience: Topic Subscribers</option></select></div><button class="btn btn-emerald" style="width:100%;justify-content:center;padding:10px;" onclick="if(confirm('Confirm sending this FCM push notification?')) sendDeveloperPushNotification()">
@@ -10567,7 +10562,7 @@ function openSettingsScreen() {
 
 function renderHome() {
   const view = document.getElementById('appView');
-  const completedCount = Object.keys(STATE.completed).length;
+  const completedCount = (typeof window.getEgdCompletedCount === 'function') ? window.getEgdCompletedCount() : Object.keys(STATE.completed || {}).filter(k => STATE.completed[k] === true).length;
   view.innerHTML = `
     <div class="mob-frame">
       <div class="mob-appbar">
@@ -11159,6 +11154,7 @@ function renderAdminPanel() {
               </select>
               <select id="notifChInp" class="search-input" style="width:100%;">
                 ${EGD_DATA.chapters.map(c => `<option value="${c.id}">Deep-Link: ${c.shortTitle || c.title}</option>`).join('')}
+                <option value="8">Deep-Link: Chapter 8 – Syllabus</option>
               </select>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;"><select id="notifPlatformInp" class="search-input" style="width:100%;"><option value="both">Platform: Android + Website</option><option value="android">Platform: Android Only</option><option value="web">Platform: Website Only</option></select><select id="notifAudienceInp" class="search-input" style="width:100%;"><option value="all">Audience: All Students</option><option value="individual">Audience: Individual UID</option><option value="topic">Audience: Topic Subscribers</option></select></div><button class="btn btn-emerald" style="width:100%;justify-content:center;padding:10px;" onclick="if(confirm('Confirm sending this FCM push notification?')) sendDeveloperPushNotification()">
@@ -17698,8 +17694,11 @@ window.handleAndroidBackPress = function() {
 
     // ---- 2. DASHBOARD (Ref Image 2) ----
     renderHome() {
-      const completed = ((STATE && STATE.completedQuestions) || []).length;
-      const pct = Math.min(100, Math.round((completed / 50) * 100) || 14);
+      const completed = (typeof window.getEgdCompletedCount === 'function')
+        ? window.getEgdCompletedCount()
+        : Object.keys((STATE && STATE.completed) || {}).filter(k => STATE.completed[k] === true).length;
+      const totalReq = (typeof window.getEgdTotalActivities === 'function') ? window.getEgdTotalActivities() : 50;
+      const pct = totalReq > 0 ? Math.min(100, Math.round((completed / totalReq) * 100)) : 0;
       const circ = 2 * Math.PI * 44;
       const offset = circ - (pct / 100) * circ;
 
@@ -17844,14 +17843,6 @@ window.handleAndroidBackPress = function() {
           <div style="font-size:14px;color:#FACC15;font-weight:700;">Engineering Graphics &amp; Design (GTU BE01R00061)</div>
         </div>
 
-        <div class="egdw-panel" style="text-align:center;margin-bottom:16px;">
-          <div style="font-size:52px;margin-bottom:8px;">📘</div>
-          <button onclick="openPdfViewer(1)" style="background:linear-gradient(135deg,#002B7F,#2563EB);color:#fff;border:none;border-radius:99px;padding:12px 32px;font-size:18px;font-weight:900;cursor:pointer;box-shadow:0 8px 22px rgba(37,99,235,0.35);">
-            Open Complete Syllabus PDF ›
-          </button>
-          <p style="font-size:13px;color:#475569;margin-top:10px;font-style:italic;">Complete Syllabus as per GTU Curriculum (w.e.f. 2025–26)</p>
-        </div>
-
         ${sylItems.length ? `
           <div class="egdw-panel" style="margin-bottom:16px;border-color:#2563EB;">
             <strong style="color:#1D4ED8;font-size:14px;display:block;margin-bottom:10px;">📂 Published Syllabus PDFs (${sylItems.length})</strong>
@@ -17865,7 +17856,11 @@ window.handleAndroidBackPress = function() {
               </div>
             `).join('')}
           </div>
-        ` : ''}
+        ` : `
+          <div class="egdw-panel" style="margin-bottom:16px;text-align:center;border-color:#CBD5E1;">
+            <div style="font-size:13.5px;font-weight:800;color:#475569;">📘 No additional Syllabus PDFs published yet.</div>
+          </div>
+        `}
 
         <div class="egdw-panel">
           <strong style="color:#002875;font-size:15px;display:block;margin-bottom:12px;">📋 Chapter-Wise GTU BE01R00061 Units</strong>
@@ -19170,6 +19165,228 @@ window.handleAndroidBackPress = function() {
   window.openChapterPyqBank = function(unitId) {
     window.openChapterThreeFolders(unitId, 'PYQ');
   };
+})();
+</script>
+
+
+<script id="egdV360CrossPlatformFixes">
+(function initEgdV360CrossPlatformFixes() {
+  if (window.__egdV360CrossPlatformLoaded) return;
+  window.__egdV360CrossPlatformLoaded = true;
+
+  const LEGACY_SEED_KEYS = new Set(['CH1-Q1', 'CH2-Q3', 'CH3-Q2']);
+  const DUMMY_UIDS = new Set(['', 'guest', 'K8xMp2Qv9LzR4wN7tY1cB3fH6jD0']);
+
+  function getActiveUid() {
+    try {
+      const uid = (window.STATE && window.STATE.user && window.STATE.user.uid) || '';
+      if (!uid || DUMMY_UIDS.has(uid) || String(uid).startsWith('guest')) return '';
+      return String(uid).trim();
+    } catch (e) { return ''; }
+  }
+
+  function progressStorageKey(uid) {
+    return uid ? ('egd_completed_uid_' + uid) : '';
+  }
+
+  function sanitizeCompletedMap(obj) {
+    const clean = {};
+    if (!obj || typeof obj !== 'object') return clean;
+    for (const [k, v] of Object.entries(obj)) {
+      if (v === true || (v && typeof v === 'object' && v.completed === true)) {
+        clean[k] = true;
+      }
+    }
+    return clean;
+  }
+
+  function isLegacyHardcodedSeed(obj) {
+    if (!obj || typeof obj !== 'object') return false;
+    const keys = Object.keys(obj).filter(k => obj[k] === true);
+    return keys.length === 3 && keys.every(k => LEGACY_SEED_KEYS.has(k));
+  }
+
+  window.getEgdTotalActivities = function() {
+    try {
+      if (typeof window.getAllQuestions === 'function') {
+        const list = window.getAllQuestions();
+        if (Array.isArray(list) && list.length > 0) return list.length;
+      }
+    } catch (e) {}
+    return 50;
+  };
+
+  window.getEgdCompletedCount = function() {
+    try {
+      const map = (window.STATE && window.STATE.completed) || {};
+      return Object.keys(map).filter(k => map[k] === true).length;
+    } catch (e) { return 0; }
+  };
+
+  window.getEgdProgressPercent = function() {
+    const total = window.getEgdTotalActivities();
+    if (!total || total <= 0) return 0;
+    const done = window.getEgdCompletedCount();
+    return Math.min(100, Math.max(0, Math.round((done / total) * 100)));
+  };
+
+  window.loadUidScopedProgress = function(uid) {
+    if (!window.STATE) return {};
+    if (!uid || DUMMY_UIDS.has(uid)) {
+      window.STATE.completed = {};
+      return window.STATE.completed;
+    }
+    const key = progressStorageKey(uid);
+    let localMap = {};
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        localMap = sanitizeCompletedMap(JSON.parse(raw));
+      }
+    } catch (e) { localMap = {}; }
+    window.STATE.completed = localMap;
+    return localMap;
+  };
+
+  window.syncProgressFromFirebase = async function(uid) {
+    const activeUid = uid || getActiveUid();
+    if (!activeUid) {
+      if (window.STATE) window.STATE.completed = {};
+      return {};
+    }
+    window.loadUidScopedProgress(activeUid);
+    try {
+      const rtdbUrl = typeof FB_RTDB_URL !== 'undefined'
+        ? FB_RTDB_URL
+        : 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com';
+      const idToken = (window.STATE && window.STATE.user && window.STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+      const q = idToken ? ('?auth=' + encodeURIComponent(idToken)) : '';
+      const res = await fetch(`${rtdbUrl}/student_progress/${encodeURIComponent(activeUid)}.json${q}`);
+      if (res.ok) {
+        const data = await res.json();
+        const remoteMap = sanitizeCompletedMap(data);
+        const merged = { ...window.STATE.completed, ...remoteMap };
+        window.STATE.completed = merged;
+        try { localStorage.setItem(progressStorageKey(activeUid), JSON.stringify(merged)); } catch (e) {}
+        if (typeof window.rerenderCurrentScreen === 'function') window.rerenderCurrentScreen();
+        if (window.EGDWeb && window.EGDWeb.currentPage === 'HOME' && typeof window.EGDWeb.renderHome === 'function') {
+          window.EGDWeb.renderHome();
+        }
+      }
+    } catch (e) {}
+    return window.STATE.completed;
+  };
+
+  window.syncActivityToFirebase = async function(activityId, completed) {
+    const activeUid = getActiveUid();
+    if (!activeUid || !activityId) return;
+    try {
+      localStorage.setItem(progressStorageKey(activeUid), JSON.stringify(sanitizeCompletedMap(window.STATE.completed)));
+    } catch (e) {}
+    try {
+      const rtdbUrl = typeof FB_RTDB_URL !== 'undefined'
+        ? FB_RTDB_URL
+        : 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com';
+      const idToken = (window.STATE && window.STATE.user && window.STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+      if (!idToken) return;
+      const nowIso = new Date().toISOString();
+      const payload = {
+        activityId: String(activityId),
+        completed: Boolean(completed),
+        completedAt: completed ? nowIso : null,
+        updatedAt: nowIso
+      };
+      await fetch(`${rtdbUrl}/student_progress/${encodeURIComponent(activeUid)}/${encodeURIComponent(activityId)}.json?auth=${encodeURIComponent(idToken)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    } catch (e) {}
+  };
+
+  // Clear legacy global seed {"CH1-Q1":true,"CH2-Q3":true,"CH3-Q2":true} if present
+  try {
+    const legacyRaw = localStorage.getItem('egd_completed');
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw);
+      if (isLegacyHardcodedSeed(parsed)) localStorage.removeItem('egd_completed');
+    }
+  } catch (e) {}
+
+  // Override saveState to persist progress strictly per UID (never global cross-account key)
+  if (typeof window.saveState === 'function') {
+    const _origSaveState = window.saveState;
+    window.saveState = function() {
+      const uid = getActiveUid();
+      if (window.STATE) window.STATE.completed = sanitizeCompletedMap(window.STATE.completed);
+      if (uid) {
+        try { localStorage.setItem(progressStorageKey(uid), JSON.stringify(window.STATE.completed)); } catch (e) {}
+      }
+      const res = _origSaveState.apply(this, arguments);
+      try { localStorage.removeItem('egd_completed'); } catch (e) {}
+      return res;
+    };
+  }
+
+  // Override toggleCompleted to avoid false-key bloat and sync per UID to Firebase
+  window.toggleCompleted = function(qid) {
+    if (!window.STATE || !qid) return;
+    if (!window.STATE.completed || typeof window.STATE.completed !== 'object') window.STATE.completed = {};
+    const nextVal = !Boolean(window.STATE.completed[qid]);
+    if (nextVal) window.STATE.completed[qid] = true;
+    else delete window.STATE.completed[qid];
+    if (typeof window.saveState === 'function') window.saveState();
+    window.syncActivityToFirebase(qid, nextVal);
+    if (typeof window.showToast === 'function') {
+      window.showToast(nextVal ? `Marked ${qid} as Completed!` : `Marked ${qid} as In-Progress`);
+    }
+    if (typeof window.rerenderCurrentScreen === 'function') window.rerenderCurrentScreen();
+  };
+
+  // Watch UID changes so switching accounts immediately isolates & loads that UID's progress
+  let lastSyncedUid = null;
+  function checkUidAndSyncProgress() {
+    const uid = getActiveUid();
+    if (uid !== lastSyncedUid) {
+      lastSyncedUid = uid;
+      if (!uid) {
+        if (window.STATE) window.STATE.completed = {};
+      } else {
+        window.syncProgressFromFirebase(uid);
+      }
+    }
+  }
+  checkUidAndSyncProgress();
+  setInterval(checkUidAndSyncProgress, 2000);
+
+  // Route Chapter 8 / Syllabus deep-links directly to Syllabus screen on BOTH Android & Website
+  const _prevDeepLink = window.handleDeepLinkNotification;
+  window.handleDeepLinkNotification = function(chapterId, folderName, contentId) {
+    const ch = String(chapterId ?? '').trim().toUpperCase();
+    if (ch === '8' || ch === 'SYLLABUS') {
+      if (window.EGDWeb && typeof window.EGDWeb.navigate === 'function') {
+        window.EGDWeb.navigate('SYLLABUS');
+        return;
+      }
+      if (typeof window.openSyllabusFolder === 'function') {
+        window.openSyllabusFolder();
+        return;
+      }
+    }
+    if (typeof _prevDeepLink === 'function') {
+      return _prevDeepLink(chapterId, folderName, contentId);
+    }
+  };
+
+  // Handle URL query deep-link (?chapter=8 or ?screen=syllabus) on load
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    const chParam = String(params.get('chapter') || '').trim().toUpperCase();
+    const screenParam = String(params.get('screen') || '').trim().toUpperCase();
+    if (chParam === '8' || chParam === 'SYLLABUS' || screenParam === 'SYLLABUS') {
+      setTimeout(() => window.handleDeepLinkNotification('8', 'Syllabus', params.get('contentId') || ''), 650);
+    }
+  } catch (e) {}
 })();
 </script>
 

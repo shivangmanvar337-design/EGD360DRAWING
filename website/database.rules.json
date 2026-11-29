@@ -5,18 +5,24 @@
       ".write": false
     },
     "auth_audit_logs": {
-      ".read": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.token.admin === true || auth.token.role === 'developer')",
+      ".read": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true || auth.token.role === 'developer')",
       ".write": false
     },
     "published_content": {
       ".read": "auth != null",
-      ".write": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.token.admin === true || auth.token.role === 'developer')"
+      ".write": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true || auth.token.role === 'developer')"
+    },
+    "student_progress": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)",
+        ".write": "auth != null && auth.uid === $uid"
+      }
     },
     "registered_users": {
-      ".read": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.token.admin === true || auth.token.role === 'developer')",
+      ".read": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true || auth.token.role === 'developer')",
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1')",
-        ".write": "auth != null && (auth.uid === $uid || auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1')"
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com')",
+        ".write": "auth != null && (auth.uid === $uid || auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com')"
       }
     }
   }
