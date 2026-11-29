@@ -61,6 +61,13 @@ jobs:
           keyPassword=${EGD_KEY_PASSWORD}
           EOF
 
+      - name: Sync versionCode & versionName into build.gradle
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          sed -i "s/versionCode [0-9]\+/versionCode ${{ inputs.version_code }}/g" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${{ inputs.version_name }}\"/g" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+
       - name: Build Signed Release APK
         working-directory: android
         run: gradle assembleRelease --no-daemon
