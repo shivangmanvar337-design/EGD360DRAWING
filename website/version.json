@@ -4,8 +4,8 @@
   "websiteUrl": "https://egd360drawing.web.app",
   "latestVersionName": "3.5.1",
   "latestVersionCode": 351,
-  "minimumSupportedVersionCode": 330,
-  "forceUpdate": false,
+  "minimumSupportedVersionCode": 351,
+  "forceUpdate": true,
   "updateMessage": "A new version of EGD Drafting Studio is available.",
   "releaseNotes": [
     "Automated GitHub Releases & Firebase Spark update pipeline",
@@ -18,8 +18,8 @@
   "android": {
     "latestVersionCode": 351,
     "latestVersionName": "3.5.1",
-    "minSupportedVersionCode": 330,
-    "forceUpdate": false,
+    "minSupportedVersionCode": 351,
+    "forceUpdate": true,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.5.1/EGD-PRO-RELEASE.apk",
     "sha256": "ed2880fa4fe951a7678f5716f0d39ad29d9c0164075308cd09b0facb6bc586c9",
     "releaseNotes": "Automated GitHub Releases, APK signature verification, and Update Dashboard."
