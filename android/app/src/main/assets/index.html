@@ -11896,7 +11896,7 @@ window.addEventListener('resize', () => {
         STATE.user.backendAdminUid = '';
         return false;
       }
-      const workerUrl = window.EGD_FCM_WORKER_URL || 'https://shivangmanvar2009.egd360studio.workers.dev';
+      const workerUrl = window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
       const res = await fetch(workerUrl + '/api/auth/verify-role', {
         method: 'GET',
         headers: { 'Authorization': 'Bearer ' + idToken }
@@ -11946,7 +11946,7 @@ window.addEventListener('resize', () => {
       const idToken = STATE.user.idToken || safeGet('egd_id_token', '');
       const deviceId = safeGet('egd_web_device_id', '');
       if (idToken && deviceId) {
-        const workerUrl = window.EGD_FCM_WORKER_URL || 'https://shivangmanvar2009.egd360studio.workers.dev';
+        const workerUrl = window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
         fetch(workerUrl + '/api/devices/logout', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + idToken },
@@ -12080,7 +12080,7 @@ window.addEventListener('resize', () => {
 // EGD PRO / EGD 360 v3.1.0 — DEVELOPER-ONLY SETTINGS PUSH + ALL-FOLDER PLUS (+)
 // ============================================================================
 (function initV261DevControls() {
-  window.EGD_FCM_WORKER_URL = window.EGD_FCM_WORKER_URL || 'https://shivangmanvar2009.egd360studio.workers.dev';
+  window.EGD_FCM_WORKER_URL = window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
 
   // Helper: Inject floating Plus (+) button ONLY for verified Developer; strictly absent for students
   window.injectDeveloperPlusFab = function(chapterId, folderName) {
@@ -12430,7 +12430,7 @@ window.addEventListener('resize', () => {
 // EGD PRO v3.1.0 — REAL APP-TO-STUDENT FCM HTTP v1 DISPATCH & DEVICE REGISTER
 // ============================================================================
 (function initV291RealAppPush() {
-  const WORKER = () => (window.EGD_FCM_WORKER_URL || 'https://shivangmanvar2009.egd360studio.workers.dev');
+  const WORKER = () => (window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev');
 
   // 1. Register real 140+ Android/Web FCM Token with Cloudflare Worker -> Firestore users/{uid}/devices/{deviceId}
   window.syncDeviceTokenToBackend = async function(tokenOverride, fidOverride) {
@@ -12573,7 +12573,7 @@ window.addEventListener('resize', () => {
 // 3-FIELD PRIVATE USERS, GOLDEN BELL NOTIFICATION CENTER, & DEEP LINKING
 // ============================================================================
 (function initV300ProfessionalSuite() {
-  const WORKER = () => (window.EGD_FCM_WORKER_URL || 'https://shivangmanvar2009.egd360studio.workers.dev');
+  const WORKER = () => (window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev');
 
   // 1. Accurate Mathematical Solution Database (with verified CH1-Q6: R.F.=1:4,000,000, L.O.S.=150 mm)
   window.VERIFIED_SOLUTIONS = {
@@ -12873,7 +12873,7 @@ window.addEventListener('resize', () => {
 // EGD DRAFTING STUDIO v3.1.0 — REAL PDF/JPG UPLOAD + SYLLABUS OPTION + CLOUD SYNC
 // ============================================================================
 (function initV301SyllabusAndFileUpload() {
-  const WORKER = () => (window.EGD_FCM_WORKER_URL || 'https://shivangmanvar2009.egd360studio.workers.dev');
+  const WORKER = () => (window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev');
 
   // Sync published content from Firebase RTDB so ALL students see uploaded Syllabus & Chapter PDFs/JPGs
   window.syncPublishedContentsFromCloud = async function() {
@@ -13080,7 +13080,7 @@ window.addEventListener('resize', () => {
 // REAL NATIVE ANDROID PDF VIEW & DOWNLOAD (AndroidFileBridge + Blob URL)
 // ============================================================================
 (function initV302PublishPushAndPdfViewer() {
-  const WORKER = () => (window.EGD_FCM_WORKER_URL || 'https://shivangmanvar2009.egd360studio.workers.dev');
+  const WORKER = () => (window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev');
 
   // Helper: Open or Download PDF/JPG properly on Android WebView (AndroidFileBridge) AND Web (Blob URL)
   window.triggerContentFileAction = function(contentId, openViewer) {
@@ -17261,8 +17261,14 @@ window.handleAndroidBackPress = function() {
 
 </script>
 
-<script id="egdOldDesignBiometricV331">
-(function initOldAppBiometricUI() {
+
+
+
+
+
+
+<script id="egdNativeSecurityAndUpdateV351">
+(function initNativeSecurityAndUpdatesV351() {
   function getCurrentUid() {
     try {
       if (window.firebase && firebase.apps && firebase.apps.length && firebase.auth().currentUser) {
@@ -17270,10 +17276,8 @@ window.handleAndroidBackPress = function() {
       }
       if (window.STATE && STATE.user && STATE.user.uid) return STATE.user.uid;
       if (window.STATE && STATE.uid) return STATE.uid;
-      const saved = localStorage.getItem('egd_user_uid') || localStorage.getItem('egd_uid');
-      if (saved) return saved;
-    } catch (_) {}
-    return '';
+      return localStorage.getItem('egd_user_uid') || localStorage.getItem('egd_uid') || '';
+    } catch (_) { return ''; }
   }
 
   function syncUidToNative() {
@@ -17286,166 +17290,151 @@ window.handleAndroidBackPress = function() {
     }
   }
 
-  function readNativeState() {
-    if (!window.AndroidBiometricBridge || !window.AndroidBiometricBridge.getSecurityState) {
-      return null;
-    }
-    try {
-      return JSON.parse(window.AndroidBiometricBridge.getSecurityState(getCurrentUid()));
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function injectSecurityCardIfSettings() {
+  function injectNativeCardsIntoSettings() {
     syncUidToNative();
     const appEl = document.getElementById('appView');
-    if (!appEl || document.getElementById('egdSecurityCardV331')) return;
-    const isSettings = (window.STATE && (STATE.screen === 'SETTINGS' || STATE.screen === 'PROFILE_SETTINGS')) ||
-      /Settings|UID & Settings|Account Settings|Sign Out|Logout/i.test((appEl.querySelector('.mob-appbar-title, h1, h2')?.textContent || ''));
+    if (!appEl) return;
+    const scr = (window.STATE && STATE.screen) || '';
+    const isSettings = (scr === 'SETTINGS_MENU' || scr === 'SETTINGS' || scr === 'PROFILE_SETTINGS');
     if (!isSettings) return;
-    const st = readNativeState();
-    if (!st) return;
-
-    const badgeStyle = st.statusCode === 'AVAILABLE' ? 'background:#DCFCE7;color:#166534;' :
-      (st.statusCode === 'NOT_ENROLLED' || st.statusCode === 'DEVICE_CREDENTIAL_ONLY') ? 'background:#FEF3C7;color:#92400E;' : 'background:#F1F5F9;color:#475569;';
-
-    const card = document.createElement('div');
-    card.id = 'egdSecurityCardV331';
-    card.style.cssText = 'background:#FFFFFF;border:1px solid #DBEAFE;border-radius:16px;padding:15px;margin:12px 0;box-shadow:0 4px 12px rgba(15,23,42,0.06);';
-    card.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;border-bottom:1px solid #E2E8F0;padding-bottom:8px;">
-        <div>
-          <div style="font-size:14px;font-weight:900;color:#1E3A8A;">&#128274; EGD SECURITY</div>
-          <div style="font-size:11.5px;color:#64748B;">Fingerprint, Face, PIN &amp; App Lock</div>
-        </div>
-        <span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;${badgeStyle}">${st.statusLabel}</span>
-      </div>
-      <div id="egdBioTestBanner" style="display:none;padding:8px 10px;border-radius:9px;font-size:12px;font-weight:700;margin-bottom:10px;"></div>
-      <div style="display:grid;gap:9px;">
-        <label style="display:flex;align-items:center;justify-content:space-between;padding:9px 11px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:11px;">
-          <span style="font-size:13px;font-weight:700;color:#0F172A;">Fingerprint / Face Auth</span>
-          <input type="checkbox" id="egdBioEnableChk" ${st.biometricEnabled ? 'checked' : ''} style="width:19px;height:19px;accent-color:#2563EB;" />
-        </label>
-        <label style="display:flex;align-items:center;justify-content:space-between;padding:9px 11px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:11px;">
-          <span style="font-size:13px;font-weight:700;color:#0F172A;">Automatic App Lock</span>
-          <input type="checkbox" id="egdAppLockChk" ${st.appLockEnabled ? 'checked' : ''} style="width:19px;height:19px;accent-color:#2563EB;" />
-        </label>
-        <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:11px;padding:9px 11px;">
-          <div style="font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:5px;">Authentication Mode</div>
-          <select id="egdBioModeSel" style="width:100%;padding:7px 9px;border-radius:8px;border:1px solid #CBD5E1;font-size:12.5px;font-weight:600;background:#fff;">
-            <option value="BIOMETRIC_AND_DEVICE" ${st.authMode === 'BIOMETRIC_AND_DEVICE' ? 'selected' : ''}>Biometric + Device Credential (PIN/Pattern)</option>
-            <option value="BIOMETRIC_ONLY" ${st.authMode === 'BIOMETRIC_ONLY' ? 'selected' : ''}>Biometric Only</option>
-            <option value="DEVICE_CREDENTIAL" ${st.authMode === 'DEVICE_CREDENTIAL' ? 'selected' : ''}>Device Credential Only</option>
-          </select>
-        </div>
-        <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:11px;padding:9px 11px;">
-          <div style="font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:5px;">App Lock Delay</div>
-          <select id="egdLockDelaySel" style="width:100%;padding:7px 9px;border-radius:8px;border:1px solid #CBD5E1;font-size:12.5px;font-weight:600;background:#fff;">
-            <option value="0" ${Number(st.lockDelayMs) === 0 ? 'selected' : ''}>Immediately</option>
-            <option value="30000" ${Number(st.lockDelayMs) === 30000 ? 'selected' : ''}>After 30 seconds</option>
-            <option value="60000" ${Number(st.lockDelayMs) === 60000 ? 'selected' : ''}>After 1 minute</option>
-            <option value="300000" ${Number(st.lockDelayMs) === 300000 ? 'selected' : ''}>After 5 minutes</option>
-          </select>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;">
-          <button type="button" id="egdBioSaveBtn" style="flex:1;padding:9px 12px;border:none;border-radius:10px;background:#2563EB;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">Save Security</button>
-          <button type="button" id="egdBioTestBtn" style="flex:1;padding:9px 12px;border:1.5px solid #2563EB;border-radius:10px;background:#EFF6FF;color:#1D4ED8;font-weight:800;font-size:12.5px;cursor:pointer;">Test Auth</button>
-        </div>
-      </div>
-    `;
-
     const target = appEl.querySelector('.mob-body') || appEl;
-    target.appendChild(card);
 
-    function showBanner(ok, text) {
-      const b = document.getElementById('egdBioTestBanner');
-      if (!b) return;
-      b.style.display = 'block';
-      b.style.background = ok ? '#DCFCE7' : '#FEE2E2';
-      b.style.color = ok ? '#166534' : '#991B1B';
-      b.textContent = text;
+    // 1. EGD SECURITY CARD (Fingerprint / Face / PIN / App Lock)
+    if (!document.getElementById('egdSecurityCardV351') && window.AndroidBiometricBridge && window.AndroidBiometricBridge.getSecurityState) {
+      let st = { statusCode: 'NOT_SUPPORTED', statusLabel: 'Unavailable', biometricEnabled: false, appLockEnabled: false, authMode: 'BIOMETRIC_AND_DEVICE', lockDelayMs: 0 };
+      try { st = JSON.parse(window.AndroidBiometricBridge.getSecurityState(getCurrentUid())); } catch (_) {}
+      const badgeStyle = st.statusCode === 'AVAILABLE' ? 'background:#DCFCE7;color:#166534;' :
+        (st.statusCode === 'NOT_ENROLLED' || st.statusCode === 'DEVICE_CREDENTIAL_ONLY') ? 'background:#FEF3C7;color:#92400E;' : 'background:#F1F5F9;color:#475569;';
+
+      const card = document.createElement('div');
+      card.id = 'egdSecurityCardV351';
+      card.style.cssText = 'background:#FFFFFF;border:1.5px solid #93C5FD;border-radius:16px;padding:15px;margin:12px 0;box-shadow:0 4px 12px rgba(15,23,42,0.08);';
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;border-bottom:1px solid #E2E8F0;padding-bottom:8px;">
+          <div>
+            <div style="font-size:14.5px;font-weight:900;color:#1E3A8A;">&#128274; EGD SECURITY (Biometric &amp; Lock)</div>
+            <div style="font-size:11.5px;color:#64748B;">Fingerprint, Face, Device PIN &amp; Automatic App Lock</div>
+          </div>
+          <span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;${badgeStyle}">${st.statusLabel}</span>
+        </div>
+        <div id="egdBioTestBanner" style="display:none;padding:8px 10px;border-radius:9px;font-size:12px;font-weight:700;margin-bottom:10px;"></div>
+        <div style="display:grid;gap:9px;">
+          <label style="display:flex;align-items:center;justify-content:space-between;padding:9px 11px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:11px;">
+            <span style="font-size:13px;font-weight:700;color:#0F172A;">Fingerprint / Face Authentication</span>
+            <input type="checkbox" id="egdBioEnableChk" ${st.biometricEnabled ? 'checked' : ''} style="width:20px;height:20px;accent-color:#2563EB;" />
+          </label>
+          <label style="display:flex;align-items:center;justify-content:space-between;padding:9px 11px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:11px;">
+            <span style="font-size:13px;font-weight:700;color:#0F172A;">Automatic App Lock</span>
+            <input type="checkbox" id="egdAppLockChk" ${st.appLockEnabled ? 'checked' : ''} style="width:20px;height:20px;accent-color:#2563EB;" />
+          </label>
+          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:11px;padding:9px 11px;">
+            <div style="font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:5px;">Authentication Mode</div>
+            <select id="egdBioModeSel" style="width:100%;padding:7px 9px;border-radius:8px;border:1px solid #CBD5E1;font-size:12.5px;font-weight:600;background:#fff;">
+              <option value="BIOMETRIC_AND_DEVICE" ${st.authMode === 'BIOMETRIC_AND_DEVICE' ? 'selected' : ''}>Biometric + Device Credential (PIN/Pattern)</option>
+              <option value="BIOMETRIC_ONLY" ${st.authMode === 'BIOMETRIC_ONLY' ? 'selected' : ''}>Biometric Only (Fingerprint / Face)</option>
+              <option value="DEVICE_CREDENTIAL" ${st.authMode === 'DEVICE_CREDENTIAL' ? 'selected' : ''}>Device Credential Only (PIN / Pattern)</option>
+            </select>
+          </div>
+          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:11px;padding:9px 11px;">
+            <div style="font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:5px;">App Lock Delay</div>
+            <select id="egdLockDelaySel" style="width:100%;padding:7px 9px;border-radius:8px;border:1px solid #CBD5E1;font-size:12.5px;font-weight:600;background:#fff;">
+              <option value="0" ${Number(st.lockDelayMs) === 0 ? 'selected' : ''}>Immediately</option>
+              <option value="30000" ${Number(st.lockDelayMs) === 30000 ? 'selected' : ''}>After 30 seconds</option>
+              <option value="60000" ${Number(st.lockDelayMs) === 60000 ? 'selected' : ''}>After 1 minute</option>
+              <option value="300000" ${Number(st.lockDelayMs) === 300000 ? 'selected' : ''}>After 5 minutes</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:2px;">
+            <button type="button" id="egdBioSaveBtn" style="flex:1;padding:10px 12px;border:none;border-radius:10px;background:#2563EB;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">Save Security</button>
+            <button type="button" id="egdBioTestBtn" style="flex:1;padding:10px 12px;border:1.5px solid #2563EB;border-radius:10px;background:#EFF6FF;color:#1D4ED8;font-weight:800;font-size:12.5px;cursor:pointer;">Test Fingerprint</button>
+          </div>
+        </div>
+      `;
+      target.prepend(card);
+
+      function showBanner(ok, text) {
+        const b = document.getElementById('egdBioTestBanner');
+        if (!b) return;
+        b.style.display = 'block';
+        b.style.background = ok ? '#DCFCE7' : '#FEE2E2';
+        b.style.color = ok ? '#166534' : '#991B1B';
+        b.textContent = text;
+      }
+
+      document.getElementById('egdBioSaveBtn').onclick = () => {
+        const uid = getCurrentUid() || 'local_egd_user';
+        const res = JSON.parse(window.AndroidBiometricBridge.saveSecuritySettings(
+          uid,
+          Boolean(document.getElementById('egdBioEnableChk').checked),
+          Boolean(document.getElementById('egdAppLockChk').checked),
+          document.getElementById('egdBioModeSel').value,
+          Number(document.getElementById('egdLockDelaySel').value || 0)
+        ));
+        showBanner(Boolean(res.ok), res.ok ? '✅ Security settings saved securely.' : (res.error || 'Error saving.'));
+      };
+      document.getElementById('egdBioTestBtn').onclick = () => {
+        window.AndroidBiometricBridge.testBiometricAuth(document.getElementById('egdBioModeSel').value);
+      };
+      window.onNativeBiometricResult = function(success, code, message) {
+        showBanner(Boolean(success), success ? '✅ ' + message : '⚠️ ' + message + ' (' + code + ')');
+      };
     }
 
-    document.getElementById('egdBioSaveBtn').onclick = () => {
-      const uid = getCurrentUid() || 'local_egd_user';
-      const res = JSON.parse(window.AndroidBiometricBridge.saveSecuritySettings(
-        uid,
-        Boolean(document.getElementById('egdBioEnableChk').checked),
-        Boolean(document.getElementById('egdAppLockChk').checked),
-        document.getElementById('egdBioModeSel').value,
-        Number(document.getElementById('egdLockDelaySel').value || 0)
-      ));
-      showBanner(Boolean(res.ok), res.ok ? 'Security settings saved (Keystore encrypted).' : (res.error || 'Error saving.'));
-    };
-
-    document.getElementById('egdBioTestBtn').onclick = () => {
-      window.AndroidBiometricBridge.testBiometricAuth(document.getElementById('egdBioModeSel').value);
-    };
-
-    window.onNativeBiometricResult = function(success, code, message) {
-      showBanner(Boolean(success), success ? '✅ ' + message : '⚠️ ' + message + ' (' + code + ')');
-    };
+    // 2. EGD APP UPDATES CARD
+    if (!document.getElementById('egdUpdateDashV351') && window.AndroidUpdateBridge && window.AndroidUpdateBridge.getUpdateStatus) {
+      let ust = {};
+      try { ust = JSON.parse(window.AndroidUpdateBridge.getUpdateStatus()); } catch (_) {}
+      const ucard = document.createElement('div');
+      ucard.id = 'egdUpdateDashV351';
+      ucard.style.cssText = 'background:#FFFFFF;border:1px solid #DBEAFE;border-radius:16px;padding:15px;margin:12px 0;box-shadow:0 4px 12px rgba(15,23,42,0.06);';
+      ucard.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;border-bottom:1px solid #E2E8F0;padding-bottom:8px;">
+          <div style="font-size:14px;font-weight:900;color:#1E3A8A;">&#128260; EGD APP UPDATES</div>
+          <span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;background:#EFF6FF;color:#1D4ED8;">${ust.status || 'UP TO DATE'}</span>
+        </div>
+        <div style="font-size:12.5px;color:#334155;display:grid;gap:4px;margin-bottom:10px;">
+          <div><strong>Installed:</strong> ${ust.installedVersion || '3.5.1 (351)'}</div>
+          <div><strong>Latest:</strong> ${ust.latestVersion || '3.5.1 (351)'}</div>
+          <div><strong>Last Checked:</strong> ${ust.lastChecked || 'On startup'}</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" onclick="window.AndroidUpdateBridge.checkForUpdates()" style="flex:1;padding:9px 12px;border:1.5px solid #2563EB;border-radius:10px;background:#EFF6FF;color:#1D4ED8;font-weight:800;font-size:12.5px;cursor:pointer;">Check for Updates</button>
+          ${ust.updateAvailable ? '<button type="button" onclick="window.AndroidUpdateBridge.triggerUpdateNow()" style="flex:1;padding:9px 12px;border:none;border-radius:10px;background:#16A34A;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">Update Now</button>' : ''}
+        </div>
+      `;
+      target.appendChild(ucard);
+    }
   }
 
-  // Hook original logout to clear native lock session
-  const _origLogout = window.logoutUser;
-  if (typeof _origLogout === 'function') {
+  // Directly wrap ALL Settings renderers so it fires 100% reliably
+  ['openSettingsScreen', 'openProfileSettings', 'renderProfileSettings'].forEach((fnName) => {
+    const orig = window[fnName];
+    if (typeof orig === 'function') {
+      window[fnName] = function() {
+        const res = orig.apply(this, arguments);
+        setTimeout(injectNativeCardsIntoSettings, 20);
+        return res;
+      };
+    }
+  });
+
+  const origLogout = window.logoutUser;
+  if (typeof origLogout === 'function') {
     window.logoutUser = function() {
       try { if (window.AndroidBiometricBridge) window.AndroidBiometricBridge.onUserLoggedOut(); } catch (_) {}
       window.__egdLastSyncedUid = '';
-      return _origLogout.apply(this, arguments);
+      return origLogout.apply(this, arguments);
     };
   }
 
-  // Observe #appView so Settings card mounts automatically on original mobile UI without altering old design
-  window.addEventListener('DOMContentLoaded', () => {
+  const startObserver = () => {
     const appEl = document.getElementById('appView');
-    if (appEl) {
-      new MutationObserver(() => setTimeout(injectSecurityCardIfSettings, 30)).observe(appEl, { childList: true });
-    }
-    setInterval(syncUidToNative, 2500);
-  });
-})();
-</script>
-
-
-<script id="egdAndroidUpdateDashV350">
-(function initAndroidUpdateDashboard() {
-  function injectUpdateCard() {
-    const appEl = document.getElementById('appView');
-    if (!appEl || document.getElementById('egdUpdateDashV350')) return;
-    if (!window.AndroidUpdateBridge || !window.AndroidUpdateBridge.getUpdateStatus) return;
-    const isSettings = (window.STATE && (STATE.screen === 'SETTINGS' || STATE.screen === 'PROFILE_SETTINGS')) ||
-      /Settings|UID & Settings|Account Settings|Sign Out|Logout/i.test((appEl.querySelector('.mob-appbar-title, h1, h2')?.textContent || ''));
-    if (!isSettings) return;
-    let st = {};
-    try { st = JSON.parse(window.AndroidUpdateBridge.getUpdateStatus()); } catch (_) {}
-    const card = document.createElement('div');
-    card.id = 'egdUpdateDashV350';
-    card.style.cssText = 'background:#FFFFFF;border:1px solid #DBEAFE;border-radius:16px;padding:15px;margin:12px 0;box-shadow:0 4px 12px rgba(15,23,42,0.06);';
-    card.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;border-bottom:1px solid #E2E8F0;padding-bottom:8px;">
-        <div style="font-size:14px;font-weight:900;color:#1E3A8A;">&#128260; EGD APP UPDATES</div>
-        <span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;background:#EFF6FF;color:#1D4ED8;">${st.status || 'UP TO DATE'}</span>
-      </div>
-      <div style="font-size:12.5px;color:#334155;display:grid;gap:4px;margin-bottom:10px;">
-        <div><strong>Installed:</strong> ${st.installedVersion || '3.5.0 (350)'}</div>
-        <div><strong>Latest:</strong> ${st.latestVersion || '3.5.0 (350)'}</div>
-        <div><strong>Last Checked:</strong> ${st.lastChecked || 'On startup'}</div>
-      </div>
-      <div style="display:flex;gap:8px;">
-        <button type="button" onclick="window.AndroidUpdateBridge.checkForUpdates()" style="flex:1;padding:9px 12px;border:1.5px solid #2563EB;border-radius:10px;background:#EFF6FF;color:#1D4ED8;font-weight:800;font-size:12.5px;cursor:pointer;">Check for Updates</button>
-        ${st.updateAvailable ? '<button type="button" onclick="window.AndroidUpdateBridge.triggerUpdateNow()" style="flex:1;padding:9px 12px;border:none;border-radius:10px;background:#16A34A;color:#fff;font-weight:800;font-size:12.5px;cursor:pointer;">Update Now</button>' : ''}
-      </div>
-    `;
-    const target = appEl.querySelector('.mob-body') || appEl;
-    target.appendChild(card);
-  }
-  window.addEventListener('DOMContentLoaded', () => {
-    const appEl = document.getElementById('appView');
-    if (appEl) new MutationObserver(() => setTimeout(injectUpdateCard, 60)).observe(appEl, { childList: true });
-  });
+    if (appEl) new MutationObserver(() => setTimeout(injectNativeCardsIntoSettings, 25)).observe(appEl, { childList: true });
+    injectNativeCardsIntoSettings();
+  };
+  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', startObserver);
+  else startObserver();
+  setInterval(syncUidToNative, 2500);
 })();
 </script>
 
