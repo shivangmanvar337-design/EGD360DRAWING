@@ -256,67 +256,15 @@ class AppUpdateManager(private val activity: FragmentActivity) {
             Toast.makeText(activity, "Blocked: Update URL must use HTTPS.", Toast.LENGTH_LONG).show()
             return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(activity, "Allow 'Install unknown apps' for EGD Drafting Studio, then tap Update again.", Toast.LENGTH_LONG).show()
-            try {
-                activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")))
-            } catch (_: Exception) {}
-            return
-        }
-
-        Toast.makeText(activity, "Downloading EGD Drafting Studio v$latestVersionName...", Toast.LENGTH_LONG).show()
-        ioExecutor.execute {
-            val outFile = File(activity.cacheDir, "egd_update.apk")
-            try {
-                val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = true
-                    connectTimeout = 15000
-                    readTimeout = 60000
-                }
-                if (conn.responseCode !in 200..299) throw RuntimeException("HTTP ${conn.responseCode}")
-
-                val digest = MessageDigest.getInstance("SHA-256")
-                conn.inputStream.use { input ->
-                    FileOutputStream(outFile).use { output ->
-                        val buf = ByteArray(8192)
-                        var read: Int
-                        while (input.read(buf).also { read = it } != -1) {
-                            output.write(buf, 0, read)
-                            digest.update(buf, 0, read)
-                        }
-                    }
-                }
-                val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
-                if (expectedSha256.isNotEmpty() && actualSha != expectedSha256) {
-                    outFile.delete()
-                    lastStatus = "VERIFICATION FAILED"
-                    activity.runOnUiThread {
-                        Toast.makeText(activity, "Update rejected: SHA-256 integrity mismatch.", Toast.LENGTH_LONG).show()
-                    }
-                    return@execute
-                }
-                if (!verifyApkPackageAndSignature(outFile)) {
-                    outFile.delete()
-                    lastStatus = "VERIFICATION FAILED"
-                    activity.runOnUiThread {
-                        Toast.makeText(activity, "Update rejected: APK package ID or signing certificate mismatch.", Toast.LENGTH_LONG).show()
-                    }
-                    return@execute
-                }
-
-                val contentUri = FileProvider.getUriForFile(activity, "${activity.applicationContext.packageName}.fileprovider", outFile)
-                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(contentUri, "application/vnd.android.package-archive")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                activity.runOnUiThread { activity.startActivity(installIntent) }
-            } catch (e: Exception) {
-                outFile.delete()
-                lastStatus = "DOWNLOAD FAILED"
-                activity.runOnUiThread {
-                    Toast.makeText(activity, "Download failed: ${e.localizedMessage ?: "Network error"}", Toast.LENGTH_LONG).show()
-                }
+        try {
+            Toast.makeText(activity, "Opening secure HTTPS download for v$latestVersionName...", Toast.LENGTH_LONG).show()
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            activity.startActivity(intent)
+        } catch (e: Exception) {
+            lastStatus = "DOWNLOAD FAILED"
+            Toast.makeText(activity, "Unable to open update download: ${e.localizedMessage ?: "Error"}", Toast.LENGTH_LONG).show()
         }
     }
 }
