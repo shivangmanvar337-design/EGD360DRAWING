@@ -3,6 +3,7 @@ package com.egd360.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -56,6 +57,28 @@ class MainActivity : AppCompatActivity() {
     private lateinit var googleSignInClient: GoogleSignInClient
     private var pendingGoogleCredential: AuthCredential? = null
     private var pendingGoogleEmail: String = ""
+    @Volatile private var googleAuthInProgress: Boolean = false
+    private var googleLoadingDialog: AlertDialog? = null
+
+    private fun showGoogleLoadingDialog(msg: String) {
+        runOnUiThread {
+            dismissGoogleLoadingDialog()
+            if (!isFinishing && !isDestroyed) {
+                googleLoadingDialog = AlertDialog.Builder(this)
+                    .setTitle("Google Sign-In")
+                    .setMessage(msg)
+                    .setCancelable(false)
+                    .show()
+            }
+        }
+    }
+
+    private fun dismissGoogleLoadingDialog() {
+        runOnUiThread {
+            try { googleLoadingDialog?.dismiss() } catch (_: Exception) {}
+            googleLoadingDialog = null
+        }
+    }
 
     private val googleSignInLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -65,9 +88,10 @@ class MainActivity : AppCompatActivity() {
             val account = task.getResult(ApiException::class.java)
             val googleIdToken = account?.idToken
             if (googleIdToken.isNullOrBlank()) {
-                deliverGoogleAuthError(-1, "Google ID token was empty. Verify Web Client ID & Release SHA-1 in Firebase Console.")
+                deliverGoogleAuthError(-1, "Google ID token was empty. Verify Web Client ID & Release SHA-1/SHA-256 in Firebase Console.")
                 return@registerForActivityResult
             }
+            showGoogleLoadingDialog("Verifying Google account with Firebase...")
             val credential = GoogleAuthProvider.getCredential(googleIdToken, null)
             FirebaseAuth.getInstance().signInWithCredential(credential)
                 .addOnSuccessListener { authRes ->
@@ -78,6 +102,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     fbUser.getIdToken(true)
                         .addOnSuccessListener { tokenRes ->
+                            dismissGoogleLoadingDialog()
+                            googleAuthInProgress = false
                             val payload = JSONObject().apply {
                                 put("uid", fbUser.uid)
                                 put("email", fbUser.email ?: account.email ?: "")
@@ -97,6 +123,8 @@ class MainActivity : AppCompatActivity() {
                         }
                 }
                 .addOnFailureListener { err ->
+                    dismissGoogleLoadingDialog()
+                    googleAuthInProgress = false
                     if (err is FirebaseAuthUserCollisionException) {
                         pendingGoogleCredential = credential
                         pendingGoogleEmail = account.email ?: ""
@@ -110,24 +138,44 @@ class MainActivity : AppCompatActivity() {
                 }
         } catch (e: ApiException) {
             val msg = when (e.statusCode) {
-                10 -> "Google Sign-In config error (code 10): Add your Release Keystore SHA-1 fingerprint in Firebase Console -> Project Settings -> com.egd360.app."
+                7 -> "Network error during Google Sign-In. Check your internet connection and retry."
+                10 -> "Google Sign-In config error (code 10): Confirm your Release SHA-1 & SHA-256 are added in Firebase Console -> Project Settings -> com.egd360.app, and download the updated google-services.json."
+                12500 -> "Google Sign-In failed (code 12500): Enable Google Sign-In provider & Support Email in Firebase Console -> Authentication -> Sign-in method."
                 12501 -> "Google Sign-In cancelled."
                 else -> "Google Sign-In failed (code ${e.statusCode}): ${e.message ?: "Unknown error"}"
             }
             deliverGoogleAuthError(e.statusCode, msg)
+        } catch (e: Exception) {
+            deliverGoogleAuthError(-99, e.localizedMessage ?: "Unexpected Google Sign-In error.")
         }
     }
 
     private fun deliverGoogleAuthError(code: Int, message: String) {
+        dismissGoogleLoadingDialog()
+        googleAuthInProgress = false
         val jsMsg = JSONObject.quote(message)
         runOnUiThread {
             webView.evaluateJavascript("window.onAndroidGoogleAuthError && window.onAndroidGoogleAuthError($code, $jsMsg);", null)
+            if (code != 12501 && !isFinishing && !isDestroyed) {
+                val b = AlertDialog.Builder(this)
+                    .setTitle("Google Sign-In")
+                    .setMessage(message)
+                    .setPositiveButton("OK", null)
+                if (code == 7 || code == -3 || code == -4) {
+                    b.setNeutralButton("RETRY") { _, _ ->
+                        AndroidGoogleAuthBridge().startGoogleSignIn()
+                    }
+                }
+                b.show()
+            }
         }
     }
 
     inner class AndroidGoogleAuthBridge {
         @JavascriptInterface
         fun startGoogleSignIn() {
+            if (googleAuthInProgress) return
+            googleAuthInProgress = true
             runOnUiThread {
                 try {
                     googleSignInClient.signOut().addOnCompleteListener {

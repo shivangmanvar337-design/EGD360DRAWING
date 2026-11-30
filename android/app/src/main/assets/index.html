@@ -17760,7 +17760,7 @@ window.handleAndroidBackPress = function() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;">
           <div>
             <div style="font-size:17px;font-weight:900;letter-spacing:-0.2px;">EGD Drafting Studio</div>
-            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.8.2</div>
+            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.9.0</div>
           </div>
           <button onclick="closeEgdNavDrawer()" aria-label="Close menu" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-weight:900;cursor:pointer;">✕</button>
         </div>
@@ -18178,6 +18178,21 @@ window.handleAndroidBackPress = function() {
       `;
     }
 
+    if (turn.viewChoice === 'PENDING') {
+      return `
+        <div class="egd-ai-card" style="background:#EFF6FF;border-color:#2563EB;">
+          <div class="egd-ai-card-title" style="color:#1D4ED8;">✅ Solution Ready — How would you like to view the solution?</div>
+          <div style="font-size:13px;color:#334155;margin-bottom:10px;line-height:1.45;">
+            Choose <strong>Text Solution</strong> to read only the written step-by-step cards, or <strong>Interactive Sheet Solution</strong> to open the existing Interactive Sheet studio and save it in your chapter's <em>AI Solved Questions</em> folder.
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="egd-ai-send-btn" style="flex:1;min-width:140px;" onclick="window.__egdAiChooseView(${turnIdx}, 'TEXT')">📝 Text Solution</button>
+            <button type="button" class="egd-ai-send-btn" style="flex:1;min-width:160px;background:linear-gradient(135deg,#059669,#047857);" onclick="window.__egdAiChooseView(${turnIdx}, 'SHEET')">📐 Interactive Sheet Solution</button>
+          </div>
+        </div>
+      `;
+    }
+
     const steps = sol.card3_steps || [];
     const activeStepIdx = Math.max(0, Math.min(steps.length - 1, turn.activeStepIdx || 0));
     const showAllSteps = Boolean(turn.showAllSteps);
@@ -18470,9 +18485,11 @@ window.handleAndroidBackPress = function() {
       AI_STATE.turns.push({
         type: 'solution',
         solution: data.solution,
+        userPrompt: cleanQ,
         imagePreview: imageObj ? imageObj.previewUrl : null,
         activeStepIdx: 0,
-        showAllSteps: false
+        showAllSteps: false,
+        viewChoice: 'PENDING'
       });
 
       // Clear input only on success (preserve user input on errors!)
@@ -18547,6 +18564,18 @@ window.handleAndroidBackPress = function() {
   window.__egdAiRegenerate = function() {
     if (!AI_STATE.lastRequest) return;
     sendToAiBackend(AI_STATE.lastRequest.question, AI_STATE.lastRequest.image, 'REGENERATE_AND_VERIFY');
+  };
+
+  window.__egdAiChooseView = function(turnIdx, mode) {
+    const t = AI_STATE.turns[turnIdx];
+    if (!t || !t.solution) return;
+    t.viewChoice = mode;
+    if (mode === 'SHEET' && typeof window.openAiSolutionInExistingInteractiveSheet === 'function') {
+      renderMessages();
+      window.openAiSolutionInExistingInteractiveSheet(t.solution, t.userPrompt || '');
+      return;
+    }
+    renderMessages();
   };
 
   window.__egdAiNavStep = function(turnIdx, delta) {
@@ -18986,6 +19015,214 @@ window.handleAndroidBackPress = function() {
         window.AndroidGoogleAuthBridge.linkPendingGoogleWithPassword(safeEmail, pw);
       }
     };
+  };
+})();
+</script>
+
+
+<script id="egdV390AiInteractiveSheetIntegration">
+(function installAiSolverInteractiveSheetIntegration() {
+  if (window.__egdV390AiSheetLoaded) return;
+  window.__egdV390AiSheetLoaded = true;
+
+  const AI_FOLDER_NAME = 'AI Solved Questions';
+
+  function getActiveUid() {
+    try {
+      const uid = (window.STATE && window.STATE.user && window.STATE.user.uid) || localStorage.getItem('egd_uid') || '';
+      return String(uid || 'default').trim();
+    } catch (_) { return 'default'; }
+  }
+
+  function storageKey() {
+    return 'egd_ai_solved_sheets_uid_' + getActiveUid();
+  }
+
+  window.getAiSolvedQuestions = function(chapterId = null) {
+    let list = [];
+    try {
+      const raw = localStorage.getItem(storageKey());
+      if (raw) list = JSON.parse(raw);
+      if (!Array.isArray(list)) list = [];
+    } catch (_) { list = []; }
+    if (chapterId != null) {
+      return list.filter(q => Number(q.chapterId) === Number(chapterId));
+    }
+    return list;
+  };
+
+  function saveAiSolvedQuestion(qObj) {
+    const list = window.getAiSolvedQuestions();
+    const idx = list.findIndex(x => x.questionId === qObj.questionId);
+    if (idx >= 0) list[idx] = qObj;
+    else list.unshift(qObj);
+    try { localStorage.setItem(storageKey(), JSON.stringify(list)); } catch (_) {}
+    return qObj;
+  }
+
+  function inferChapterIdFromSolution(sol, fallbackText = '') {
+    const hay = [
+      sol?.card1_question?.extractedQuestion || '',
+      sol?.card2_concept?.egdConcept || '',
+      sol?.card5_finalAnswer || '',
+      fallbackText
+    ].join(' ').toLowerCase();
+
+    if (/\b(scale|plain scale|diagonal scale|vernier|r\.?f\.?|representative fraction)\b/.test(hay)) return 1;
+    if (/\b(ellipse|parabola|hyperbola|cycloid|epicycloid|hypocycloid|involute|spiral|conic|eccentricity)\b/.test(hay)) return 2;
+    if (/\b(straight line|true length|apparent length|traces|ht|vt|projection of point|projection of line)\b/.test(hay)) return 3;
+    if (/\b(plane|lamina|pentagonal plane|hexagonal plane|circular plate|triangular plane|auxiliary plane)\b/.test(hay)) return 4;
+    if (/\b(solid|prism|pyramid|cylinder|cone|section of solid|cutting plane|development of surface|frustum)\b/.test(hay)) return 5;
+    if (/\b(orthographic|isometric|front view|top view|side view|elevation|plan|first-angle|third-angle|perspective)\b/.test(hay)) return 6;
+    if (/\b(autocad|cad command|polyline|hatch|trim|offset|fillet)\b/.test(hay)) return 7;
+    return Number((window.STATE && window.STATE.selectedChapterId) || 3);
+  }
+
+  function buildExistingWorkspaceQuestionFromAi(sol, userPrompt = '') {
+    const chId = inferChapterIdFromSolution(sol, userPrompt);
+    const qText = (sol?.card1_question?.extractedQuestion || userPrompt || 'AI Solved EGD Problem').trim();
+    const shortTitle = qText.length > 72 ? qText.slice(0, 69) + '...' : qText;
+    const rawSteps = (sol?.card4_drawingProcedure && sol.card4_drawingProcedure.length)
+      ? sol.card4_drawingProcedure.map((d, i) => ({
+          stepNumber: d.stepNumber || (i + 1),
+          title: `Step ${d.stepNumber || (i + 1)}`,
+          instruction: d.instruction || '',
+          description: d.instruction || ''
+        }))
+      : (sol?.card3_steps || []).map((s, i) => ({
+          stepNumber: s.stepNumber || (i + 1),
+          title: s.title || `Step ${i + 1}`,
+          instruction: [s.explanation, s.constructionOrCalculation, s.dimensionsOrLabels].filter(Boolean).join(' — '),
+          description: s.explanation || ''
+        }));
+
+    const qid = `AI-CH${chId}-${Date.now().toString(36).toUpperCase().slice(-5)}`;
+    return {
+      questionId: qid,
+      chapterId: chId,
+      category: AI_FOLDER_NAME,
+      title: shortTitle,
+      questionText: qText,
+      givenData: sol?.card1_question?.givenData || [],
+      finalAnswer: sol?.card5_finalAnswer || sol?.summaryText || '',
+      concept: sol?.card2_concept?.egdConcept || '',
+      projectionMethod: sol?.card2_concept?.projectionMethod || '',
+      steps: rawSteps.length ? rawSteps : [{ stepNumber: 1, title: 'Final Solution', instruction: sol?.card5_finalAnswer || qText }],
+      savedAt: new Date().toISOString(),
+      source: 'AI_SOLVER'
+    };
+  }
+
+  // 1. Register AI Solved Questions into EXISTING getQuestionById() so EXISTING EGDSheetStudio (openWorkspace) opens them seamlessly!
+  const _origGetQuestionById = window.getQuestionById;
+  window.getQuestionById = function(qid) {
+    if (String(qid || '').startsWith('AI-')) {
+      const found = window.getAiSolvedQuestions().find(q => q.questionId === qid);
+      if (found) return found;
+    }
+    if (typeof _origGetQuestionById === 'function') return _origGetQuestionById(qid);
+    return null;
+  };
+
+  // 2. Expose AI Solved Questions folder inside EXISTING Chapter Detail view without duplicating UI
+  const _origRenderChapterDetail = window.renderChapterDetail;
+  if (typeof _origRenderChapterDetail === 'function') {
+    window.renderChapterDetail = function(ch) {
+      const res = _origRenderChapterDetail.apply(this, arguments);
+      try {
+        const chId = ch && ch.id;
+        if (!chId) return res;
+        const aiQs = window.getAiSolvedQuestions(chId);
+        const shell = document.querySelector('#appView .photo-app-shell') || document.querySelector('#appView .mob-body');
+        if (shell && !document.getElementById('egdAiSolvedFolderCard')) {
+          const card = document.createElement('div');
+          card.id = 'egdAiSolvedFolderCard';
+          card.className = 'photo-folder-row-card';
+          card.style.cursor = 'pointer';
+          card.onclick = () => window.openAiSolvedFolder(chId);
+          card.innerHTML = `
+            <div style="display:flex;align-items:center;gap:14px;">
+              <div style="font-size:34px;line-height:1;">🤖</div>
+              <div>
+                <div style="font-size:16.5px;font-weight:900;color:#0F296B;">AI SOLVED QUESTIONS</div>
+                <div style="font-size:12px;color:#0284C7;font-weight:700;">${aiQs.length} Saved Interactive Sheet Solution${aiQs.length === 1 ? '' : 's'} • Reopens Instantly</div>
+              </div>
+            </div>
+            <div class="photo-chevron-circle" style="background:#0284C7;width:34px;height:34px;font-size:18px;">›</div>
+          `;
+          shell.appendChild(card);
+        }
+      } catch (_) {}
+      return res;
+    };
+  }
+
+  // 3. Open Chapter's "AI Solved Questions" folder list — clicking any item reopens EXISTING EGDSheetStudio without regenerating!
+  window.openAiSolvedFolder = function(chapterId) {
+    if (window.STATE) {
+      STATE.screen = 'QUESTION_LIST';
+      STATE.selectedChapterId = chapterId;
+      STATE.selectedCategory = AI_FOLDER_NAME;
+    }
+    const items = window.getAiSolvedQuestions(chapterId);
+    const appView = document.getElementById('appView');
+    if (!appView) return;
+    const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    appView.innerHTML = `
+      <div class="mob-frame">
+        <div class="mob-appbar">
+          <button class="mob-appbar-btn" onclick="openChapterDetail(${Number(chapterId)})">←</button>
+          <div style="text-align:center;">
+            <div style="font-size:16px;font-weight:900;">🤖 AI Solved Questions</div>
+            <div style="font-size:11px;color:#DBEAFE;font-weight:600;">Chapter ${Number(chapterId)} • Interactive Sheet Archive</div>
+          </div>
+          <button class="mob-appbar-btn" onclick="navigateHome()">🏠</button>
+        </div>
+        <div class="mob-body">
+          ${items.length === 0 ? `
+            <div class="mob-ch-row" style="justify-content:center;text-align:center;padding:24px;">
+              <div>
+                <div style="font-size:14px;font-weight:800;color:#334155;">No AI Interactive Sheet solutions saved in Chapter ${Number(chapterId)} yet.</div>
+                <div style="font-size:12px;color:#64748B;margin-top:6px;">Ask AI Tutor a question and choose <strong>Interactive Sheet Solution</strong> to save it here.</div>
+              </div>
+            </div>
+          ` : items.map(q => `
+            <div class="mob-ch-row" onclick="openWorkspace('${esc(q.questionId)}', 1)" style="cursor:pointer;">
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:12px;font-weight:900;color:#0284C7;">${esc(q.questionId)} • ${esc(q.concept || 'EGD AI Solution')}</div>
+                <div style="font-size:13.5px;font-weight:800;color:#0F172A;margin-top:2px;">${esc(q.title)}</div>
+                <div style="font-size:11.5px;color:#64748B;margin-top:4px;">${(q.steps || []).length} Steps • Saved ${esc((q.savedAt || '').slice(0, 10))} • Tap to open Interactive Sheet</div>
+              </div>
+              <span style="font-weight:900;color:#0284C7;font-size:18px;">›</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  };
+
+  // Support back button from EGDSheetStudio when returning to AI Solved Questions folder
+  const _origOpenQuestionList = window.openQuestionList;
+  if (typeof _origOpenQuestionList === 'function') {
+    window.openQuestionList = function(chId, category) {
+      if (category === AI_FOLDER_NAME) {
+        return window.openAiSolvedFolder(chId);
+      }
+      return _origOpenQuestionList.apply(this, arguments);
+    };
+  }
+
+  // 4. Open an AI solution in the EXISTING Interactive Sheet system & save to Chapter's "AI Solved Questions" folder
+  window.openAiSolutionInExistingInteractiveSheet = function(sol, userPrompt = '') {
+    const qObj = buildExistingWorkspaceQuestionFromAi(sol, userPrompt);
+    saveAiSolvedQuestion(qObj);
+    if (typeof window.closeEgdAiModal === 'function') window.closeEgdAiModal();
+    if (typeof window.showToast === 'function') {
+      window.showToast(`Saved to Chapter ${qObj.chapterId} → AI Solved Questions & opening Interactive Sheet...`);
+    }
+    if (typeof window.openWorkspace === 'function') {
+      window.openWorkspace(qObj.questionId, 1);
+    }
   };
 })();
 </script>
