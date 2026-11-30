@@ -17,6 +17,12 @@ import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.FirebaseAuth
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignIn
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -45,6 +51,113 @@ class MainActivity : AppCompatActivity() {
     private var pendingContentId: String = ""
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingCameraPhotoUri: Uri? = null
+    private lateinit var googleSignInClient: GoogleSignInClient
+
+    private val googleSignInLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+        try {
+            val account = task.getResult(ApiException::class.java)
+            val googleIdToken = account?.idToken
+            if (googleIdToken.isNullOrBlank()) {
+                deliverGoogleAuthError(-1, "Google ID token was empty. Verify Web Client ID & Release SHA-1 in Firebase Console.")
+                return@registerForActivityResult
+            }
+            val credential = GoogleAuthProvider.getCredential(googleIdToken, null)
+            FirebaseAuth.getInstance().signInWithCredential(credential)
+                .addOnSuccessListener { authRes ->
+                    val fbUser = authRes.user
+                    if (fbUser == null) {
+                        deliverGoogleAuthError(-2, "Firebase user unavailable after Google Sign-In.")
+                        return@addOnSuccessListener
+                    }
+                    fbUser.getIdToken(true)
+                        .addOnSuccessListener { tokenRes ->
+                            val payload = JSONObject().apply {
+                                put("uid", fbUser.uid)
+                                put("email", fbUser.email ?: account.email ?: "")
+                                put("name", fbUser.displayName ?: account.displayName ?: "Student")
+                                put("photoUrl", fbUser.photoUrl?.toString() ?: account.photoUrl?.toString() ?: "")
+                                put("idToken", tokenRes.token ?: "")
+                                put("emailVerified", true)
+                            }
+                            val jsArg = JSONObject.quote(payload.toString())
+                            runOnUiThread {
+                                webView.evaluateJavascript("window.onAndroidGoogleAuthResult && window.onAndroidGoogleAuthResult($jsArg);", null)
+                            }
+                        }
+                        .addOnFailureListener { err ->
+                            deliverGoogleAuthError(-3, err.message ?: "Failed to fetch Firebase ID token.")
+                        }
+                }
+                .addOnFailureListener { err ->
+                    deliverGoogleAuthError(-4, err.message ?: "Firebase credential sign-in failed.")
+                }
+        } catch (e: ApiException) {
+            val msg = when (e.statusCode) {
+                10 -> "Google Sign-In config error (code 10): Add your Release Keystore SHA-1 fingerprint in Firebase Console -> Project Settings -> com.egd360.app."
+                12501 -> "Google Sign-In cancelled."
+                else -> "Google Sign-In failed (code ${e.statusCode}): ${e.message ?: "Unknown error"}"
+            }
+            deliverGoogleAuthError(e.statusCode, msg)
+        }
+    }
+
+    private fun deliverGoogleAuthError(code: Int, message: String) {
+        val jsMsg = JSONObject.quote(message)
+        runOnUiThread {
+            webView.evaluateJavascript("window.onAndroidGoogleAuthError && window.onAndroidGoogleAuthError($code, $jsMsg);", null)
+        }
+    }
+
+    inner class AndroidGoogleAuthBridge {
+        @JavascriptInterface
+        fun startGoogleSignIn() {
+            runOnUiThread {
+                try {
+                    googleSignInClient.signOut().addOnCompleteListener {
+                        googleSignInLauncher.launch(googleSignInClient.signInIntent)
+                    }
+                } catch (e: Exception) {
+                    deliverGoogleAuthError(-5, e.message ?: "Could not launch Google Sign-In.")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun refreshFirebaseIdToken() {
+            val user = FirebaseAuth.getInstance().currentUser
+            if (user == null) {
+                runOnUiThread {
+                    webView.evaluateJavascript("window.onAndroidFirebaseTokenRefreshed && window.onAndroidFirebaseTokenRefreshed('');", null)
+                }
+                return
+            }
+            user.getIdToken(true)
+                .addOnSuccessListener { res ->
+                    val jsTok = JSONObject.quote(res.token ?: "")
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onAndroidFirebaseTokenRefreshed && window.onAndroidFirebaseTokenRefreshed($jsTok);", null)
+                    }
+                }
+                .addOnFailureListener {
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onAndroidFirebaseTokenRefreshed && window.onAndroidFirebaseTokenRefreshed('');", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun signOutGoogle() {
+            runOnUiThread {
+                try {
+                    FirebaseAuth.getInstance().signOut()
+                    googleSignInClient.signOut()
+                } catch (_: Exception) {}
+            }
+        }
+    }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -267,6 +380,12 @@ class MainActivity : AppCompatActivity() {
         appUpdateManager = AppUpdateManager(this)
         webView.addJavascriptInterface(AndroidBiometricBridge(), "AndroidBiometricBridge")
         webView.addJavascriptInterface(AndroidUpdateBridge(), "AndroidUpdateBridge")
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken("348975638533-bb4n8p2g902dgk9l551vdg2dv7ltq3lh.apps.googleusercontent.com")
+            .requestEmail()
+            .build()
+        googleSignInClient = GoogleSignIn.getClient(this, gso)
+        webView.addJavascriptInterface(AndroidGoogleAuthBridge(), "AndroidGoogleAuthBridge")
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 webView: WebView?,

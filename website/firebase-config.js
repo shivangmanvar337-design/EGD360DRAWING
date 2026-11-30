@@ -11,4 +11,4 @@ const firebaseConfig = {
 
 window.firebaseConfig = firebaseConfig;
 window.EGD_FIREBASE_CONFIG = firebaseConfig;
-window.EGD_FCM_WORKER_URL = "https://shivangmanvar2009.egd360studio.workers.dev";
+window.EGD_FCM_WORKER_URL = "https://egd-pro-fcm-backend.shivangmanvar337.workers.dev";

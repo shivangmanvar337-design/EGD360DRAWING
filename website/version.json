@@ -2,31 +2,30 @@
   "appName": "EGD DRAFTING STUDIO",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "3.7.1",
-  "latestVersionCode": 371,
-  "minimumSupportedVersionCode": 371,
+  "latestVersionName": "3.8.0",
+  "latestVersionCode": 380,
+  "minimumSupportedVersionCode": 380,
   "forceUpdate": true,
-  "updateMessage": "Mandatory update to EGD Drafting Studio v3.7.1 (AI Assistant + Permanent FCM 401/403 Fix).",
+  "updateMessage": "Mandatory update to EGD Drafting Studio v3.8.0 (Native Google Sign-In + EGD AI Professor + FCM Fix).",
   "releaseNotes": [
-    "Integrated EGD AI Professor & Multimodal Photo/Camera Question Solver",
-    "Interactive 6-Card Step-by-Step Solution Cards with English, Gujarati & Hindi support",
-    "Context-aware App Support & Error Troubleshooting Assistant",
-    "Preserved all existing UI, CAD tools, Navigation Drawer, 0% Progress fix & FCM 403 fix"
+    "Added real Native Google Sign-In (Firebase Authentication) on Android",
+    "Silent native Firebase ID token refresh for AI Tutor & FCM Push Notifications",
+    "Includes EGD AI Professor, Camera/Gallery Photo Solver & Interactive Solution Cards"
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.7.1/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.0/EGD-PRO-RELEASE.apk",
   "sha256": "",
   "publishedAt": "2026-11-29T06:30:00Z",
   "android": {
-    "latestVersionCode": 371,
-    "latestVersionName": "3.7.1",
-    "minSupportedVersionCode": 371,
+    "latestVersionCode": 380,
+    "latestVersionName": "3.8.0",
+    "minSupportedVersionCode": 380,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.7.1/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.0/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD AI Professor, Camera/Gallery Question Solver, Interactive Step Cards & App Support."
+    "releaseNotes": "Native Google Sign-In (Firebase Auth), EGD AI Professor & Permanent Token Auto-Refresh."
   },
   "website": {
-    "latestVersion": "3.7.1",
+    "latestVersion": "3.8.0",
     "buildTimestamp": "2026-11-29T06:30:00Z",
     "forceReload": true,
     "releaseNotes": "EGD AI Professor, Photo Question Solver, Interactive Step Cards & Multilingual Support."

@@ -20147,10 +20147,13 @@ window.handleAndroidBackPress = function() {
 </script>
 
 
-<script id="egdFcmAutoRefreshV371">
-(function installPermanentFcmAndAiTokenRefresh() {
-  if (window.__egdV371TokenRefreshInstalled) return;
-  window.__egdV371TokenRefreshInstalled = true;
+
+
+
+<script id="egdFcmAutoRefreshV372">
+(function installPermanentFcmAndAiTokenRefreshV372() {
+  if (window.__egdV372TokenRefreshInstalled) return;
+  window.__egdV372TokenRefreshInstalled = true;
 
   function getCandidateApiKeys() {
     const keys = [];
@@ -20172,8 +20175,7 @@ window.handleAndroidBackPress = function() {
 
   function isTokenFresh(tok) {
     if (!tok) return false;
-    const exp = decodeJwtExp(tok);
-    return exp > (Date.now() / 1000) + 90;
+    return decodeJwtExp(tok) > (Date.now() / 1000) + 90;
   }
 
   function persistTokens(idToken, refreshToken) {
@@ -20192,11 +20194,97 @@ window.handleAndroidBackPress = function() {
 
   const _baseFetch = window.fetch.bind(window);
 
+  // Inline 1-Click Session Refresh Modal (for legacy sessions missing egd_refresh_token)
+  let pendingReauthPromise = null;
+  function openQuickSessionRefreshModal() {
+    if (pendingReauthPromise) return pendingReauthPromise;
+    pendingReauthPromise = new Promise((resolve) => {
+      const existing = document.getElementById('egdQuickReauthOverlay');
+      if (existing) existing.remove();
+
+      const email = ((window.STATE && STATE.user && STATE.user.email) || localStorage.getItem('egd_email') || '').trim();
+      const ov = document.createElement('div');
+      ov.id = 'egdQuickReauthOverlay';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.72);z-index:9950;display:flex;align-items:center;justify-content:center;padding:16px;';
+      ov.innerHTML = `
+        <div style="background:#FFFFFF;border-radius:18px;max-width:380px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.35);border:1.5px solid #BFDBFE;">
+          <div style="font-size:16px;font-weight:900;color:#0039A6;margin-bottom:4px;">🔄 Refresh Login Session</div>
+          <div style="font-size:12.5px;color:#475569;margin-bottom:12px;line-height:1.45;">
+            Your 1-hour Firebase token expired. Confirm your password once to activate permanent background auto-refresh for AI Tutor &amp; FCM.
+          </div>
+          <label style="font-size:11.5px;font-weight:800;color:#334155;display:block;margin-bottom:4px;">Email</label>
+          <input id="egdReauthEmail" type="email" value="${email.replace(/"/g, '&quot;')}" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;margin-bottom:10px;" />
+          <label style="font-size:11.5px;font-weight:800;color:#334155;display:block;margin-bottom:4px;">Password</label>
+          <input id="egdReauthPass" type="password" placeholder="Enter your account password" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;margin-bottom:8px;" />
+          <div id="egdReauthErr" style="display:none;font-size:12px;color:#DC2626;font-weight:700;margin-bottom:8px;"></div>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <button id="egdReauthCancel" type="button" style="flex:1;padding:10px;border:1.5px solid #CBD5E1;background:#F8FAFC;color:#334155;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Cancel</button>
+            <button id="egdReauthSubmit" type="button" style="flex:1.4;padding:10px;border:none;background:linear-gradient(135deg,#0039A6,#0052CC);color:#fff;border-radius:10px;font-size:13px;font-weight:900;cursor:pointer;">Refresh &amp; Continue</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(ov);
+
+      const finish = (tok) => {
+        ov.remove();
+        pendingReauthPromise = null;
+        resolve(tok || '');
+      };
+
+      document.getElementById('egdReauthCancel').onclick = () => finish('');
+      document.getElementById('egdReauthSubmit').onclick = async () => {
+        const em = (document.getElementById('egdReauthEmail').value || '').trim();
+        const pw = (document.getElementById('egdReauthPass').value || '');
+        const errBox = document.getElementById('egdReauthErr');
+        const btn = document.getElementById('egdReauthSubmit');
+        if (!em || !pw) {
+          errBox.textContent = 'Please enter both email and password.';
+          errBox.style.display = 'block';
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Refreshing...';
+        errBox.style.display = 'none';
+        let lastErr = 'Login failed. Check your password.';
+        for (const apiKey of getCandidateApiKeys()) {
+          try {
+            const r = await _baseFetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(apiKey), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: em, password: pw, returnSecureToken: true })
+            });
+            const d = await r.json().catch(() => ({}));
+            if (r.ok && d.idToken) {
+              persistTokens(d.idToken, d.refreshToken || '');
+              if (window.STATE && STATE.user) {
+                STATE.user.email = em;
+                if (d.localId) STATE.user.uid = d.localId;
+              }
+              try {
+                localStorage.setItem('egd_email', em);
+                if (d.localId) localStorage.setItem('egd_uid', d.localId);
+              } catch (_) {}
+              if (typeof window.showToast === 'function') window.showToast('Session refreshed! Permanent auto-refresh is now active.');
+              finish(d.idToken);
+              return;
+            }
+            if (d?.error?.message) lastErr = d.error.message;
+          } catch (_) {}
+        }
+        btn.disabled = false;
+        btn.textContent = 'Refresh & Continue';
+        errBox.textContent = lastErr;
+        errBox.style.display = 'block';
+      };
+    });
+    return pendingReauthPromise;
+  }
+
   async function refreshFirebaseIdTokenForFcm(force = false) {
     const currentTok = (window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
     if (!force && isTokenFresh(currentTok)) return currentTok;
 
-    // 1. Try Firebase JS SDK currentUser if signed in via SDK
+    // 1. Try Firebase JS SDK currentUser
     try {
       if (window.firebase && firebase.apps && firebase.apps.length && firebase.auth().currentUser) {
         const sdkTok = await firebase.auth().currentUser.getIdToken(true);
@@ -20207,7 +20295,7 @@ window.handleAndroidBackPress = function() {
       }
     } catch (_) {}
 
-    // 2. Exchange saved Firebase refresh_token using active Firebase Web API key
+    // 2. Exchange saved Firebase refresh_token
     const rt = (window.STATE && STATE.user && STATE.user.refreshToken) || localStorage.getItem('egd_refresh_token') || '';
     if (rt) {
       for (const apiKey of getCandidateApiKeys()) {
@@ -20230,8 +20318,8 @@ window.handleAndroidBackPress = function() {
   }
 
   window.refreshFirebaseIdTokenForFcm = refreshFirebaseIdTokenForFcm;
+  window.openEgdQuickSessionRefresh = openQuickSessionRefreshModal;
 
-  // Intercept BOTH Firebase IdentityToolkit logins (to capture refreshToken!) AND Worker API calls (to attach fresh Bearer token!)
   window.fetch = async function(input, init) {
     const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
 
@@ -20241,9 +20329,7 @@ window.handleAndroidBackPress = function() {
       try {
         const cloned = resp.clone();
         const data = await cloned.json().catch(() => null);
-        if (data && data.idToken) {
-          persistTokens(data.idToken, data.refreshToken || '');
-        }
+        if (data && data.idToken) persistTokens(data.idToken, data.refreshToken || '');
       } catch (_) {}
       return resp;
     }
@@ -20263,14 +20349,17 @@ window.handleAndroidBackPress = function() {
 
     let resp = await _baseFetch(input, opts);
     if (resp.status === 401) {
-      const retryTok = await refreshFirebaseIdTokenForFcm(true);
+      let retryTok = await refreshFirebaseIdTokenForFcm(true);
       if (retryTok && retryTok !== tok) {
         opts.headers['Authorization'] = 'Bearer ' + retryTok;
         resp = await _baseFetch(input, opts);
       }
-      if (resp.status === 401 && urlStr.includes('workers.dev/api/admin/')) {
-        if (typeof window.showToast === 'function') {
-          window.showToast('Session expired (1h Firebase token). Please Logout and Login once to activate permanent auto-refresh.');
+      // Still 401 (legacy session without refresh_token): pop inline 1-click refresh modal & auto-retry!
+      if (resp.status === 401 && (urlStr.includes('workers.dev/api/ai/solve') || urlStr.includes('workers.dev/api/admin/'))) {
+        const freshInteractiveTok = await openQuickSessionRefreshModal();
+        if (freshInteractiveTok) {
+          opts.headers['Authorization'] = 'Bearer ' + freshInteractiveTok;
+          resp = await _baseFetch(input, opts);
         }
       }
     }
