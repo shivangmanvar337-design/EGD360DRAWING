@@ -27,13 +27,30 @@ object FirebaseDeviceRegistrationManager {
     fun getCachedFid(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("fid", "") ?: ""
 
+    private fun getAppVersionName(context: Context): String {
+        return try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.8.2"
+        } catch (_: Exception) {
+            "3.8.2"
+        }
+    }
+
+    fun subscribeToBroadcastTopics() {
+        val fcm = FirebaseMessaging.getInstance()
+        fcm.subscribeToTopic("all_users").addOnCompleteListener { t ->
+            Log.d(TAG, "Topic all_users subscription: ${t.isSuccessful}")
+        }
+        // Keep legacy topic subscribed for backward compatibility
+        fcm.subscribeToTopic("all_students")
+    }
+
     fun fetchAndRegister(
         context: Context,
         overrideToken: String? = null,
         onReady: ((token: String, fid: String) -> Unit)? = null
     ) {
         val appCtx = context.applicationContext
-        FirebaseMessaging.getInstance().subscribeToTopic("all_students")
+        subscribeToBroadcastTopics()
 
         FirebaseInstallations.getInstance().id.addOnCompleteListener { fidTask ->
             val fid = if (fidTask.isSuccessful) fidTask.result.orEmpty() else ""
@@ -77,10 +94,11 @@ object FirebaseDeviceRegistrationManager {
                 "fcmToken" to fcmToken,
                 "platform" to "android",
                 "deviceName" to "${Build.MANUFACTURER} ${Build.MODEL}",
-                "appVersion" to "2.9.0",
+                "appVersion" to getAppVersionName(appCtx),
                 "updatedAt" to FieldValue.serverTimestamp(),
                 "isActive" to true,
-                "notificationEnabled" to true
+                "notificationEnabled" to true,
+                "topics" to listOf("all_users", "all_students")
             )
             if (!exists) data["createdAt"] = FieldValue.serverTimestamp()
             docRef.set(data, SetOptions.merge())

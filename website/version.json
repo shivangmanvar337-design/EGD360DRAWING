@@ -1,33 +1,37 @@
 {
-  "appName": "EGD DRAFTING STUDIO",
+  "appName": "EGD Drafting Studio",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "3.8.0",
-  "latestVersionCode": 380,
-  "minimumSupportedVersionCode": 380,
+  "latestVersionName": "3.8.2",
+  "latestVersionCode": 382,
+  "minimumSupportedVersionCode": 382,
   "forceUpdate": true,
   "updateMessage": "Mandatory update to EGD Drafting Studio v3.8.0 (Native Google Sign-In + EGD AI Professor + FCM Fix).",
   "releaseNotes": [
-    "Added real Native Google Sign-In (Firebase Authentication) on Android",
-    "Silent native Firebase ID token refresh for AI Tutor & FCM Push Notifications",
-    "Includes EGD AI Professor, Camera/Gallery Photo Solver & Interactive Solution Cards"
+    "Repaired AI Professor using official active Gemini 3.8 Flash with automatic fallback",
+    "Upgraded Direct APK Auto-Update with real download progress bar, SHA-256 & signing verification, and in-app installer",
+    "Added Same-Email Google Account Linking (preserves original Firebase UID & all drawings/data)",
+    "Upgraded FCM broadcast subscription to all_users topic across all registered devices"
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.0/EGD-PRO-RELEASE.apk",
-  "sha256": "e248a29ba2fdc8fc35992d90902e50e60fd45ad1b3fb6b5824939a9b3c98558e",
-  "publishedAt": "2026-11-29T06:30:00Z",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.2/EGD-PRO-RELEASE.apk",
+  "sha256": "",
+  "publishedAt": "2026-11-30",
   "android": {
-    "latestVersionCode": 380,
-    "latestVersionName": "3.8.0",
-    "minSupportedVersionCode": 380,
+    "latestVersionCode": 382,
+    "latestVersionName": "3.8.2",
+    "minSupportedVersionCode": 382,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.0/EGD-PRO-RELEASE.apk",
-    "sha256": "e248a29ba2fdc8fc35992d90902e50e60fd45ad1b3fb6b5824939a9b3c98558e",
-    "releaseNotes": "Native Google Sign-In (Firebase Auth), EGD AI Professor & Permanent Token Auto-Refresh."
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.2/EGD-PRO-RELEASE.apk",
+    "sha256": "",
+    "releaseNotes": "Gemini 3.8 Flash AI Professor, Direct APK Updater with Progress & Verification, Same-Email Google Linking, FCM all_users."
   },
   "website": {
-    "latestVersion": "3.8.0",
+    "latestVersion": "3.8.2",
     "buildTimestamp": "2026-11-29T06:30:00Z",
     "forceReload": true,
     "releaseNotes": "EGD AI Professor, Photo Question Solver, Interactive Step Cards & Multilingual Support."
-  }
+  },
+  "versionName": "3.8.2",
+  "versionCode": 382,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.2/EGD-PRO-RELEASE.apk"
 }

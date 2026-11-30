@@ -17760,7 +17760,7 @@ window.handleAndroidBackPress = function() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;">
           <div>
             <div style="font-size:17px;font-weight:900;letter-spacing:-0.2px;">EGD Drafting Studio</div>
-            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.8.0</div>
+            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.8.2</div>
           </div>
           <button onclick="closeEgdNavDrawer()" aria-label="Close menu" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-weight:900;cursor:pointer;">✕</button>
         </div>
@@ -18938,6 +18938,55 @@ window.handleAndroidBackPress = function() {
       return _origLogout.apply(this, arguments);
     };
   }
+})();
+</script>
+
+
+<script id="egdV382GoogleAccountLinking">
+(function installSameEmailGoogleAccountLinking() {
+  if (window.__egdV382GoogleLinkLoaded) return;
+  window.__egdV382GoogleLinkLoaded = true;
+
+  window.onAndroidGoogleLinkRequired = function(email) {
+    const existing = document.getElementById('egdGoogleLinkOverlay');
+    if (existing) existing.remove();
+
+    const safeEmail = String(email || '').trim();
+    const ov = document.createElement('div');
+    ov.id = 'egdGoogleLinkOverlay';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.72);z-index:9960;display:flex;align-items:center;justify-content:center;padding:16px;';
+    ov.innerHTML = `
+      <div style="background:#FFFFFF;border-radius:18px;max-width:390px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.35);border:1.5px solid #BFDBFE;">
+        <div style="font-size:16px;font-weight:900;color:#0039A6;margin-bottom:4px;">🔗 Link Google to Existing Account</div>
+        <div style="font-size:12.5px;color:#475569;margin-bottom:12px;line-height:1.45;">
+          An EGD Drafting Studio account already exists for <strong>${safeEmail.replace(/</g,'&lt;')}</strong>. Enter your existing password once to link Google Sign-In to the <strong>same Firebase UID</strong> and keep all your drawings, progress, and data intact.
+        </div>
+        <label style="font-size:11.5px;font-weight:800;color:#334155;display:block;margin-bottom:4px;">Existing Account Email</label>
+        <input id="egdLinkEmailInp" type="email" value="${safeEmail.replace(/"/g,'&quot;')}" readonly style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;background:#F1F5F9;margin-bottom:10px;" />
+        <label style="font-size:11.5px;font-weight:800;color:#334155;display:block;margin-bottom:4px;">Existing Password</label>
+        <input id="egdLinkPassInp" type="password" placeholder="Enter your existing account password" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;margin-bottom:10px;" />
+        <div style="display:flex;gap:8px;">
+          <button id="egdLinkCancelBtn" type="button" style="flex:1;padding:10px;border:1.5px solid #CBD5E1;background:#F8FAFC;color:#334155;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Cancel</button>
+          <button id="egdLinkConfirmBtn" type="button" style="flex:1.4;padding:10px;border:none;background:linear-gradient(135deg,#0039A6,#0052CC);color:#fff;border-radius:10px;font-size:13px;font-weight:900;cursor:pointer;">Verify &amp; Link</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+
+    document.getElementById('egdLinkCancelBtn').onclick = () => ov.remove();
+    document.getElementById('egdLinkConfirmBtn').onclick = () => {
+      const pw = document.getElementById('egdLinkPassInp').value || '';
+      if (!pw) {
+        if (typeof window.showToast === 'function') window.showToast('Please enter your existing password.');
+        return;
+      }
+      if (window.AndroidGoogleAuthBridge && typeof window.AndroidGoogleAuthBridge.linkPendingGoogleWithPassword === 'function') {
+        ov.remove();
+        if (typeof window.showToast === 'function') window.showToast('Verifying password & linking Google account...');
+        window.AndroidGoogleAuthBridge.linkPendingGoogleWithPassword(safeEmail, pw);
+      }
+    };
+  };
 })();
 </script>
 

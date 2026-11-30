@@ -19,6 +19,8 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.AuthCredential
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
@@ -52,6 +54,8 @@ class MainActivity : AppCompatActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingCameraPhotoUri: Uri? = null
     private lateinit var googleSignInClient: GoogleSignInClient
+    private var pendingGoogleCredential: AuthCredential? = null
+    private var pendingGoogleEmail: String = ""
 
     private val googleSignInLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -82,6 +86,7 @@ class MainActivity : AppCompatActivity() {
                                 put("idToken", tokenRes.token ?: "")
                                 put("emailVerified", true)
                             }
+                            FirebaseDeviceRegistrationManager.fetchAndRegister(this@MainActivity)
                             val jsArg = JSONObject.quote(payload.toString())
                             runOnUiThread {
                                 webView.evaluateJavascript("window.onAndroidGoogleAuthResult && window.onAndroidGoogleAuthResult($jsArg);", null)
@@ -92,7 +97,16 @@ class MainActivity : AppCompatActivity() {
                         }
                 }
                 .addOnFailureListener { err ->
-                    deliverGoogleAuthError(-4, err.message ?: "Firebase credential sign-in failed.")
+                    if (err is FirebaseAuthUserCollisionException) {
+                        pendingGoogleCredential = credential
+                        pendingGoogleEmail = account.email ?: ""
+                        val jsEmail = JSONObject.quote(pendingGoogleEmail)
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onAndroidGoogleLinkRequired && window.onAndroidGoogleLinkRequired($jsEmail);", null)
+                        }
+                    } else {
+                        deliverGoogleAuthError(-4, err.message ?: "Firebase credential sign-in failed.")
+                    }
                 }
         } catch (e: ApiException) {
             val msg = when (e.statusCode) {
@@ -145,6 +159,57 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread {
                         webView.evaluateJavascript("window.onAndroidFirebaseTokenRefreshed && window.onAndroidFirebaseTokenRefreshed('');", null)
                     }
+                }
+        }
+
+
+        @JavascriptInterface
+        fun linkPendingGoogleWithPassword(email: String, password: String) {
+            val cred = pendingGoogleCredential
+            if (cred == null) {
+                deliverGoogleAuthError(-10, "No pending Google credential found. Please tap Continue with Google again.")
+                return
+            }
+            val cleanEmail = email.trim()
+            FirebaseAuth.getInstance().signInWithEmailAndPassword(cleanEmail, password)
+                .addOnSuccessListener { signInRes ->
+                    val existingUser = signInRes.user
+                    if (existingUser == null) {
+                        deliverGoogleAuthError(-11, "Existing Firebase account could not be loaded.")
+                        return@addOnSuccessListener
+                    }
+                    existingUser.linkWithCredential(cred)
+                        .addOnSuccessListener { linkRes ->
+                            pendingGoogleCredential = null
+                            pendingGoogleEmail = ""
+                            val linkedUser = linkRes.user ?: existingUser
+                            FirebaseDeviceRegistrationManager.fetchAndRegister(this@MainActivity)
+                            linkedUser.getIdToken(true)
+                                .addOnSuccessListener { tokenRes ->
+                                    val payload = JSONObject().apply {
+                                        put("uid", linkedUser.uid)
+                                        put("email", linkedUser.email ?: cleanEmail)
+                                        put("name", linkedUser.displayName ?: cleanEmail.substringBefore("@"))
+                                        put("photoUrl", linkedUser.photoUrl?.toString() ?: "")
+                                        put("idToken", tokenRes.token ?: "")
+                                        put("emailVerified", true)
+                                        put("linked", true)
+                                    }
+                                    val jsArg = JSONObject.quote(payload.toString())
+                                    runOnUiThread {
+                                        webView.evaluateJavascript("window.onAndroidGoogleAuthResult && window.onAndroidGoogleAuthResult($jsArg);", null)
+                                    }
+                                }
+                                .addOnFailureListener { err ->
+                                    deliverGoogleAuthError(-12, err.message ?: "Linked account, but failed to fetch token.")
+                                }
+                        }
+                        .addOnFailureListener { err ->
+                            deliverGoogleAuthError(-13, err.message ?: "Could not link Google credential to existing account.")
+                        }
+                }
+                .addOnFailureListener { err ->
+                    deliverGoogleAuthError(-14, err.message ?: "Incorrect password for existing account.")
                 }
         }
 
@@ -497,6 +562,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::appUpdateManager.isInitialized) appUpdateManager.onActivityResumed()
         if (this::appLockManager.isInitialized) appLockManager.onActivityResumed()
     }
 
