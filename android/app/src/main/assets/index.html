@@ -17422,69 +17422,7 @@ window.handleAndroidBackPress = function() {
 </script>
 
 
-<script id="egdFcmAutoRefreshV353">
-(function installFcmTokenAutoRefresh() {
-  const FB_API_KEY = 'AIzaSyDHcyWoN9dBwiYJZIwQPW-D87WqZDO5wQ4';
 
-  async function refreshFirebaseIdTokenIfNeeded() {
-    try {
-      if (window.firebase && firebase.apps && firebase.apps.length && firebase.auth().currentUser) {
-        const fresh = await firebase.auth().currentUser.getIdToken(true);
-        if (fresh) {
-          if (window.STATE && STATE.user) STATE.user.idToken = fresh;
-          try { localStorage.setItem('egd_id_token', fresh); localStorage.setItem('egd_fb_id_token', fresh); } catch (_) {}
-          return fresh;
-        }
-      }
-      const rt = (window.STATE && STATE.user && STATE.user.refreshToken) || localStorage.getItem('egd_refresh_token') || '';
-      if (rt) {
-        const r = await fetch('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(FB_API_KEY), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(rt)
-        });
-        const d = await r.json().catch(() => ({}));
-        if (r.ok && d.id_token) {
-          if (window.STATE && STATE.user) {
-            STATE.user.idToken = d.id_token;
-            if (d.refresh_token) STATE.user.refreshToken = d.refresh_token;
-          }
-          try {
-            localStorage.setItem('egd_id_token', d.id_token);
-            localStorage.setItem('egd_fb_id_token', d.id_token);
-            if (d.refresh_token) localStorage.setItem('egd_refresh_token', d.refresh_token);
-          } catch (_) {}
-          return d.id_token;
-        }
-      }
-    } catch (_) {}
-    return (window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
-  }
-
-  // Intercept Worker /api/admin/* & /api/devices/* fetches: if 401 Token expired, refresh token & retry automatically once!
-  const _origFetch = window.fetch.bind(window);
-  window.fetch = async function(input, init) {
-    const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-    const isWorkerAuthCall = urlStr.includes('workers.dev/api/admin/') || urlStr.includes('workers.dev/api/devices/') || urlStr.includes('workers.dev/api/auth/verify-role');
-    if (!isWorkerAuthCall) return _origFetch(input, init);
-
-    const freshTok = await refreshFirebaseIdTokenIfNeeded();
-    const opts = Object.assign({}, init || {});
-    opts.headers = Object.assign({}, opts.headers || {});
-    if (freshTok) opts.headers['Authorization'] = 'Bearer ' + freshTok;
-
-    let resp = await _origFetch(input, opts);
-    if (resp.status === 401) {
-      const retryTok = await refreshFirebaseIdTokenIfNeeded();
-      if (retryTok && retryTok !== freshTok) {
-        opts.headers['Authorization'] = 'Bearer ' + retryTok;
-        resp = await _origFetch(input, opts);
-      }
-    }
-    return resp;
-  };
-})();
-</script>
 
 
 <script id="egdV360CrossPlatformFixes">
@@ -17822,7 +17760,7 @@ window.handleAndroidBackPress = function() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;">
           <div>
             <div style="font-size:17px;font-weight:900;letter-spacing:-0.2px;">EGD Drafting Studio</div>
-            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.7.0</div>
+            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.7.1</div>
           </div>
           <button onclick="closeEgdNavDrawer()" aria-label="Close menu" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-weight:900;cursor:pointer;">✕</button>
         </div>
@@ -18655,6 +18593,139 @@ window.handleAndroidBackPress = function() {
   } else {
     ensureAiDom();
   }
+})();
+</script>
+
+
+<script id="egdFcmAutoRefreshV371">
+(function installPermanentFcmAndAiTokenRefresh() {
+  if (window.__egdV371TokenRefreshInstalled) return;
+  window.__egdV371TokenRefreshInstalled = true;
+
+  function getCandidateApiKeys() {
+    const keys = [];
+    try { if (typeof FB_API_KEY === 'string' && FB_API_KEY) keys.push(FB_API_KEY); } catch (_) {}
+    keys.push('AIzaSyDK986_-UnfzUFXe_K1aOSt4TOYBBCPb14');
+    keys.push('AIzaSyDHcyWoN9dBwiYJZIwQPW-D87WqZDO5wQ4');
+    return [...new Set(keys)];
+  }
+
+  function decodeJwtExp(tok) {
+    try {
+      const parts = String(tok || '').split('.');
+      if (parts.length !== 3) return 0;
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const json = JSON.parse(atob(b64 + '='.repeat((4 - b64.length % 4) % 4)));
+      return Number(json.exp || 0);
+    } catch (_) { return 0; }
+  }
+
+  function isTokenFresh(tok) {
+    if (!tok) return false;
+    const exp = decodeJwtExp(tok);
+    return exp > (Date.now() / 1000) + 90;
+  }
+
+  function persistTokens(idToken, refreshToken) {
+    if (idToken) {
+      if (window.STATE && STATE.user) STATE.user.idToken = idToken;
+      try {
+        localStorage.setItem('egd_id_token', idToken);
+        localStorage.setItem('egd_fb_id_token', idToken);
+      } catch (_) {}
+    }
+    if (refreshToken) {
+      if (window.STATE && STATE.user) STATE.user.refreshToken = refreshToken;
+      try { localStorage.setItem('egd_refresh_token', refreshToken); } catch (_) {}
+    }
+  }
+
+  const _baseFetch = window.fetch.bind(window);
+
+  async function refreshFirebaseIdTokenForFcm(force = false) {
+    const currentTok = (window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+    if (!force && isTokenFresh(currentTok)) return currentTok;
+
+    // 1. Try Firebase JS SDK currentUser if signed in via SDK
+    try {
+      if (window.firebase && firebase.apps && firebase.apps.length && firebase.auth().currentUser) {
+        const sdkTok = await firebase.auth().currentUser.getIdToken(true);
+        if (sdkTok) {
+          persistTokens(sdkTok, firebase.auth().currentUser.refreshToken || '');
+          return sdkTok;
+        }
+      }
+    } catch (_) {}
+
+    // 2. Exchange saved Firebase refresh_token using active Firebase Web API key
+    const rt = (window.STATE && STATE.user && STATE.user.refreshToken) || localStorage.getItem('egd_refresh_token') || '';
+    if (rt) {
+      for (const apiKey of getCandidateApiKeys()) {
+        try {
+          const r = await _baseFetch('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(apiKey), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(rt)
+          });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.id_token) {
+            persistTokens(d.id_token, d.refresh_token || rt);
+            return d.id_token;
+          }
+        } catch (_) {}
+      }
+    }
+
+    return currentTok;
+  }
+
+  window.refreshFirebaseIdTokenForFcm = refreshFirebaseIdTokenForFcm;
+
+  // Intercept BOTH Firebase IdentityToolkit logins (to capture refreshToken!) AND Worker API calls (to attach fresh Bearer token!)
+  window.fetch = async function(input, init) {
+    const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+
+    // Capture refreshToken & idToken from every signInWithPassword / signUp response
+    if (urlStr.includes('identitytoolkit.googleapis.com/v1/accounts:signInWithPassword') || urlStr.includes('identitytoolkit.googleapis.com/v1/accounts:signUp')) {
+      const resp = await _baseFetch(input, init);
+      try {
+        const cloned = resp.clone();
+        const data = await cloned.json().catch(() => null);
+        if (data && data.idToken) {
+          persistTokens(data.idToken, data.refreshToken || '');
+        }
+      } catch (_) {}
+      return resp;
+    }
+
+    const isWorkerAuthCall =
+      urlStr.includes('workers.dev/api/admin/') ||
+      urlStr.includes('workers.dev/api/devices/') ||
+      urlStr.includes('workers.dev/api/auth/verify-role') ||
+      urlStr.includes('workers.dev/api/ai/solve');
+
+    if (!isWorkerAuthCall) return _baseFetch(input, init);
+
+    const tok = await refreshFirebaseIdTokenForFcm(false);
+    const opts = Object.assign({}, init || {});
+    opts.headers = Object.assign({}, opts.headers || {});
+    if (tok) opts.headers['Authorization'] = 'Bearer ' + tok;
+
+    let resp = await _baseFetch(input, opts);
+    if (resp.status === 401) {
+      const retryTok = await refreshFirebaseIdTokenForFcm(true);
+      if (retryTok && retryTok !== tok) {
+        opts.headers['Authorization'] = 'Bearer ' + retryTok;
+        resp = await _baseFetch(input, opts);
+      }
+      if (resp.status === 401 && urlStr.includes('workers.dev/api/admin/')) {
+        if (typeof window.showToast === 'function') {
+          window.showToast('Session expired (1h Firebase token). Please Logout and Login once to activate permanent auto-refresh.');
+        }
+      }
+    }
+    return resp;
+  };
 })();
 </script>
 
