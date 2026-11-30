@@ -2,35 +2,33 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "3.9.0",
-  "latestVersionCode": 390,
-  "minimumSupportedVersionCode": 390,
+  "latestVersionName": "3.9.1",
+  "latestVersionCode": 391,
+  "minimumSupportedVersionCode": 391,
   "forceUpdate": true,
   "updateMessage": "Mandatory update to EGD Drafting Studio v3.8.0 (Native Google Sign-In + EGD AI Professor + FCM Fix).",
   "releaseNotes": [
-    "Fixed Google Sign-In completion with visible loading/error diagnostics and Same-Email Account Linking",
-    "Integrated AI Solver with existing Interactive Sheet Studio (Text Solution vs Interactive Sheet Solution)",
-    "Added chapter-wise AI Solved Questions folder preserving saved interactive solutions per UID"
+    "Play Protect security cleanup: removed REQUEST_INSTALL_PACKAGES and in-app APK dropper pattern while preserving all features."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.0/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.1/EGD-PRO-RELEASE.apk",
   "sha256": "",
   "publishedAt": "2026-11-30",
   "android": {
-    "latestVersionCode": 390,
-    "latestVersionName": "3.9.0",
-    "minSupportedVersionCode": 390,
+    "latestVersionCode": 391,
+    "latestVersionName": "3.9.1",
+    "minSupportedVersionCode": 391,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.0/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.1/EGD-PRO-RELEASE.apk",
     "sha256": "",
     "releaseNotes": "Google Sign-In completion fix, AI Solver Interactive Sheet integration & AI Solved Questions chapter folders."
   },
   "website": {
-    "latestVersion": "3.9.0",
+    "latestVersion": "3.9.1",
     "buildTimestamp": "2026-11-29T06:30:00Z",
     "forceReload": true,
     "releaseNotes": "EGD AI Professor, Photo Question Solver, Interactive Step Cards & Multilingual Support."
   },
-  "versionName": "3.9.0",
-  "versionCode": 390,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.0/EGD-PRO-RELEASE.apk"
+  "versionName": "3.9.1",
+  "versionCode": 391,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.1/EGD-PRO-RELEASE.apk"
 }
