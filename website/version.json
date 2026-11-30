@@ -13,7 +13,7 @@
     "Includes EGD AI Professor, Camera/Gallery Photo Solver & Interactive Solution Cards"
   ],
   "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.0/EGD-PRO-RELEASE.apk",
-  "sha256": "",
+  "sha256": "e248a29ba2fdc8fc35992d90902e50e60fd45ad1b3fb6b5824939a9b3c98558e",
   "publishedAt": "2026-11-29T06:30:00Z",
   "android": {
     "latestVersionCode": 380,
@@ -21,7 +21,7 @@
     "minSupportedVersionCode": 380,
     "forceUpdate": true,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.0/EGD-PRO-RELEASE.apk",
-    "sha256": "",
+    "sha256": "e248a29ba2fdc8fc35992d90902e50e60fd45ad1b3fb6b5824939a9b3c98558e",
     "releaseNotes": "Native Google Sign-In (Firebase Auth), EGD AI Professor & Permanent Token Auto-Refresh."
   },
   "website": {
