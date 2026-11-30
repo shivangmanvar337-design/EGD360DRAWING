@@ -44,21 +44,26 @@ class MainActivity : AppCompatActivity() {
     private var pendingFolder: String = ""
     private var pendingContentId: String = ""
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCameraPhotoUri: Uri? = null
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val cb = filePathCallback
+        val camUri = pendingCameraPhotoUri
         filePathCallback = null
+        pendingCameraPhotoUri = null
         if (cb == null) return@registerForActivityResult
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val data = result.data!!
-            val clip = data.clipData
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data
+            val clip = data?.clipData
             if (clip != null && clip.itemCount > 0) {
                 val uris = Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
                 cb.onReceiveValue(uris)
-            } else if (data.data != null) {
+            } else if (data?.data != null) {
                 cb.onReceiveValue(arrayOf(data.data!!))
+            } else if (camUri != null) {
+                cb.onReceiveValue(arrayOf(camUri))
             } else {
                 cb.onReceiveValue(null)
             }
@@ -270,19 +275,49 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = filePathCallback
-                val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                var cameraIntent: Intent? = null
+                try {
+                    val photoFile = File.createTempFile("egd_ai_cam_", ".jpg", cacheDir)
+                    val photoUri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", photoFile)
+                    pendingCameraPhotoUri = photoUri
+                    cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                        putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
+                        addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                } catch (_: Exception) {
+                    pendingCameraPhotoUri = null
+                }
+
+                if (fileChooserParams?.isCaptureEnabled == true && cameraIntent != null) {
+                    return try {
+                        fileChooserLauncher.launch(cameraIntent)
+                        true
+                    } catch (e: Exception) {
+                        this@MainActivity.filePathCallback = null
+                        pendingCameraPhotoUri = null
+                        false
+                    }
+                }
+
+                val contentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
                     putExtra(
                         Intent.EXTRA_MIME_TYPES,
-                        arrayOf("application/pdf", "image/jpeg", "image/jpg", "image/png", "image/*")
+                        arrayOf("image/jpeg", "image/jpg", "image/png", "image/webp", "image/*", "application/pdf")
                     )
                 }
+                val chooser = Intent.createChooser(contentIntent, "Select Image or PDF").apply {
+                    if (cameraIntent != null) {
+                        putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
+                    }
+                }
                 return try {
-                    fileChooserLauncher.launch(Intent.createChooser(intent, "Select PDF or Image"))
+                    fileChooserLauncher.launch(chooser)
                     true
                 } catch (e: Exception) {
                     this@MainActivity.filePathCallback = null
+                    pendingCameraPhotoUri = null
                     false
                 }
             }

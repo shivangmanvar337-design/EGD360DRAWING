@@ -17822,7 +17822,7 @@ window.handleAndroidBackPress = function() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;">
           <div>
             <div style="font-size:17px;font-weight:900;letter-spacing:-0.2px;">EGD Drafting Studio</div>
-            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.6.0</div>
+            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.7.0</div>
           </div>
           <button onclick="closeEgdNavDrawer()" aria-label="Close menu" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-weight:900;cursor:pointer;">✕</button>
         </div>
@@ -17839,6 +17839,7 @@ window.handleAndroidBackPress = function() {
         <button class="egd-drawer-item" data-nav="CHAPTERS"><span style="font-size:18px;">📖</span><span>Chapter-wise Drawing</span></button>
         <button class="egd-drawer-item" data-nav="TUTORIALS"><span style="font-size:18px;">▶️</span><span>Step-by-Step Tutorials</span></button>
         <button class="egd-drawer-item" data-nav="SYLLABUS"><span style="font-size:18px;">📘</span><span>Syllabus</span></button>
+        <button class="egd-drawer-item" data-nav="AI_TUTOR"><span style="font-size:18px;">🤖</span><span>AI EGD Tutor</span></button>
         <button class="egd-drawer-item" data-nav="PROGRESS"><span style="font-size:18px;">📊</span><span>My Progress (${pct}%)</span></button>
         <button class="egd-drawer-item" data-nav="FAVORITES"><span style="font-size:18px;">⭐</span><span>My Favorites</span></button>
         <button class="egd-drawer-item" data-nav="NOTIFS"><span style="font-size:18px;">🔔</span><span>Notifications</span></button>
@@ -17854,6 +17855,7 @@ window.handleAndroidBackPress = function() {
       CHAPTERS: () => typeof openAllChapters === 'function' && openAllChapters(),
       TUTORIALS: () => typeof openStudyHub === 'function' && openStudyHub(),
       SYLLABUS: () => typeof openSyllabusFolder === 'function' && openSyllabusFolder(),
+      AI_TUTOR: () => typeof openEgdAiModal === 'function' && openEgdAiModal(),
       PROGRESS: () => typeof openProgressScreen === 'function' && openProgressScreen(),
       FAVORITES: () => typeof openFavoritesScreen === 'function' && openFavoritesScreen(),
       NOTIFS: () => typeof openNotificationsScreen === 'function' && openNotificationsScreen(),
@@ -17897,6 +17899,762 @@ window.handleAndroidBackPress = function() {
     if (typeof _origBack === 'function') return _origBack();
     return 'AT_HOME';
   };
+})();
+</script>
+
+
+<style id="egdV370AiStyle">
+  #egdAiFab {
+    position: fixed;
+    right: 14px;
+    bottom: 78px;
+    z-index: 9400;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 15px;
+    border: none;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #0039A6 0%, #0052CC 65%, #0284C7 100%);
+    color: #FFFFFF;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0.1px;
+    box-shadow: 0 8px 24px rgba(0, 57, 166, 0.36);
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+  }
+  #egdAiFab:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(0, 57, 166, 0.44); }
+  #egdAiFab:active { transform: scale(0.97); }
+  @media (min-width: 901px) {
+    #egdAiFab { right: 22px; bottom: 22px; padding: 11px 18px; font-size: 13.5px; }
+  }
+  #egdAiBackdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.62);
+    z-index: 9600;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+  }
+  #egdAiBackdrop.open { display: flex; }
+  #egdAiModal {
+    width: 100%;
+    max-width: 720px;
+    max-height: 92vh;
+    background: #F8FAFC;
+    border-radius: 20px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+    border: 1px solid #CBD5E1;
+  }
+  .egd-ai-hdr {
+    background: linear-gradient(135deg, #0039A6 0%, #0052CC 60%, #0284C7 100%);
+    color: #FFFFFF;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .egd-ai-lang-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    background: #EFF6FF;
+    border-bottom: 1px solid #DBEAFE;
+    flex-wrap: wrap;
+  }
+  .egd-ai-lang-pill {
+    border: 1px solid #BFDBFE;
+    background: #FFFFFF;
+    color: #1E3A8A;
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .egd-ai-lang-pill.active {
+    background: #0047B3;
+    color: #FFFFFF;
+    border-color: #0047B3;
+  }
+  #egdAiMessages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .egd-ai-user-bubble {
+    align-self: flex-end;
+    max-width: 88%;
+    background: #0047B3;
+    color: #FFFFFF;
+    padding: 10px 14px;
+    border-radius: 16px 16px 4px 16px;
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .egd-ai-card-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .egd-ai-card {
+    background: #FFFFFF;
+    border: 1.5px solid #DBEAFE;
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  }
+  .egd-ai-card-title {
+    font-size: 12px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #0047B3;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .egd-ai-step-box {
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-top: 8px;
+    background: #F8FAFC;
+  }
+  .egd-ai-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .egd-ai-chip-btn {
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #0F172A;
+    border-radius: 999px;
+    padding: 6px 11px;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .egd-ai-chip-btn:hover { background: #EFF6FF; border-color: #93C5FD; color: #0047B3; }
+  .egd-ai-composer {
+    background: #FFFFFF;
+    border-top: 1px solid #E2E8F0;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .egd-ai-composer-row {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+  }
+  #egdAiInput {
+    flex: 1;
+    min-height: 44px;
+    max-height: 110px;
+    resize: vertical;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 12px;
+    padding: 9px 12px;
+    font-size: 13.5px;
+    font-family: inherit;
+    color: #0F172A;
+    background: #F8FAFC;
+  }
+  #egdAiInput:focus { outline: none; border-color: #0052CC; background: #FFFFFF; }
+  .egd-ai-tool-btn {
+    border: 1.5px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #0F172A;
+    border-radius: 10px;
+    padding: 8px 11px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .egd-ai-send-btn {
+    border: none;
+    background: linear-gradient(135deg, #0039A6, #0052CC);
+    color: #FFFFFF;
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 900;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .egd-ai-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+</style>
+<script id="egdV370AiAssistant">
+(function initEgdV370AiAssistant() {
+  if (window.__egdV370AiLoaded) return;
+  window.__egdV370AiLoaded = true;
+
+  const AI_ENDPOINT = 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev/api/ai/solve';
+  const IS_WEBSITE_SHELL = Boolean(window.EGDWeb);
+
+  // Capture last 5 non-sensitive runtime errors for AI troubleshooting context
+  window.__egdRecentErrors = window.__egdRecentErrors || [];
+  function pushSafeError(msg) {
+    const clean = String(msg || '').replace(/Bearer\s+[A-Za-z0-9._-]+/gi, '[REDACTED]').slice(0, 220);
+    if (!clean) return;
+    window.__egdRecentErrors.push(`${new Date().toISOString().slice(11, 19)} ${clean}`);
+    if (window.__egdRecentErrors.length > 5) window.__egdRecentErrors.shift();
+  }
+  window.addEventListener('error', (ev) => pushSafeError(ev?.message || 'Script error'));
+  window.addEventListener('unhandledrejection', (ev) => pushSafeError(ev?.reason?.message || String(ev?.reason || 'Promise rejection')));
+
+  const AI_STATE = {
+    open: false,
+    busy: false,
+    language: 'auto', // 'auto' | 'en' | 'gu' | 'hi'
+    pendingImage: null, // { mimeType, data, previewUrl, name }
+    history: [], // [{ role: 'user'|'model', text }]
+    turns: [], // rendered UI items
+    lastRequest: null
+  };
+
+  function escHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  async function getFreshFirebaseIdToken() {
+    try {
+      if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+        const refreshed = await window.refreshFirebaseIdTokenForFcm();
+        if (refreshed) return refreshed;
+      }
+    } catch (e) {}
+    try {
+      if (window.firebase && firebase.auth && firebase.auth().currentUser) {
+        return await firebase.auth().currentUser.getIdToken(false);
+      }
+    } catch (e) {}
+    try {
+      return (window.STATE && window.STATE.user && window.STATE.user.idToken)
+        || localStorage.getItem('egd_id_token')
+        || '';
+    } catch (e) { return ''; }
+  }
+
+  function collectSafeAppContext() {
+    const st = window.STATE || {};
+    return {
+      platform: IS_WEBSITE_SHELL ? 'website' : 'android',
+      appVersion: '3.7.0',
+      currentScreen: (window.EGDWeb && window.EGDWeb.currentPage) || st.screen || 'HOME',
+      selectedChapterId: st.selectedChapterId ?? null,
+      selectedQuestionId: st.selectedQuestionId ?? null,
+      activeCadTool: st.cad ? st.cad.tool : null,
+      cadLayer: st.cad ? st.cad.layer : null,
+      recentErrors: (window.__egdRecentErrors || []).slice(-5)
+    };
+  }
+
+  function compressImageFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\/(jpeg|jpg|png|webp|gif)$/i.test(file.type || '')) {
+        reject(new Error('Please select a valid JPG, PNG, or WebP image.'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Invalid or corrupted image file.'));
+        img.onload = () => {
+          const maxDim = 1600;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const scale = maxDim / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+          const base64 = dataUrl.split(',')[1] || '';
+          resolve({
+            mimeType: 'image/jpeg',
+            data: base64,
+            previewUrl: dataUrl,
+            name: file.name || 'question-photo.jpg'
+          });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function formatSolutionPlainText(sol) {
+    const lines = [];
+    if (sol.card1_question?.extractedQuestion) lines.push(`QUESTION:\n${sol.card1_question.extractedQuestion}`);
+    if (sol.card1_question?.givenData?.length) lines.push(`GIVEN DATA:\n- ${sol.card1_question.givenData.join('\n- ')}`);
+    if (sol.card2_concept?.egdConcept) lines.push(`CONCEPT: ${sol.card2_concept.egdConcept} (${sol.card2_concept.projectionMethod || 'Standard EGD'})`);
+    if (sol.card3_steps?.length) {
+      lines.push('STEP-BY-STEP SOLUTION:');
+      sol.card3_steps.forEach(s => lines.push(`Step ${s.stepNumber}: ${s.title}\n${s.explanation}${s.constructionOrCalculation ? '\nCalculation/Construction: ' + s.constructionOrCalculation : ''}`));
+    }
+    if (sol.card4_drawingProcedure?.length) {
+      lines.push('DRAWING PROCEDURE:');
+      sol.card4_drawingProcedure.forEach(d => lines.push(`Step ${d.stepNumber}: ${d.instruction}`));
+    }
+    if (sol.card5_finalAnswer) lines.push(`FINAL ANSWER:\n${sol.card5_finalAnswer}`);
+    if (sol.card6_verification?.summary) lines.push(`VERIFICATION:\n${sol.card6_verification.summary}`);
+    return lines.join('\n\n');
+  }
+
+  function renderTurnSolutionCards(turn, turnIdx) {
+    const sol = turn.solution;
+    if (sol.needsClarification) {
+      return `
+        <div class="egd-ai-card" style="border-color:#F59E0B;background:#FFFBEB;">
+          <div class="egd-ai-card-title" style="color:#B45309;">⚠️ Clarification Needed</div>
+          <div style="font-size:13.5px;color:#78350F;line-height:1.5;">${escHtml(sol.clarificationMessage || sol.summaryText || 'The image or question details are unclear. Please upload a clearer photo or confirm the missing dimensions.')}</div>
+        </div>
+      `;
+    }
+
+    const steps = sol.card3_steps || [];
+    const activeStepIdx = Math.max(0, Math.min(steps.length - 1, turn.activeStepIdx || 0));
+    const showAllSteps = Boolean(turn.showAllSteps);
+    const visibleSteps = showAllSteps ? steps : (steps.length ? [steps[activeStepIdx]] : []);
+
+    const card1 = `
+      <div class="egd-ai-card">
+        <div class="egd-ai-card-title"><span>1. Question</span><span style="font-size:10.5px;background:#DBEAFE;color:#1E40AF;padding:2px 8px;border-radius:99px;">${escHtml(sol.mode)}</span></div>
+        ${turn.imagePreview ? `<img src="${turn.imagePreview}" alt="Uploaded question" style="max-height:160px;max-width:100%;border-radius:10px;border:1px solid #CBD5E1;margin-bottom:8px;" />` : ''}
+        <div style="font-size:13.5px;font-weight:700;color:#0F172A;line-height:1.45;">${escHtml(sol.card1_question?.extractedQuestion || '')}</div>
+        ${sol.card1_question?.givenData?.length ? `<div style="margin-top:6px;font-size:12.5px;color:#334155;"><strong>Given:</strong> ${sol.card1_question.givenData.map(escHtml).join(' • ')}</div>` : ''}
+        ${sol.card1_question?.toDetermine ? `<div style="margin-top:4px;font-size:12.5px;color:#1E3A8A;"><strong>To Determine:</strong> ${escHtml(sol.card1_question.toDetermine)}</div>` : ''}
+      </div>
+    `;
+
+    const card2 = (sol.card2_concept?.egdConcept || sol.card2_concept?.projectionMethod || sol.card2_concept?.rulesAndFormulas?.length) ? `
+      <div class="egd-ai-card">
+        <div class="egd-ai-card-title"><span>2. Concept &amp; Projection Method</span>${sol.card2_concept?.projectionMethod ? `<span style="font-size:10.5px;background:#ECFDF5;color:#065F46;padding:2px 8px;border-radius:99px;">${escHtml(sol.card2_concept.projectionMethod)}</span>` : ''}</div>
+        <div style="font-size:13.5px;font-weight:800;color:#0F172A;">${escHtml(sol.card2_concept?.egdConcept || '')}</div>
+        ${sol.card2_concept?.rulesAndFormulas?.length ? `<ul style="margin:6px 0 0 18px;padding:0;font-size:12.5px;color:#334155;line-height:1.5;">${sol.card2_concept.rulesAndFormulas.map(r => `<li>${escHtml(r)}</li>`).join('')}</ul>` : ''}
+      </div>
+    ` : '';
+
+    const card3 = steps.length ? `
+      <div class="egd-ai-card">
+        <div class="egd-ai-card-title">
+          <span>3. Step-by-Step Solution (${steps.length} Steps)</span>
+          <button class="egd-ai-chip-btn" onclick="window.__egdAiToggleAllSteps(${turnIdx})">${showAllSteps ? 'Step-by-Step Mode' : 'View All Steps'}</button>
+        </div>
+        ${!showAllSteps && steps.length > 1 ? `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <button class="egd-ai-chip-btn" onclick="window.__egdAiNavStep(${turnIdx}, -1)" ${activeStepIdx === 0 ? 'disabled style="opacity:0.45;"' : ''}>← Prev</button>
+            <span style="font-size:12px;font-weight:800;color:#0047B3;">Step ${activeStepIdx + 1} of ${steps.length}</span>
+            <button class="egd-ai-chip-btn" onclick="window.__egdAiNavStep(${turnIdx}, 1)" ${activeStepIdx >= steps.length - 1 ? 'disabled style="opacity:0.45;"' : ''}>Next →</button>
+          </div>
+        ` : ''}
+        ${visibleSteps.map(st => `
+          <details class="egd-ai-step-box" open>
+            <summary style="cursor:pointer;font-size:13px;font-weight:900;color:#0F172A;">Step ${st.stepNumber}: ${escHtml(st.title)}</summary>
+            <div style="margin-top:6px;font-size:13px;color:#1E293B;line-height:1.5;">${escHtml(st.explanation)}</div>
+            ${st.constructionOrCalculation ? `<div style="margin-top:5px;font-size:12.5px;color:#0F296B;"><strong>Construction / Calc:</strong> ${escHtml(st.constructionOrCalculation)}</div>` : ''}
+            ${st.dimensionsOrLabels ? `<div style="margin-top:4px;font-size:12px;color:#047857;"><strong>Dimensions / Labels:</strong> ${escHtml(st.dimensionsOrLabels)}</div>` : ''}
+            ${st.reason ? `<div style="margin-top:4px;font-size:12px;color:#475569;"><strong>Why:</strong> ${escHtml(st.reason)}</div>` : ''}
+            <div style="margin-top:7px;">
+              <button class="egd-ai-chip-btn" onclick="window.__egdAiFollowUp('Explain Step ${st.stepNumber} (${escHtml(st.title).replace(/'/g, '')}) in more detail.')">Ask AI about Step ${st.stepNumber}</button>
+            </div>
+          </details>
+        `).join('')}
+      </div>
+    ` : '';
+
+    const card4 = (sol.card4_drawingProcedure && sol.card4_drawingProcedure.length) ? `
+      <div class="egd-ai-card">
+        <div class="egd-ai-card-title"><span>4. Drawing Procedure (Textual Construction Steps)</span></div>
+        <ol style="margin:4px 0 0 18px;padding:0;font-size:13px;color:#1E293B;line-height:1.55;">
+          ${sol.card4_drawingProcedure.map(dp => `<li style="margin-bottom:4px;">${escHtml(dp.instruction)}</li>`).join('')}
+        </ol>
+      </div>
+    ` : '';
+
+    const card5 = `
+      <div class="egd-ai-card" style="background:#EFF6FF;border-color:#2563EB;">
+        <div class="egd-ai-card-title" style="color:#1D4ED8;"><span>5. Final Answer</span></div>
+        <div style="font-size:14px;font-weight:800;color:#0F172A;line-height:1.5;">${escHtml(sol.card5_finalAnswer || sol.summaryText || '')}</div>
+      </div>
+    `;
+
+    const v = sol.card6_verification || {};
+    const card6 = `
+      <details class="egd-ai-card">
+        <summary class="egd-ai-card-title" style="cursor:pointer;margin-bottom:0;">
+          <span>6. Verification</span>
+          <span style="font-size:11px;color:#059669;">${v.satisfiesOriginalQuestion === false ? '⚠️ Review Needed' : '✓ Verified'}</span>
+        </summary>
+        <div style="margin-top:8px;font-size:12.5px;color:#334155;line-height:1.5;display:flex;flex-direction:column;gap:4px;">
+          ${v.mathematicalCheck ? `<div><strong>Math:</strong> ${escHtml(v.mathematicalCheck)}</div>` : ''}
+          ${v.geometricalCheck ? `<div><strong>Geometry:</strong> ${escHtml(v.geometricalCheck)}</div>` : ''}
+          ${v.dimensionsCheck ? `<div><strong>Dimensions:</strong> ${escHtml(v.dimensionsCheck)}</div>` : ''}
+          ${v.projectionMethodCheck ? `<div><strong>Projection:</strong> ${escHtml(v.projectionMethodCheck)}</div>` : ''}
+          ${v.constructionSequenceCheck ? `<div><strong>Sequence:</strong> ${escHtml(v.constructionSequenceCheck)}</div>` : ''}
+          ${v.summary ? `<div style="margin-top:4px;font-weight:700;color:#0F172A;">${escHtml(v.summary)}</div>` : ''}
+        </div>
+      </details>
+    `;
+
+    const actions = `
+      <div class="egd-ai-action-row">
+        <button class="egd-ai-chip-btn" onclick="window.__egdAiFollowUp('Explain this solution in a much simpler, beginner-friendly way.', 'SIMPLER')">✨ Simpler Explanation</button>
+        <button class="egd-ai-chip-btn" onclick="window.__egdAiFollowUp('Can you solve this exact same problem using an alternative engineering method?', 'ANOTHER_METHOD')">🔄 Another Method</button>
+        <button class="egd-ai-chip-btn" onclick="window.__egdAiRegenerate()">🔁 Regenerate</button>
+        <button class="egd-ai-chip-btn" onclick="window.__egdAiCopyTurn(${turnIdx})">📋 Copy Solution</button>
+      </div>
+    `;
+
+    return `<div class="egd-ai-card-stack">${card1}${card2}${card3}${card4}${card5}${card6}${actions}</div>`;
+  }
+
+  function renderMessages() {
+    const box = document.getElementById('egdAiMessages');
+    if (!box) return;
+    if (AI_STATE.turns.length === 0) {
+      box.innerHTML = `
+        <div class="egd-ai-card" style="background:#EFF6FF;border-color:#BFDBFE;">
+          <div style="font-size:14.5px;font-weight:900;color:#0F296B;margin-bottom:4px;">Welcome to EGD AI Professor &amp; App Assistant</div>
+          <div style="font-size:13px;color:#334155;line-height:1.5;">
+            Ask any Engineering Graphics &amp; Drawing question, upload or photograph a textbook/handwritten diagram, or ask how to use any tool or troubleshoot an error in EGD Drafting Studio. Supports <strong>English</strong>, <strong>ગુજરાતી</strong>, and <strong>हिन्दी</strong>.
+          </div>
+          <div class="egd-ai-action-row" style="margin-top:10px;">
+            <button class="egd-ai-chip-btn" onclick="window.__egdAiQuickPrompt('A straight line AB 70 mm long is inclined at 30° to HP and 45° to VP. End A is 15 mm above HP and 20 mm in front of VP. Draw its projections using First-Angle Projection.')">📐 Projection of Line</button>
+            <button class="egd-ai-chip-btn" onclick="window.__egdAiQuickPrompt('Explain the difference between First-Angle and Third-Angle Projection with standard GTU symbols.')">🧭 1st vs 3rd Angle</button>
+            <button class="egd-ai-chip-btn" onclick="window.__egdAiQuickPrompt('How do I draw a circle, enable the grid, undo, save my drawing, and export to PDF Sheet in EGD Drafting Studio?')">🛠️ How to use CAD Tools?</button>
+            <button class="egd-ai-chip-btn" onclick="window.__egdAiQuickPrompt('I am facing an issue in the app. Please check my recent app context and help troubleshoot.')">🩺 Troubleshoot Error</button>
+          </div>
+        </div>
+      `;
+    } else {
+      box.innerHTML = AI_STATE.turns.map((t, idx) => {
+        if (t.type === 'user') {
+          return `
+            <div class="egd-ai-user-bubble">
+              ${t.imagePreview ? `<img src="${t.imagePreview}" alt="Attached photo" style="max-height:120px;max-width:100%;border-radius:8px;display:block;margin-bottom:6px;" />` : ''}
+              <div>${escHtml(t.text || 'Uploaded image question')}</div>
+            </div>
+          `;
+        }
+        if (t.type === 'error') {
+          return `
+            <div class="egd-ai-card" style="border-color:#FCA5A5;background:#FEF2F2;">
+              <div class="egd-ai-card-title" style="color:#B91C1C;">❌ AI Request Failed</div>
+              <div style="font-size:13px;color:#7F1D1D;line-height:1.45;">${escHtml(t.text)}</div>
+            </div>
+          `;
+        }
+        return renderTurnSolutionCards(t, idx);
+      }).join('');
+    }
+    if (AI_STATE.busy) {
+      box.innerHTML += `
+        <div class="egd-ai-card" style="border-style:dashed;border-color:#3B82F6;background:#EFF6FF;">
+          <div style="font-size:13px;font-weight:800;color:#1D4ED8;">⏳ Analyzing question, checking EGD conventions &amp; verifying steps...</div>
+        </div>
+      `;
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function renderPendingImageBar() {
+    const bar = document.getElementById('egdAiImgPreviewBar');
+    if (!bar) return;
+    if (!AI_STATE.pendingImage) {
+      bar.style.display = 'none';
+      bar.innerHTML = '';
+      return;
+    }
+    bar.style.display = 'flex';
+    bar.innerHTML = `
+      <img src="${AI_STATE.pendingImage.previewUrl}" alt="Preview" style="width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid #CBD5E1;" />
+      <div style="flex:1;font-size:12px;color:#1E293B;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(AI_STATE.pendingImage.name)}</div>
+      <button onclick="window.__egdAiClearImage()" style="border:none;background:#FEE2E2;color:#B91C1C;border-radius:8px;padding:5px 9px;font-size:11.5px;font-weight:900;cursor:pointer;">✕ Remove</button>
+    `;
+  }
+
+  function updateLangPills() {
+    document.querySelectorAll('.egd-ai-lang-pill').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-lang') === AI_STATE.language);
+    });
+  }
+
+  function ensureAiDom() {
+    if (!document.getElementById('egdAiFab')) {
+      const fab = document.createElement('button');
+      fab.id = 'egdAiFab';
+      fab.type = 'button';
+      fab.setAttribute('aria-label', 'Open EGD AI Tutor');
+      fab.innerHTML = '<span>🤖</span><span>AI Tutor</span>';
+      fab.addEventListener('click', () => window.openEgdAiModal());
+      document.body.appendChild(fab);
+    }
+
+    if (!document.getElementById('egdAiBackdrop')) {
+      const backdrop = document.createElement('div');
+      backdrop.id = 'egdAiBackdrop';
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) window.closeEgdAiModal(); });
+      backdrop.innerHTML = `
+        <div id="egdAiModal" role="dialog" aria-modal="true" aria-label="EGD AI Assistant">
+          <div class="egd-ai-hdr">
+            <div>
+              <div style="font-size:16px;font-weight:900;">🤖 EGD AI Professor &amp; App Support</div>
+              <div style="font-size:11px;color:#DBEAFE;font-weight:600;">Photo OCR • Step-by-Step EGD Cards • EN / ગુજરાતી / हिन्दी</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" onclick="window.__egdAiResetChat()" style="border:none;background:rgba(255,255,255,0.18);color:#fff;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:800;cursor:pointer;">New Chat</button>
+              <button type="button" onclick="window.closeEgdAiModal()" aria-label="Close AI Assistant" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-weight:900;cursor:pointer;">✕</button>
+            </div>
+          </div>
+          <div class="egd-ai-lang-bar">
+            <span style="font-size:11.5px;font-weight:800;color:#334155;">Language:</span>
+            <button type="button" class="egd-ai-lang-pill active" data-lang="auto" onclick="window.__egdAiSetLang('auto')">Auto</button>
+            <button type="button" class="egd-ai-lang-pill" data-lang="en" onclick="window.__egdAiSetLang('en')">English</button>
+            <button type="button" class="egd-ai-lang-pill" data-lang="gu" onclick="window.__egdAiSetLang('gu')">ગુજરાતી</button>
+            <button type="button" class="egd-ai-lang-pill" data-lang="hi" onclick="window.__egdAiSetLang('hi')">हिन्दी</button>
+          </div>
+          <div id="egdAiMessages"></div>
+          <div class="egd-ai-composer">
+            <div id="egdAiImgPreviewBar" style="display:none;align-items:center;gap:10px;background:#F1F5F9;padding:6px 10px;border-radius:10px;"></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <input id="egdAiGalleryInput" type="file" accept="image/*" style="display:none;" />
+              <input id="egdAiCameraInput" type="file" accept="image/*" capture="environment" style="display:none;" />
+              <button type="button" class="egd-ai-tool-btn" onclick="document.getElementById('egdAiGalleryInput').click()">🖼️ Gallery Photo</button>
+              <button type="button" class="egd-ai-tool-btn" onclick="document.getElementById('egdAiCameraInput').click()">📸 Camera</button>
+            </div>
+            <div class="egd-ai-composer-row">
+              <textarea id="egdAiInput" rows="2" placeholder="Ask an EGD question, follow-up, or app help (English / ગુજરાતી / हिन्दी)..."></textarea>
+              <button id="egdAiSendBtn" type="button" class="egd-ai-send-btn" onclick="window.__egdAiSubmit()">Ask AI →</button>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(backdrop);
+
+      const handlePickedFile = async (ev) => {
+        const f = ev.target?.files?.[0];
+        ev.target.value = '';
+        if (!f) return;
+        try {
+          AI_STATE.pendingImage = await compressImageFile(f);
+          renderPendingImageBar();
+        } catch (err) {
+          if (typeof window.showToast === 'function') window.showToast(err.message);
+          else alert(err.message);
+        }
+      };
+      document.getElementById('egdAiGalleryInput').addEventListener('change', handlePickedFile);
+      document.getElementById('egdAiCameraInput').addEventListener('change', handlePickedFile);
+      document.getElementById('egdAiInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          window.__egdAiSubmit();
+        }
+      });
+    }
+  }
+
+  async function sendToAiBackend(questionText, imageObj, actionHint = '') {
+    if (AI_STATE.busy) return;
+    const cleanQ = String(questionText || '').trim();
+    if (!cleanQ && !imageObj) return;
+
+    AI_STATE.busy = true;
+    const sendBtn = document.getElementById('egdAiSendBtn');
+    if (sendBtn) sendBtn.disabled = true;
+
+    AI_STATE.lastRequest = { question: cleanQ, image: imageObj, actionHint };
+    AI_STATE.turns.push({ type: 'user', text: cleanQ, imagePreview: imageObj ? imageObj.previewUrl : null });
+    renderMessages();
+
+    try {
+      const idToken = await getFreshFirebaseIdToken();
+      if (!idToken) {
+        throw new Error('Please sign in first to use the AI Assistant.');
+      }
+
+      const payload = {
+        question: cleanQ,
+        language: AI_STATE.language,
+        actionHint,
+        history: AI_STATE.history.slice(-8),
+        appContext: collectSafeAppContext(),
+        image: imageObj ? { mimeType: imageObj.mimeType, data: imageObj.data } : null
+      };
+
+      const res = await fetch(AI_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+      if (!res.ok || !data.ok || !data.solution) {
+        throw new Error(data.error || `AI request failed (HTTP ${res.status}).`);
+      }
+
+      AI_STATE.history.push({ role: 'user', text: cleanQ || '[Uploaded EGD Photo]' });
+      AI_STATE.history.push({ role: 'model', text: formatSolutionPlainText(data.solution).slice(0, 2200) });
+      if (AI_STATE.history.length > 10) AI_STATE.history = AI_STATE.history.slice(-10);
+
+      AI_STATE.turns.push({
+        type: 'solution',
+        solution: data.solution,
+        imagePreview: imageObj ? imageObj.previewUrl : null,
+        activeStepIdx: 0,
+        showAllSteps: false
+      });
+
+      // Clear input only on success (preserve user input on errors!)
+      const inp = document.getElementById('egdAiInput');
+      if (inp) inp.value = '';
+      AI_STATE.pendingImage = null;
+      renderPendingImageBar();
+    } catch (err) {
+      AI_STATE.turns.push({ type: 'error', text: err.message || 'Network error while contacting AI Assistant.' });
+    } finally {
+      AI_STATE.busy = false;
+      if (sendBtn) sendBtn.disabled = false;
+      renderMessages();
+    }
+  }
+
+  window.openEgdAiModal = function(prefillText = '') {
+    ensureAiDom();
+    AI_STATE.open = true;
+    document.getElementById('egdAiBackdrop').classList.add('open');
+    updateLangPills();
+    renderPendingImageBar();
+    renderMessages();
+    if (prefillText) {
+      const inp = document.getElementById('egdAiInput');
+      if (inp) inp.value = prefillText;
+    }
+  };
+
+  window.closeEgdAiModal = function() {
+    AI_STATE.open = false;
+    const b = document.getElementById('egdAiBackdrop');
+    if (b) b.classList.remove('open');
+  };
+
+  window.__egdAiSetLang = function(lang) {
+    AI_STATE.language = lang;
+    updateLangPills();
+  };
+
+  window.__egdAiClearImage = function() {
+    AI_STATE.pendingImage = null;
+    renderPendingImageBar();
+  };
+
+  window.__egdAiResetChat = function() {
+    AI_STATE.history = [];
+    AI_STATE.turns = [];
+    AI_STATE.pendingImage = null;
+    AI_STATE.lastRequest = null;
+    renderPendingImageBar();
+    renderMessages();
+  };
+
+  window.__egdAiQuickPrompt = function(text) {
+    const inp = document.getElementById('egdAiInput');
+    if (inp) inp.value = text;
+    window.__egdAiSubmit();
+  };
+
+  window.__egdAiSubmit = function() {
+    const inp = document.getElementById('egdAiInput');
+    const q = inp ? inp.value.trim() : '';
+    if (!q && !AI_STATE.pendingImage) return;
+    sendToAiBackend(q, AI_STATE.pendingImage, '');
+  };
+
+  window.__egdAiFollowUp = function(text, hint = '') {
+    sendToAiBackend(text, null, hint);
+  };
+
+  window.__egdAiRegenerate = function() {
+    if (!AI_STATE.lastRequest) return;
+    sendToAiBackend(AI_STATE.lastRequest.question, AI_STATE.lastRequest.image, 'REGENERATE_AND_VERIFY');
+  };
+
+  window.__egdAiNavStep = function(turnIdx, delta) {
+    const t = AI_STATE.turns[turnIdx];
+    if (!t || !t.solution || !t.solution.card3_steps) return;
+    const maxIdx = t.solution.card3_steps.length - 1;
+    t.activeStepIdx = Math.max(0, Math.min(maxIdx, (t.activeStepIdx || 0) + delta));
+    renderMessages();
+  };
+
+  window.__egdAiToggleAllSteps = function(turnIdx) {
+    const t = AI_STATE.turns[turnIdx];
+    if (!t) return;
+    t.showAllSteps = !t.showAllSteps;
+    renderMessages();
+  };
+
+  window.__egdAiCopyTurn = async function(turnIdx) {
+    const t = AI_STATE.turns[turnIdx];
+    if (!t || !t.solution) return;
+    const txt = formatSolutionPlainText(t.solution);
+    try {
+      await navigator.clipboard.writeText(txt);
+      if (typeof window.showToast === 'function') window.showToast('Solution copied to clipboard!');
+    } catch (e) {
+      if (typeof window.showToast === 'function') window.showToast('Copy not supported on this browser.');
+    }
+  };
+
+  // Close AI modal on Android Back button before navigating away
+  const _prevBack = window.handleAndroidBackPress;
+  window.handleAndroidBackPress = function() {
+    if (AI_STATE.open) {
+      window.closeEgdAiModal();
+      return 'HANDLED';
+    }
+    if (typeof _prevBack === 'function') return _prevBack();
+    return 'AT_HOME';
+  };
+
+  // Mount minimal floating AI button after DOM is ready
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', ensureAiDom);
+  } else {
+    ensureAiDom();
+  }
 })();
 </script>
 

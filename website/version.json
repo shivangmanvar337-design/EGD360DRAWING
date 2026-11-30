@@ -2,33 +2,33 @@
   "appName": "EGD DRAFTING STUDIO",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "3.6.0",
-  "latestVersionCode": 360,
-  "minimumSupportedVersionCode": 360,
+  "latestVersionName": "3.7.0",
+  "latestVersionCode": 370,
+  "minimumSupportedVersionCode": 370,
   "forceUpdate": true,
-  "updateMessage": "A new version of EGD Drafting Studio is available.",
+  "updateMessage": "EGD Drafting Studio v3.7.0 adds the EGD AI Professor, Photo/Camera Solver & Interactive Step-by-Step Solution Cards.",
   "releaseNotes": [
-    "Android Navigation Drawer wired to top-left hamburger menu & cleaner Home Screen",
-    "Fixed My Progress 14% / 3-of-50 bug: new accounts now start accurately at 0% with per-UID cloud sync",
-    "Permanent FCM HTTP 403 fix + Chapter 8 \u2013 Syllabus Deep-Link support",
-    "Removed default green Syllabus placeholder card while preserving published Syllabus PDFs"
+    "Integrated EGD AI Professor & Multimodal Photo/Camera Question Solver",
+    "Interactive 6-Card Step-by-Step Solution Cards with English, Gujarati & Hindi support",
+    "Context-aware App Support & Error Troubleshooting Assistant",
+    "Preserved all existing UI, CAD tools, Navigation Drawer, 0% Progress fix & FCM 403 fix"
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.6.0/EGD-PRO-RELEASE.apk",
-  "sha256": "08a9cfc2ceec55d2422644ea952ed2d0de0c4d3b88c76e30284e4845d1b3eea8",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.7.0/EGD-PRO-RELEASE.apk",
+  "sha256": "",
   "publishedAt": "2026-11-29T06:30:00Z",
   "android": {
-    "latestVersionCode": 360,
-    "latestVersionName": "3.6.0",
-    "minSupportedVersionCode": 360,
+    "latestVersionCode": 370,
+    "latestVersionName": "3.7.0",
+    "minSupportedVersionCode": 370,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.6.0/EGD-PRO-RELEASE.apk",
-    "sha256": "08a9cfc2ceec55d2422644ea952ed2d0de0c4d3b88c76e30284e4845d1b3eea8",
-    "releaseNotes": "Navigation Drawer, 0% New Account Progress Fix, FCM 403 Fix, Chapter 8 Syllabus Deep-Link & Play Protect Compliance."
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.7.0/EGD-PRO-RELEASE.apk",
+    "sha256": "",
+    "releaseNotes": "EGD AI Professor, Camera/Gallery Question Solver, Interactive Step Cards & App Support."
   },
   "website": {
-    "latestVersion": "3.6.0",
+    "latestVersion": "3.7.0",
     "buildTimestamp": "2026-11-29T06:30:00Z",
     "forceReload": true,
-    "releaseNotes": "Fixed 14% new-account Progress bug, added Chapter 8 Syllabus Deep-Link, removed default Syllabus placeholder card."
+    "releaseNotes": "EGD AI Professor, Photo Question Solver, Interactive Step Cards & Multilingual Support."
   }
 }
