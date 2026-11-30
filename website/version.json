@@ -14,7 +14,7 @@
     "Upgraded FCM broadcast subscription to all_users topic across all registered devices"
   ],
   "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.2/EGD-PRO-RELEASE.apk",
-  "sha256": "ea63fe0bb4713338bc9a6c1abc162a31ee51e9c8d11370804dac2aa102d6a4a8",
+  "sha256": "cdf3d435025c9f44a419f91018f0075fcd2971a2b259e1a05b7832db2d1535ba",
   "publishedAt": "2026-11-30",
   "android": {
     "latestVersionCode": 382,
@@ -22,7 +22,7 @@
     "minSupportedVersionCode": 382,
     "forceUpdate": true,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.2/EGD-PRO-RELEASE.apk",
-    "sha256": "ea63fe0bb4713338bc9a6c1abc162a31ee51e9c8d11370804dac2aa102d6a4a8",
+    "sha256": "cdf3d435025c9f44a419f91018f0075fcd2971a2b259e1a05b7832db2d1535ba",
     "releaseNotes": "Gemini 3.8 Flash AI Professor, Direct APK Updater with Progress & Verification, Same-Email Google Linking, FCM all_users."
   },
   "website": {
