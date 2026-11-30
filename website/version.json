@@ -14,7 +14,7 @@
     "Preserved all existing UI, CAD tools, Navigation Drawer, 0% Progress fix & FCM 403 fix"
   ],
   "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.7.0/EGD-PRO-RELEASE.apk",
-  "sha256": "",
+  "sha256": "77564ba59d443ed85a6f58060dae98d8da460ddbb7c43650e214169af9fc4319",
   "publishedAt": "2026-11-29T06:30:00Z",
   "android": {
     "latestVersionCode": 370,
@@ -22,7 +22,7 @@
     "minSupportedVersionCode": 370,
     "forceUpdate": true,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.7.0/EGD-PRO-RELEASE.apk",
-    "sha256": "",
+    "sha256": "77564ba59d443ed85a6f58060dae98d8da460ddbb7c43650e214169af9fc4319",
     "releaseNotes": "EGD AI Professor, Camera/Gallery Question Solver, Interactive Step Cards & App Support."
   },
   "website": {
