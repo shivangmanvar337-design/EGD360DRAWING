@@ -61,13 +61,6 @@ jobs:
           keyPassword=${EGD_KEY_PASSWORD}
           EOF
 
-      - name: Sync versionCode & versionName into build.gradle
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          sed -i "s/versionCode [0-9]\+/versionCode ${{ inputs.version_code }}/g" android/app/build.gradle
-          sed -i "s/versionName \"[^\"]*\"/versionName \"${{ inputs.version_name }}\"/g" android/app/build.gradle
-          grep -E "versionCode|versionName" android/app/build.gradle
-
       - name: Build Signed Release APK
         working-directory: android
         run: gradle assembleRelease --no-daemon
@@ -111,10 +104,14 @@ jobs:
       - name: Generate & Validate Atomic version.json
         run: |
           TAG="${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version_name) }}"
-          VNAME="${{ inputs.version_name || '3.5.0' }}"
-          VCODE="${{ inputs.version_code || '350' }}"
-          FORCE="${{ inputs.force_update || 'false' }}"
-          NOTES="${{ inputs.release_notes || 'Automatic update release.' }}"
+          GRADLE_VNAME=$(grep -E 'versionName\s+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          GRADLE_VCODE=$(grep -E 'versionCode\s+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')
+          VNAME="${{ inputs.version_name }}"
+          VCODE="${{ inputs.version_code }}"
+          [ -z "$VNAME" ] && VNAME="${GRADLE_VNAME:-${TAG#v}}"
+          [ -z "$VCODE" ] && VCODE="${GRADLE_VCODE:-382}"
+          FORCE="${{ inputs.force_update }}"
+          NOTES="${{ inputs.release_notes }}"
           SHA="${{ steps.verify.outputs.sha256 }}"
           APK_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/EGD-PRO-RELEASE.apk"
           NOW=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
@@ -122,17 +119,27 @@ jobs:
           python3 - <<PY
           import json
           d = json.load(open('website/version.json'))
+          vcode = int('$VCODE')
+          d['versionName'] = '$VNAME'
+          d['versionCode'] = vcode
           d['latestVersionName'] = '$VNAME'
-          d['latestVersionCode'] = int('$VCODE')
-          d['minimumSupportedVersionCode'] = 330
-          d['forceUpdate'] = ('$FORCE'.lower() == 'true')
-          d['updateMessage'] = 'A new version of EGD Drafting Studio is available.'
-          d['releaseNotes'] = ['$NOTES']
+          d['latestVersionCode'] = vcode
+          force_in = '$FORCE'.strip().lower()
+          if force_in in ('true', 'false'):
+              d['forceUpdate'] = (force_in == 'true')
+          else:
+              d['forceUpdate'] = bool(d.get('forceUpdate', True))
+          d['minimumSupportedVersionCode'] = vcode if d['forceUpdate'] else min(vcode, int(d.get('minimumSupportedVersionCode', vcode)))
+          if '$NOTES'.strip():
+              d['releaseNotes'] = ['$NOTES']
+          d['downloadUrl'] = '$APK_URL'
           d['apkDownloadUrl'] = '$APK_URL'
           d['sha256'] = '$SHA'
           d['publishedAt'] = '$NOW'
+          d.setdefault('android', {})
           d['android']['latestVersionName'] = '$VNAME'
-          d['android']['latestVersionCode'] = int('$VCODE')
+          d['android']['latestVersionCode'] = vcode
+          d['android']['minSupportedVersionCode'] = d['minimumSupportedVersionCode']
           d['android']['forceUpdate'] = d['forceUpdate']
           d['android']['apkUrl'] = '$APK_URL'
           d['android']['sha256'] = '$SHA'
