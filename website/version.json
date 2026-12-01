@@ -13,7 +13,7 @@
     "Play Protect & VirusTotal security hardening (no REQUEST_INSTALL_PACKAGES, explicit WebView file-URL isolation)"
   ],
   "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.2/EGD-PRO-RELEASE.apk",
-  "sha256": "",
+  "sha256": "8def0ca3b70896c98d70ec5098069f10ab35bb0a1db114334280f835ff4ccd5c",
   "publishedAt": "2026-11-30",
   "android": {
     "latestVersionCode": 392,
@@ -21,7 +21,7 @@
     "minSupportedVersionCode": 392,
     "forceUpdate": true,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.2/EGD-PRO-RELEASE.apk",
-    "sha256": "",
+    "sha256": "8def0ca3b70896c98d70ec5098069f10ab35bb0a1db114334280f835ff4ccd5c",
     "releaseNotes": "Google Sign-In completion fix, AI Solver Interactive Sheet integration & AI Solved Questions chapter folders."
   },
   "website": {
