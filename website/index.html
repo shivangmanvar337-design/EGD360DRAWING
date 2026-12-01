@@ -19596,6 +19596,8 @@ window.handleAndroidBackPress = function() {
   window.__egdV370AiLoaded = true;
 
   const AI_ENDPOINT = 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev/api/ai/solve';
+  const AI_STREAM_ENDPOINT = 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev/api/ai/solve-stream';
+  let activeAiAbortController = null;
   const IS_WEBSITE_SHELL = Boolean(window.EGDWeb);
 
   // Capture last 5 non-sensitive runtime errors for AI troubleshooting context
@@ -19672,7 +19674,7 @@ window.handleAndroidBackPress = function() {
         const img = new Image();
         img.onerror = () => reject(new Error('Invalid or corrupted image file.'));
         img.onload = () => {
-          const maxDim = 1600;
+          const maxDim = 1280;
           let w = img.width, h = img.height;
           if (w > maxDim || h > maxDim) {
             const scale = maxDim / Math.max(w, h);
@@ -19684,7 +19686,7 @@ window.handleAndroidBackPress = function() {
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
           const base64 = dataUrl.split(',')[1] || '';
           resolve({
             mimeType: 'image/jpeg',
@@ -19881,8 +19883,12 @@ window.handleAndroidBackPress = function() {
     }
     if (AI_STATE.busy) {
       box.innerHTML += `
-        <div class="egd-ai-card" style="border-style:dashed;border-color:#3B82F6;background:#EFF6FF;">
-          <div style="font-size:13px;font-weight:800;color:#1D4ED8;">⏳ Analyzing question, checking EGD conventions &amp; verifying steps...</div>
+        <div id="egdAiStreamCard" class="egd-ai-card" style="border-style:dashed;border-color:#3B82F6;background:#EFF6FF;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="font-size:13px;font-weight:800;color:#1D4ED8;">⚡ Generating verified EGD solution...</div>
+            <button type="button" class="egd-ai-chip-btn" onclick="window.__egdAiCancelRequest()">✕ Cancel</button>
+          </div>
+          <div id="egdAiStreamLiveText" style="margin-top:6px;font-size:12px;color:#334155;font-family:monospace;max-height:110px;overflow:hidden;white-space:pre-wrap;opacity:0.85;"></div>
         </div>
       `;
     }
@@ -20009,23 +20015,72 @@ window.handleAndroidBackPress = function() {
         question: cleanQ,
         language: AI_STATE.language,
         actionHint,
-        history: AI_STATE.history.slice(-8),
+        history: AI_STATE.history.slice(-4),
         appContext: collectSafeAppContext(),
         image: imageObj ? { mimeType: imageObj.mimeType, data: imageObj.data } : null
       };
 
-      const res = await fetch(AI_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken}`
-        },
-        body: JSON.stringify(payload)
-      });
+      if (activeAiAbortController) { try { activeAiAbortController.abort(); } catch (_) {} }
+      activeAiAbortController = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const timeoutId = activeAiAbortController ? setTimeout(() => { try { activeAiAbortController.abort(); } catch (_) {} }, 35000) : null;
 
-      const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
-      if (!res.ok || !data.ok || !data.solution) {
-        throw new Error(data.error || `AI request failed (HTTP ${res.status}).`);
+      let data = null;
+      try {
+        const res = await fetch(AI_STREAM_ENDPOINT, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`
+          },
+          body: JSON.stringify(payload),
+          signal: activeAiAbortController ? activeAiAbortController.signal : undefined
+        });
+
+        const ct = (res.headers.get('Content-Type') || '').toLowerCase();
+        if (res.ok && ct.includes('text/event-stream') && res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let sseBuf = '';
+          let streamedChars = 0;
+          const liveEl = document.getElementById('egdAiStreamLiveText');
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            sseBuf += decoder.decode(value, { stream: true });
+            const blocks = sseBuf.split('\n\n');
+            sseBuf = blocks.pop() || '';
+            for (const blk of blocks) {
+              const evLine = blk.split('\n').find(l => l.startsWith('event:'));
+              const dataLine = blk.split('\n').find(l => l.startsWith('data:'));
+              if (!dataLine) continue;
+              const evName = evLine ? evLine.slice(6).trim() : 'message';
+              const parsed = JSON.parse(dataLine.slice(5).trim());
+              if (evName === 'delta' && parsed.delta) {
+                streamedChars += parsed.delta.length;
+                if (liveEl) {
+                  // Efficiently update single node without re-rendering full chat
+                  const cleanSnippet = parsed.delta.replace(/[{}"\\]/g, ' ').replace(/\s+/g, ' ');
+                  liveEl.textContent = (liveEl.textContent + cleanSnippet).slice(-260);
+                }
+              } else if (evName === 'done') {
+                data = parsed;
+              } else if (evName === 'error') {
+                throw new Error(parsed.error || 'AI stream error');
+              }
+            }
+          }
+        } else {
+          data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+          if (!res.ok || !data.ok || !data.solution) {
+            throw new Error(data.error || `AI request failed (HTTP ${res.status}).`);
+          }
+        }
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+        activeAiAbortController = null;
+      }
+      if (!data || !data.ok || !data.solution) {
+        throw new Error((data && data.error) || 'AI did not return a complete solution. Please retry.');
       }
 
       AI_STATE.history.push({ role: 'user', text: cleanQ || '[Uploaded EGD Photo]' });
@@ -20078,6 +20133,12 @@ window.handleAndroidBackPress = function() {
   window.__egdAiSetLang = function(lang) {
     AI_STATE.language = lang;
     updateLangPills();
+  };
+
+  window.__egdAiCancelRequest = function() {
+    if (activeAiAbortController) { try { activeAiAbortController.abort(); } catch (_) {} }
+    AI_STATE.busy = false;
+    renderMessages();
   };
 
   window.__egdAiClearImage = function() {
