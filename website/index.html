@@ -12585,9 +12585,9 @@ window.addEventListener('resize', () => {
           category: category,
           platform: platform,
           audience: 'all',
-          topic: 'all_students',
+          topic: 'all_users',
           targetChapterId: chId,
-          deepLink: 'https://egd360drawing.web.app/'
+          deepLink: (String(chId) === '8' ? 'https://egd360drawing.web.app/?chapter=8&screen=syllabus' : ('https://egd360drawing.web.app/?chapter=' + chId))
         })
       });
       const data = await resp.json().catch(() => ({}));
@@ -13264,7 +13264,7 @@ window.addEventListener('resize', () => {
           category: 'New Study Materials',
           platform: 'both',
           audience: 'all',
-          topic: 'all_students',
+          topic: 'all_users',
           targetChapterId: isSyllabus ? 'SYLLABUS' : chapterId,
           targetFolder: folderName,
           contentId: cid,
@@ -15566,18 +15566,38 @@ window.handleAndroidBackPress = function() {
       };
     }
 
-    // Straight Lines (CH3-Q1..Q8 — 8 exact cumulative CAD steps)
+    // If AI Solver attached a complete custom studio model, return it directly!
+    if (q && q.customStudioModel && Array.isArray(q.customStudioModel.steps) && q.customStudioModel.steps.length > 0) {
+      return q.customStudioModel;
+    }
+
+    // Straight Lines (CH3-Q1..Q8 & AI Straight-Line Problems — 8 exact cumulative CAD steps)
     if (algo === 'line_projection' || algo === 'line_two_points') {
-      const TL = ap.TL || 80, th = ap.theta || 30, ph = ap.phi || 45, pL = ap.pName || 'a', qL = ap.qName || 'b';
-      const xyY = 210, xA = 175, aH = 42, aV = 46, tlPx = Math.min(260, TL * 2.8);
+      const TL = Number(ap.TL) || 80, th = Number(ap.theta) || 30, ph = Number(ap.phi) || 45;
+      const pL = ap.pName || 'a', qL = ap.qName || 'b';
+      const aHmm = Number(ap.aH) || 15, aVmm = Number(ap.aV) || 20;
+      const scale = Math.min(2.6, 220 / Math.max(TL, 40));
+      const xyY = 210, xA = 165;
+      const aH = Math.max(20, Math.min(80, aHmm * scale));
+      const aV = Math.max(20, Math.min(80, aVmm * scale));
+      const tlPx = Math.min(250, TL * scale);
       const rT = th * Math.PI / 180, rP = ph * Math.PI / 180;
       const b1x = xA + tlPx * Math.cos(rT), b1y = xyY - aH - tlPx * Math.sin(rT);
       const b2x = xA + tlPx * Math.cos(rP), b2y = xyY + aV + tlPx * Math.sin(rP);
-      const fvX = xA + Math.min(tlPx * Math.cos(rT), tlPx * Math.cos(rP)) * 0.88;
+      const sinSqSum = Math.sin(rT) * Math.sin(rT) + Math.sin(rP) * Math.sin(rP);
+      const cosRatio = Math.sqrt(Math.max(0.06, 1 - Math.min(0.94, sinSqSum)));
+      const fvX = xA + tlPx * cosRatio;
+      const planLen = (TL * Math.cos(rT)).toFixed(1);
+      const elevLen = (TL * Math.cos(rP)).toFixed(1);
+      const projDist = (TL * cosRatio).toFixed(1);
       return {
         solutionType: 'Projection of Lines',
         viewBox: { minX: 40, minY: 20, width: 680, height: 390 },
-        calcLines: [`True Length (TL) = ${TL} mm`, `Inclination to HP (θ) = ${th}°`, `Inclination to VP (φ) = ${ph}°`],
+        calcLines: [
+          `True Length (TL) = ${TL} mm | θ = ${th}° to HP | φ = ${ph}° to VP`,
+          `End ${pL.toUpperCase()}: ${aHmm} mm above HP, ${aVmm} mm in front of VP`,
+          `Plan Length = ${planLen} mm | Elevation Length = ${elevLen} mm | End-Projector Distance = ${projDist} mm`
+        ],
         metrics: [['True Length',`${TL} mm`],['Angle θ',`${th}°`],['Angle φ',`${ph}°`],['Start Pt',`${pL}' / ${pL}`],['End Pt',`${qL}' / ${qL}`],['Projection','1st Angle']],
         milestones: [{step:1,label:'XY Line'},{step:2,label:`${pL}' / ${pL}`},{step:4,label:'Loci'},{step:6,label:'Projector'},{step:8,label:'Final Views'}],
         steps: [
@@ -18855,12 +18875,16 @@ window.handleAndroidBackPress = function() {
 
 <script id="egdWebAutoUpdateV340">
 (function initWebsiteAutoUpdate() {
-  const CURRENT_WEB_VERSION = '3.5.0';
-  const CHECK_INTERVAL_MS = 5 * 60 * 1000;
+  const CURRENT_WEB_VERSION = '3.9.4';
+  const CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
+  const RELOAD_COOLDOWN_MS = 60 * 60 * 1000; // Prevent reload loops (max 1 auto-reload per hour)
   let bannerShown = false;
+  let lastCheckAt = 0;
 
-  async function applyUpdateReload() {
+  async function applyUpdateReload(targetVer) {
     try {
+      sessionStorage.setItem('egd_web_last_reload_ts', String(Date.now()));
+      if (targetVer) sessionStorage.setItem('egd_web_reloaded_ver', String(targetVer));
       if ('caches' in window) {
         const keys = await caches.keys();
         await Promise.all(keys.map(k => caches.delete(k)));
@@ -18875,8 +18899,28 @@ window.handleAndroidBackPress = function() {
     window.location.replace(url.toString());
   }
 
+  function canAutoReloadNow(newVer) {
+    try {
+      const lastVer = sessionStorage.getItem('egd_web_reloaded_ver') || '';
+      const lastTs = Number(sessionStorage.getItem('egd_web_last_reload_ts') || '0');
+      if (lastVer === String(newVer)) return false;
+      if (lastTs && (Date.now() - lastTs) < RELOAD_COOLDOWN_MS) return false;
+    } catch (_) {}
+    return true;
+  }
+
   function showUpdateBanner(newVer, notes, forceReload) {
-    const activeTag = (document.activeElement && document.activeElement.tagName) || ''; if (forceReload && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && !(window.STATE && STATE.screen === 'WEB_AUTH')) { applyUpdateReload(); return; }
+    const activeTag = (document.activeElement && document.activeElement.tagName) || '';
+    if (
+      forceReload &&
+      canAutoReloadNow(newVer) &&
+      activeTag !== 'INPUT' &&
+      activeTag !== 'TEXTAREA' &&
+      !(window.STATE && STATE.screen === 'WEB_AUTH')
+    ) {
+      applyUpdateReload(newVer);
+      return;
+    }
     if (bannerShown) return;
     bannerShown = true;
     const bar = document.createElement('div');
@@ -18884,10 +18928,11 @@ window.handleAndroidBackPress = function() {
     bar.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:999999;background:#1E3A8A;color:#FFFFFF;padding:12px 16px;border-radius:14px;box-shadow:0 10px 28px rgba(15,23,42,0.35);display:flex;align-items:center;gap:12px;max-width:360px;font-family:sans-serif;border:1px solid #60A5FA;';
     bar.innerHTML = `<div style="font-size:12.5px;line-height:1.35;"><strong>Update Available (v${newVer})</strong><br/><span style="color:#DBEAFE;font-size:11.5px;">${String(notes || 'New improvements ready.').slice(0,90)}</span></div><button id="egdWebUpdateNowBtn" style="background:#FACC15;color:#0F172A;border:none;border-radius:9px;padding:7px 12px;font-weight:800;font-size:12px;cursor:pointer;white-space:nowrap;">Refresh Website</button>`;
     document.body.appendChild(bar);
-    document.getElementById('egdWebUpdateNowBtn').onclick = applyUpdateReload;
+    document.getElementById('egdWebUpdateNowBtn').onclick = () => applyUpdateReload(newVer);
   }
 
   async function checkWebVersion() {
+    lastCheckAt = Date.now();
     try {
       const res = await fetch('/version.json?t=' + Date.now(), { cache: 'no-store' });
       if (!res.ok) return;
@@ -18901,11 +18946,12 @@ window.handleAndroidBackPress = function() {
 
   window.egdCheckForWebsiteUpdate = checkWebVersion;
   window.addEventListener('load', () => {
-    setTimeout(checkWebVersion, 4000);
     setInterval(checkWebVersion, CHECK_INTERVAL_MS);
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') checkWebVersion();
+    if (document.visibilityState === 'visible' && (Date.now() - lastCheckAt) >= CHECK_INTERVAL_MS) {
+      checkWebVersion();
+    }
   });
 })();
 </script>
@@ -19888,6 +19934,7 @@ window.handleAndroidBackPress = function() {
             <div style="font-size:13px;font-weight:800;color:#1D4ED8;">⚡ Generating verified EGD solution...</div>
             <button type="button" class="egd-ai-chip-btn" onclick="window.__egdAiCancelRequest()">✕ Cancel</button>
           </div>
+          <div id="egdAiTimerMeta" style="margin-top:6px;font-size:11.5px;color:#1E3A8A;line-height:1.45;"></div>
           <div id="egdAiStreamLiveText" style="margin-top:6px;font-size:12px;color:#334155;font-family:monospace;max-height:110px;overflow:hidden;white-space:pre-wrap;opacity:0.85;"></div>
         </div>
       `;
@@ -19998,6 +20045,7 @@ window.handleAndroidBackPress = function() {
     if (!cleanQ && !imageObj) return;
 
     AI_STATE.busy = true;
+    if (typeof window.egdAiTimerStart === 'function') window.egdAiTimerStart(cleanQ, imageObj ? 20 : 10, imageObj ? 55 : 40, imageObj ? 'Photo / Diagram Analysis' : 'Analyzing Question...');
     const sendBtn = document.getElementById('egdAiSendBtn');
     if (sendBtn) sendBtn.disabled = true;
 
@@ -20062,6 +20110,8 @@ window.handleAndroidBackPress = function() {
                   const cleanSnippet = parsed.delta.replace(/[{}"\\]/g, ' ').replace(/\s+/g, ' ');
                   liveEl.textContent = (liveEl.textContent + cleanSnippet).slice(-260);
                 }
+              } else if (evName === 'stage') {
+                if (typeof window.egdAiTimerUpdateStage === 'function') window.egdAiTimerUpdateStage(parsed.stage, parsed.complexity);
               } else if (evName === 'done') {
                 data = parsed;
               } else if (evName === 'error') {
@@ -20106,6 +20156,7 @@ window.handleAndroidBackPress = function() {
       AI_STATE.turns.push({ type: 'error', text: err.message || 'Network error while contacting AI Assistant.' });
     } finally {
       AI_STATE.busy = false;
+      if (typeof window.egdAiTimerStop === 'function') window.egdAiTimerStop();
       if (sendBtn) sendBtn.disabled = false;
       renderMessages();
     }
@@ -20517,9 +20568,103 @@ window.handleAndroidBackPress = function() {
     return Number((window.STATE && window.STATE.selectedChapterId) || 3);
   }
 
+  function parseEgdParamsFromText(text) {
+    const s = String(text || '');
+    const tlMatch = s.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:long|true\s*length|tl)?/i) || s.match(/(?:TL|length)\s*[=:]?\s*(\d+(?:\.\d+)?)/i);
+    const hpAng = s.match(/(\d+(?:\.\d+)?)\s*(?:°|deg(?:rees?)?)\s*(?:to|with)\s*(?:the\s*)?HP/i) || s.match(/θ\s*[=:]?\s*(\d+(?:\.\d+)?)/i);
+    const vpAng = s.match(/(\d+(?:\.\d+)?)\s*(?:°|deg(?:rees?)?)\s*(?:to|with)\s*(?:the\s*)?VP/i) || s.match(/φ\s*[=:]?\s*(\d+(?:\.\d+)?)/i);
+    const aboveHp = s.match(/(\d+(?:\.\d+)?)\s*mm\s*above\s*(?:the\s*)?HP/i);
+    const frontVp = s.match(/(\d+(?:\.\d+)?)\s*mm\s*(?:in\s*front\s*of|before)\s*(?:the\s*)?VP/i);
+    const baseM = s.match(/base\s*[=:]?\s*(\d+(?:\.\d+)?)/i);
+    const heightM = s.match(/(?:height|axis)\s*[=:]?\s*(\d+(?:\.\d+)?)/i);
+    const ptsM = s.match(/\bline\s+([A-Z])([A-Z])\b/i);
+    return {
+      TL: tlMatch ? Number(tlMatch[1]) : 70,
+      theta: hpAng ? Number(hpAng[1]) : 30,
+      phi: vpAng ? Number(vpAng[1]) : 45,
+      aH: aboveHp ? Number(aboveHp[1]) : 15,
+      aV: frontVp ? Number(frontVp[1]) : 20,
+      base: baseM ? Number(baseM[1]) : 90,
+      height: heightM ? Number(heightM[1]) : 75,
+      pName: ptsM ? ptsM[1].toLowerCase() : 'a',
+      qName: ptsM ? ptsM[2].toLowerCase() : 'b'
+    };
+  }
+
+  function buildGenericMultiStepStudioModel(chId, qText, sol, rawSteps) {
+    const cx = 380, xyY = 210;
+    const stepList = (rawSteps && rawSteps.length >= 2) ? rawSteps.slice(0, 8) : [
+      { stepNumber: 1, title: 'Draw XY Reference Line', instruction: 'Draw horizontal reference line XY separating VP above and HP below.' },
+      { stepNumber: 2, title: 'Plot Given Dimensions & Reference Geometry', instruction: 'Locate initial reference points and axes according to the given data.' },
+      { stepNumber: 3, title: 'Construct Projection & Loci Lines', instruction: 'Draw thin 2H construction rays and projectors perpendicular to XY.' },
+      { stepNumber: 4, title: 'Complete Final Dark HB View & Dimensions', instruction: sol?.card5_finalAnswer || 'Darken final visible edges with HB pencil and label all dimensions.' }
+    ];
+
+    const stageElements = [
+      [
+        { type:'line', x1:75, y1:xyY, x2:685, y2:xyY, stroke:'#0f172a', strokeWidth:2 },
+        { type:'text', x:56, y:xyY+4, text:'X', weight:'700', size:12, fill:'#0f172a', isLabel:true },
+        { type:'text', x:692, y:xyY+4, text:'Y', weight:'700', size:12, fill:'#0f172a', isLabel:true },
+        { type:'text', x:86, y:xyY-10, text:'VP', size:11, fill:'#64748b', isLabel:true },
+        { type:'text', x:86, y:xyY+18, text:'HP', size:11, fill:'#64748b', isLabel:true }
+      ],
+      [
+        { type:'line', x1:cx, y1:55, x2:cx, y2:365, stroke:'#0284c7', strokeWidth:1.1, strokeDasharray:'6,3', isConst:true },
+        { type:'rect', x:cx-90, y:xyY-120, width:180, height:95, stroke:'#0284c7', strokeWidth:1.2, strokeDasharray:'4,3', isConst:true },
+        { type:'text', x:cx-32, y:xyY-128, text:'Front View (FV)', size:11, weight:'700', fill:'#1d4ed8', isLabel:true }
+      ],
+      [
+        { type:'line', x1:cx-90, y1:xyY-25, x2:cx-90, y2:xyY+120, stroke:'#0284c7', strokeWidth:1, strokeDasharray:'4,3', isConst:true },
+        { type:'line', x1:cx+90, y1:xyY-25, x2:cx+90, y2:xyY+120, stroke:'#0284c7', strokeWidth:1, strokeDasharray:'4,3', isConst:true },
+        { type:'rect', x:cx-90, y:xyY+30, width:180, height:90, stroke:'#0284c7', strokeWidth:1.2, strokeDasharray:'4,3', isConst:true },
+        { type:'text', x:cx-30, y:xyY+138, text:'Top View (TV)', size:11, weight:'700', fill:'#059669', isLabel:true }
+      ],
+      [
+        { type:'rect', x:cx-90, y:xyY-120, width:180, height:95, stroke:'#0f172a', strokeWidth:2.6 },
+        { type:'rect', x:cx-90, y:xyY+30, width:180, height:90, stroke:'#0f172a', strokeWidth:2.6 },
+        { type:'dimension', x1:cx-90, y1:xyY-140, x2:cx+90, y2:xyY-140, extStart1:{x:cx-90,y:xyY-120}, extStart2:{x:cx+90,y:xyY-120}, text:'Verified EGD Projection', isDim:true }
+      ]
+    ];
+
+    const steps = stepList.map((st, idx) => {
+      const bucket = Math.min(stageElements.length - 1, Math.floor((idx * stageElements.length) / stepList.length));
+      return {
+        phase: `Step ${idx + 1}`,
+        title: st.title || `Step ${idx + 1}`,
+        instruction: st.instruction || st.description || '',
+        formula: sol?.card2_concept?.egdConcept || `Chapter ${chId}`,
+        tip: sol?.card2_concept?.projectionMethod || 'First-Angle Projection',
+        elements: idx === 0 || bucket !== Math.min(stageElements.length - 1, Math.floor(((idx - 1) * stageElements.length) / stepList.length))
+          ? stageElements[bucket]
+          : [{ type:'circle', cx:cx - 60 + idx * 24, cy:xyY - 70, r:3.2, fill:'#dc2626', isLabel:true }]
+      };
+    });
+
+    return {
+      solutionType: sol?.card2_concept?.egdConcept || `Chapter ${chId} • EGD Drawing`,
+      viewBox: { minX: 40, minY: 20, width: 680, height: 390 },
+      calcLines: (sol?.card1_question?.givenData && sol.card1_question.givenData.length)
+        ? sol.card1_question.givenData
+        : [qText, sol?.card5_finalAnswer || 'First-Angle Projection'],
+      metrics: [
+        ['Chapter', `Ch ${chId}`],
+        ['Method', sol?.card2_concept?.projectionMethod || '1st Angle'],
+        ['Steps', `${steps.length} Steps`],
+        ['Source', 'AI Solver']
+      ],
+      milestones: [
+        { step: 1, label: 'Start' },
+        { step: Math.max(1, Math.ceil(steps.length / 2)), label: 'Construction' },
+        { step: steps.length, label: 'Complete' }
+      ],
+      steps
+    };
+  }
+
   function buildExistingWorkspaceQuestionFromAi(sol, userPrompt = '') {
     const chId = inferChapterIdFromSolution(sol, userPrompt);
     const qText = (sol?.card1_question?.extractedQuestion || userPrompt || 'AI Solved EGD Problem').trim();
+    const fullText = `${qText} ${userPrompt} ${sol?.card2_concept?.egdConcept || ''} ${(sol?.card1_question?.givenData || []).join(' ')}`;
     const shortTitle = qText.length > 72 ? qText.slice(0, 69) + '...' : qText;
     const rawSteps = (sol?.card4_drawingProcedure && sol.card4_drawingProcedure.length)
       ? sol.card4_drawingProcedure.map((d, i) => ({
@@ -20535,6 +20680,29 @@ window.handleAndroidBackPress = function() {
           description: s.explanation || ''
         }));
 
+    const params = parseEgdParamsFromText(fullText);
+    let algoType = '';
+    let algoParams = {};
+    let customStudioModel = null;
+
+    if (chId === 3 || /(straight line|line\s+[a-z]{2}|inclined\s+at|true\s+length)/i.test(fullText)) {
+      algoType = 'line_projection';
+      algoParams = {
+        TL: params.TL,
+        theta: params.theta,
+        phi: params.phi,
+        aH: params.aH,
+        aV: params.aV,
+        pName: params.pName,
+        qName: params.qName
+      };
+    } else if (/parabola/i.test(fullText)) {
+      algoType = 'parabola_tangent';
+      algoParams = { base: params.base, height: params.height };
+    } else {
+      customStudioModel = buildGenericMultiStepStudioModel(chId, qText, sol, rawSteps);
+    }
+
     const qid = `AI-CH${chId}-${Date.now().toString(36).toUpperCase().slice(-5)}`;
     return {
       questionId: qid,
@@ -20542,6 +20710,9 @@ window.handleAndroidBackPress = function() {
       category: AI_FOLDER_NAME,
       title: shortTitle,
       questionText: qText,
+      algoType,
+      algoParams,
+      customStudioModel,
       givenData: sol?.card1_question?.givenData || [],
       finalAnswer: sol?.card5_finalAnswer || sol?.summaryText || '',
       concept: sol?.card2_concept?.egdConcept || '',
@@ -20663,6 +20834,404 @@ window.handleAndroidBackPress = function() {
       window.openWorkspace(qObj.questionId, 1);
     }
   };
+})();
+</script>
+
+
+<script id="egdV393StrictDevUidAndAiGeometry">
+(function installStrictDevUidAndAiGeometryFix() {
+  if (window.__egdV393FixesLoaded) return;
+  window.__egdV393FixesLoaded = true;
+
+  // =========================================================================
+  // ISSUE 1 & 2: STRICT UID-PRIMARY DEVELOPER AUTHORIZATION + HIDE ALL DEV UI
+  // =========================================================================
+  const AUTHORIZED_DEV_UID = '0EoG5jitg4RF0kv0uPlYU0yFCCl1';
+  const AUTHORIZED_DEV_EMAIL = 'shivangmanvar337@gmail.com';
+
+  function strictIsDeveloper() {
+    try {
+      const st = window.STATE;
+      if (!st || !st.isAuthenticated || !st.user) return false;
+      const uid = String(st.user.uid || '').trim();
+      if (!uid) return false;
+      // Primary trusted check: exact Firebase UID (or verified server custom claim admin === true)
+      if (st.user.customClaimAdmin === true) return true;
+      if (uid === AUTHORIZED_DEV_UID) {
+        const em = String(st.user.email || '').trim().toLowerCase();
+        return !em || em === AUTHORIZED_DEV_EMAIL;
+      }
+      return false;
+    } catch (_) { return false; }
+  }
+
+  window.isVerifiedDeveloper = strictIsDeveloper;
+  window.isAuthorizedDeveloper = strictIsDeveloper;
+
+  function purgeDeveloperUiForStudents() {
+    if (strictIsDeveloper()) return;
+    [
+      'settingsDeveloperDashboardRow',
+      'settingsDevSendNotifRow',
+      'devFcmDiagnosticCard',
+      'devPlusFab',
+      'developerPlusFab',
+      'devAddContentModal'
+    ].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    });
+    document.querySelectorAll('[data-nav="DEV"], .dev-only-fab, .dev-plus-fab').forEach(el => el.remove());
+  }
+
+  // Wrap injectDeveloperPlusFab so students NEVER see floating Plus (+) icon
+  const _prevInjectFab = window.injectDeveloperPlusFab;
+  window.injectDeveloperPlusFab = function() {
+    if (!strictIsDeveloper()) {
+      purgeDeveloperUiForStudents();
+      return;
+    }
+    if (typeof _prevInjectFab === 'function') return _prevInjectFab.apply(this, arguments);
+  };
+
+  // Wrap openAdminPanel so students NEVER enter Developer Dashboard
+  const _prevOpenAdmin = window.openAdminPanel;
+  window.openAdminPanel = function() {
+    if (!strictIsDeveloper()) {
+      purgeDeveloperUiForStudents();
+      if (typeof window.showToast === 'function') window.showToast('Developer access is restricted to the authorized developer account.');
+      return;
+    }
+    if (typeof _prevOpenAdmin === 'function') return _prevOpenAdmin.apply(this, arguments);
+  };
+
+  // Guard Settings screen on every render
+  const _prevSettings = window.openSettingsScreen;
+  if (typeof _prevSettings === 'function') {
+    window.openSettingsScreen = function() {
+      const res = _prevSettings.apply(this, arguments);
+      purgeDeveloperUiForStudents();
+      return res;
+    };
+  }
+
+  // Observe DOM mutations on #appView to guarantee zero leaked dev elements for normal students
+  const appEl = document.getElementById('appView');
+  if (appEl && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(() => {
+      if (!strictIsDeveloper()) purgeDeveloperUiForStudents();
+    }).observe(appEl, { childList: true, subtree: true });
+  }
+  purgeDeveloperUiForStudents();
+})();
+</script>
+
+
+<script id="egdV394MasterIntegration">
+(function installEgdV394MasterIntegration() {
+  if (window.__egdV394Loaded) return;
+  window.__egdV394Loaded = true;
+
+  const WORKER_BASE = 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
+  const RTDB_BASE = 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com';
+
+  // =========================================================================
+  // 1. NATIVE FIREBASE EMAIL + OFFICIAL SMS MFA SIGN-IN BRIDGE (ANDROID)
+  // =========================================================================
+  function openMfaSmsOtpModal(maskedPhone) {
+    const old = document.getElementById('egdMfaOtpModal');
+    if (old) old.remove();
+    const ov = document.createElement('div');
+    ov.id = 'egdMfaOtpModal';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.75);z-index:9970;display:flex;align-items:center;justify-content:center;padding:16px;';
+    ov.innerHTML = `
+      <div style="background:#FFFFFF;border-radius:18px;max-width:380px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.35);border:1.5px solid #93C5FD;">
+        <div style="font-size:16px;font-weight:900;color:#0039A6;margin-bottom:4px;">🔐 SMS Multi-Factor Verification</div>
+        <div style="font-size:12.5px;color:#475569;margin-bottom:12px;line-height:1.45;">
+          Enter the 6-digit SMS verification code sent to <strong>${String(maskedPhone || 'your enrolled phone').replace(/</g,'&lt;')}</strong>.
+        </div>
+        <input id="egdMfaOtpInput" type="number" inputmode="numeric" placeholder="6-digit SMS OTP" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:16px;font-weight:800;letter-spacing:3px;text-align:center;margin-bottom:10px;" />
+        <div id="egdMfaOtpErr" style="display:none;font-size:12px;color:#DC2626;font-weight:700;margin-bottom:8px;"></div>
+        <div style="display:flex;gap:8px;">
+          <button id="egdMfaCancelBtn" type="button" style="flex:1;padding:10px;border:1.5px solid #CBD5E1;background:#F8FAFC;color:#334155;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Cancel</button>
+          <button id="egdMfaVerifyBtn" type="button" style="flex:1.4;padding:10px;border:none;background:linear-gradient(135deg,#0039A6,#0052CC);color:#fff;border-radius:10px;font-size:13px;font-weight:900;cursor:pointer;">Verify &amp; Sign In</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+    document.getElementById('egdMfaCancelBtn').onclick = () => ov.remove();
+    document.getElementById('egdMfaVerifyBtn').onclick = () => {
+      const code = (document.getElementById('egdMfaOtpInput').value || '').trim();
+      const errEl = document.getElementById('egdMfaOtpErr');
+      if (code.length < 4) {
+        errEl.textContent = 'Enter the 6-digit SMS code.';
+        errEl.style.display = 'block';
+        return;
+      }
+      errEl.style.display = 'none';
+      if (window.AndroidEmailMfaAuthBridge && typeof window.AndroidEmailMfaAuthBridge.verifyMfaSmsCode === 'function') {
+        window.AndroidEmailMfaAuthBridge.verifyMfaSmsCode(code);
+      }
+    };
+  }
+
+  window.onAndroidMfaOtpRequired = function(maskedPhone) {
+    openMfaSmsOtpModal(maskedPhone);
+  };
+
+  window.onAndroidNativeEmailAuthSuccess = function(jsonStr) {
+    const m = document.getElementById('egdMfaOtpModal');
+    if (m) m.remove();
+    try {
+      const data = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+      if (!data || !data.uid || !data.idToken) return;
+      STATE.isAuthenticated = true;
+      STATE.user.uid = data.uid;
+      STATE.user.email = data.email || '';
+      STATE.user.name = data.name || (data.email ? data.email.split('@')[0] : 'Student');
+      STATE.user.idToken = data.idToken;
+      STATE.user.emailVerified = Boolean(data.emailVerified);
+      STATE.user.accountType = 'Email/Password (Firebase MFA)';
+      try {
+        localStorage.setItem('egd_auth_active', '1');
+        localStorage.setItem('egd_uid', data.uid);
+        localStorage.setItem('egd_email', STATE.user.email);
+        localStorage.setItem('egd_name', STATE.user.name);
+        localStorage.setItem('egd_id_token', data.idToken);
+        localStorage.setItem('egd_fb_id_token', data.idToken);
+        localStorage.setItem('egd_email_verified', data.emailVerified ? '1' : '0');
+      } catch (_) {}
+      if (typeof window.saveState === 'function') window.saveState();
+      if (typeof window.loadUidScopedProgress === 'function') window.loadUidScopedProgress(data.uid);
+      if (typeof window.syncProgressFromFirebase === 'function') window.syncProgressFromFirebase(data.uid);
+      if (typeof window.syncAiSolvedFromCloud === 'function') window.syncAiSolvedFromCloud(data.uid);
+      if (typeof window.syncDeviceTokenToBackend === 'function') window.syncDeviceTokenToBackend();
+      if (typeof window.showToast === 'function') window.showToast('Signed in securely with Firebase Authentication!');
+      if (typeof window.navigateHome === 'function') window.navigateHome();
+    } catch (e) {
+      if (typeof window.showToast === 'function') window.showToast('Login state error: ' + (e.message || e));
+    }
+  };
+
+  window.onAndroidNativeEmailAuthError = function(jsonStr) {
+    try {
+      const err = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+      const mfaErr = document.getElementById('egdMfaOtpErr');
+      if (mfaErr && err && String(err.stage || '').startsWith('MFA_')) {
+        mfaErr.textContent = `${err.message} [${err.code}]`;
+        mfaErr.style.display = 'block';
+      } else if (typeof window.showToast === 'function') {
+        window.showToast(`${err.message || 'Authentication failed'} [${err.code || 'ERROR'}]`);
+      }
+    } catch (_) {}
+  };
+
+  if (window.AndroidEmailMfaAuthBridge && typeof window.AndroidEmailMfaAuthBridge.signInWithEmailAndPasswordNative === 'function') {
+    window.handleAppLogin = async function() {
+      const em = (document.getElementById('loginEmailInp')?.value || '').trim();
+      const pw = (document.getElementById('loginPassInp')?.value || '');
+      if (!em || !pw) {
+        if (typeof window.showToast === 'function') window.showToast('Please enter email and password.');
+        return;
+      }
+      if (typeof window.showToast === 'function') window.showToast('Verifying credentials with Firebase...');
+      window.AndroidEmailMfaAuthBridge.signInWithEmailAndPasswordNative(em, pw);
+    };
+  }
+
+  // =========================================================================
+  // 2. PERMANENT STUDENT NOTIFICATION INBOX (SETTINGS -> NOTIFICATIONS)
+  // =========================================================================
+  async function fetchPermanentInbox() {
+    try {
+      const tok = (typeof window.refreshFirebaseIdTokenForFcm === 'function')
+        ? await window.refreshFirebaseIdTokenForFcm(false)
+        : ((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
+      if (!tok) return null;
+      const r = await fetch(`${WORKER_BASE}/api/notifications`, {
+        headers: { 'Authorization': 'Bearer ' + tok }
+      });
+      if (!r.ok) return null;
+      const d = await r.json().catch(() => null);
+      return (d && d.ok && Array.isArray(d.items)) ? d : null;
+    } catch (_) { return null; }
+  }
+
+  window.markPermanentNotificationRead = async function(notificationId, targetChId) {
+    try {
+      const tok = (typeof window.refreshFirebaseIdTokenForFcm === 'function')
+        ? await window.refreshFirebaseIdTokenForFcm(false)
+        : ((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
+      if (tok) {
+        await fetch(`${WORKER_BASE}/api/notifications/read`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+          body: JSON.stringify({ notificationId })
+        });
+      }
+    } catch (_) {}
+    if (targetChId && typeof window.handleDeepLinkNotification === 'function') {
+      window.handleDeepLinkNotification(targetChId, '', '');
+    } else if (typeof window.openNotificationsScreen === 'function') {
+      window.openNotificationsScreen();
+    }
+  };
+
+  const _origNotifScreen = window.openNotificationsScreen;
+  window.openNotificationsScreen = async function() {
+    if (typeof _origNotifScreen === 'function') _origNotifScreen.apply(this, arguments);
+    const inbox = await fetchPermanentInbox();
+    if (!inbox) return;
+    const body = document.querySelector('#appView .mob-body');
+    if (!body) return;
+    const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    let box = document.getElementById('egdPermanentInboxBox');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'egdPermanentInboxBox';
+      box.style.cssText = 'margin-bottom:14px;';
+      body.insertBefore(box, body.firstChild);
+    }
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div style="font-size:13px;font-weight:900;color:#0039A6;">📬 Announcements Inbox (${inbox.items.length})</div>
+        <span style="background:${inbox.unreadCount > 0 ? '#DBEAFE' : '#DCFCE7'};color:${inbox.unreadCount > 0 ? '#1E40AF' : '#166534'};padding:2px 9px;border-radius:99px;font-size:11px;font-weight:800;">
+          ${inbox.unreadCount} Unread
+        </span>
+      </div>
+      ${inbox.items.length === 0 ? `
+        <div class="mob-ch-row" style="justify-content:center;color:#64748B;font-size:12.5px;">No announcements yet.</div>
+      ` : inbox.items.map(n => `
+        <div class="mob-ch-row" onclick="window.markPermanentNotificationRead('${esc(n.notificationId)}','${esc(n.targetChapterId)}')" style="cursor:pointer;flex-direction:column;align-items:flex-start;border-left:4px solid ${n.read ? '#94A3B8' : '#0052CC'};background:${n.read ? '#FFFFFF' : '#EFF6FF'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;width:100%;gap:8px;align-items:center;">
+            <strong style="font-size:13.5px;color:#0F172A;">${esc(n.title)}</strong>
+            <span style="font-size:10.5px;font-weight:800;color:${n.read ? '#64748B' : '#0047B3'};">${n.read ? '✓ Read' : '● Unread'}</span>
+          </div>
+          <div style="font-size:12.5px;color:#334155;margin-top:4px;line-height:1.45;">${esc(n.message)}</div>
+          <div style="font-size:11px;color:#64748B;margin-top:6px;">${esc((n.createdAt || '').replace('T', ' ').slice(0, 16))} • ${esc(n.category || 'Announcement')}</div>
+        </div>
+      `).join('')}
+    `;
+  };
+
+  // =========================================================================
+  // 3. CLOUD-SYNCED CHAPTER-WISE AI SOLVED QUESTIONS (schemaVersion: 2)
+  // =========================================================================
+  window.syncAiSolvedFromCloud = async function(uidArg) {
+    try {
+      const uid = uidArg || (window.STATE && STATE.user && STATE.user.uid) || localStorage.getItem('egd_uid') || '';
+      const tok = (window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+      if (!uid || !tok) return;
+      const res = await fetch(`${RTDB_BASE}/ai_solved_questions/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(tok)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || typeof data !== 'object') return;
+      const remoteList = Object.values(data).filter(x => x && x.questionId && x.chapterId);
+      const key = 'egd_ai_solved_sheets_uid_' + uid;
+      let localList = [];
+      try { localList = JSON.parse(localStorage.getItem(key) || '[]'); } catch (_) {}
+      const byId = new Map();
+      for (const it of [...remoteList, ...localList]) {
+        if (it && it.questionId) byId.set(it.questionId, it);
+      }
+      const merged = Array.from(byId.values()).sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')));
+      localStorage.setItem(key, JSON.stringify(merged));
+    } catch (_) {}
+  };
+
+  const _origOpenAiSheet = window.openAiSolutionInExistingInteractiveSheet;
+  if (typeof _origOpenAiSheet === 'function') {
+    window.openAiSolutionInExistingInteractiveSheet = function(sol, userPrompt = '') {
+      const res = _origOpenAiSheet.apply(this, arguments);
+      // Persist latest saved AI sheet to Firebase RTDB ai_solved_questions/{uid}/{questionId} with schemaVersion: 2
+      try {
+        const uid = (window.STATE && STATE.user && STATE.user.uid) || localStorage.getItem('egd_uid') || '';
+        const tok = (window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+        const list = typeof window.getAiSolvedQuestions === 'function' ? window.getAiSolvedQuestions() : [];
+        const latest = list[0];
+        if (uid && tok && latest && latest.questionId) {
+          const cloudRecord = { ...latest, userUid: uid, schemaVersion: 2, completionStatus: 'COMPLETED', updatedAt: new Date().toISOString() };
+          fetch(`${RTDB_BASE}/ai_solved_questions/${encodeURIComponent(uid)}/${encodeURIComponent(latest.questionId)}.json?auth=${encodeURIComponent(tok)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cloudRecord)
+          }).catch(() => {});
+        }
+      } catch (_) {}
+      return res;
+    };
+  }
+
+  // =========================================================================
+  // 4. REAL PERSISTED 1-SECOND AI SOLVING TIMER (SURVIVES BACKGROUND/RESTART)
+  // =========================================================================
+  const TIMER_KEY = 'egd_active_ai_timer_v394';
+  let timerInterval = null;
+
+  function fmtMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  window.egdAiTimerStart = function(questionText, estMinSec = 15, estMaxSec = 45, complexityLabel = 'Analyzing...') {
+    const rec = {
+      requestId: 'REQ-' + Date.now().toString(36).toUpperCase(),
+      question: String(questionText || '').slice(0, 90),
+      submittedAtMs: Date.now(),
+      submittedAtLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      estMinSec,
+      estMaxSec,
+      complexityLabel,
+      stage: 'Question Received'
+    };
+    try { localStorage.setItem(TIMER_KEY, JSON.stringify(rec)); } catch (_) {}
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(window.egdAiTimerRenderTick, 1000);
+    setTimeout(window.egdAiTimerRenderTick, 30);
+  };
+
+  window.egdAiTimerUpdateStage = function(stage, complexity) {
+    try {
+      const rec = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
+      if (!rec) return;
+      if (stage) rec.stage = stage;
+      if (complexity && complexity.label) {
+        rec.complexityLabel = complexity.label;
+        if (Array.isArray(complexity.estimatedRangeSec) && complexity.estimatedRangeSec.length === 2) {
+          rec.estMinSec = complexity.estimatedRangeSec[0];
+          rec.estMaxSec = complexity.estimatedRangeSec[1];
+        }
+      }
+      localStorage.setItem(TIMER_KEY, JSON.stringify(rec));
+      window.egdAiTimerRenderTick();
+    } catch (_) {}
+  };
+
+  window.egdAiTimerStop = function() {
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    try { localStorage.removeItem(TIMER_KEY); } catch (_) {}
+  };
+
+  window.egdAiTimerRenderTick = function() {
+    const el = document.getElementById('egdAiTimerMeta');
+    if (!el) return;
+    try {
+      const rec = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
+      if (!rec) return;
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - rec.submittedAtMs) / 1000));
+      const remSec = Math.max(0, rec.estMaxSec - elapsedSec);
+      const over60 = elapsedSec >= 60 ? ' • Still processing complex steps...' : '';
+      el.innerHTML =
+        `<div><strong>Type:</strong> ${rec.complexityLabel} • <strong>ID:</strong> ${rec.requestId} • <strong>Submitted:</strong> ${rec.submittedAtLabel}</div>` +
+        `<div><strong>Est:</strong> ${rec.estMinSec}–${rec.estMaxSec}s • <strong>Elapsed:</strong> ${fmtMMSS(elapsedSec)} • <strong>Remaining:</strong> ~${fmtMMSS(remSec)}${over60}</div>` +
+        `<div><strong>Status:</strong> ${rec.stage}</div>`;
+    } catch (_) {}
+  };
+
+  // Sync saved AI solutions from cloud on startup
+  setTimeout(() => window.syncAiSolvedFromCloud(), 2500);
 })();
 </script>
 

@@ -6,10 +6,7 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         request.auth.uid == '0EoG5jitg4RF0kv0uPlYU0yFCCl1' ||
-        request.auth.token.email == 'shivangmanvar337@gmail.com' ||
-        request.auth.token.email == 'shivangmanvar2009@gmail.com' ||
-        request.auth.token.admin == true ||
-        request.auth.token.role == 'developer'
+        request.auth.token.admin == true
       );
     }
 
@@ -27,7 +24,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Strict per-UID student progress collection (Android + Website synchronized)
+    // Permanent global notifications (developer write only; signed-in students read only)
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Per-student notification read/unread status (strict owner isolation)
+    match /userNotifications/{uid}/items/{notificationId} {
+      allow read, create, update: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
     match /students/{uid} {
       allow read: if isOwner(uid) || isAdmin();
       allow create, update: if isOwner(uid) || isAdmin();
@@ -51,13 +59,15 @@ service cloud.firestore {
         allow create, update: if (isOwner(uid) && isValidProgressDoc(activityId)) || isAdmin();
         allow delete: if isOwner(uid) || isAdmin();
       }
+      match /aiSolvedQuestions/{questionId} {
+        allow read, create, update, delete: if isOwner(uid) || isAdmin();
+      }
       match /devices/{deviceId} {
         allow read, write: if isOwner(uid) || isAdmin();
       }
       match /files/{fileId} {
         allow read, create, update, delete: if isOwner(uid) || isAdmin();
       }
-      // Purchases & subscriptions are strictly server/admin-verified (clients can read own records, never self-grant PRO)
       match /purchases/{purchaseId} {
         allow read: if isOwner(uid) || isAdmin();
         allow write: if isAdmin();

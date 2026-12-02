@@ -20,6 +20,19 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import java.util.concurrent.TimeUnit
+import com.google.firebase.auth.PhoneMultiFactorInfo
+import com.google.firebase.auth.PhoneMultiFactorGenerator
+import com.google.firebase.auth.PhoneAuthProvider
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.MultiFactorResolver
+import com.google.firebase.auth.FirebaseAuthMultiFactorException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.AuthCredential
 import com.google.android.gms.common.api.ApiException
@@ -57,6 +70,171 @@ class MainActivity : AppCompatActivity() {
     private lateinit var googleSignInClient: GoogleSignInClient
     private var pendingGoogleCredential: AuthCredential? = null
     private var pendingGoogleEmail: String = ""
+
+    private var pendingMfaResolver: MultiFactorResolver? = null
+    private var pendingMfaVerificationId: String = ""
+
+    private fun deliverNativeEmailAuthSuccess(fbUser: com.google.firebase.auth.FirebaseUser) {
+        FirebaseDeviceRegistrationManager.fetchAndRegister(this@MainActivity)
+        fbUser.getIdToken(true)
+            .addOnSuccessListener { tokenRes ->
+                val payload = JSONObject().apply {
+                    put("uid", fbUser.uid)
+                    put("email", fbUser.email ?: "")
+                    put("name", fbUser.displayName ?: (fbUser.email ?: "Student").substringBefore("@"))
+                    put("photoUrl", fbUser.photoUrl?.toString() ?: "")
+                    put("idToken", tokenRes.token ?: "")
+                    put("emailVerified", fbUser.isEmailVerified)
+                }
+                val jsArg = JSONObject.quote(payload.toString())
+                runOnUiThread {
+                    webView.evaluateJavascript("window.onAndroidNativeEmailAuthSuccess && window.onAndroidNativeEmailAuthSuccess($jsArg);", null)
+                }
+            }
+            .addOnFailureListener { err ->
+                deliverNativeEmailAuthError("TOKEN_FETCH_FAILED", err.javaClass.simpleName, "ID_TOKEN_REFRESH", err.message ?: "Failed to refresh Firebase ID token.")
+            }
+    }
+
+    private fun deliverNativeEmailAuthError(code: String, exClass: String, stage: String, message: String) {
+        val payload = JSONObject().apply {
+            put("code", code)
+            put("exceptionClass", exClass)
+            put("stage", stage)
+            put("message", message)
+        }
+        val jsArg = JSONObject.quote(payload.toString())
+        runOnUiThread {
+            webView.evaluateJavascript("window.onAndroidNativeEmailAuthError && window.onAndroidNativeEmailAuthError($jsArg);", null)
+        }
+    }
+
+    inner class AndroidEmailMfaAuthBridge {
+        @JavascriptInterface
+        fun signInWithEmailAndPasswordNative(email: String, password: String) {
+            val cleanEmail = email.trim()
+            if (cleanEmail.isEmpty() || password.isEmpty()) {
+                deliverNativeEmailAuthError("EMPTY_INPUT", "IllegalArgumentException", "INPUT_VALIDATION", "Please enter both email and password.")
+                return
+            }
+            val auth = FirebaseAuth.getInstance()
+            auth.signInWithEmailAndPassword(cleanEmail, password)
+                .addOnSuccessListener { res ->
+                    val user = res.user
+                    if (user == null) {
+                        deliverNativeEmailAuthError("USER_NULL", "IllegalStateException", "FIRST_FACTOR", "Authenticated user object unavailable.")
+                        return@addOnSuccessListener
+                    }
+                    deliverNativeEmailAuthSuccess(user)
+                }
+                .addOnFailureListener { err ->
+                    when (err) {
+                        is FirebaseAuthMultiFactorException -> {
+                            val resolver = err.resolver
+                            pendingMfaResolver = resolver
+                            val phoneHint = resolver.hints.filterIsInstance<PhoneMultiFactorInfo>().firstOrNull()
+                            if (phoneHint == null) {
+                                deliverNativeEmailAuthError("MFA_NO_PHONE_FACTOR", err.javaClass.simpleName, "MFA_HINT_LOOKUP", "MFA is enabled on this account, but no SMS phone second factor is enrolled.")
+                                return@addOnFailureListener
+                            }
+                            runOnUiThread {
+                                val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+                                    override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                                        val assertion = PhoneMultiFactorGenerator.getAssertion(credential)
+                                        resolver.resolveSignIn(assertion)
+                                            .addOnSuccessListener { mfaRes ->
+                                                pendingMfaResolver = null
+                                                pendingMfaVerificationId = ""
+                                                val mfaUser = mfaRes.user
+                                                if (mfaUser != null) deliverNativeEmailAuthSuccess(mfaUser)
+                                                else deliverNativeEmailAuthError("MFA_USER_NULL", "IllegalStateException", "MFA_RESOLVE", "MFA sign-in succeeded but user was null.")
+                                            }
+                                            .addOnFailureListener { rErr ->
+                                                deliverNativeEmailAuthError((rErr as? FirebaseAuthException)?.errorCode ?: "MFA_RESOLVE_FAILED", rErr.javaClass.simpleName, "MFA_RESOLVE", rErr.message ?: "Could not complete MFA sign-in.")
+                                            }
+                                    }
+
+                                    override fun onVerificationFailed(fe: FirebaseException) {
+                                        val fCode = (fe as? FirebaseAuthException)?.errorCode ?: "MFA_SMS_FAILED"
+                                        deliverNativeEmailAuthError(fCode, fe.javaClass.simpleName, "MFA_SMS_SEND", fe.message ?: "Failed to send SMS MFA verification code.")
+                                    }
+
+                                    override fun onCodeSent(verificationId: String, token: PhoneAuthProvider.ForceResendingToken) {
+                                        pendingMfaVerificationId = verificationId
+                                        val masked = JSONObject.quote(phoneHint.phoneNumber ?: "Enrolled Phone")
+                                        runOnUiThread {
+                                            webView.evaluateJavascript("window.onAndroidMfaOtpRequired && window.onAndroidMfaOtpRequired($masked);", null)
+                                        }
+                                    }
+                                }
+                                val options = PhoneAuthOptions.newBuilder(auth)
+                                    .setActivity(this@MainActivity)
+                                    .setMultiFactorSession(resolver.session)
+                                    .setMultiFactorHint(phoneHint)
+                                    .setTimeout(60L, TimeUnit.SECONDS)
+                                    .setCallbacks(callbacks)
+                                    .build()
+                                PhoneAuthProvider.verifyPhoneNumber(options)
+                            }
+                        }
+                        is FirebaseAuthInvalidCredentialsException -> {
+                            deliverNativeEmailAuthError(
+                                err.errorCode,
+                                err.javaClass.simpleName,
+                                "FIRST_FACTOR",
+                                "Invalid email or password (${err.errorCode}). If this account was linked to Google Sign-In, use 'Continue with Google' or reset your password via 'Forgot Password?'."
+                            )
+                        }
+                        is FirebaseAuthInvalidUserException -> {
+                            deliverNativeEmailAuthError(err.errorCode, err.javaClass.simpleName, "FIRST_FACTOR", "Account not found or disabled (${err.errorCode}).")
+                        }
+                        is FirebaseNetworkException -> {
+                            deliverNativeEmailAuthError("NETWORK_ERROR", err.javaClass.simpleName, "FIRST_FACTOR", "Network error while contacting Firebase Authentication. Check internet and retry.")
+                        }
+                        is FirebaseAuthException -> {
+                            deliverNativeEmailAuthError(err.errorCode, err.javaClass.simpleName, "FIRST_FACTOR", "Firebase Auth error (${err.errorCode}): ${err.message ?: "Login failed"}")
+                        }
+                        else -> {
+                            deliverNativeEmailAuthError("UNKNOWN_AUTH_ERROR", err.javaClass.simpleName, "FIRST_FACTOR", err.message ?: "Unexpected login error.")
+                        }
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun verifyMfaSmsCode(smsCode: String) {
+            val resolver = pendingMfaResolver
+            val verId = pendingMfaVerificationId
+            val cleanCode = smsCode.trim()
+            if (resolver == null || verId.isEmpty()) {
+                deliverNativeEmailAuthError("MFA_SESSION_EXPIRED", "IllegalStateException", "MFA_VERIFY", "MFA session expired. Please enter your email and password again.")
+                return
+            }
+            if (cleanCode.length < 4) {
+                deliverNativeEmailAuthError("MFA_INVALID_CODE", "IllegalArgumentException", "MFA_VERIFY", "Please enter the 6-digit SMS verification code.")
+                return
+            }
+            try {
+                val credential = PhoneAuthProvider.getCredential(verId, cleanCode)
+                val assertion = PhoneMultiFactorGenerator.getAssertion(credential)
+                resolver.resolveSignIn(assertion)
+                    .addOnSuccessListener { res ->
+                        pendingMfaResolver = null
+                        pendingMfaVerificationId = ""
+                        val user = res.user
+                        if (user != null) deliverNativeEmailAuthSuccess(user)
+                        else deliverNativeEmailAuthError("MFA_USER_NULL", "IllegalStateException", "MFA_RESOLVE", "MFA sign-in succeeded but user unavailable.")
+                    }
+                    .addOnFailureListener { err ->
+                        val fCode = (err as? FirebaseAuthException)?.errorCode ?: "MFA_WRONG_CODE"
+                        deliverNativeEmailAuthError(fCode, err.javaClass.simpleName, "MFA_RESOLVE", err.message ?: "Incorrect or expired SMS verification code.")
+                    }
+            } catch (e: Exception) {
+                deliverNativeEmailAuthError("MFA_ASSERTION_ERROR", e.javaClass.simpleName, "MFA_VERIFY", e.message ?: "Could not verify SMS code.")
+            }
+        }
+    }
+
     @Volatile private var googleAuthInProgress: Boolean = false
     private var googleLoadingDialog: AlertDialog? = null
 
@@ -503,6 +681,7 @@ class MainActivity : AppCompatActivity() {
             .build()
         googleSignInClient = GoogleSignIn.getClient(this, gso)
         webView.addJavascriptInterface(AndroidGoogleAuthBridge(), "AndroidGoogleAuthBridge")
+        webView.addJavascriptInterface(AndroidEmailMfaAuthBridge(), "AndroidEmailMfaAuthBridge")
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 webView: WebView?,
