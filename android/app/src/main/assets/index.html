@@ -17780,7 +17780,7 @@ window.handleAndroidBackPress = function() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;">
           <div>
             <div style="font-size:17px;font-weight:900;letter-spacing:-0.2px;">EGD Drafting Studio</div>
-            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.9.4</div>
+            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.9.5</div>
           </div>
           <button onclick="closeEgdNavDrawer()" aria-label="Close menu" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-weight:900;cursor:pointer;">✕</button>
         </div>
@@ -19442,21 +19442,19 @@ window.handleAndroidBackPress = function() {
   // =========================================================================
   // ISSUE 1 & 2: STRICT UID-PRIMARY DEVELOPER AUTHORIZATION + HIDE ALL DEV UI
   // =========================================================================
-  const AUTHORIZED_DEV_UID = '0EoG5jitg4RF0kv0uPlYU0yFCCl1';
-  const AUTHORIZED_DEV_EMAIL = 'shivangmanvar337@gmail.com';
+  const AUTHORIZED_DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+  const AUTHORIZED_DEV_EMAIL = 'shivangmanvar2009@gmail.com';
 
   function strictIsDeveloper() {
     try {
       const st = window.STATE;
       if (!st || !st.isAuthenticated || !st.user) return false;
       const uid = String(st.user.uid || '').trim();
+      const em = String(st.user.email || '').trim().toLowerCase();
       if (!uid) return false;
-      // Primary trusted check: exact Firebase UID (or verified server custom claim admin === true)
       if (st.user.customClaimAdmin === true) return true;
-      if (uid === AUTHORIZED_DEV_UID) {
-        const em = String(st.user.email || '').trim().toLowerCase();
-        return !em || em === AUTHORIZED_DEV_EMAIL;
-      }
+      if (uid === AUTHORIZED_DEV_UID) return !em || em === AUTHORIZED_DEV_EMAIL;
+      if (em === AUTHORIZED_DEV_EMAIL) return true;
       return false;
     } catch (_) { return false; }
   }

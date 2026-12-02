@@ -2,36 +2,33 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "3.9.4",
-  "latestVersionCode": 394,
-  "minimumSupportedVersionCode": 394,
+  "latestVersionName": "3.9.5",
+  "latestVersionCode": 395,
+  "minimumSupportedVersionCode": 395,
   "forceUpdate": true,
   "updateMessage": "Mandatory update to EGD Drafting Studio v3.8.0 (Native Google Sign-In + EGD AI Professor + FCM Fix).",
   "releaseNotes": [
-    "Official Android Firebase SMS MFA Sign-In (MultiFactorResolver + PhoneMultiFactorGenerator) with distinct error diagnostics",
-    "Permanent Firestore Notification Inbox (Settings -> Notifications & Announcements) with Read/Unread sync & all_users broadcast",
-    "Real persisted 1-second AI Solving Timer with complexity estimation & real backend SSE stage updates",
-    "Cloud-synced chapter-wise AI Solved Questions (schemaVersion 2) + 1-hour website auto-refresh fix"
+    "Strictly authorized shivangmanvar2009@gmail.com (UID: wndMxxj8LmOGBYkJX7gklU9J9ty1) as sole Developer Account across Android, Website, Worker, and Firebase Rules."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.4/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.5/EGD-PRO-RELEASE.apk",
   "sha256": "",
   "publishedAt": "2026-11-30",
   "android": {
-    "latestVersionCode": 394,
-    "latestVersionName": "3.9.4",
-    "minSupportedVersionCode": 394,
+    "latestVersionCode": 395,
+    "latestVersionName": "3.9.5",
+    "minSupportedVersionCode": 395,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.4/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.5/EGD-PRO-RELEASE.apk",
     "sha256": "",
     "releaseNotes": "Google Sign-In completion fix, AI Solver Interactive Sheet integration & AI Solved Questions chapter folders."
   },
   "website": {
-    "latestVersion": "3.9.4",
+    "latestVersion": "3.9.5",
     "buildTimestamp": "2026-11-29T06:30:00Z",
     "forceReload": false,
     "releaseNotes": "EGD AI Professor, Photo Question Solver, Interactive Step Cards & Multilingual Support."
   },
-  "versionName": "3.9.4",
-  "versionCode": 394,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.4/EGD-PRO-RELEASE.apk"
+  "versionName": "3.9.5",
+  "versionCode": 395,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.5/EGD-PRO-RELEASE.apk"
 }
