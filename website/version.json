@@ -2,33 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "3.9.5",
-  "latestVersionCode": 395,
-  "minimumSupportedVersionCode": 395,
+  "latestVersionName": "3.9.6",
+  "latestVersionCode": 396,
+  "minimumSupportedVersionCode": 396,
   "forceUpdate": true,
-  "updateMessage": "Mandatory update to EGD Drafting Studio v3.8.0 (Native Google Sign-In + EGD AI Professor + FCM Fix).",
+  "updateMessage": "EGD Drafting Studio v3.9.6 \u2014 Signed Release APK, Website Update & Bidirectional Firebase Folder Sync.",
   "releaseNotes": [
-    "Strictly authorized shivangmanvar2009@gmail.com (UID: wndMxxj8LmOGBYkJX7gklU9J9ty1) as sole Developer Account across Android, Website, Worker, and Firebase Rules."
+    "Version 3.9.6 release for Android APK and Website.",
+    "Authorized Developer Account: shivangmanvar2009@gmail.com (UID: wndMxxj8LmOGBYkJX7gklU9J9ty1) across APK, Website, Worker, and Firebase Rules.",
+    "Real-time bidirectional folder synchronization across Android APK and Website."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.5/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.6/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-11-30",
+  "publishedAt": "2026-12-03",
   "android": {
-    "latestVersionCode": 395,
-    "latestVersionName": "3.9.5",
-    "minSupportedVersionCode": 395,
+    "latestVersionCode": 396,
+    "latestVersionName": "3.9.6",
+    "minSupportedVersionCode": 396,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.5/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.6/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "Google Sign-In completion fix, AI Solver Interactive Sheet integration & AI Solved Questions chapter folders."
+    "releaseNotes": "EGD Drafting Studio v3.9.6: Bidirectional Firebase folder sync, Developer & Student access control, AI Solver & Sheet Studio."
   },
   "website": {
-    "latestVersion": "3.9.5",
-    "buildTimestamp": "2026-11-29T06:30:00Z",
+    "latestVersion": "3.9.6",
+    "buildTimestamp": "2026-12-03T00:18:31+05:30",
     "forceReload": false,
-    "releaseNotes": "EGD AI Professor, Photo Question Solver, Interactive Step Cards & Multilingual Support."
+    "releaseNotes": "EGD Drafting Studio v3.9.6: Bidirectional Firebase folder sync, unified backend, and 1-hour update check."
   },
-  "versionName": "3.9.5",
-  "versionCode": 395,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.5/EGD-PRO-RELEASE.apk"
+  "versionName": "3.9.6",
+  "versionCode": 396,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.6/EGD-PRO-RELEASE.apk"
 }

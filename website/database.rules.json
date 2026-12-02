@@ -5,30 +5,38 @@
       ".write": false
     },
     "auth_audit_logs": {
-      ".read": "auth != null && (auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)",
+      ".read": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)",
       ".write": false
     },
     "published_content": {
       ".read": "auth != null",
-      ".write": "auth != null && (auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)"
+      ".write": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)"
+    },
+    "chapter_folders": {
+      ".read": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)",
+      ".write": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)",
+      "$folderId": {
+        ".read": "auth != null && ((data.child('published').val() === true && data.child('locked').val() !== true) || (auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)))",
+        ".write": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)"
+      }
     },
     "student_progress": {
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)",
+        ".read": "auth != null && (auth.uid === $uid || (auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)))",
         ".write": "auth != null && auth.uid === $uid"
       }
     },
     "ai_solved_questions": {
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)",
+        ".read": "auth != null && (auth.uid === $uid || (auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)))",
         ".write": "auth != null && auth.uid === $uid"
       }
     },
     "registered_users": {
-      ".read": "auth != null && (auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)",
+      ".read": "auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)",
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)",
-        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)"
+        ".read": "auth != null && (auth.uid === $uid || (auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)))",
+        ".write": "auth != null && (auth.uid === $uid || (auth != null && (auth.uid === '0EoG5jitg4RF0kv0uPlYU0yFCCl1' || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || auth.token.email === 'shivangmanvar337@gmail.com' || auth.token.email === 'shivangmanvar2009@gmail.com' || auth.token.admin === true)))"
       }
     }
   }

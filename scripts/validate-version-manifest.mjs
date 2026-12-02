@@ -1,14 +1,27 @@
 #!/usr/bin/env node
 /**
  * Strict Atomic Validator for EGD Drafting Studio version.json
- * Usage: node scripts/validate-version-manifest.mjs <path-to-version.json> [--prev <prev-version.json>]
+ * Usage:
+ *   node scripts/validate-version-manifest.mjs <path-to-version.json>
+ *     [--prev <prev-version.json>]
+ *     [--expected-tag <vX.Y.Z>]
+ *     [--apk <path-to-apk>]
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+
+const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 const args = process.argv.slice(2);
 const filePath = args[0];
-const prevIdx = args.indexOf('--prev');
-const prevPath = prevIdx >= 0 ? args[prevIdx + 1] : null;
+const getFlag = (flag) => {
+  const idx = args.indexOf(flag);
+  return idx >= 0 ? args[idx + 1] : null;
+};
+
+const prevPath = getFlag('--prev');
+const expectedTag = getFlag('--expected-tag');
+const apkPath = getFlag('--apk');
 
 if (!filePath || !fs.existsSync(filePath)) {
   console.error('ERROR: version.json path not found:', filePath);
@@ -36,15 +49,36 @@ const publishedAt = String(data.publishedAt ?? data.updatedAt ?? '');
 
 if (!Number.isInteger(latestCode) || latestCode <= 0) errors.push('latestVersionCode must be a positive integer');
 if (!Number.isInteger(minCode) || minCode <= 0 || minCode > latestCode) errors.push('minimumSupportedVersionCode must be between 1 and latestVersionCode');
-if (!/^\d+\.\d+\.\d+/.test(latestName)) errors.push(`latestVersionName must follow semver (got "${latestName}")`);
+if (!SEMVER_RE.test(latestName)) errors.push(`latestVersionName must follow strict MAJOR.MINOR.PATCH semver (got "${latestName}")`);
 if (!apkUrl.startsWith('https://')) errors.push('apkDownloadUrl must use HTTPS');
 if (apkUrl.includes('web.app/downloads/') && apkUrl.endsWith('.apk')) errors.push('Spark Plan violation: do not host APK binaries on Firebase Hosting (*.web.app); use GitHub Releases');
 if (sha256 && !/^[a-fA-F0-9]{64}$/.test(sha256)) errors.push('sha256 must be a valid 64-character hex string');
 if (publishedAt && Number.isNaN(Date.parse(publishedAt))) errors.push('publishedAt must be a valid ISO-8601 timestamp');
 
 if (data.website) {
-  if (!/^\d+\.\d+\.\d+/.test(String(data.website.latestVersion || ''))) {
-    errors.push('website.latestVersion must follow semver');
+  const webVer = String(data.website.latestVersion || '');
+  if (!SEMVER_RE.test(webVer)) {
+    errors.push(`website.latestVersion must follow strict MAJOR.MINOR.PATCH semver (got "${webVer}")`);
+  }
+}
+
+if (expectedTag) {
+  const cleanExpected = expectedTag.trim().replace(/^v/, '');
+  if (!SEMVER_RE.test(cleanExpected)) {
+    errors.push(`Expected tag "${expectedTag}" is not a valid semver tag`);
+  } else if (latestName !== cleanExpected) {
+    errors.push(`Version mismatch: version.json latestVersionName ("${latestName}") != expected tag ("${cleanExpected}")`);
+  }
+}
+
+if (apkPath && fs.existsSync(apkPath)) {
+  const buf = fs.readFileSync(apkPath);
+  const actualSha = crypto.createHash('sha256').update(buf).digest('hex');
+  if (sha256 && sha256.toLowerCase() !== actualSha.toLowerCase()) {
+    errors.push(`SHA-256 mismatch: version.json ("${sha256}") != APK ("${actualSha}")`);
+  }
+  if (typeof data.fileSize === 'number' && data.fileSize > 0 && data.fileSize !== buf.length) {
+    errors.push(`APK fileSize mismatch: version.json (${data.fileSize}) != actual APK (${buf.length})`);
   }
 }
 

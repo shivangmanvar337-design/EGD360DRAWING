@@ -7,21 +7,21 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: 'Release versionName (e.g. 3.5.0)'
+        description: 'Release versionName (e.g. 3.9.6)'
         required: true
-        default: '3.5.0'
+        default: '3.9.6'
       version_code:
-        description: 'Monotonic integer versionCode (e.g. 350)'
+        description: 'Monotonic integer versionCode (e.g. 396)'
         required: true
-        default: '350'
+        default: '396'
       force_update:
         description: 'Force mandatory update'
         type: boolean
-        default: false
+        default: true
       release_notes:
         description: 'Release notes summary'
         required: true
-        default: 'Automatic in-app updates, APK signature verification, and stability improvements.'
+        default: 'EGD Drafting Studio v3.9.6: Signed Release APK, Website update, and bidirectional Firebase folder sync.'
 
 permissions:
   contents: write
@@ -38,6 +38,11 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -104,49 +109,27 @@ jobs:
       - name: Generate & Validate Atomic version.json
         run: |
           TAG="${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', inputs.version_name) }}"
-          GRADLE_VNAME=$(grep -E 'versionName\s+"' android/app/build.gradle | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
-          GRADLE_VCODE=$(grep -E 'versionCode\s+[0-9]+' android/app/build.gradle | head -n1 | awk '{print $2}')
-          VNAME="${{ inputs.version_name }}"
           VCODE="${{ inputs.version_code }}"
-          [ -z "$VNAME" ] && VNAME="${GRADLE_VNAME:-${TAG#v}}"
-          [ -z "$VCODE" ] && VCODE="${GRADLE_VCODE:-382}"
           FORCE="${{ inputs.force_update }}"
           NOTES="${{ inputs.release_notes }}"
           SHA="${{ steps.verify.outputs.sha256 }}"
           APK_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/EGD-PRO-RELEASE.apk"
-          NOW=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           cp website/version.json /tmp/prev_version.json
-          python3 - <<PY
-          import json
-          d = json.load(open('website/version.json'))
-          vcode = int('$VCODE')
-          d['versionName'] = '$VNAME'
-          d['versionCode'] = vcode
-          d['latestVersionName'] = '$VNAME'
-          d['latestVersionCode'] = vcode
-          force_in = '$FORCE'.strip().lower()
-          if force_in in ('true', 'false'):
-              d['forceUpdate'] = (force_in == 'true')
-          else:
-              d['forceUpdate'] = bool(d.get('forceUpdate', True))
-          d['minimumSupportedVersionCode'] = vcode if d['forceUpdate'] else min(vcode, int(d.get('minimumSupportedVersionCode', vcode)))
-          if '$NOTES'.strip():
-              d['releaseNotes'] = ['$NOTES']
-          d['downloadUrl'] = '$APK_URL'
-          d['apkDownloadUrl'] = '$APK_URL'
-          d['sha256'] = '$SHA'
-          d['publishedAt'] = '$NOW'
-          d.setdefault('android', {})
-          d['android']['latestVersionName'] = '$VNAME'
-          d['android']['latestVersionCode'] = vcode
-          d['android']['minSupportedVersionCode'] = d['minimumSupportedVersionCode']
-          d['android']['forceUpdate'] = d['forceUpdate']
-          d['android']['apkUrl'] = '$APK_URL'
-          d['android']['sha256'] = '$SHA'
-          d['android']['releaseNotes'] = '$NOTES'
-          json.dump(d, open('website/version.json', 'w'), indent=2)
-          PY
-          node scripts/validate-version-manifest.mjs website/version.json --prev /tmp/prev_version.json
+          node scripts/generate-version-manifest.mjs \
+            --manifest website/version.json \
+            --out website/version.json \
+            --tag "$TAG" \
+            --gradle android/app/build.gradle \
+            --apk EGD-PRO-RELEASE.apk \
+            --apk-url "$APK_URL" \
+            --sha256 "$SHA" \
+            --version-code "$VCODE" \
+            --force-update "$FORCE" \
+            --notes "$NOTES"
+          node scripts/validate-version-manifest.mjs website/version.json \
+            --prev /tmp/prev_version.json \
+            --expected-tag "$TAG" \
+            --apk EGD-PRO-RELEASE.apk
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4

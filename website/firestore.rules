@@ -5,7 +5,9 @@ service cloud.firestore {
     function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
     function isAdmin() {
       return isSignedIn() && (
+        request.auth.uid == '0EoG5jitg4RF0kv0uPlYU0yFCCl1' ||
         request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1' ||
+        request.auth.token.email == 'shivangmanvar337@gmail.com' ||
         request.auth.token.email == 'shivangmanvar2009@gmail.com' ||
         request.auth.token.admin == true
       );
@@ -78,6 +80,12 @@ service cloud.firestore {
     }
 
     match /fcm_devices/{deviceId} { allow read, write: if isAdmin(); }
+
+    // Developer-managed chapter folders: students can ONLY read folders that are BOTH published AND unlocked
+    match /chapter_folders/{folderId} {
+      allow read: if (isSignedIn() && resource.data.published == true && resource.data.locked == false) || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
 
     match /chapters/{chapterId}/folders/{folderId}/contents/{contentId} {
       allow read: if (isSignedIn() && resource.data.status == 'published' && resource.data.isActive == true) || isAdmin();
