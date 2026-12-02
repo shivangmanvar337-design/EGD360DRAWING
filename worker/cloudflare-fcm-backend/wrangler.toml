@@ -1,0 +1,8 @@
+name = "egd-pro-fcm-backend"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+[vars]
+FIRESTORE_DATABASE_ID = "ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9"
+ALLOWED_ORIGINS = "https://egd360drawing.web.app,https://egd360drawing.firebaseapp.com,https://gen-lang-client-0312185195.web.app,https://gen-lang-client-0312185195.firebaseapp.com"
+ADMIN_UID_ALLOWLIST = "wndMxxj8LmOGBYkJX7gklU9J9ty1,0EoG5jitg4RF0kv0uPlYU0yFCCl1"
+ADMIN_EMAIL_ALLOWLIST = "shivangmanvar2009@gmail.com,shivangmanvar337@gmail.com"

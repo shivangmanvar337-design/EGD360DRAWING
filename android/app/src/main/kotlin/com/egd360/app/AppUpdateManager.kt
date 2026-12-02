@@ -58,9 +58,9 @@ class AppUpdateManager(private val activity: FragmentActivity) {
 
     fun getCurrentVersionName(): String {
         return try {
-            activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "3.9.1"
+            activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "3.9.6"
         } catch (_: Exception) {
-            "3.9.1"
+            "3.9.6"
         }
     }
 

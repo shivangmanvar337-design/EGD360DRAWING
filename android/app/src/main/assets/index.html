@@ -17780,7 +17780,7 @@ window.handleAndroidBackPress = function() {
         <div style="display:flex;justify-content:space-between;align-items:flex-start;">
           <div>
             <div style="font-size:17px;font-weight:900;letter-spacing:-0.2px;">EGD Drafting Studio</div>
-            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.9.5</div>
+            <div style="font-size:11.5px;color:#DBEAFE;font-weight:600;margin-top:2px;">GTU BE01R00061 • v3.9.6</div>
           </div>
           <button onclick="closeEgdNavDrawer()" aria-label="Close menu" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:30px;height:30px;border-radius:50%;font-weight:900;cursor:pointer;">✕</button>
         </div>
@@ -19826,6 +19826,269 @@ window.handleAndroidBackPress = function() {
 
   // Sync saved AI solutions from cloud on startup
   setTimeout(() => window.syncAiSolvedFromCloud(), 2500);
+})();
+</script>
+
+
+<script id="egdDeveloperFolderManager">
+(function installDeveloperFolderManager() {
+  if (window.__egdDevFolderMgrLoaded) return;
+  window.__egdDevFolderMgrLoaded = true;
+
+  const WORKER = 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
+  let foldersCache = [];
+  let folderBusy = false;
+
+  const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+  async function authToken() {
+    if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+      const t = await window.refreshFirebaseIdTokenForFcm(false);
+      if (t) return t;
+    }
+    return (window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+  }
+
+  async function apiCall(path, method = 'GET', body = null) {
+    const tok = await authToken();
+    if (!tok) throw new Error('Please sign in first.');
+    const opts = {
+      method,
+      headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' }
+    };
+    if (body) opts.body = JSON.stringify(body);
+    const r = await fetch(WORKER + path, opts);
+    const d = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+    if (!r.ok || !d.ok) throw new Error(d.error || `Request failed (${r.status})`);
+    return d;
+  }
+
+  window.egdDevLoadFolders = async function() {
+    if (!window.isVerifiedDeveloper || !window.isVerifiedDeveloper()) return;
+    const listEl = document.getElementById('egdDevFolderRows');
+    if (listEl) listEl.innerHTML = '<div style="font-size:12px;color:#475569;padding:8px;">Loading Firebase folders...</div>';
+    try {
+      const d = await apiCall('/api/folders', 'GET');
+      foldersCache = Array.isArray(d.folders) ? d.folders : [];
+      renderFolderRows();
+    } catch (e) {
+      if (listEl) listEl.innerHTML = `<div style="font-size:12px;color:#DC2626;padding:8px;">❌ ${esc(e.message)}</div>`;
+    }
+  };
+
+  window.egdDevCreateFolder = async function() {
+    if (folderBusy || !window.isVerifiedDeveloper()) return;
+    const nameInp = document.getElementById('egdNewFolderNameInp');
+    const chInp = document.getElementById('egdNewFolderChInp');
+    const name = (nameInp?.value || '').trim();
+    const chapterId = (chInp?.value || '1').trim();
+    if (!name) { if (typeof showToast === 'function') showToast('Enter a folder name.'); return; }
+    folderBusy = true;
+    try {
+      await apiCall('/api/admin/folders/create', 'POST', { name, chapterId, published: false, locked: false });
+      if (nameInp) nameInp.value = '';
+      if (typeof showToast === 'function') showToast(`Created folder "${name}" in Firebase!`);
+      await window.egdDevLoadFolders();
+    } catch (e) {
+      if (typeof showToast === 'function') showToast('❌ ' + e.message);
+    } finally { folderBusy = false; }
+  };
+
+  window.egdDevFolderAction = async function(action, folderId) {
+    if (folderBusy || !window.isVerifiedDeveloper()) return;
+    const folder = foldersCache.find(f => f.folderId === folderId);
+    if (!folder) return;
+
+    if (action === 'PREVIEW') {
+      openReadOnlyFolderPreview(folder);
+      return;
+    }
+
+    if (action === 'DELETE') {
+      const subCount = foldersCache.filter(x => x.parentFolderId === folderId).length;
+      const ok = confirm(
+        `Delete folder "${folder.name}"?\n\n` +
+        `Chapter: ${folder.chapterId}\n` +
+        `Files: ${folder.contentCount || 0} | Subfolders: ${subCount}\n\n` +
+        `This permanently deletes this folder and its nested subfolders from Firebase.`
+      );
+      if (!ok) return;
+    }
+
+    folderBusy = true;
+    try {
+      if (action === 'DELETE') {
+        const res = await apiCall('/api/admin/folders/delete', 'POST', { folderId });
+        if (typeof showToast === 'function') showToast(`Deleted "${folder.name}" (${res.deletedCount} item(s)) from Firebase.`);
+      } else if (action === 'COPY') {
+        const res = await apiCall('/api/admin/folders/copy', 'POST', { folderId });
+        if (typeof showToast === 'function') showToast(`Copied to "${res.copiedFolder.name}" (new ID: ${res.copiedFolder.folderId}).`);
+      } else if (action === 'PUBLISH') {
+        const nextPub = !folder.published;
+        await apiCall('/api/admin/folders/publish', 'POST', { folderId, published: nextPub });
+        if (typeof showToast === 'function') showToast(nextPub ? `Published "${folder.name}" for students.` : `Unpublished "${folder.name}" (hidden from students, content preserved).`);
+      } else if (action === 'LOCK') {
+        const nextLock = !folder.locked;
+        await apiCall('/api/admin/folders/lock', 'POST', { folderId, locked: nextLock });
+        if (typeof showToast === 'function') showToast(nextLock ? `Locked "${folder.name}" (student access blocked).` : `Unlocked "${folder.name}".`);
+      }
+      await window.egdDevLoadFolders();
+    } catch (e) {
+      if (typeof showToast === 'function') showToast('❌ Action failed: ' + e.message);
+    } finally {
+      folderBusy = false;
+    }
+  };
+
+  function openReadOnlyFolderPreview(folder) {
+    const old = document.getElementById('egdFolderPreviewModal');
+    if (old) old.remove();
+    const contents = (window.PUBLISHED_CONTENTS || []).filter(c => String(c.chapterId) === String(folder.chapterId) && String(c.folderName || '').toLowerCase() === String(folder.name || '').toLowerCase());
+    const studentCanSee = folder.published && !folder.locked;
+    const ov = document.createElement('div');
+    ov.id = 'egdFolderPreviewModal';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.72);z-index:9980;display:flex;align-items:center;justify-content:center;padding:14px;';
+    ov.innerHTML = `
+      <div style="background:#FFFFFF;border-radius:18px;max-width:440px;width:100%;max-height:85vh;overflow:auto;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div style="font-size:15.5px;font-weight:900;color:#0039A6;">👁️ Read-Only Student Preview</div>
+          <button onclick="document.getElementById('egdFolderPreviewModal').remove()" style="border:none;background:#F1F5F9;border-radius:50%;width:30px;height:30px;font-weight:900;cursor:pointer;">✕</button>
+        </div>
+        <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-bottom:12px;">
+          <div><strong>Folder:</strong> ${esc(folder.name)}</div>
+          <div><strong>Chapter:</strong> Chapter ${esc(folder.chapterId)}</div>
+          <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">
+            <span style="padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;background:${folder.published ? '#DCFCE7' : '#FEF3C7'};color:${folder.published ? '#166534' : '#92400E'};">${folder.published ? '✓ Published' : 'Draft / Unpublished'}</span>
+            <span style="padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;background:${folder.locked ? '#FEE2E2' : '#E0F2FE'};color:${folder.locked ? '#991B1B' : '#075985'};">${folder.locked ? '🔒 Locked' : '🔓 Unlocked'}</span>
+            <span style="padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;background:#F1F5F9;color:#334155;">Student Access: ${studentCanSee ? 'VISIBLE' : 'BLOCKED'}</span>
+          </div>
+        </div>
+        <div style="font-size:12.5px;font-weight:800;color:#334155;margin-bottom:6px;">Folder Contents (${contents.length}):</div>
+        ${contents.length === 0 ? '<div style="font-size:12px;color:#64748B;padding:10px;border:1px dashed #CBD5E1;border-radius:10px;text-align:center;">No files uploaded in this folder yet. (Read-only preview — zero Firebase changes made.)</div>' : contents.map(it => `
+          <div style="padding:8px 10px;border:1px solid #E2E8F0;border-radius:10px;margin-bottom:6px;font-size:12px;">
+            <strong>📄 ${esc(it.title)}</strong> <span style="color:#64748B;">(${esc(it.fileType || 'PDF')})</span>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    document.body.appendChild(ov);
+  }
+
+  function renderFolderRows() {
+    const listEl = document.getElementById('egdDevFolderRows');
+    if (!listEl) return;
+    if (foldersCache.length === 0) {
+      listEl.innerHTML = '<div style="font-size:12px;color:#64748B;padding:8px;">No custom Firebase folders yet. Create one above to manage Publish, Lock, Copy, Preview &amp; Delete.</div>';
+      return;
+    }
+    listEl.innerHTML = foldersCache.map(f => `
+      <div style="border:1.5px solid #E2E8F0;border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#F8FAFC;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:900;color:#0F172A;">📁 ${esc(f.name)}</div>
+            <div style="font-size:11px;color:#64748B;">Chapter ${esc(f.chapterId)} • ID: ${esc(f.folderId)}</div>
+          </div>
+          <div style="display:flex;gap:4px;">
+            <span style="padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:800;background:${f.published ? '#DCFCE7' : '#FEF3C7'};color:${f.published ? '#166534' : '#92400E'};">${f.published ? 'Published' : 'Unpublished'}</span>
+            <span style="padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:800;background:${f.locked ? '#FEE2E2' : '#E0F2FE'};color:${f.locked ? '#991B1B' : '#075985'};">${f.locked ? 'Locked' : 'Unlocked'}</span>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button type="button" onclick="egdDevFolderAction('PREVIEW','${esc(f.folderId)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #93C5FD;background:#EFF6FF;color:#1D4ED8;font-size:11.5px;font-weight:800;cursor:pointer;">👁️ Preview</button>
+          <button type="button" onclick="egdDevFolderAction('PUBLISH','${esc(f.folderId)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #86EFAC;background:#ECFDF5;color:#047857;font-size:11.5px;font-weight:800;cursor:pointer;">${f.published ? '⬇️ Unpublish' : '🚀 Publish'}</button>
+          <button type="button" onclick="egdDevFolderAction('LOCK','${esc(f.folderId)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #FCD34D;background:#FFFBEB;color:#B45309;font-size:11.5px;font-weight:800;cursor:pointer;">${f.locked ? '🔓 Unlock' : '🔒 Lock'}</button>
+          <button type="button" onclick="egdDevFolderAction('COPY','${esc(f.folderId)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #CBD5E1;background:#FFFFFF;color:#334155;font-size:11.5px;font-weight:800;cursor:pointer;">📋 Copy</button>
+          <button type="button" onclick="egdDevRenameFolder('${esc(f.folderId)}','${esc(f.name)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #C4B5FD;background:#F5F3FF;color:#6D28D9;font-size:11.5px;font-weight:800;cursor:pointer;">✏️ Rename</button>
+          <button type="button" onclick="egdDevFolderAction('DELETE','${esc(f.folderId)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #FCA5A5;background:#FEF2F2;color:#DC2626;font-size:11.5px;font-weight:800;cursor:pointer;">🗑️ Delete</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function injectFolderPanelIntoAdmin() {
+    if (!window.isVerifiedDeveloper || !window.isVerifiedDeveloper()) return;
+    if (!window.STATE || STATE.screen !== 'ADMIN') return;
+    const body = document.querySelector('#appView .mob-body');
+    if (!body || document.getElementById('egdDevFolderMgrPanel')) return;
+    const panel = document.createElement('div');
+    panel.id = 'egdDevFolderMgrPanel';
+    panel.style.cssText = 'background:#FFFFFF;border:1.5px solid #BFDBFE;border-radius:16px;padding:14px;margin-bottom:14px;';
+    panel.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div style="font-size:14px;font-weight:900;color:#0047B3;">📂 Folder Management (Delete • Copy • Publish • Preview • Lock)</div>
+        <button type="button" onclick="egdDevLoadFolders()" style="border:1px solid #CBD5E1;background:#F8FAFC;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:800;cursor:pointer;">🔄 Sync</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+        <select id="egdNewFolderChInp" class="search-input" style="width:110px;padding:7px;">
+          <option value="1">Chapter 1</option><option value="2">Chapter 2</option><option value="3">Chapter 3</option>
+          <option value="4">Chapter 4</option><option value="5">Chapter 5</option><option value="6">Chapter 6</option><option value="7">Chapter 7</option>
+        </select>
+        <input id="egdNewFolderNameInp" class="search-input" style="flex:1;min-width:140px;padding:7px 10px;" placeholder="New folder name..." />
+        <button type="button" class="btn btn-primary" style="padding:7px 12px;font-size:12px;" onclick="egdDevCreateFolder()">+ Create</button>
+      </div>
+      <div id="egdDevFolderRows"></div>
+    `;
+    body.appendChild(panel);
+    window.egdDevLoadFolders();
+  }
+
+  const appEl = document.getElementById('appView');
+  if (appEl && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(() => setTimeout(injectFolderPanelIntoAdmin, 40)).observe(appEl, { childList: true });
+  }
+})();
+</script>
+
+
+<script id="egdRealtimeFolderSyncBridge">
+(function installBidirectionalFolderSync() {
+  if (window.__egdRealtimeFolderSyncLoaded) return;
+  window.__egdRealtimeFolderSyncLoaded = true;
+
+  const DEV_UIDS = new Set(['0EoG5jitg4RF0kv0uPlYU0yFCCl1', 'wndMxxj8LmOGBYkJX7gklU9J9ty1']);
+  const DEV_EMAILS = new Set(['shivangmanvar337@gmail.com', 'shivangmanvar2009@gmail.com']);
+
+  function unifiedIsDeveloper() {
+    try {
+      const st = window.STATE;
+      if (!st || !st.isAuthenticated || !st.user) return false;
+      if (st.user.customClaimAdmin === true) return true;
+      const uid = String(st.user.uid || '').trim();
+      const em = String(st.user.email || '').trim().toLowerCase();
+      return DEV_UIDS.has(uid) || DEV_EMAILS.has(em);
+    } catch (_) { return false; }
+  }
+  window.isVerifiedDeveloper = unifiedIsDeveloper;
+  window.isAuthorizedDeveloper = unifiedIsDeveloper;
+
+  window.egdDevRenameFolder = async function(folderId, currentName) {
+    if (!unifiedIsDeveloper()) return;
+    const nextName = prompt('Rename folder:', currentName || '');
+    if (!nextName || !nextName.trim() || nextName.trim() === currentName) return;
+    try {
+      const tok = (typeof window.refreshFirebaseIdTokenForFcm === 'function')
+        ? await window.refreshFirebaseIdTokenForFcm(false)
+        : ((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
+      const r = await fetch('https://egd-pro-fcm-backend.shivangmanvar337.workers.dev/api/admin/folders/rename', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folderId, name: nextName.trim() })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Rename failed');
+      if (typeof showToast === 'function') showToast(`Renamed folder to "${nextName.trim()}" across APK & Website.`);
+      if (typeof window.egdDevLoadFolders === 'function') window.egdDevLoadFolders();
+    } catch (e) {
+      if (typeof showToast === 'function') showToast('❌ ' + (e.message || 'Rename failed'));
+    }
+  };
+
+  // Real-time background synchronization every 12s while Developer Dashboard is open (auto-pauses when closed)
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && window.STATE && STATE.screen === 'ADMIN' && unifiedIsDeveloper() && document.getElementById('egdDevFolderRows')) {
+      if (typeof window.egdDevLoadFolders === 'function') window.egdDevLoadFolders();
+    }
+  }, 12000);
 })();
 </script>
 
