@@ -52,15 +52,15 @@ class AppUpdateManager(private val activity: FragmentActivity) {
             val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
         } catch (_: Exception) {
-            396L
+            397L
         }
     }
 
     fun getCurrentVersionName(): String {
         return try {
-            activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "3.9.6"
+            activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "3.9.7"
         } catch (_: Exception) {
-            "3.9.6"
+            "3.9.7"
         }
     }
 

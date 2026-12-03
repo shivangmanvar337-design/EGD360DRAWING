@@ -18,7 +18,7 @@ const USERS = {
 
 function makeEnv() {
   return {
-    OTP_HMAC_SECRET: 'test-hmac-secret-key-256bit',
+    OTP_HMAC_SECRET: 'test-hmac-secret-key-256bit-long-enough',
     __now: () => virtualNow,
     __testVerifyCredentials: async (email, password) => {
       if (networkDown) throw new Error('Network unreachable');
@@ -204,13 +204,10 @@ await runTest(12, 'New OTP issued = Previous OTP INVALID', async () => {
 // 13. Network failure = No unauthorized login
 await runTest(13, 'Network failure = No unauthorized login', async () => {
   networkDown = true;
-  let threw = false;
-  try {
-    await callApi('/api/auth/login', { email: 'shivang@gmail.com', password: 'CorrectPassword@123', captchaToken: 'valid-cap-013' });
-  } catch (_) {
-    threw = true;
-  }
-  assert.equal(threw, true);
+  const response = await callApi('/api/auth/login', { email: 'shivang@gmail.com', password: 'CorrectPassword@123', captchaToken: 'valid-cap-013' });
+  assert.equal(response.status, 500);
+  assert.equal(response.data.ok, false);
+  assert.match(response.data.error, /Network unreachable/);
   assert.equal(sentEmails.length, 0);
 });
 

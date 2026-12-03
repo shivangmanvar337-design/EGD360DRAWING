@@ -1,8 +1,19 @@
 name = "egd-pro-fcm-backend"
 main = "src/index.js"
 compatibility_date = "2024-11-01"
+
 [vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0312185195"
+FIREBASE_WEB_API_KEY = "AIzaSyDHcyWoN9dBwiYJZIwQPW-D87WqZDO5wQ4"
+FIREBASE_RTDB_URL = "https://gen-lang-client-0312185195-default-rtdb.firebaseio.com"
+FIREBASE_STORAGE_BUCKET = "gen-lang-client-0312185195.firebasestorage.app"
 FIRESTORE_DATABASE_ID = "ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9"
-ALLOWED_ORIGINS = "https://egd360drawing.web.app,https://egd360drawing.firebaseapp.com,https://gen-lang-client-0312185195.web.app,https://gen-lang-client-0312185195.firebaseapp.com"
-ADMIN_UID_ALLOWLIST = "wndMxxj8LmOGBYkJX7gklU9J9ty1,0EoG5jitg4RF0kv0uPlYU0yFCCl1"
-ADMIN_EMAIL_ALLOWLIST = "shivangmanvar2009@gmail.com,shivangmanvar337@gmail.com"
+ALLOWED_ORIGINS = "https://egd360drawing.web.app,https://egd360drawing.firebaseapp.com,https://gen-lang-client-0312185195.web.app,https://gen-lang-client-0312185195.firebaseapp.com,null"
+ADMIN_UID_ALLOWLIST = "wndMxxj8LmOGBYkJX7gklU9J9ty1"
+GMAIL_GAS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzpU6R6VoUOYs98htcGSrR097ikl0kIAy6ilOToz6iPTqgGoGtVVH1h6VCOSyG3bK-D/exec"
+OTP_FROM_EMAIL = "shivangmanvar2009@gmail.com"
+
+# User-provided Cloudflare KV namespace for durable OTP/session/replay state.
+[[kv_namespaces]]
+binding = "AUTH_KV"
+id = "e0a41c7575254d7fa714a6a0a6ffc798"

@@ -7,28 +7,28 @@ const DEFAULT_MANIFEST = {
   appName: 'EGD Drafting Studio',
   packageId: 'com.egd360.app',
   websiteUrl: 'https://egd360drawing.web.app',
-  latestVersionCode: 396,
-  latestVersionName: '3.9.6',
+  latestVersionCode: 397,
+  latestVersionName: '3.9.7',
   minimumSupportedVersionCode: 396,
   forceUpdate: true,
-  apkDownloadUrl: 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.6/EGD-PRO-RELEASE.apk',
+  apkDownloadUrl: 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.7/EGD-PRO-RELEASE.apk',
   sha256: '',
   android: {
-    latestVersionCode: 396,
-    latestVersionName: '3.9.6',
+    latestVersionCode: 397,
+    latestVersionName: '3.9.7',
     minSupportedVersionCode: 396,
     forceUpdate: true,
-    apkUrl: 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.6/EGD-PRO-RELEASE.apk',
+    apkUrl: 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.7/EGD-PRO-RELEASE.apk',
     sha256: '',
     releaseNotes: 'Mandatory update: EGD AI Professor, Camera/Gallery Solver, permanent FCM 401/403 token refresh fix & universal forced auto-update.'
   },
   website: {
-    latestVersion: '3.9.6',
-    buildTimestamp: '2026-11-30T11:05:00Z',
+    latestVersion: '3.9.7',
+    buildTimestamp: '2026-12-03T00:00:00Z',
     forceReload: true,
     releaseNotes: 'EGD AI Professor, Photo Question Solver & permanent FCM 401/403 fix.'
   },
-  updatedAt: '2026-11-30T11:05:00Z'
+  updatedAt: '2026-12-03T00:00:00Z'
 };
 
 let memManifest = null;

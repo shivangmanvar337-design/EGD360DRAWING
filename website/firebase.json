@@ -6,7 +6,9 @@
       "**/.*",
       "**/node_modules/**",
       "functions/**",
-      "backend/**"
+      "backend/**",
+      "**/*.md",
+      "register-and-authorize-developer.js"
     ],
     "rewrites": [
       {
@@ -39,8 +41,19 @@
   "database": {
     "rules": "database.rules.json"
   },
-  "firestore": {
-    "database": "ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9",
-    "rules": "firestore.rules"
+  "firestore": [
+    {
+      "database": "(default)",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    },
+    {
+      "database": "ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    }
+  ],
+  "storage": {
+    "rules": "storage.rules"
   }
 }

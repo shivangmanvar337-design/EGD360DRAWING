@@ -18,8 +18,8 @@ android {
         applicationId "com.egd360.app"
         minSdk 24
         targetSdk 34
-        versionCode 396
-        versionName "3.9.6"
+        versionCode 397
+        versionName "3.9.7"
     }
 
     signingConfigs {
@@ -37,7 +37,8 @@ android {
         debug { minifyEnabled false }
         release {
             minifyEnabled false
-            signingConfig keystorePropsFile.exists() ? signingConfigs.release : signingConfigs.debug
+            // Always use the dedicated release signing config. Never fall back to debug signing.
+            signingConfig signingConfigs.release
         }
     }
 
@@ -46,6 +47,29 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = '17' }
+}
+
+// Fail release packaging explicitly when the original signing identity is not present,
+// but keep debug builds available for local QA without the private release keystore.
+tasks.register('verifyReleaseSigning') {
+    doLast {
+        if (!keystorePropsFile.exists()) {
+            throw new GradleException('Release signing is not configured. Add the original keystore.properties and signing keystore; do not create a replacement key for an update build.')
+        }
+        ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].each { key ->
+            if (!keystoreProps[key]) {
+                throw new GradleException("Release signing property '${key}' is missing from keystore.properties.")
+            }
+        }
+    }
+}
+tasks.configureEach { task ->
+    def taskName = task.name.toLowerCase()
+    if (taskName.contains('release') &&
+        (taskName.startsWith('validatesigning') || taskName.startsWith('package') ||
+         taskName.startsWith('bundle') || taskName.startsWith('assemble'))) {
+        task.dependsOn('verifyReleaseSigning')
+    }
 }
 
 dependencies {

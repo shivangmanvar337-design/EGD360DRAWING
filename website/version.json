@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "3.9.6",
-  "latestVersionCode": 396,
+  "latestVersionName": "3.9.7",
+  "latestVersionCode": 397,
   "minimumSupportedVersionCode": 396,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio v3.9.6 \u2014 Signed Release APK, Website Update & Bidirectional Firebase Folder Sync.",
+  "updateMessage": "EGD Drafting Studio v3.9.7 — Android update, Website update and cross-platform release.",
   "releaseNotes": [
-    "Version 3.9.6 release for Android APK and Website.",
-    "Authorized Developer Account: shivangmanvar2009@gmail.com (UID: wndMxxj8LmOGBYkJX7gklU9J9ty1) across APK, Website, Worker, and Firebase Rules.",
-    "Real-time bidirectional folder synchronization across Android APK and Website."
+    "Version 3.9.7 release for Android APK and Website.",
+    "Version metadata synchronized across Android, Website, and Cloudflare Worker.",
+    "Compatible with existing v3.9.6 installations; Android versionCode is incremented to 397."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.6/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.7/EGD-PRO-RELEASE.apk",
   "sha256": "",
   "publishedAt": "2026-12-03",
   "android": {
-    "latestVersionCode": 396,
-    "latestVersionName": "3.9.6",
+    "latestVersionCode": 397,
+    "latestVersionName": "3.9.7",
     "minSupportedVersionCode": 396,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.6/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.7/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v3.9.6: Bidirectional Firebase folder sync, Developer & Student access control, AI Solver & Sheet Studio."
+    "releaseNotes": "EGD Drafting Studio v3.9.7: release update, app update manifest synchronization, and stability improvements."
   },
   "website": {
-    "latestVersion": "3.9.6",
-    "buildTimestamp": "2026-12-03T00:18:31+05:30",
+    "latestVersion": "3.9.7",
+    "buildTimestamp": "2026-12-03T00:00:00+05:30",
     "forceReload": false,
-    "releaseNotes": "EGD Drafting Studio v3.9.6: Bidirectional Firebase folder sync, unified backend, and 1-hour update check."
+    "releaseNotes": "EGD Drafting Studio v3.9.7: website release metadata synchronized with the Android release."
   },
-  "versionName": "3.9.6",
-  "versionCode": 396,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.6/EGD-PRO-RELEASE.apk"
+  "versionName": "3.9.7",
+  "versionCode": 397,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.7/EGD-PRO-RELEASE.apk"
 }

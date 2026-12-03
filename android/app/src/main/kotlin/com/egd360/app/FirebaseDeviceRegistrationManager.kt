@@ -29,9 +29,9 @@ object FirebaseDeviceRegistrationManager {
 
     private fun getAppVersionName(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.8.2"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.9.7"
         } catch (_: Exception) {
-            "3.8.2"
+            "3.9.7"
         }
     }
 

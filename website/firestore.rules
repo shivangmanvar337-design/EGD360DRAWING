@@ -3,14 +3,13 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function isSignedIn() { return request.auth != null; }
     function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
-    function isAdmin() {
-      return isSignedIn() && (
-        request.auth.uid == '0EoG5jitg4RF0kv0uPlYU0yFCCl1' ||
-        request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1' ||
-        request.auth.token.email == 'shivangmanvar337@gmail.com' ||
-        request.auth.token.email == 'shivangmanvar2009@gmail.com' ||
-        request.auth.token.admin == true
-      );
+    // One server-approved Developer UID. Never trust email, UI flags, or client custom fields.
+    function isAdmin() { return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1'; }
+    function isPublicFolder(folderId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/public_folder_access/$(folderId)) &&
+        get(/databases/$(database)/documents/public_folder_access/$(folderId)).data.published == true &&
+        get(/databases/$(database)/documents/public_folder_access/$(folderId)).data.locked == false;
     }
 
     function isValidProgressDoc(activityId) {
@@ -22,16 +21,12 @@ service cloud.firestore {
 
     match /auth_otp_transactions/{txId} { allow read, write: if false; }
     match /auth_rate_limits/{key} { allow read, write: if false; }
-    match /auth_audit_logs/{logId} {
-      allow read: if isAdmin();
-      allow write: if false;
-    }
+    match /auth_audit_logs/{logId} { allow read: if isAdmin(); allow write: if false; }
 
     match /notifications/{notificationId} {
       allow read: if isSignedIn();
       allow create, update, delete: if isAdmin();
     }
-
     match /userNotifications/{uid}/items/{notificationId} {
       allow read, create, update: if isOwner(uid) || isAdmin();
       allow delete: if isAdmin();
@@ -41,7 +36,6 @@ service cloud.firestore {
       allow read: if isOwner(uid) || isAdmin();
       allow create, update: if isOwner(uid) || isAdmin();
       allow delete: if isAdmin();
-
       match /progress/{activityId} {
         allow read: if isOwner(uid) || isAdmin();
         allow create, update: if (isOwner(uid) && isValidProgressDoc(activityId)) || isAdmin();
@@ -54,49 +48,39 @@ service cloud.firestore {
       allow create: if isOwner(uid) && !('role' in request.resource.data) && !('admin' in request.resource.data) && !('subscriptionStatus' in request.resource.data);
       allow update: if (isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','admin','subscriptionStatus'])) || isAdmin();
       allow delete: if isAdmin();
-
       match /progress/{activityId} {
         allow read: if isOwner(uid) || isAdmin();
         allow create, update: if (isOwner(uid) && isValidProgressDoc(activityId)) || isAdmin();
         allow delete: if isOwner(uid) || isAdmin();
       }
-      match /aiSolvedQuestions/{questionId} {
-        allow read, create, update, delete: if isOwner(uid) || isAdmin();
-      }
-      match /devices/{deviceId} {
-        allow read, write: if isOwner(uid) || isAdmin();
-      }
-      match /files/{fileId} {
-        allow read, create, update, delete: if isOwner(uid) || isAdmin();
-      }
-      match /purchases/{purchaseId} {
-        allow read: if isOwner(uid) || isAdmin();
-        allow write: if isAdmin();
-      }
-      match /subscriptions/{subscriptionId} {
-        allow read: if isOwner(uid) || isAdmin();
-        allow write: if isAdmin();
-      }
+      match /aiSolvedQuestions/{questionId} { allow read, create, update, delete: if isOwner(uid) || isAdmin(); }
+      match /devices/{deviceId} { allow read, write: if isOwner(uid) || isAdmin(); }
+      match /files/{fileId} { allow read, create, update, delete: if isOwner(uid) || isAdmin(); }
+      match /purchases/{purchaseId} { allow read: if isOwner(uid) || isAdmin(); allow write: if isAdmin(); }
+      match /subscriptions/{subscriptionId} { allow read: if isOwner(uid) || isAdmin(); allow write: if isAdmin(); }
     }
 
     match /fcm_devices/{deviceId} { allow read, write: if isAdmin(); }
 
-    // Developer-managed chapter folders: students can ONLY read folders that are BOTH published AND unlocked
-    match /chapter_folders/{folderId} {
-      allow read: if (isSignedIn() && resource.data.published == true && resource.data.locked == false) || isAdmin();
-      allow create, update, delete: if isAdmin();
-    }
+    // Folder metadata is private to Developer. Students receive the safe real-time RTDB mirror.
+    match /chapter_folders/{folderId} { allow read, create, update, delete: if isAdmin(); }
+    // Minimal visibility-only sidecar used by client reads and Firebase Storage Rules.
+    // It contains no private content metadata; only published/locked flags and IDs.
+    // Any signed-in user may read the marker, but only the Worker Admin SDK writes it.
+    match /public_folder_access/{folderId} { allow read: if isSignedIn(); allow write: if false; }
 
     match /chapters/{chapterId}/folders/{folderId}/contents/{contentId} {
-      allow read: if (isSignedIn() && resource.data.status == 'published' && resource.data.isActive == true) || isAdmin();
+      // Folder visibility is authoritative: any unpublished or locked ancestor removes
+      // the public_folder_access marker, denying direct Firebase reads as well as API reads.
+      allow read: if isPublicFolder(folderId) || isAdmin();
       allow create, update, delete: if isAdmin();
     }
-
     match /published_content/{contentId} {
-      allow read: if (isSignedIn() && (resource.data.published == true || resource.data.status == 'published')) || isAdmin();
+      allow read: if isAdmin() || (isSignedIn() &&
+        (('folderId' in resource.data) ? isPublicFolder(resource.data.folderId) :
+          (resource.data.published == true || resource.data.status == 'published')));
       allow create, update, delete: if isAdmin();
     }
-
     match /notificationLogs/{notificationId} { allow read, write: if isAdmin(); }
   }
 }

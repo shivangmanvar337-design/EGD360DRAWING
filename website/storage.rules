@@ -2,14 +2,20 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     function isSignedIn() { return request.auth != null; }
-    function isAdmin() { return isSignedIn() && (request.auth.token.admin == true || request.auth.token.role == 'developer'); }
+    function isAdmin() {
+      return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+    }
+    function isPublicFolder(folderId) {
+      return isSignedIn() && firestore.exists(/databases/(default)/documents/public_folder_access/$(folderId));
+    }
 
-    match /chapters/{chapterId}/{folderId}/{fileName} {
-      allow read: if isSignedIn();
-      allow write: if isAdmin() && request.resource.size < 25 * 1024 * 1024;
+    // Every object beneath a chapter/folder path is restricted to Developer or
+    // a signed-in Student while the backend-managed default-DB access marker exists.
+    match /chapters/{chapterId}/{folderId}/{allPaths=**} {
+      allow read: if isAdmin() || isPublicFolder(folderId);
+      allow create, update: if isAdmin() && request.resource.size < 25 * 1024 * 1024;
+      allow delete: if isAdmin();
     }
-    match /{allPaths=**} {
-      allow read, write: if false;
-    }
+    match /{allPaths=**} { allow read, write: if false; }
   }
 }

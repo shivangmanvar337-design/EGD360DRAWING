@@ -5,7 +5,7 @@ import { handleSecureAuthRoute, __resetTestStores } from './src/secure-auth.js';
 
 let sentOtp = '';
 const env = {
-  OTP_HMAC_SECRET: 'test-cross-isolate-secret',
+  OTP_HMAC_SECRET: 'test-cross-isolate-secret-key-at-least-32-characters',
   __testVerifyCredentials: async (email, pass) => ({ valid: true, uid: 'u1', email, displayName: 'Shivang' }),
   __testVerifyCaptcha: async () => ({ success: true }),
   __testSendEmail: async (to, otp) => { sentOtp = otp; },

@@ -10,7 +10,7 @@ const RATE_WINDOW_MS = 15 * 60 * 1000;     // 15 minutes
 const MAX_IP_REQUESTS = 30;
 const MAX_ACCOUNT_REQUESTS = 10;
 
-// In-memory edge cache (paired with optional Cloudflare KV `AUTH_KV` for multi-POP persistence)
+// In-memory test/development fallback; production email-OTP routes require the shared AUTH_KV binding.
 const memTxStore = new Map();
 const memCaptchaUsed = new Map();
 const memRateLimits = new Map();
@@ -57,6 +57,12 @@ function generateCryptoOtp6() {
     num = buf[0];
   } while (num >= limit);
   return String(num % 1000000).padStart(6, '0');
+}
+
+function getOtpHmacSecret(env) {
+  const secret = String(env?.OTP_HMAC_SECRET || '');
+  if (secret.length < 32) throw new Error('OTP_HMAC_SECRET is missing or too short; configure a random secret of at least 32 characters.');
+  return secret;
 }
 
 async function hmacSha256Hex(secret, message) {
@@ -202,7 +208,7 @@ async function verifyRecaptchaToken(env, token, remoteIp, now = Date.now()) {
   for (const [k, exp] of memCaptchaUsed.entries()) {
     if (now > exp) memCaptchaUsed.delete(k);
   }
-  const tokHash = await hmacSha256Hex(env.OTP_HMAC_SECRET || 'egd-replay-guard', cleanTok);
+  const tokHash = await hmacSha256Hex(getOtpHmacSecret(env), cleanTok);
   const kvUsed = env && env.AUTH_KV ? await env.AUTH_KV.get(`cap:${tokHash}`) : null;
   if (memCaptchaUsed.has(tokHash) || kvUsed) {
     return { valid: false, reason: 'CAPTCHA token already used. Please complete CAPTCHA again.' };
@@ -276,6 +282,7 @@ async function sendOtpEmail(env, toEmail, otpCode) {
         to: toEmail,
         subject,
         htmlBody: html,
+        replyTo: String(env.OTP_FROM_EMAIL || ''),
         appName: 'EGD Drafting Studio'
       })
     });
@@ -358,7 +365,7 @@ function buildCookieHeader(name, value, maxAgeSec = 86400) {
 // Stateless HMAC-SHA256 signed envelope (zero plaintext OTP or password inside)
 // Guarantees Cloudflare Workers never lose active OTP sessions across edge isolates
 async function signStatelessToken(env, obj) {
-  const secret = env.OTP_HMAC_SECRET || env.FIREBASE_PRIVATE_KEY || 'egd-otp-secret';
+  const secret = getOtpHmacSecret(env);
   const payload = b64url(JSON.stringify(obj));
   const sig = await hmacSha256Hex(secret, 'env:' + payload);
   return `${payload}.${sig}`;
@@ -370,7 +377,7 @@ async function verifyStatelessToken(env, token) {
   if (dot <= 0) return null;
   const payload = str.slice(0, dot);
   const sig = str.slice(dot + 1);
-  const secret = env.OTP_HMAC_SECRET || env.FIREBASE_PRIVATE_KEY || 'egd-otp-secret';
+  const secret = getOtpHmacSecret(env);
   const expected = await hmacSha256Hex(secret, 'env:' + payload);
   if (!constantTimeEqual(sig, expected)) return null;
   try {
@@ -403,7 +410,7 @@ function jsonResp(data, status, baseHdrs, extraHdrs = {}) {
 async function issueOtpForTransaction(env, tx, now) {
   const otp = generateCryptoOtp6();
   const salt = randomHex(16);
-  const secret = env.OTP_HMAC_SECRET || env.FIREBASE_PRIVATE_KEY || 'egd-otp-secret';
+  const secret = getOtpHmacSecret(env);
   const otpHash = await hmacSha256Hex(secret, `${tx.txId}:${tx.uid}:${salt}:${otp}`);
 
   // Immediately invalidate any previous OTP by overwriting salt, hash, expiry, and resetting attempts
@@ -444,6 +451,18 @@ export async function handleSecureAuthRoute(req, env, url, baseHdrs) {
 
   if (req.method !== 'POST' && path !== '/api/auth/verify-session') {
     return jsonResp({ ok: false, error: 'Method not allowed' }, 405, baseHdrs);
+  }
+
+  const usingTestHooks = typeof env?.__testVerifyCredentials === 'function';
+  if (!usingTestHooks) {
+    const emailProviderConfigured = Boolean(env?.GMAIL_GAS_WEBHOOK_URL || env?.RESEND_API_KEY || env?.BREVO_API_KEY);
+    const missing = [];
+    if (!env?.FIREBASE_PROJECT_ID || !env?.FIREBASE_WEB_API_KEY) missing.push('Firebase Web API configuration');
+    if (!env?.RECAPTCHA_SECRET_KEY) missing.push('reCAPTCHA secret');
+    if (!env?.OTP_HMAC_SECRET || String(env.OTP_HMAC_SECRET).length < 32) missing.push('OTP_HMAC_SECRET (32+ characters)');
+    if (!env?.AUTH_KV) missing.push('AUTH_KV durable verification store');
+    if (!emailProviderConfigured) missing.push('email delivery provider');
+    if (missing.length) return jsonResp({ ok: false, code: 'AUTH_CONFIGURATION_INCOMPLETE', error: 'Secure authentication is not configured.', missing }, 503, baseHdrs);
   }
 
   // Global IP rate limit
@@ -603,7 +622,7 @@ export async function handleSecureAuthRoute(req, env, url, baseHdrs) {
       return jsonResp({ ok: false, expired: true, error: 'OTP has expired (5-minute limit). Please resend a new OTP.' }, 410, baseHdrs);
     }
 
-    const secret = env.OTP_HMAC_SECRET || env.FIREBASE_PRIVATE_KEY || 'egd-otp-secret';
+    const secret = getOtpHmacSecret(env);
     const candidateHash = await hmacSha256Hex(secret, `${tx.txId}:${tx.uid}:${tx.otpSalt}:${otp}`);
     if (!constantTimeEqual(candidateHash, tx.otpHash)) {
       tx.otpAttempts = (tx.otpAttempts || 0) + 1;

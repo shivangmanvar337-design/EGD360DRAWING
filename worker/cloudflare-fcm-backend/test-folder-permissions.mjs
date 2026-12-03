@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { isFolderVisibleToStudent, collectFolderDescendants } from './src/folder-service.js';
+
+const root = { folderId: 'root', parentFolderId: '', chapterId: '1', published: true, locked: false };
+const child = { folderId: 'child', parentFolderId: 'root', chapterId: '1', published: true, locked: false };
+const grandchild = { folderId: 'grandchild', parentFolderId: 'child', chapterId: '1', published: true, locked: false };
+const all = [root, child, grandchild];
+const map = new Map(all.map(x => [x.folderId, x]));
+assert.equal(isFolderVisibleToStudent(root, map), true, 'published unlocked root is visible');
+assert.equal(isFolderVisibleToStudent(child, map), true, 'published unlocked child inherits visibility');
+assert.equal(isFolderVisibleToStudent({ ...child, published: false }, map), false, 'unpublished folder is hidden');
+assert.equal(isFolderVisibleToStudent(child, new Map([['root', { ...root, published: false }], ['child', child]])), false, 'unpublished ancestor hides descendants');
+assert.equal(isFolderVisibleToStudent(child, new Map([['root', { ...root, locked: true }], ['child', child]])), false, 'locked ancestor hides descendants');
+assert.equal(isFolderVisibleToStudent({ ...child, parentFolderId: 'missing' }, map), false, 'orphaned child is hidden');
+const cyclicA = { ...root, parentFolderId: 'cyclicB' };
+const cyclicB = { ...child, folderId: 'cyclicB', parentFolderId: 'root' };
+assert.equal(isFolderVisibleToStudent(cyclicA, new Map([['root', cyclicA], ['cyclicB', cyclicB]])), false, 'cyclic hierarchy is hidden');
+assert.deepEqual(collectFolderDescendants('root', all).map(x => x.folderId), ['child', 'grandchild'], 'descendants are collected in parent-first order');
+assert.deepEqual(collectFolderDescendants('child', all).map(x => x.folderId), ['grandchild'], 'subtree deletion/copy scope is limited to descendants');
+console.log('ALL 9 FOLDER VISIBILITY & HIERARCHY TESTS PASSED');
