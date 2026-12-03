@@ -111,15 +111,40 @@ function checkRate(key, limit, now = Date.now()) {
   return { allowed: rec.count <= limit, remaining: Math.max(0, limit - rec.count), resetAt: rec.resetAt };
 }
 
+export const KV_MAX_KEY_BYTES = 512;
+export const SHORT_TX_ID_RE = /^TX_[0-9a-f]{32}$/;
+
+export function getUtf8ByteLength(str) {
+  return new TextEncoder().encode(String(str || '')).length;
+}
+
+export function assertValidKvKey(key) {
+  if (typeof key !== 'string' || key.length === 0) {
+    throw new Error('Invalid KV key: key must be a non-empty string');
+  }
+  const byteLen = getUtf8ByteLength(key);
+  if (byteLen > KV_MAX_KEY_BYTES) {
+    throw new Error(`KV key length guard rejected key (${byteLen} UTF-8 bytes exceeds ${KV_MAX_KEY_BYTES}-byte limit)`);
+  }
+  return key;
+}
+
 async function kvGet(env, key) {
+  assertValidKvKey(key);
   if (env && env.AUTH_KV) {
     const raw = await env.AUTH_KV.get(key);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
   }
   return memTxStore.get(key) || null;
 }
 
 async function kvPut(env, key, value, ttlSec = 600) {
+  assertValidKvKey(key);
   if (env && env.AUTH_KV) {
     await env.AUTH_KV.put(key, JSON.stringify(value), { expirationTtl: Math.max(60, ttlSec) });
   }
@@ -127,6 +152,7 @@ async function kvPut(env, key, value, ttlSec = 600) {
 }
 
 async function kvDelete(env, key) {
+  assertValidKvKey(key);
   if (env && env.AUTH_KV) {
     await env.AUTH_KV.delete(key);
   }
@@ -181,42 +207,137 @@ const CREDENTIAL_ERROR_CODES = new Set([
   'INVALID_EMAIL'
 ]);
 
-const CONFIG_ERROR_PATTERNS = [
-  'API_KEY_INVALID',
-  'API_KEY_HTTP_REFERRER_BLOCKED',
-  'API_KEY_SERVICE_BLOCKED',
-  'PROJECT_NOT_FOUND',
-  'OPERATION_NOT_ALLOWED',
-  'CONFIGURATION_NOT_FOUND',
-  'IDENTITY_TOOLKIT_API_NOT_ENABLED',
-  'QUOTA_EXCEEDED'
-];
+export function makeRequestId() {
+  return 'REQ_' + Date.now().toString(36).toUpperCase() + '_' + randomHex(4).toUpperCase();
+}
 
-export function classifyFirebasePasswordError(httpStatus, rawMessage) {
+export function classifyFirebasePasswordError(httpStatus, rawMessage, detailReason = '') {
   const msg = String(rawMessage || '').trim();
-  const code = msg.split(/[:\s]/)[0].toUpperCase() || 'UNKNOWN_ERROR';
-  if (CREDENTIAL_ERROR_CODES.has(code)) {
-    return { category: 'INVALID_CREDENTIALS', code, status: 401, userMessage: 'Invalid email or password.' };
-  }
-  if (code === 'USER_DISABLED') {
-    return { category: 'ACCOUNT_DISABLED', code, status: 403, userMessage: 'This account has been disabled. Please contact support.' };
-  }
-  if (code === 'TOO_MANY_ATTEMPTS_TRY_LATER') {
-    return { category: 'RATE_LIMITED', code, status: 429, userMessage: 'Too many failed login attempts. Please wait and try again later.' };
-  }
-  if (CONFIG_ERROR_PATTERNS.some((p) => msg.toUpperCase().includes(p)) || httpStatus >= 500) {
+  const upperMsg = msg.toUpperCase();
+  const reason = String(detailReason || '').trim().toUpperCase();
+  const firstToken = upperMsg.split(/[:\s]/)[0] || 'UNKNOWN_ERROR';
+
+  // 1. Genuine invalid credentials (keep generic message to prevent account enumeration)
+  if (CREDENTIAL_ERROR_CODES.has(firstToken) || CREDENTIAL_ERROR_CODES.has(reason)) {
     return {
-      category: 'BACKEND_CONFIG_ERROR',
-      code,
-      status: 503,
-      userMessage: `Authentication service configuration error (${code}). Please verify Worker FIREBASE_WEB_API_KEY and Firebase project settings.`
+      category: 'INVALID_CREDENTIALS',
+      code: 'INVALID_CREDENTIALS',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 401,
+      userMessage: 'Invalid email or password.'
     };
   }
+
+  // 2. Disabled account
+  if (firstToken === 'USER_DISABLED' || reason === 'USER_DISABLED') {
+    return {
+      category: 'ACCOUNT_DISABLED',
+      code: 'ACCOUNT_DISABLED',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 403,
+      userMessage: 'This account has been disabled. Please contact support.'
+    };
+  }
+
+  // 3. Rate limit / quota
+  if (firstToken === 'TOO_MANY_ATTEMPTS_TRY_LATER' || upperMsg.includes('QUOTA_EXCEEDED') || httpStatus === 429) {
+    return {
+      category: 'RATE_LIMITED',
+      code: 'AUTH_RATE_LIMITED',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 429,
+      userMessage: 'Too many login attempts. Please wait and try again later.'
+    };
+  }
+
+  // 4. API key invalid (Google Identity Toolkit returns "API key not valid. Please pass a valid API key." or reason=API_KEY_INVALID)
+  if (reason === 'API_KEY_INVALID' || upperMsg.includes('API_KEY_INVALID') || upperMsg.includes('API KEY NOT VALID')) {
+    return {
+      category: 'BACKEND_CONFIG_ERROR',
+      code: 'FIREBASE_API_KEY_INVALID',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 503,
+      userMessage: 'Login service configuration error (FIREBASE_API_KEY_INVALID). Update Cloudflare Worker secret FIREBASE_WEB_API_KEY.'
+    };
+  }
+
+  // 5. API key referrer / service restriction
+  if (
+    reason === 'API_KEY_HTTP_REFERRER_BLOCKED' ||
+    reason === 'API_KEY_SERVICE_BLOCKED' ||
+    upperMsg.includes('API_KEY_HTTP_REFERRER_BLOCKED') ||
+    upperMsg.includes('API_KEY_SERVICE_BLOCKED') ||
+    upperMsg.includes('REFERRER') ||
+    upperMsg.includes('REFERER')
+  ) {
+    return {
+      category: 'BACKEND_CONFIG_ERROR',
+      code: 'FIREBASE_API_KEY_RESTRICTED',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 503,
+      userMessage: 'Login service configuration error (FIREBASE_API_KEY_RESTRICTED). Remove HTTP referrer restrictions on the Worker API key.'
+    };
+  }
+
+  // 6. Identity Toolkit API disabled
+  if (reason === 'SERVICE_DISABLED' || upperMsg.includes('IDENTITY_TOOLKIT_API_NOT_ENABLED') || upperMsg.includes('API HAS NOT BEEN USED') || upperMsg.includes('SERVICE_DISABLED')) {
+    return {
+      category: 'BACKEND_CONFIG_ERROR',
+      code: 'IDENTITY_TOOLKIT_DISABLED',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 503,
+      userMessage: 'Login service configuration error (IDENTITY_TOOLKIT_DISABLED). Enable Identity Toolkit API in Google Cloud Console.'
+    };
+  }
+
+  // 7. Email/Password provider disabled
+  if (firstToken === 'OPERATION_NOT_ALLOWED' || upperMsg.includes('OPERATION_NOT_ALLOWED')) {
+    return {
+      category: 'BACKEND_CONFIG_ERROR',
+      code: 'EMAIL_PASSWORD_PROVIDER_DISABLED',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 503,
+      userMessage: 'Login service configuration error (EMAIL_PASSWORD_PROVIDER_DISABLED). Enable Email/Password sign-in in Firebase Console.'
+    };
+  }
+
+  // 8. Project/configuration not found
+  if (upperMsg.includes('PROJECT_NOT_FOUND') || upperMsg.includes('CONFIGURATION_NOT_FOUND')) {
+    return {
+      category: 'BACKEND_CONFIG_ERROR',
+      code: 'FIREBASE_PROJECT_MISCONFIGURED',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 503,
+      userMessage: 'Login service configuration error (FIREBASE_PROJECT_MISCONFIGURED). Verify Firebase project and Web API key.'
+    };
+  }
+
+  // 9. Upstream 403 / 5xx
+  if (httpStatus === 403) {
+    return {
+      category: 'BACKEND_CONFIG_ERROR',
+      code: 'FIREBASE_AUTH_FORBIDDEN',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 503,
+      userMessage: 'Login service configuration error (FIREBASE_AUTH_FORBIDDEN). Check Firebase API key permissions.'
+    };
+  }
+  if (httpStatus >= 500) {
+    return {
+      category: 'UPSTREAM_UNAVAILABLE',
+      code: 'FIREBASE_UPSTREAM_5XX',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 503,
+      userMessage: 'Authentication service is temporarily unavailable. Please try again shortly.'
+    };
+  }
+
   return {
     category: 'UPSTREAM_AUTH_ERROR',
-    code,
+    code: reason || firstToken || 'UPSTREAM_ERROR',
+    stage: 'FIREBASE_PASSWORD_VALIDATION',
     status: 502,
-    userMessage: `Authentication provider error (${code}). Please try again.`
+    userMessage: `Authentication service error (${reason || firstToken}). Please try again.`
   };
 }
 
@@ -231,33 +352,61 @@ export async function verifyFirebasePassword(env, email, password, fetchImpl = f
       valid: false,
       category: 'BACKEND_CONFIG_ERROR',
       code: 'MISSING_FIREBASE_WEB_API_KEY',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
       status: 503,
-      userMessage: 'Server auth configuration incomplete: FIREBASE_WEB_API_KEY secret is not configured on Cloudflare Worker.'
+      userMessage: 'Login service configuration error (MISSING_FIREBASE_WEB_API_KEY). Set FIREBASE_WEB_API_KEY on Cloudflare Worker.'
     };
   }
   let res;
   try {
-    res = await fetchImpl(
-      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, returnSecureToken: true })
-      }
-    );
-  } catch (_) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tId = controller ? setTimeout(() => { try { controller.abort(); } catch (_) {} }, 15000) : null;
+    try {
+      res = await fetchImpl(
+        `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, returnSecureToken: true }),
+          signal: controller ? controller.signal : undefined
+        }
+      );
+    } finally {
+      if (tId) clearTimeout(tId);
+    }
+  } catch (err) {
+    const isAbort = err && (err.name === 'AbortError' || String(err.message || '').toLowerCase().includes('abort'));
     return {
       valid: false,
       category: 'NETWORK_ERROR',
-      code: 'UPSTREAM_FETCH_FAILED',
+      code: isAbort ? 'FIREBASE_UPSTREAM_TIMEOUT' : 'FIREBASE_NETWORK_ERROR',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
       status: 503,
-      userMessage: 'Authentication service temporarily unreachable. Please try again.'
+      userMessage: isAbort
+        ? 'Authentication service timed out. Please try again.'
+        : 'Authentication service temporarily unreachable. Please try again.'
     };
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.localId) {
+
+  let data = null;
+  try {
+    data = await res.json();
+  } catch (_) {
+    return {
+      valid: false,
+      category: 'UPSTREAM_INVALID_JSON',
+      code: 'FIREBASE_UPSTREAM_INVALID_JSON',
+      stage: 'FIREBASE_PASSWORD_VALIDATION',
+      status: 502,
+      upstreamStatus: res.status,
+      userMessage: 'Authentication service returned an invalid response. Please try again.'
+    };
+  }
+
+  if (!res.ok || !data || !data.localId) {
     const rawMsg = data?.error?.message || `HTTP_${res.status}`;
-    const classified = classifyFirebasePasswordError(res.status, rawMsg);
+    const detailReason = (Array.isArray(data?.error?.details) && data.error.details[0]?.reason) || '';
+    const classified = classifyFirebasePasswordError(res.status, rawMsg, detailReason);
     return { valid: false, ...classified, upstreamStatus: res.status };
   }
   return {
@@ -434,7 +583,7 @@ function buildCookieHeader(name, value, maxAgeSec = 86400) {
 
 // Stateless HMAC-SHA256 signed envelope (zero plaintext OTP or password inside)
 // Guarantees Cloudflare Workers never lose active OTP sessions across edge isolates
-async function signStatelessToken(env, obj) {
+export async function signStatelessToken(env, obj) {
   const secret = requireStrongHmacSecret(env);
   const payload = b64url(JSON.stringify(obj));
   const sig = await hmacSha256Hex(secret, 'env:' + payload);
@@ -459,15 +608,44 @@ async function verifyStatelessToken(env, token) {
   }
 }
 
-async function loadTxState(env, txIdOrToken) {
-  const direct = await kvGet(env, `tx:${txIdOrToken}`);
-  if (direct) return direct;
-  const decoded = await verifyStatelessToken(env, txIdOrToken);
-  if (decoded && decoded.txId) {
-    const cached = await kvGet(env, `tx:${decoded.txId}`);
-    return cached || decoded;
+export async function loadTxState(env, txIdOrToken, now = Date.now()) {
+  if (typeof txIdOrToken !== 'string') return null;
+  const raw = txIdOrToken.trim();
+  if (!raw || raw.length > 4096) return null;
+
+  // 1. Direct short transaction ID (TX_ + 32 lowercase hex chars = 35 chars -> 38-byte KV key)
+  if (SHORT_TX_ID_RE.test(raw)) {
+    const direct = await kvGet(env, `tx:${raw}`);
+    if (!direct || typeof direct !== 'object') return null;
+    if (String(direct.txId || '') !== raw) return null;
+    return direct;
   }
-  return null;
+
+  // 2. Signed stateless token: verify HMAC FIRST before touching AUTH_KV
+  if (!raw.includes('.')) return null;
+  const decoded = await verifyStatelessToken(env, raw);
+  if (!decoded || typeof decoded !== 'object') return null;
+
+  const decodedTxId = String(decoded.txId || '').trim();
+  const decodedUid = String(decoded.uid || '').trim();
+  const decodedEmail = String(decoded.email || '').trim().toLowerCase();
+  if (!SHORT_TX_ID_RE.test(decodedTxId) || !decodedUid || !decodedEmail) return null;
+  if (decoded.credentialsVerified !== true || decoded.captchaVerified !== true) return null;
+
+  // Look up authoritative record using ONLY the validated short txId
+  const cached = await kvGet(env, `tx:${decodedTxId}`);
+  if (cached && typeof cached === 'object') {
+    const cachedEmail = String(cached.email || '').trim().toLowerCase();
+    if (String(cached.txId || '') !== decodedTxId) return null;
+    if (String(cached.uid || '') !== decodedUid) return null;
+    if (cachedEmail !== decodedEmail) return null;
+    return cached;
+  }
+
+  // Verified stateless fallback ONLY if token has not expired
+  const exp = Number(decoded.otpExpiresAt || decoded.expiresAt || 0);
+  if (exp > 0 && now > exp + 10 * 60 * 1000) return null;
+  return decoded;
 }
 
 function jsonResp(data, status, baseHdrs, extraHdrs = {}) {
@@ -562,11 +740,15 @@ export async function handleSecureAuthRoute(req, env, url, baseHdrs) {
         success: false,
         reason: `${failCategory}:${failCode}:HTTP_${cred.upstreamStatus || failStatus}`
       });
+      const requestId = makeRequestId();
       return jsonResp({
         ok: false,
+        code: failCode,
+        category: failCategory,
+        stage: cred.stage || 'FIREBASE_PASSWORD_VALIDATION',
+        message: failMsg,
         error: failMsg,
-        code: failCategory,
-        diagnosticCode: failCategory === 'INVALID_CREDENTIALS' ? 'INVALID_CREDENTIALS' : failCode
+        requestId
       }, failStatus, baseHdrs);
     }
 

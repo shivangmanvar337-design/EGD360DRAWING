@@ -18633,7 +18633,7 @@ window.handleAndroidBackPress = function() {
             try { window.grecaptcha.reset(authFlow.recaptchaWidgetId); } catch (_) {}
             authFlow.captchaToken = '';
           }
-          setStatus('error', data.error || 'Authentication failed.');
+          const _authMsg = data.message || data.error || 'Authentication failed.'; setStatus('error', data.requestId && data.code && data.code !== 'INVALID_CREDENTIALS' ? (_authMsg + ' [' + data.requestId + ']') : _authMsg);
           authFlow.sending = false;
           sendBtn.disabled = false;
           sendBtn.innerHTML = '&#9993; Send OTP &rarr;';
