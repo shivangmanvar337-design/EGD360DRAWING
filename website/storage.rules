@@ -2,20 +2,28 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     function isSignedIn() { return request.auth != null; }
+    // Strict single verified Developer UID (matches Worker, Firestore, and RTDB)
     function isAdmin() {
       return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
     }
-    function isPublicFolder(folderId) {
-      return isSignedIn() && firestore.exists(/databases/(default)/documents/public_folder_access/$(folderId));
+    // Check trusted backend-maintained folder visibility in the exact named Firestore DB
+    function isFolderStudentAccessible(folderId) {
+      let folderDoc = firestore.get(
+        /databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/chapter_folders/$(folderId)
+      );
+      return folderDoc != null &&
+        folderDoc.data.published == true &&
+        folderDoc.data.locked == false &&
+        folderDoc.data.effectiveStudentVisible == true;
     }
 
-    // Every object beneath a chapter/folder path is restricted to Developer or
-    // a signed-in Student while the backend-managed default-DB access marker exists.
-    match /chapters/{chapterId}/{folderId}/{allPaths=**} {
-      allow read: if isAdmin() || isPublicFolder(folderId);
-      allow create, update: if isAdmin() && request.resource.size < 25 * 1024 * 1024;
-      allow delete: if isAdmin();
+    match /chapters/{chapterId}/{folderId}/{fileName} {
+      allow read: if isAdmin() || (isSignedIn() && isFolderStudentAccessible(folderId));
+      allow create, update, delete: if isAdmin() && (request.resource == null || request.resource.size < 25 * 1024 * 1024);
     }
-    match /{allPaths=**} { allow read, write: if false; }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
   }
 }

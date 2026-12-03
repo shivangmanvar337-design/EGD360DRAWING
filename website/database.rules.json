@@ -5,41 +5,39 @@
       ".write": false
     },
     "auth_audit_logs": {
-      ".read": "auth != null && (auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')",
+      ".read": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'",
       ".write": false
     },
     "published_content": {
-      "$contentId": {
-        ".read": "auth != null && ((data.child('folderId').exists() && root.child('public_chapter_folders').child(data.child('folderId').val()).exists()) || (!data.child('folderId').exists() && (data.child('published').val() === true || data.child('status').val() === 'published')))",
-        ".write": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'"
-      }
+      ".read": "auth != null",
+      ".write": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'"
     },
     "chapter_folders": {
       ".read": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'",
-      ".write": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'"
+      ".write": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'",
+      "$folderId": {
+        ".read": "auth != null && ((data.child('published').val() === true && data.child('locked').val() !== true && data.child('effectiveStudentVisible').val() !== false) || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')",
+        ".write": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'"
+      }
     },
     "student_progress": {
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || (auth != null && (auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')))",
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')",
         ".write": "auth != null && auth.uid === $uid"
       }
     },
     "ai_solved_questions": {
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || (auth != null && (auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')))",
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')",
         ".write": "auth != null && auth.uid === $uid"
       }
     },
     "registered_users": {
-      ".read": "auth != null && (auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')",
+      ".read": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'",
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || (auth != null && (auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')))",
-        ".write": "auth != null && (auth.uid === $uid || (auth != null && (auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')))"
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')",
+        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')"
       }
-    },
-    "public_chapter_folders": {
-      ".read": "auth != null",
-      ".write": false
     }
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "egd-pro-fcm-cloudflare-backend",
-  "version": "3.9.7",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "scripts": {

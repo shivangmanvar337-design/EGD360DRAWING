@@ -4,10 +4,10 @@ import { upsertUserDevice, deactivateUserDevice, writeNotificationLog, listPerma
 import { dispatchNotifications } from './notification-service.js';
 import { validateDevicePayload, validateNotificationPayload } from './validation.js';
 import { checkRateLimit, isDuplicateBroadcast } from './rate-limit.js';
-import { handleSecureAuthRoute, mintFirebaseCustomToken } from './secure-auth.js';
+import { handleSecureAuthRoute } from './secure-auth.js';
 import { getUpdateManifest, publishUpdateManifest, evaluateClientUpdate } from './auto-update.js';
 import { handleAiSolve, handleAiSolveStream } from './ai-service.js';
-import { listFolders, upsertFolder, renameFolder, copyFolder, setFolderPublishState, setFolderLockState, deleteFolderCascade, getFolderPreview, getStudentFolderContents } from './folder-service.js';
+import { listFolders, upsertFolder, renameFolder, copyFolder, setFolderPublishState, setFolderLockState, deleteFolderCascade } from './folder-service.js';
 
 const SECURE_AUTH_PATHS = new Set([
   '/api/auth/login',
@@ -31,55 +31,102 @@ function resolveNotificationDeepLink(body) {
   return 'https://egd360drawing.web.app/';
 }
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://egd360drawing.web.app',
+  'https://egd360drawing.firebaseapp.com',
+  'https://gen-lang-client-0312185195.web.app',
+  'https://gen-lang-client-0312185195.firebaseapp.com',
+  'https://appassets.androidplatform.net',
+  'http://localhost',
+  'capacitor://localhost'
+];
+
+export function resolveCorsHeaders(req, env = {}) {
+  const allowedList = String(env?.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowedSet = new Set(allowedList.length > 0 ? allowedList : DEFAULT_ALLOWED_ORIGINS);
+  const origin = req.headers.get('Origin');
+
+  const baseHeaders = {
+    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Vary': 'Origin'
+  };
+
+  if (origin) {
+    if (!allowedSet.has(origin)) {
+      return { allowed: false, headers: baseHeaders };
+    }
+    return {
+      allowed: true,
+      headers: {
+        ...baseHeaders,
+        'Access-Control-Allow-Origin': origin,
+        'Access-Control-Allow-Credentials': 'true'
+      }
+    };
+  }
+  return { allowed: true, headers: baseHeaders };
+}
+
+export function computeHealthStatus(env = {}) {
+  const firebaseAuthReady = Boolean(env?.FIREBASE_WEB_API_KEY && env?.FIREBASE_PROJECT_ID && env?.FIREBASE_CLIENT_EMAIL && env?.FIREBASE_PRIVATE_KEY);
+  const recaptchaReady = Boolean(env?.RECAPTCHA_SECRET_KEY);
+  const otpHmacReady = String(env?.OTP_HMAC_SECRET || '').trim().length >= 32;
+  const emailRelayReady = Boolean(((env?.GMAIL_GAS_WEBHOOK_URL || env?.GMAIL_GAS_URL) && env?.GMAIL_GAS_SECRET) || env?.RESEND_API_KEY);
+  const authKvBound = Boolean(env?.AUTH_KV);
+  const aiConfigured = Boolean(env?.GEMINI_API_KEY);
+  const folderBackendReady = Boolean(env?.FIREBASE_PROJECT_ID && env?.FIRESTORE_DATABASE_ID && env?.FIREBASE_CLIENT_EMAIL && env?.FIREBASE_PRIVATE_KEY);
+  const secureAuthEnabled = firebaseAuthReady && recaptchaReady && otpHmacReady && emailRelayReady;
+  const missing = [];
+  if (!env?.FIREBASE_WEB_API_KEY) missing.push('FIREBASE_WEB_API_KEY');
+  if (!env?.FIREBASE_CLIENT_EMAIL) missing.push('FIREBASE_CLIENT_EMAIL');
+  if (!env?.FIREBASE_PRIVATE_KEY) missing.push('FIREBASE_PRIVATE_KEY');
+  if (!recaptchaReady) missing.push('RECAPTCHA_SECRET_KEY');
+  if (!otpHmacReady) missing.push('OTP_HMAC_SECRET (>=32 chars)');
+  if (!emailRelayReady) missing.push('GMAIL_GAS_WEBHOOK_URL+GMAIL_GAS_SECRET or RESEND_API_KEY');
+  if (!authKvBound) missing.push('AUTH_KV (recommended durable KV binding)');
+  if (!aiConfigured) missing.push('GEMINI_API_KEY');
+
+  return {
+    status: secureAuthEnabled && folderBackendReady ? 'ok' : 'degraded',
+    version: '3.9.7',
+    sparkPlanCompatible: true,
+    secureAuthEnabled,
+    firebaseAuthReady,
+    recaptchaReady,
+    otpHmacReady,
+    emailRelayReady,
+    authKvBound,
+    aiAssistantEnabled: true,
+    aiConfigured,
+    folderBackendReady,
+    autoUpdateEnabled: true,
+    syllabusDeepLinkEnabled: true,
+    missingConfig: missing
+  };
+}
+
 export default {
   async fetch(req, env) {
-    const requestOrigin = req.headers.get('Origin') || '';
-    const allowedOrigins = String(env?.ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
-    const originAllowed = !requestOrigin || allowedOrigins.includes(requestOrigin);
-    const hdrs = {
-      ...(requestOrigin && originAllowed ? { 'Access-Control-Allow-Origin': requestOrigin, 'Access-Control-Allow-Credentials': 'true', 'Vary': 'Origin' } : (!requestOrigin ? { 'Access-Control-Allow-Origin': '*' } : {})),
-      'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type,Authorization',
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY',
-      'Referrer-Policy': 'strict-origin-when-cross-origin'
-    };
-    if (req.method === 'OPTIONS') return new Response(null, { status: originAllowed ? 204 : 403, headers: hdrs });
-    if (!originAllowed) return new Response(JSON.stringify({ ok: false, error: 'Origin not allowed.' }), { status: 403, headers: hdrs });
+    const cors = resolveCorsHeaders(req, env);
+    const hdrs = cors.headers;
+    if (!cors.allowed) {
+      return new Response(JSON.stringify({ error: 'Forbidden origin', code: 'CORS_ORIGIN_DENIED' }), { status: 403, headers: hdrs });
+    }
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: hdrs });
     const url = new URL(req.url);
 
-    if (req.method === 'GET' && url.pathname === '/health') {
-      const emailProviderConfigured = Boolean(env?.GMAIL_GAS_WEBHOOK_URL || env?.RESEND_API_KEY || env?.BREVO_API_KEY);
-      const authChecks = {
-        firebaseWebApiKey: Boolean(env?.FIREBASE_WEB_API_KEY),
-        recaptchaSecret: Boolean(env?.RECAPTCHA_SECRET_KEY),
-        otpHmacSecret: Boolean(env?.OTP_HMAC_SECRET && String(env.OTP_HMAC_SECRET).length >= 32),
-        emailProvider: emailProviderConfigured
-      };
-      const firebaseServiceAccountConfigured = Boolean(env?.FIREBASE_PROJECT_ID && env?.FIREBASE_CLIENT_EMAIL && env?.FIREBASE_PRIVATE_KEY);
-      const authPersistenceConfigured = Boolean(env?.AUTH_KV);
-      const secureAuthEnabled = Object.values(authChecks).every(Boolean) && authPersistenceConfigured;
-      const aiConfigured = Boolean(env?.GEMINI_API_KEY);
-      const folderManagementEnabled = firebaseServiceAccountConfigured && Boolean(env?.FIRESTORE_DATABASE_ID && env?.FIREBASE_RTDB_URL && env?.FIREBASE_STORAGE_BUCKET);
-      const allFeaturesReady = secureAuthEnabled && folderManagementEnabled && aiConfigured;
-      return new Response(JSON.stringify({
-        status: allFeaturesReady ? 'ok' : 'degraded',
-        version: '3.9.7',
-        sparkPlanCompatible: true,
-        secureAuthEnabled,
-        authChecks,
-        authPersistenceConfigured,
-        autoUpdateEnabled: true,
-        syllabusDeepLinkEnabled: true,
-        aiAssistantEnabled: aiConfigured,
-        aiConfigured,
-        folderManagementEnabled,
-        firebaseServiceAccountConfigured,
-        developerAuthorizationConfigured: Boolean(env?.ADMIN_UID_ALLOWLIST && String(env.ADMIN_UID_ALLOWLIST).trim()),
-        configuredOriginCount: allowedOrigins.length
-      }), { status: allFeaturesReady ? 200 : 503, headers: hdrs });
+    if (url.pathname === '/health') {
+      const health = computeHealthStatus(env);
+      return new Response(JSON.stringify(health), { status: 200, headers: hdrs });
     }
 
     if (req.method === 'GET' && url.pathname === '/api/ai/status') {
@@ -129,36 +176,11 @@ export default {
         const isDev = isAuthorizedAdmin(user, env);
         return new Response(JSON.stringify({ ok: true, uid: user.uid, email: user.email || '', isDeveloper: isDev, role: isDev ? 'developer' : 'student' }), { status: 200, headers: hdrs });
       }
-      if (req.method === 'POST' && url.pathname === '/api/auth/firebase-custom-token') {
-        // Exchange only the caller's already-verified Firebase ID token for a web SDK session.
-        // No password is accepted or stored, and the UID cannot be selected by the client.
-        if (!env?.FIREBASE_CLIENT_EMAIL || !env?.FIREBASE_PRIVATE_KEY) {
-          return new Response(JSON.stringify({ ok: false, error: 'Firebase service-account signing is not configured.' }), { status: 503, headers: hdrs });
-        }
-        const customToken = await mintFirebaseCustomToken(env, user.uid, { authMethod: 'same_uid_realtime_sync' });
-        return new Response(JSON.stringify({ ok: true, uid: user.uid, customToken }), { status: 200, headers: hdrs });
-      }
-
-      if (req.method === 'GET' && url.pathname === '/api/folders/content') {
-        const folderId = String(url.searchParams.get('folderId') || '').trim();
-        if (!folderId) return new Response(JSON.stringify({ ok: false, error: 'folderId is required.' }), { status: 400, headers: hdrs });
-        const isDev = isAuthorizedAdmin(user, env);
-        const preview = isDev ? await getFolderPreview(env, folderId) : await getStudentFolderContents(env, folderId);
-        return new Response(JSON.stringify({ ok: true, preview }), { status: 200, headers: hdrs });
-      }
 
       if (req.method === 'POST' && url.pathname === '/api/admin/publish-update') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const updated = await publishUpdateManifest(env, body, user.uid);
         return new Response(JSON.stringify({ ok: true, manifest: updated }), { status: 200, headers: hdrs });
-      }
-
-      if (req.method === 'GET' && url.pathname === '/api/admin/folders/preview') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
-        const folderId = String(url.searchParams.get('folderId') || '').trim();
-        if (!folderId) return new Response(JSON.stringify({ ok: false, error: 'folderId is required.' }), { status: 400, headers: hdrs });
-        const preview = await getFolderPreview(env, folderId);
-        return new Response(JSON.stringify({ ok: true, preview }), { status: 200, headers: hdrs });
       }
 
       if (req.method === 'GET' && url.pathname === '/api/folders') {
@@ -184,20 +206,17 @@ export default {
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/publish') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
-        if (typeof body.published !== 'boolean') return new Response(JSON.stringify({ ok: false, error: 'published must be a boolean.' }), { status: 400, headers: hdrs });
-        const folder = await setFolderPublishState(env, body.folderId, body.published, user.uid);
+        const folder = await setFolderPublishState(env, body.folderId, Boolean(body.published), user.uid);
         return new Response(JSON.stringify({ ok: true, folder }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/lock') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
-        if (typeof body.locked !== 'boolean') return new Response(JSON.stringify({ ok: false, error: 'locked must be a boolean.' }), { status: 400, headers: hdrs });
-        const folder = await setFolderLockState(env, body.folderId, body.locked, user.uid);
+        const folder = await setFolderLockState(env, body.folderId, Boolean(body.locked), user.uid);
         return new Response(JSON.stringify({ ok: true, folder }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/delete') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
-        if (body.confirmed !== true) return new Response(JSON.stringify({ ok: false, error: 'Deletion confirmation is required.' }), { status: 400, headers: hdrs });
-        const res = await deleteFolderCascade(env, body.folderId, fetch, true);
+        const res = await deleteFolderCascade(env, body.folderId);
         return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
 
@@ -270,13 +289,7 @@ export default {
       }
       return new Response(JSON.stringify({ error: 'Not Found' }), { status: 404, headers: hdrs });
     } catch (e) {
-      const message = String(e?.message || 'Request failed.');
-      const status = /missing bearer|invalid.*token|expired|unauthorized|firebase id token/i.test(message) ? 401
-        : /not found/i.test(message) ? 404
-        : /forbidden|developer authorization/i.test(message) ? 403
-        : /required|invalid|cannot|must |unsupported|limit exceeded|cycle/i.test(message) ? 400
-        : 500;
-      return new Response(JSON.stringify({ ok: false, error: message }), { status, headers: hdrs });
+      return new Response(JSON.stringify({ error: e.message || 'Unauthorized' }), { status: 401, headers: hdrs });
     }
   }
 };

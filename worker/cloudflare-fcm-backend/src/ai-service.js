@@ -57,7 +57,7 @@ APP FEATURES (GROUNDED ONLY):
 - For troubleshooting: diagnose from provided context/screenshot, explain clearly; never claim code was auto-modified.
 LANGUAGE: Reply in the user's language (English, Gujarati ગુજરાતી, or Hindi हिन्दी) keeping EGD symbols accurate.
 OUTPUT: Return ONE valid JSON object (no markdown fences):
-{"mode":"EGD_PROBLEM"|"APP_SUPPORT"|"TROUBLESHOOTING"|"CLARIFICATION","language":"en"|"gu"|"hi","needsClarification":false,"clarificationMessage":"","card1_question":{"extractedQuestion":"","givenData":[],"toDetermine":""},"card2_concept":{"egdConcept":"","projectionMethod":"","rulesAndFormulas":[]},"card3_steps":[{"stepNumber":1,"title":"","explanation":"","constructionOrCalculation":"","dimensionsOrLabels":"","reason":""}],"card4_drawingProcedure":[{"stepNumber":1,"instruction":""}],"card5_finalAnswer":"","card6_verification":{"mathematicalCheck":"","geometricalCheck":"","dimensionsCheck":"","projectionMethodCheck":"","constructionSequenceCheck":"","satisfiesOriginalQuestion":true,"summary":""},"summaryText":""}`;
+{"mode":"EGD_PROBLEM"|"APP_SUPPORT"|"TROUBLESHOOTING"|"CLARIFICATION","language":"en"|"gu"|"hi","needsClarification":false,"clarificationMessage":"","problemType":"line_projection"|"plane_projection"|"solid_projection"|"section_of_solid"|"development"|"conic_curve"|"cycloid_involute"|"orthographic"|"isometric"|"perspective"|"scales"|"dimensioning"|"general","projectionConvention":"first-angle"|"third-angle"|"not-applicable","units":"mm","card1_question":{"extractedQuestion":"","givenData":[],"toDetermine":"","assumptions":[]},"card2_concept":{"egdConcept":"","projectionMethod":"","rulesAndFormulas":[]},"card3_steps":[{"stepNumber":1,"title":"","explanation":"","constructionOrCalculation":"","dimensionsOrLabels":"","reason":""}],"card4_drawingProcedure":[{"stepNumber":1,"instruction":""}],"drawingScene":{"units":"mm","coordinateSystem":"cartesian_2d","origin":[0,0],"viewBox":[0,0,800,520],"scale":1,"namedPoints":[{"id":"a","label":"a","x":0,"y":0}],"primitives":[{"id":"obj_1","type":"line","layer":"outline","x1":0,"y1":0,"x2":100,"y2":0,"label":""}],"steps":[{"stepNumber":1,"operation":"add","objectIds":["obj_1"],"reason":""}]},"card5_finalAnswer":"","card6_verification":{"mathematicalCheck":"","geometricalCheck":"","dimensionsCheck":"","projectionMethodCheck":"","constructionSequenceCheck":"","satisfiesOriginalQuestion":null,"summary":""},"summaryText":""}`;
 
 export function sanitizeAppContext(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -120,11 +120,77 @@ export function isSimpleQuestion(body) {
   return true;
 }
 
+
+const ALLOWED_PRIMITIVE_TYPES = new Set([
+  'point', 'line', 'circle', 'arc', 'polyline', 'polygon', 'ellipse', 'dimension', 'text', 'hatch'
+]);
+
+export function validateDrawingScene(scene) {
+  if (!scene || typeof scene !== 'object') {
+    return { valid: false, status: 'NOT_CHECKED', issues: ['No typed drawingScene provided'] };
+  }
+  const issues = [];
+  const primitives = Array.isArray(scene.primitives) ? scene.primitives : [];
+  const steps = Array.isArray(scene.steps) ? scene.steps : [];
+  if (primitives.length === 0) issues.push('drawingScene.primitives is empty');
+  const idSet = new Set();
+  for (const pr of primitives) {
+    if (!pr || typeof pr !== 'object') { issues.push('Invalid primitive entry'); continue; }
+    if (!pr.id) issues.push('Primitive missing id');
+    else idSet.add(String(pr.id));
+    if (!ALLOWED_PRIMITIVE_TYPES.has(String(pr.type || '').toLowerCase())) {
+      issues.push(`Unsupported primitive type: ${pr.type}`);
+    }
+    for (const k of ['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry']) {
+      if (pr[k] !== undefined && !Number.isFinite(Number(pr[k]))) {
+        issues.push(`Non-finite numeric coordinate ${k} on ${pr.id || 'primitive'}`);
+      }
+    }
+  }
+  for (const st of steps) {
+    const oids = Array.isArray(st?.objectIds) ? st.objectIds : [];
+    for (const oid of oids) {
+      if (!idSet.has(String(oid))) issues.push(`Step ${st?.stepNumber} references unknown objectId: ${oid}`);
+    }
+  }
+  return {
+    valid: issues.length === 0 && primitives.length > 0,
+    status: issues.length === 0 && primitives.length > 0 ? 'VERIFIED' : 'NEEDS_REVIEW',
+    issues
+  };
+}
+
 export function normalizeStructuredSolution(raw, fallbackQuestion = '') {
   const s = raw && typeof raw === 'object' ? raw : {};
   const c1 = s.card1_question && typeof s.card1_question === 'object' ? s.card1_question : {};
   const c2 = s.card2_concept && typeof s.card2_concept === 'object' ? s.card2_concept : {};
   const c6 = s.card6_verification && typeof s.card6_verification === 'object' ? s.card6_verification : {};
+  const sceneCheck = s.drawingScene ? validateDrawingScene(s.drawingScene) : { valid: false, status: 'NOT_CHECKED', issues: [] };
+  const rawSatisfies = c6.satisfiesOriginalQuestion;
+  const hasAnswer = Boolean(String(s.card5_finalAnswer || s.summaryText || '').trim());
+  const hasSteps = Array.isArray(s.card3_steps) && s.card3_steps.length > 0;
+  let verificationOutcome;
+  if (rawSatisfies === false || (s.drawingScene && !sceneCheck.valid) || !hasAnswer) {
+    verificationOutcome = {
+      status: 'NEEDS_REVIEW',
+      satisfiesOriginalQuestion: false,
+      checks: { hasAnswer, hasSteps, drawingSceneValid: sceneCheck.valid, issues: sceneCheck.issues }
+    };
+  } else if (rawSatisfies === true && hasAnswer && (!s.drawingScene || sceneCheck.valid)) {
+    verificationOutcome = {
+      status: 'VERIFIED',
+      satisfiesOriginalQuestion: true,
+      checks: { hasAnswer, hasSteps, drawingSceneValid: sceneCheck.valid, issues: [] }
+    };
+  } else {
+    // Never default a missing verification property to true
+    verificationOutcome = {
+      status: 'NOT_CHECKED',
+      satisfiesOriginalQuestion: null,
+      checks: { hasAnswer, hasSteps, drawingSceneValid: sceneCheck.valid, issues: sceneCheck.issues }
+    };
+  }
+
 
   return {
     mode: ['EGD_PROBLEM', 'APP_SUPPORT', 'TROUBLESHOOTING', 'CLARIFICATION'].includes(s.mode) ? s.mode : 'EGD_PROBLEM',
@@ -164,9 +230,15 @@ export function normalizeStructuredSolution(raw, fallbackQuestion = '') {
       dimensionsCheck: String(c6.dimensionsCheck || ''),
       projectionMethodCheck: String(c6.projectionMethodCheck || ''),
       constructionSequenceCheck: String(c6.constructionSequenceCheck || ''),
-      satisfiesOriginalQuestion: c6.satisfiesOriginalQuestion !== false,
+      satisfiesOriginalQuestion: verificationOutcome.satisfiesOriginalQuestion,
+      verificationStatus: verificationOutcome.status,
+      deterministicChecks: verificationOutcome.checks,
       summary: String(c6.summary || '')
     },
+    problemType: String(s.problemType || 'general'),
+    projectionConvention: ['first-angle', 'third-angle', 'not-applicable'].includes(s.projectionConvention) ? s.projectionConvention : 'not-applicable',
+    units: String(s.units || 'mm'),
+    drawingScene: s.drawingScene && typeof s.drawingScene === 'object' ? s.drawingScene : null,
     summaryText: String(s.summaryText || s.card5_finalAnswer || '')
   };
 }

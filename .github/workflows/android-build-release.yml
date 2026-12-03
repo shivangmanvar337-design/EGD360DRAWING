@@ -7,21 +7,21 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: 'Release versionName (e.g. 3.9.6)'
+        description: 'Release versionName (e.g. 3.9.7)'
         required: true
-        default: '3.9.6'
+        default: '3.9.7'
       version_code:
-        description: 'Monotonic integer versionCode (e.g. 396)'
+        description: 'Monotonic integer versionCode (e.g. 397)'
         required: true
-        default: '396'
+        default: '397'
       force_update:
         description: 'Force mandatory update'
         type: boolean
-        default: true
+        default: false
       release_notes:
         description: 'Release notes summary'
         required: true
-        default: 'EGD Drafting Studio v3.9.6: Signed Release APK, Website update, and bidirectional Firebase folder sync.'
+        default: 'EGD Drafting Studio v3.9.7: Strict UID security, ancestor-aware folder sync, honest AI verification & adaptive timeouts.'
 
 permissions:
   contents: write
@@ -49,7 +49,7 @@ jobs:
         with:
           gradle-version: '8.2.1'
 
-      - name: Decode original signing keystore securely (no secret logging)
+      - name: Fail closed if signing secrets are missing & decode original keystore
         shell: bash
         env:
           EGD_KEYSTORE_BASE64: ${{ secrets.EGD_KEYSTORE_BASE64 }}
@@ -58,6 +58,10 @@ jobs:
           EGD_KEY_PASSWORD: ${{ secrets.EGD_KEY_PASSWORD }}
         run: |
           set +x
+          if [ -z "$EGD_KEYSTORE_BASE64" ] || [ -z "$EGD_KEYSTORE_PASSWORD" ] || [ -z "$EGD_KEY_ALIAS" ] || [ -z "$EGD_KEY_PASSWORD" ]; then
+            echo "ERROR: Original signing secrets are missing. Refusing to build unsigned or debug-signed release APK."
+            exit 1
+          fi
           echo "$EGD_KEYSTORE_BASE64" | base64 --decode > android/egd360-release.jks
           cat > android/keystore.properties << EOF
           storeFile=${{ github.workspace }}/android/egd360-release.jks
@@ -70,13 +74,25 @@ jobs:
         working-directory: android
         run: gradle assembleRelease --no-daemon
 
-      - name: Verify APK Signature, Package ID, Version & SHA-256
+      - name: Verify APK Signature, Certificate SHA-256, Package ID, Version & File SHA-256
         id: verify
+        env:
+          EXPECTED_SIGNER_SHA256: ${{ secrets.EXPECTED_SIGNER_SHA256 }}
         run: |
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -f "$APK"
           BUILD_TOOLS=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/"* | sort -V | tail -n 1)
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          CERT_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK")
+          echo "$CERT_OUT"
+          SIGNER_SHA=$(echo "$CERT_OUT" | grep -m1 "Signer #1 certificate SHA-256 digest:" | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
+          echo "Signer SHA-256: $SIGNER_SHA"
+          if [ -n "$EXPECTED_SIGNER_SHA256" ]; then
+            EXP=$(echo "$EXPECTED_SIGNER_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            if [ "$SIGNER_SHA" != "$EXP" ]; then
+              echo "ERROR: Signer SHA-256 mismatch! Refusing to publish mismatched APK."
+              exit 1
+            fi
+          fi
           BADGING=$("$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1)
           echo "$BADGING"
           echo "$BADGING" | grep -q "name='com.egd360.app'"
