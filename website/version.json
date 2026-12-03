@@ -4,8 +4,8 @@
   "websiteUrl": "https://egd360drawing.web.app",
   "latestVersionName": "4.0.0",
   "latestVersionCode": 400,
-  "minimumSupportedVersionCode": 397,
-  "forceUpdate": false,
+  "minimumSupportedVersionCode": 400,
+  "forceUpdate": true,
   "updateMessage": "EGD Drafting Studio v4.0.0 \u2014 Credential Manager Google Sign-In, KV-Safe Email OTP, Full Folder Sync & Security Upgrade.",
   "releaseNotes": [
     "Major Release v4.0.0 (versionCode 400) for Android APK and Website.",
@@ -14,15 +14,15 @@
     "Hardened Email OTP (Cloudflare KV 512-byte key fix + AUTH_KV + Apps Script relay) and strict single-UID Developer security."
   ],
   "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.0/EGD-PRO-RELEASE.apk",
-  "sha256": "",
+  "sha256": "33916d11b17877015ac8fe00206c979c2dbacfcd44b23b1376d7b34a4fb8a97c",
   "publishedAt": "2026-12-03",
   "android": {
     "latestVersionCode": 400,
     "latestVersionName": "4.0.0",
-    "minSupportedVersionCode": 397,
-    "forceUpdate": false,
+    "minSupportedVersionCode": 400,
+    "forceUpdate": true,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.0/EGD-PRO-RELEASE.apk",
-    "sha256": "",
+    "sha256": "33916d11b17877015ac8fe00206c979c2dbacfcd44b23b1376d7b34a4fb8a97c",
     "releaseNotes": "Strict UID security, ancestor-aware folder sync, typed AI geometry validation & adaptive timeouts."
   },
   "website": {
