@@ -108,7 +108,7 @@ export function computeHealthStatus(env = {}) {
 
   return {
     status: secureAuthEnabled && folderBackendReady ? 'ok' : 'degraded',
-    version: '3.9.7',
+    version: '4.0.0',
     sparkPlanCompatible: true,
     secureAuthEnabled,
     firebaseAuthReady,
