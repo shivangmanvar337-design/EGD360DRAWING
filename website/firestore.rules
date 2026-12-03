@@ -3,11 +3,14 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function isSignedIn() { return request.auth != null; }
     function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
-    // Strict single verified Developer UID (never email-only or client profile fields)
+    // Strict single verified Developer UID
     function isAdmin() {
       return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
     }
-
+    function isPublicFolderVisible(folderId) {
+      let marker = get(/databases/$(database)/documents/public_folder_access/$(folderId));
+      return marker != null && marker.data.visible == true;
+    }
     function isValidProgressDoc(activityId) {
       return request.resource.data.keys().hasAll(['activityId', 'completed']) &&
         request.resource.data.activityId is string &&
@@ -76,19 +79,20 @@ service cloud.firestore {
 
     match /fcm_devices/{deviceId} { allow read, write: if isAdmin(); }
 
-    // Students can ONLY read folders that are published, unlocked, AND ancestor-visible
+    // Private Developer folder metadata: strictly Developer-only
     match /chapter_folders/{folderId} {
-      allow read: if (
-        isSignedIn() &&
-        resource.data.published == true &&
-        resource.data.locked == false &&
-        (!('effectiveStudentVisible' in resource.data) || resource.data.effectiveStudentVisible == true)
-      ) || isAdmin();
+      allow read, create, update, delete: if isAdmin();
+    }
+
+    // Trusted Worker-maintained minimal Student visibility marker
+    match /public_folder_access/{folderId} {
+      allow read: if isSignedIn();
       allow create, update, delete: if isAdmin();
     }
 
+    // Folder contents readable by Students ONLY when trusted sidecar proves ancestor-wide visibility
     match /chapters/{chapterId}/folders/{folderId}/contents/{contentId} {
-      allow read: if (isSignedIn() && resource.data.status == 'published' && resource.data.isActive == true) || isAdmin();
+      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId) && resource.data.status == 'published' && resource.data.isActive == true);
       allow create, update, delete: if isAdmin();
     }
 

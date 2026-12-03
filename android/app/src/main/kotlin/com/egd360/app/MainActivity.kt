@@ -35,10 +35,22 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.AuthCredential
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.auth.api.signin.GoogleSignInOptions
-import com.google.android.gms.auth.api.signin.GoogleSignInClient
-import com.google.android.gms.auth.api.signin.GoogleSignIn
+import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.GetCredentialResponse
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.NoCredentialException
+import androidx.lifecycle.lifecycleScope
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -67,7 +79,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingContentId: String = ""
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingCameraPhotoUri: Uri? = null
-    private lateinit var googleSignInClient: GoogleSignInClient
+    private lateinit var credentialManager: CredentialManager
     private var pendingGoogleCredential: AuthCredential? = null
     private var pendingGoogleEmail: String = ""
 
@@ -258,74 +270,171 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val googleSignInLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
-        try {
-            val account = task.getResult(ApiException::class.java)
-            val googleIdToken = account?.idToken
-            if (googleIdToken.isNullOrBlank()) {
-                deliverGoogleAuthError(-1, "Google ID token was empty. Verify Web Client ID & Release SHA-1/SHA-256 in Firebase Console.")
-                return@registerForActivityResult
+    private fun resolveWebClientIdOrNull(): String? {
+        return try {
+            val id = getString(R.string.default_web_client_id).trim()
+            if (id.isNotBlank()) id else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun launchCredentialManagerGoogleSignIn() {
+        val webClientId = resolveWebClientIdOrNull()
+        if (webClientId == null) {
+            Log.w("EgdGoogleAuth", "stage=config code=MISSING_DEFAULT_WEB_CLIENT_ID")
+            deliverGoogleAuthError(
+                10,
+                "Google Sign-In configuration missing (default_web_client_id). Verify google-services.json in Firebase Console."
+            )
+            return
+        }
+
+        // Explicit account chooser (filterByAuthorizedAccounts = false) so both first-time
+        // and returning Google accounts can be selected reliably.
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(webClientId)
+            .setAutoSelectEnabled(false)
+            .build()
+
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleIdOption)
+            .build()
+
+        lifecycleScope.launch {
+            try {
+                val result: GetCredentialResponse = credentialManager.getCredential(
+                    context = this@MainActivity,
+                    request = request
+                )
+                handleCredentialManagerSuccess(result)
+            } catch (_: CancellationException) {
+                Log.i("EgdGoogleAuth", "stage=chooser code=COROUTINE_CANCELLED")
+                deliverGoogleAuthError(12501, "Google Sign-In cancelled.")
+            } catch (_: GetCredentialCancellationException) {
+                Log.i("EgdGoogleAuth", "stage=chooser code=USER_CANCELLED")
+                deliverGoogleAuthError(12501, "Google Sign-In cancelled.")
+            } catch (_: NoCredentialException) {
+                Log.w("EgdGoogleAuth", "stage=chooser code=NO_CREDENTIAL")
+                deliverGoogleAuthError(
+                    12502,
+                    "No eligible Google account found on this device. Add a Google account in Android Settings and retry."
+                )
+            } catch (e: GetCredentialProviderConfigurationException) {
+                Log.w("EgdGoogleAuth", "stage=chooser code=PROVIDER_CONFIG_ERROR")
+                deliverGoogleAuthError(
+                    10,
+                    "Google Sign-In provider configuration error. Update Google Play services and verify SHA-1/SHA-256 in Firebase Console."
+                )
+            } catch (e: GetCredentialException) {
+                Log.w("EgdGoogleAuth", "stage=chooser code=CREDENTIAL_EXCEPTION type=${e.type}")
+                deliverGoogleAuthError(
+                    -5,
+                    "Google Sign-In could not complete (${e.type}). Check internet connection and Play services, then retry."
+                )
+            } catch (e: Exception) {
+                Log.e("EgdGoogleAuth", "stage=chooser code=UNEXPECTED_ERROR")
+                deliverGoogleAuthError(-99, "Unexpected Google Sign-In error. Please try again.")
             }
-            showGoogleLoadingDialog("Verifying Google account with Firebase...")
-            val credential = GoogleAuthProvider.getCredential(googleIdToken, null)
-            FirebaseAuth.getInstance().signInWithCredential(credential)
-                .addOnSuccessListener { authRes ->
-                    val fbUser = authRes.user
-                    if (fbUser == null) {
-                        deliverGoogleAuthError(-2, "Firebase user unavailable after Google Sign-In.")
-                        return@addOnSuccessListener
-                    }
-                    fbUser.getIdToken(true)
-                        .addOnSuccessListener { tokenRes ->
-                            dismissGoogleLoadingDialog()
-                            googleAuthInProgress = false
-                            val payload = JSONObject().apply {
-                                put("uid", fbUser.uid)
-                                put("email", fbUser.email ?: account.email ?: "")
-                                put("name", fbUser.displayName ?: account.displayName ?: "Student")
-                                put("photoUrl", fbUser.photoUrl?.toString() ?: account.photoUrl?.toString() ?: "")
-                                put("idToken", tokenRes.token ?: "")
-                                put("emailVerified", true)
-                            }
-                            FirebaseDeviceRegistrationManager.fetchAndRegister(this@MainActivity)
-                            val jsArg = JSONObject.quote(payload.toString())
-                            runOnUiThread {
-                                webView.evaluateJavascript("window.onAndroidGoogleAuthResult && window.onAndroidGoogleAuthResult($jsArg);", null)
-                            }
-                        }
-                        .addOnFailureListener { err ->
-                            deliverGoogleAuthError(-3, err.message ?: "Failed to fetch Firebase ID token.")
-                        }
+        }
+    }
+
+    private fun handleCredentialManagerSuccess(result: GetCredentialResponse) {
+        val credential = result.credential
+        if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            Log.w("EgdGoogleAuth", "stage=extract code=UNEXPECTED_CREDENTIAL_TYPE")
+            deliverGoogleAuthError(-6, "Unexpected credential type returned by Google Sign-In.")
+            return
+        }
+
+        val googleIdTokenCredential = try {
+            GoogleIdTokenCredential.createFrom(credential.data)
+        } catch (_: GoogleIdTokenParsingException) {
+            Log.w("EgdGoogleAuth", "stage=extract code=INVALID_ID_TOKEN_FORMAT")
+            deliverGoogleAuthError(-6, "Invalid Google ID token format. Please try again.")
+            return
+        }
+
+        val googleIdToken = googleIdTokenCredential.idToken.trim()
+        if (googleIdToken.isEmpty()) {
+            Log.w("EgdGoogleAuth", "stage=extract code=EMPTY_GOOGLE_ID_TOKEN")
+            deliverGoogleAuthError(-1, "Google ID token was empty. Verify Web Client ID & Release SHA-1/SHA-256 in Firebase Console.")
+            return
+        }
+
+        val googleEmail = googleIdTokenCredential.id.trim()
+        val googleDisplayName = googleIdTokenCredential.displayName ?: ""
+        val googlePhotoUrl = googleIdTokenCredential.profilePictureUri?.toString() ?: ""
+
+        showGoogleLoadingDialog("Verifying Google account with Firebase...")
+        val firebaseCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
+        FirebaseAuth.getInstance().signInWithCredential(firebaseCredential)
+            .addOnSuccessListener { authRes ->
+                val fbUser = authRes.user
+                if (fbUser == null) {
+                    Log.w("EgdGoogleAuth", "stage=firebase_signin code=NULL_USER")
+                    deliverGoogleAuthError(-2, "Firebase user unavailable after Google Sign-In.")
+                    return@addOnSuccessListener
                 }
-                .addOnFailureListener { err ->
-                    dismissGoogleLoadingDialog()
-                    googleAuthInProgress = false
-                    if (err is FirebaseAuthUserCollisionException) {
-                        pendingGoogleCredential = credential
-                        pendingGoogleEmail = account.email ?: ""
+                fbUser.getIdToken(true)
+                    .addOnSuccessListener { tokenRes ->
+                        dismissGoogleLoadingDialog()
+                        googleAuthInProgress = false
+                        val payload = JSONObject().apply {
+                            put("uid", fbUser.uid)
+                            put("email", fbUser.email ?: googleEmail)
+                            put("name", fbUser.displayName ?: googleDisplayName.ifBlank { (fbUser.email ?: googleEmail).substringBefore("@").ifBlank { "Student" } })
+                            put("photoUrl", fbUser.photoUrl?.toString() ?: googlePhotoUrl)
+                            put("idToken", tokenRes.token ?: "")
+                            put("emailVerified", fbUser.isEmailVerified)
+                            put("provider", "google")
+                        }
+                        FirebaseDeviceRegistrationManager.fetchAndRegister(this@MainActivity)
+                        val jsArg = JSONObject.quote(payload.toString())
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onAndroidGoogleAuthResult && window.onAndroidGoogleAuthResult($jsArg);", null)
+                        }
+                    }
+                    .addOnFailureListener {
+                        Log.w("EgdGoogleAuth", "stage=firebase_token code=ID_TOKEN_FETCH_FAILED")
+                        deliverGoogleAuthError(-3, "Signed in with Google, but failed to fetch Firebase session token. Please retry.")
+                    }
+            }
+            .addOnFailureListener { err ->
+                dismissGoogleLoadingDialog()
+                googleAuthInProgress = false
+                when (err) {
+                    is FirebaseAuthUserCollisionException -> {
+                        Log.i("EgdGoogleAuth", "stage=firebase_signin code=ACCOUNT_COLLISION_LINK_REQUIRED")
+                        pendingGoogleCredential = firebaseCredential
+                        pendingGoogleEmail = googleEmail
                         val jsEmail = JSONObject.quote(pendingGoogleEmail)
                         runOnUiThread {
                             webView.evaluateJavascript("window.onAndroidGoogleLinkRequired && window.onAndroidGoogleLinkRequired($jsEmail);", null)
                         }
-                    } else {
-                        deliverGoogleAuthError(-4, err.message ?: "Firebase credential sign-in failed.")
+                    }
+                    is FirebaseNetworkException -> {
+                        Log.w("EgdGoogleAuth", "stage=firebase_signin code=NETWORK_ERROR")
+                        deliverGoogleAuthError(7, "Network error while signing into Firebase. Check your internet connection and retry.")
+                    }
+                    is FirebaseAuthException -> {
+                        val ec = err.errorCode
+                        Log.w("EgdGoogleAuth", "stage=firebase_signin code=$ec")
+                        val (code, msg) = when (ec) {
+                            "ERROR_OPERATION_NOT_ALLOWED" -> 12500 to "Google Sign-In is disabled in Firebase Console. Enable Google provider and Support Email."
+                            "ERROR_INVALID_CREDENTIAL" -> -7 to "Google credential expired or invalid. Please sign in again."
+                            "ERROR_USER_DISABLED" -> -8 to "This account has been disabled. Please contact support."
+                            else -> -4 to "Firebase Google Sign-In failed ($ec). Please try again."
+                        }
+                        deliverGoogleAuthError(code, msg)
+                    }
+                    else -> {
+                        Log.w("EgdGoogleAuth", "stage=firebase_signin code=UNKNOWN_FIREBASE_ERROR")
+                        deliverGoogleAuthError(-4, "Firebase credential sign-in failed. Please retry.")
                     }
                 }
-        } catch (e: ApiException) {
-            val msg = when (e.statusCode) {
-                7 -> "Network error during Google Sign-In. Check your internet connection and retry."
-                10 -> "Google Sign-In config error (code 10): Confirm your Release SHA-1 & SHA-256 are added in Firebase Console -> Project Settings -> com.egd360.app, and download the updated google-services.json."
-                12500 -> "Google Sign-In failed (code 12500): Enable Google Sign-In provider & Support Email in Firebase Console -> Authentication -> Sign-in method."
-                12501 -> "Google Sign-In cancelled."
-                else -> "Google Sign-In failed (code ${e.statusCode}): ${e.message ?: "Unknown error"}"
             }
-            deliverGoogleAuthError(e.statusCode, msg)
-        } catch (e: Exception) {
-            deliverGoogleAuthError(-99, e.localizedMessage ?: "Unexpected Google Sign-In error.")
-        }
     }
 
     private fun deliverGoogleAuthError(code: Int, message: String) {
@@ -339,7 +448,7 @@ class MainActivity : AppCompatActivity() {
                     .setTitle("Google Sign-In")
                     .setMessage(message)
                     .setPositiveButton("OK", null)
-                if (code == 7 || code == -3 || code == -4) {
+                if (code == 7 || code == -3 || code == -4 || code == -5 || code == -7) {
                     b.setNeutralButton("RETRY") { _, _ ->
                         AndroidGoogleAuthBridge().startGoogleSignIn()
                     }
@@ -355,13 +464,11 @@ class MainActivity : AppCompatActivity() {
             if (googleAuthInProgress) return
             googleAuthInProgress = true
             runOnUiThread {
-                try {
-                    googleSignInClient.signOut().addOnCompleteListener {
-                        googleSignInLauncher.launch(googleSignInClient.signInIntent)
-                    }
-                } catch (e: Exception) {
-                    deliverGoogleAuthError(-5, e.message ?: "Could not launch Google Sign-In.")
+                if (isFinishing || isDestroyed) {
+                    googleAuthInProgress = false
+                    return@runOnUiThread
                 }
+                launchCredentialManagerGoogleSignIn()
             }
         }
 
@@ -388,7 +495,6 @@ class MainActivity : AppCompatActivity() {
                 }
         }
 
-
         @JavascriptInterface
         fun linkPendingGoogleWithPassword(email: String, password: String) {
             val cred = pendingGoogleCredential
@@ -397,11 +503,24 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             val cleanEmail = email.trim()
+            if (pendingGoogleEmail.isNotBlank() && !cleanEmail.equals(pendingGoogleEmail.trim(), ignoreCase = true)) {
+                Log.w("EgdGoogleAuth", "stage=link code=EMAIL_MISMATCH")
+                deliverGoogleAuthError(-15, "Entered email does not match the selected Google account email.")
+                return
+            }
+            showGoogleLoadingDialog("Verifying existing account & linking Google...")
             FirebaseAuth.getInstance().signInWithEmailAndPassword(cleanEmail, password)
                 .addOnSuccessListener { signInRes ->
                     val existingUser = signInRes.user
                     if (existingUser == null) {
                         deliverGoogleAuthError(-11, "Existing Firebase account could not be loaded.")
+                        return@addOnSuccessListener
+                    }
+                    val existingEmail = (existingUser.email ?: "").trim()
+                    if (pendingGoogleEmail.isNotBlank() && !existingEmail.equals(pendingGoogleEmail.trim(), ignoreCase = true)) {
+                        Log.w("EgdGoogleAuth", "stage=link code=AUTHENTICATED_EMAIL_MISMATCH")
+                        FirebaseAuth.getInstance().signOut()
+                        deliverGoogleAuthError(-15, "Authenticated account email does not match the Google account email. Linking aborted.")
                         return@addOnSuccessListener
                     }
                     existingUser.linkWithCredential(cred)
@@ -412,13 +531,16 @@ class MainActivity : AppCompatActivity() {
                             FirebaseDeviceRegistrationManager.fetchAndRegister(this@MainActivity)
                             linkedUser.getIdToken(true)
                                 .addOnSuccessListener { tokenRes ->
+                                    dismissGoogleLoadingDialog()
+                                    googleAuthInProgress = false
                                     val payload = JSONObject().apply {
                                         put("uid", linkedUser.uid)
                                         put("email", linkedUser.email ?: cleanEmail)
                                         put("name", linkedUser.displayName ?: cleanEmail.substringBefore("@"))
                                         put("photoUrl", linkedUser.photoUrl?.toString() ?: "")
                                         put("idToken", tokenRes.token ?: "")
-                                        put("emailVerified", true)
+                                        put("emailVerified", linkedUser.isEmailVerified)
+                                        put("provider", "google")
                                         put("linked", true)
                                     }
                                     val jsArg = JSONObject.quote(payload.toString())
@@ -426,26 +548,42 @@ class MainActivity : AppCompatActivity() {
                                         webView.evaluateJavascript("window.onAndroidGoogleAuthResult && window.onAndroidGoogleAuthResult($jsArg);", null)
                                     }
                                 }
-                                .addOnFailureListener { err ->
-                                    deliverGoogleAuthError(-12, err.message ?: "Linked account, but failed to fetch token.")
+                                .addOnFailureListener {
+                                    Log.w("EgdGoogleAuth", "stage=link_token code=ID_TOKEN_FETCH_FAILED")
+                                    deliverGoogleAuthError(-12, "Linked account, but failed to fetch Firebase session token.")
                                 }
                         }
                         .addOnFailureListener { err ->
-                            deliverGoogleAuthError(-13, err.message ?: "Could not link Google credential to existing account.")
+                            val code = (err as? FirebaseAuthException)?.errorCode ?: "LINK_FAILED"
+                            Log.w("EgdGoogleAuth", "stage=link code=$code")
+                            deliverGoogleAuthError(-13, "Could not link Google account ($code). Your existing account was preserved.")
                         }
                 }
                 .addOnFailureListener { err ->
-                    deliverGoogleAuthError(-14, err.message ?: "Incorrect password for existing account.")
+                    val msg = when (err) {
+                        is FirebaseNetworkException -> "Network error while verifying password. Please retry."
+                        is FirebaseAuthInvalidCredentialsException -> "Incorrect password for existing account. Please try again."
+                        else -> "Could not verify existing account password. Please try again."
+                    }
+                    Log.w("EgdGoogleAuth", "stage=link_reauth code=PASSWORD_VERIFY_FAILED")
+                    deliverGoogleAuthError(-14, msg)
                 }
         }
 
         @JavascriptInterface
         fun signOutGoogle() {
             runOnUiThread {
+                pendingGoogleCredential = null
+                pendingGoogleEmail = ""
+                googleAuthInProgress = false
                 try {
                     FirebaseAuth.getInstance().signOut()
-                    googleSignInClient.signOut()
                 } catch (_: Exception) {}
+                lifecycleScope.launch {
+                    try {
+                        credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                    } catch (_: Exception) {}
+                }
             }
         }
     }
@@ -675,11 +813,7 @@ class MainActivity : AppCompatActivity() {
         appUpdateManager = AppUpdateManager(this)
         webView.addJavascriptInterface(AndroidBiometricBridge(), "AndroidBiometricBridge")
         webView.addJavascriptInterface(AndroidUpdateBridge(), "AndroidUpdateBridge")
-        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestIdToken("348975638533-bb4n8p2g902dgk9l551vdg2dv7ltq3lh.apps.googleusercontent.com")
-            .requestEmail()
-            .build()
-        googleSignInClient = GoogleSignIn.getClient(this, gso)
+        credentialManager = CredentialManager.create(this)
         webView.addJavascriptInterface(AndroidGoogleAuthBridge(), "AndroidGoogleAuthBridge")
         webView.addJavascriptInterface(AndroidEmailMfaAuthBridge(), "AndroidEmailMfaAuthBridge")
         webView.webChromeClient = object : WebChromeClient() {

@@ -14,11 +14,11 @@
     },
     "chapter_folders": {
       ".read": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'",
-      ".write": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'",
-      "$folderId": {
-        ".read": "auth != null && ((data.child('published').val() === true && data.child('locked').val() !== true && data.child('effectiveStudentVisible').val() !== false) || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')",
-        ".write": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'"
-      }
+      ".write": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'"
+    },
+    "public_chapter_folders": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'"
     },
     "student_progress": {
       "$uid": {

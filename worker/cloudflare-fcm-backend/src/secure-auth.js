@@ -174,24 +174,91 @@ async function recordAudit(env, event) {
   return safeEvent;
 }
 
+const CREDENTIAL_ERROR_CODES = new Set([
+  'INVALID_LOGIN_CREDENTIALS',
+  'INVALID_PASSWORD',
+  'EMAIL_NOT_FOUND',
+  'INVALID_EMAIL'
+]);
+
+const CONFIG_ERROR_PATTERNS = [
+  'API_KEY_INVALID',
+  'API_KEY_HTTP_REFERRER_BLOCKED',
+  'API_KEY_SERVICE_BLOCKED',
+  'PROJECT_NOT_FOUND',
+  'OPERATION_NOT_ALLOWED',
+  'CONFIGURATION_NOT_FOUND',
+  'IDENTITY_TOOLKIT_API_NOT_ENABLED',
+  'QUOTA_EXCEEDED'
+];
+
+export function classifyFirebasePasswordError(httpStatus, rawMessage) {
+  const msg = String(rawMessage || '').trim();
+  const code = msg.split(/[:\s]/)[0].toUpperCase() || 'UNKNOWN_ERROR';
+  if (CREDENTIAL_ERROR_CODES.has(code)) {
+    return { category: 'INVALID_CREDENTIALS', code, status: 401, userMessage: 'Invalid email or password.' };
+  }
+  if (code === 'USER_DISABLED') {
+    return { category: 'ACCOUNT_DISABLED', code, status: 403, userMessage: 'This account has been disabled. Please contact support.' };
+  }
+  if (code === 'TOO_MANY_ATTEMPTS_TRY_LATER') {
+    return { category: 'RATE_LIMITED', code, status: 429, userMessage: 'Too many failed login attempts. Please wait and try again later.' };
+  }
+  if (CONFIG_ERROR_PATTERNS.some((p) => msg.toUpperCase().includes(p)) || httpStatus >= 500) {
+    return {
+      category: 'BACKEND_CONFIG_ERROR',
+      code,
+      status: 503,
+      userMessage: `Authentication service configuration error (${code}). Please verify Worker FIREBASE_WEB_API_KEY and Firebase project settings.`
+    };
+  }
+  return {
+    category: 'UPSTREAM_AUTH_ERROR',
+    code,
+    status: 502,
+    userMessage: `Authentication provider error (${code}). Please try again.`
+  };
+}
+
 // Verify primary credentials server-side via Firebase Identity Toolkit REST API
-async function verifyFirebasePassword(env, email, password) {
+export async function verifyFirebasePassword(env, email, password, fetchImpl = fetch) {
   if (env && typeof env.__testVerifyCredentials === 'function') {
     return await env.__testVerifyCredentials(email, password);
   }
-  const apiKey = env.FIREBASE_WEB_API_KEY;
-  if (!apiKey) throw new Error('Server auth configuration incomplete: FIREBASE_WEB_API_KEY secret is not configured on Cloudflare Worker');
-  const res = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, returnSecureToken: true })
-    }
-  );
+  const apiKey = String(env?.FIREBASE_WEB_API_KEY || '').trim();
+  if (!apiKey) {
+    return {
+      valid: false,
+      category: 'BACKEND_CONFIG_ERROR',
+      code: 'MISSING_FIREBASE_WEB_API_KEY',
+      status: 503,
+      userMessage: 'Server auth configuration incomplete: FIREBASE_WEB_API_KEY secret is not configured on Cloudflare Worker.'
+    };
+  }
+  let res;
+  try {
+    res = await fetchImpl(
+      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, returnSecureToken: true })
+      }
+    );
+  } catch (_) {
+    return {
+      valid: false,
+      category: 'NETWORK_ERROR',
+      code: 'UPSTREAM_FETCH_FAILED',
+      status: 503,
+      userMessage: 'Authentication service temporarily unreachable. Please try again.'
+    };
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.localId) {
-    return { valid: false };
+    const rawMsg = data?.error?.message || `HTTP_${res.status}`;
+    const classified = classifyFirebasePasswordError(res.status, rawMsg);
+    return { valid: false, ...classified, upstreamStatus: res.status };
   }
   return {
     valid: true,
@@ -484,8 +551,23 @@ export async function handleSecureAuthRoute(req, env, url, baseHdrs) {
     // Step 1: Validate registered email & password first (generic error prevents account enumeration)
     const cred = await verifyFirebasePassword(env, email, password);
     if (!cred.valid) {
-      await recordAudit(env, { action: 'login', email, ip, success: false, reason: 'invalid_credentials' });
-      return jsonResp({ ok: false, error: 'Invalid email or password.' }, 401, baseHdrs);
+      const failStatus = cred.status || 401;
+      const failCategory = cred.category || 'INVALID_CREDENTIALS';
+      const failCode = cred.code || 'INVALID_CREDENTIALS';
+      const failMsg = cred.userMessage || 'Invalid email or password.';
+      await recordAudit(env, {
+        action: 'login',
+        email,
+        ip,
+        success: false,
+        reason: `${failCategory}:${failCode}:HTTP_${cred.upstreamStatus || failStatus}`
+      });
+      return jsonResp({
+        ok: false,
+        error: failMsg,
+        code: failCategory,
+        diagnosticCode: failCategory === 'INVALID_CREDENTIALS' ? 'INVALID_CREDENTIALS' : failCode
+      }, failStatus, baseHdrs);
     }
 
     // Step 2: Verify I'm Not a Robot CAPTCHA server-side BEFORE sending OTP

@@ -2,23 +2,19 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     function isSignedIn() { return request.auth != null; }
-    // Strict single verified Developer UID (matches Worker, Firestore, and RTDB)
     function isAdmin() {
       return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
     }
-    // Check trusted backend-maintained folder visibility in the exact named Firestore DB
-    function isFolderStudentAccessible(folderId) {
-      let folderDoc = firestore.get(
-        /databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/chapter_folders/$(folderId)
+    // Check trusted Worker-maintained public_folder_access sidecar in named Firestore DB
+    function isPublicFolderVisible(folderId) {
+      let marker = firestore.get(
+        /databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/public_folder_access/$(folderId)
       );
-      return folderDoc != null &&
-        folderDoc.data.published == true &&
-        folderDoc.data.locked == false &&
-        folderDoc.data.effectiveStudentVisible == true;
+      return marker != null && marker.data.visible == true;
     }
 
     match /chapters/{chapterId}/{folderId}/{fileName} {
-      allow read: if isAdmin() || (isSignedIn() && isFolderStudentAccessible(folderId));
+      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId));
       allow create, update, delete: if isAdmin() && (request.resource == null || request.resource.size < 25 * 1024 * 1024);
     }
 

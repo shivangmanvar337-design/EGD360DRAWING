@@ -7,7 +7,7 @@ import { checkRateLimit, isDuplicateBroadcast } from './rate-limit.js';
 import { handleSecureAuthRoute } from './secure-auth.js';
 import { getUpdateManifest, publishUpdateManifest, evaluateClientUpdate } from './auto-update.js';
 import { handleAiSolve, handleAiSolveStream } from './ai-service.js';
-import { listFolders, upsertFolder, renameFolder, copyFolder, setFolderPublishState, setFolderLockState, deleteFolderCascade } from './folder-service.js';
+import { listFolders, upsertFolder, renameFolder, copyFolder, setFolderPublishState, setFolderLockState, getFolderPreview, getStudentFolderContents, deleteFolderCascade } from './folder-service.js';
 
 const SECURE_AUTH_PATHS = new Set([
   '/api/auth/login',
@@ -61,6 +61,17 @@ export function resolveCorsHeaders(req, env = {}) {
   };
 
   if (origin) {
+    // Android WebView loaded via file:///android_asset/index.html sends Origin: null.
+    // Allow Origin: null ONLY without Access-Control-Allow-Credentials (Bearer-token routes only).
+    if (origin === 'null') {
+      return {
+        allowed: true,
+        headers: {
+          ...baseHeaders,
+          'Access-Control-Allow-Origin': 'null'
+        }
+      };
+    }
     if (!allowedSet.has(origin)) {
       return { allowed: false, headers: baseHeaders };
     }
@@ -189,15 +200,26 @@ export default {
         const folders = await listFolders(env, { isDeveloper: isDev, chapterId: ch });
         return new Response(JSON.stringify({ ok: true, isDeveloper: isDev, folders }), { status: 200, headers: hdrs });
       }
+      if (req.method === 'GET' && url.pathname === '/api/folders/content') {
+        const fid = url.searchParams.get('folderId') || '';
+        const res = await getStudentFolderContents(env, fid);
+        return new Response(JSON.stringify({ ok: res.allowed, ...res }), { status: res.status || 200, headers: hdrs });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/folders/preview') {
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
+        const fid = url.searchParams.get('folderId') || '';
+        const preview = await getFolderPreview(env, fid);
+        return new Response(JSON.stringify({ ok: true, ...preview }), { status: 200, headers: hdrs });
+      }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/create') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
-        const folder = await upsertFolder(env, body, user.uid);
-        return new Response(JSON.stringify({ ok: true, folder }), { status: 200, headers: hdrs });
+        const res = await upsertFolder(env, body, user.uid);
+        return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/rename') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
-        const folder = await renameFolder(env, body.folderId, body.name, user.uid);
-        return new Response(JSON.stringify({ ok: true, folder }), { status: 200, headers: hdrs });
+        const res = await renameFolder(env, body.folderId, body.name, user.uid);
+        return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/copy') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
@@ -206,17 +228,18 @@ export default {
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/publish') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
-        const folder = await setFolderPublishState(env, body.folderId, Boolean(body.published), user.uid);
-        return new Response(JSON.stringify({ ok: true, folder }), { status: 200, headers: hdrs });
+        const res = await setFolderPublishState(env, body.folderId, Boolean(body.published), user.uid);
+        return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/lock') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
-        const folder = await setFolderLockState(env, body.folderId, Boolean(body.locked), user.uid);
-        return new Response(JSON.stringify({ ok: true, folder }), { status: 200, headers: hdrs });
+        const res = await setFolderLockState(env, body.folderId, Boolean(body.locked), user.uid);
+        return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/delete') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
-        const res = await deleteFolderCascade(env, body.folderId);
+        if (body.confirmed !== true) return new Response(JSON.stringify({ error: 'Explicit confirmed: true is required to delete a folder.', code: 'CONFIRMATION_REQUIRED' }), { status: 400, headers: hdrs });
+        const res = await deleteFolderCascade(env, body.folderId, { confirmed: true });
         return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
 

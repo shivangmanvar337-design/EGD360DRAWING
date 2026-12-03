@@ -45,5 +45,8 @@
     "database": "ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
   }
 }

@@ -20169,5 +20169,129 @@ window.handleAndroidBackPress = function() {
 })();
 </script>
 
+
+<script id="egdCanonicalRoleVerificationV397">
+(function installCanonicalRoleVerificationV397() {
+  if (window.__egdCanonicalRoleV397) return;
+  window.__egdCanonicalRoleV397 = true;
+
+  const PRIMARY_DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+  const WORKER_BASE = window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
+
+  async function getFreshIdToken(forceRefresh) {
+    try {
+      if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+        const t = await window.refreshFirebaseIdTokenForFcm(Boolean(forceRefresh));
+        if (t) return String(t);
+      }
+    } catch (_) {}
+    return String((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
+  }
+
+  function isCanonicalDeveloperVerified() {
+    try {
+      const st = window.STATE;
+      if (!st || !st.isAuthenticated || !st.user) return false;
+      const uid = String(st.user.uid || '').trim();
+      if (uid !== PRIMARY_DEV_UID) return false;
+      // Independent of photoURL, displayName, email text, or localStorage role.
+      // Requires positive backend role verification matching exact UID.
+      return st.user.backendAdminVerified === true && String(st.user.backendAdminUid || '').trim() === PRIMARY_DEV_UID;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  window.isVerifiedDeveloper = isCanonicalDeveloperVerified;
+  window.isAuthorizedDeveloper = isCanonicalDeveloperVerified;
+  window.isUserDeveloper = isCanonicalDeveloperVerified;
+
+  window.verifyDeveloperRoleWithBackend = async function(opts = {}) {
+    const uid = String((window.STATE && STATE.user && STATE.user.uid) || '').trim();
+    if (!window.STATE || !STATE.isAuthenticated || !uid) {
+      if (window.STATE && STATE.user) {
+        STATE.user.backendAdminVerified = false;
+        STATE.user.backendAdminUid = '';
+      }
+      return false;
+    }
+
+    async function attempt(forceRefresh) {
+      const tok = await getFreshIdToken(forceRefresh);
+      if (!tok) {
+        return { ok: false, httpStatus: 0, code: 'NO_ID_TOKEN', tokenPresent: false };
+      }
+      try {
+        const res = await fetch(WORKER_BASE + '/api/auth/verify-role', {
+          method: 'GET',
+          headers: { 'Authorization': 'Bearer ' + tok }
+        });
+        const data = await res.json().catch(() => ({}));
+        return {
+          ok: Boolean(res.ok && data && data.ok && String(data.uid || '').trim() === uid && data.isDeveloper === true),
+          httpStatus: res.status,
+          code: data.code || (res.ok ? 'OK' : 'HTTP_' + res.status),
+          tokenPresent: true,
+          responseUid: String(data.uid || ''),
+          isDeveloper: Boolean(data.isDeveloper)
+        };
+      } catch (err) {
+        return { ok: false, httpStatus: 0, code: 'NETWORK_OR_CORS_ERROR', tokenPresent: true, error: String(err && err.message || 'fetch failed') };
+      }
+    }
+
+    let r = await attempt(Boolean(opts.forceRefresh));
+    if (!r.ok && (r.httpStatus === 401 || r.code === 'NO_ID_TOKEN')) {
+      r = await attempt(true);
+    }
+
+    window.__egdLastRoleVerifyDiag = {
+      httpStatus: r.httpStatus,
+      code: r.code,
+      tokenPresent: Boolean(r.tokenPresent),
+      currentUid: uid,
+      responseUid: r.responseUid || '',
+      isDeveloper: Boolean(r.isDeveloper),
+      checkedAt: new Date().toISOString()
+    };
+
+    if (r.ok && uid === PRIMARY_DEV_UID) {
+      STATE.user.backendAdminVerified = true;
+      STATE.user.backendAdminUid = uid;
+      if (STATE.screen === 'SETTINGS_MENU' && typeof window.openSettingsScreen === 'function') {
+        setTimeout(() => { try { window.openSettingsScreen(); } catch (_) {} }, 30);
+      }
+      return true;
+    }
+
+    STATE.user.backendAdminVerified = false;
+    STATE.user.backendAdminUid = '';
+    if (uid === PRIMARY_DEV_UID && r.httpStatus !== 200 && typeof showToast === 'function') {
+      showToast('Developer role check failed (' + r.code + '). Tap Sync UID in Settings to retry.');
+    }
+    return false;
+  };
+
+  // Wrap Android native login callback so role verification & Settings refresh always run cleanly
+  const _prevNativeCb = window.onAndroidNativeEmailAuthSuccess;
+  window.onAndroidNativeEmailAuthSuccess = function(...args) {
+    const out = typeof _prevNativeCb === 'function' ? _prevNativeCb.apply(this, args) : undefined;
+    setTimeout(() => { window.verifyDeveloperRoleWithBackend({ forceRefresh: false }); }, 150);
+    return out;
+  };
+
+  // Re-verify when returning from background or opening Settings
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && window.STATE && STATE.isAuthenticated && STATE.user && STATE.user.uid) {
+      window.verifyDeveloperRoleWithBackend({ forceRefresh: false });
+    }
+  });
+
+  if (window.STATE && STATE.isAuthenticated && STATE.user && STATE.user.uid) {
+    setTimeout(() => { window.verifyDeveloperRoleWithBackend({ forceRefresh: false }); }, 200);
+  }
+})();
+</script>
+
 </body>
 </html>
