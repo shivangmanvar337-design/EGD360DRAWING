@@ -17420,6 +17420,7 @@ window.handleAndroidBackPress = function() {
                 <button class="egdw-pill ${activeKey==='CHAPTERS'?'active':''}" onclick="EGDWeb.navigate('CHAPTERS')">📚 All Chapters</button>
                 <button class="egdw-pill ${activeKey==='FAVOURITES'?'active':''}" onclick="EGDWeb.navigate('FAVOURITES')">❤️ Favourites</button>
                 <button class="egdw-pill ${activeKey==='SETTINGS'?'active':''}" onclick="EGDWeb.navigate('SETTINGS')">⚙️ Settings</button>
+                ${(window.isVerifiedDeveloper && window.isVerifiedDeveloper()) ? `<button class="egdw-pill" style="background:#0F296B;color:#FACC15;font-weight:900;" onclick="openAdminPanel(1,'Sheet Questions','CONTENT')">🛠️ Developer</button>` : ''}
               </div>
               <div style="display:flex;align-items:center;gap:10px;">
                 <button onclick="typeof openNotificationsModal==='function'?openNotificationsModal():showToast('No new notifications')" style="position:relative;border:none;background:#EFF6FF;width:38px;height:38px;border-radius:50%;cursor:pointer;font-size:16px;">
@@ -17882,6 +17883,10 @@ window.handleAndroidBackPress = function() {
 
         ${isDev ? `
           <div class="egdw-panel" style="border-color:#1D4ED8;">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+              <button onclick="openAdminPanel(1,'Sheet Questions','CONTENT')" style="background:#0F296B;color:#FACC15;border:none;border-radius:12px;padding:11px 18px;font-size:13.5px;font-weight:900;cursor:pointer;">🛠️ Open Developer Dashboard (Folders • Publish • Lock)</button>
+              <button onclick="openAdminPanel(1,'Sheet Questions','FCM')" style="background:#1D4ED8;color:#fff;border:none;border-radius:12px;padding:11px 18px;font-size:13.5px;font-weight:900;cursor:pointer;">📣 Send Push Notification (FCM)</button>
+            </div>
             <h3 style="margin:0 0 10px;font-size:16px;font-weight:900;color:#002875;">👥 All Registered Students (${students.length}) — Developer Only</h3>
             ${students.length === 0 ? '<div style="font-size:13px;color:#64748B;">No student records synced yet.</div>' : students.map((s, i) => `
               <div style="border-bottom:1px solid #E2E8F0;padding:8px 0;font-size:12.5px;">
@@ -18678,11 +18683,37 @@ window.handleAndroidBackPress = function() {
         authFlow._verifiedPass = '';
         localStorage.setItem('egd_secure_session_id', data.sessionId);
         if (window.STATE) {
-          STATE.user = {
+          let freshTok = '';
+          try {
+            if (window.firebase && firebase.auth().currentUser) {
+              freshTok = await firebase.auth().currentUser.getIdToken(true);
+            }
+          } catch (_) {}
+          const isPrimaryDevUid = String(data.uid || '').trim() === 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+          STATE.isAuthenticated = true;
+          STATE.user = Object.assign({}, STATE.user || {}, {
             uid: data.uid,
             email: data.email,
-            displayName: data.displayName || data.email.split('@')[0]
-          };
+            name: data.displayName || data.email.split('@')[0],
+            displayName: data.displayName || data.email.split('@')[0],
+            idToken: freshTok || (STATE.user && STATE.user.idToken) || '',
+            role: isPrimaryDevUid ? 'developer' : 'student',
+            isAdmin: isPrimaryDevUid,
+            loggedIn: true
+          });
+          if (freshTok) {
+            try {
+              localStorage.setItem('egd_id_token', freshTok);
+              localStorage.setItem('egd_fb_id_token', freshTok);
+            } catch (_) {}
+          }
+          if (typeof window.verifyDeveloperRoleWithBackend === 'function') {
+            window.verifyDeveloperRoleWithBackend({ forceRefresh: true }).then((ok) => {
+              if (ok && window.EGDWeb && typeof window.EGDWeb.navigate === 'function') {
+                window.EGDWeb.navigate(window.EGDWeb.currentPage || 'HOME');
+              }
+            });
+          }
         }
         authFlow.txId = null;
         authFlow.completionToken = null;
