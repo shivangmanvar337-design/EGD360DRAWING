@@ -1,0 +1,27 @@
+package com.egd360.app
+
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+
+class MyFirebaseMessagingService : FirebaseMessagingService() {
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        FirebaseDeviceRegistrationManager.fetchAndRegister(applicationContext, overrideToken = token)
+    }
+
+    override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        super.onMessageReceived(remoteMessage)
+        val d = remoteMessage.data
+        val title = remoteMessage.notification?.title ?: d["title"] ?: "EGD Drafting Studio"
+        val body = remoteMessage.notification?.body ?: d["body"] ?: "New EGD content published!"
+        NotificationHelper.show(
+            context = applicationContext,
+            title = title,
+            body = body,
+            chapterId = d["targetChapterId"] ?: "1",
+            folderName = d["targetFolder"] ?: "Sheet Questions",
+            contentId = d["contentId"] ?: "",
+            deepLink = d["deepLink"] ?: ""
+        )
+    }
+}
