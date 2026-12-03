@@ -2,10 +2,10 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "3.9.7",
-  "latestVersionCode": 397,
-  "minimumSupportedVersionCode": 396,
-  "forceUpdate": false,
+  "latestVersionName": "3.9.8",
+  "latestVersionCode": 398,
+  "minimumSupportedVersionCode": 398,
+  "forceUpdate": true,
   "updateMessage": "EGD Drafting Studio v3.9.7 \u2014 Strict UID security, ancestor-aware folder sync, honest AI verification & adaptive timeouts.",
   "releaseNotes": [
     "Strict single-UID Developer authorization (wndMxxj8LmOGBYkJX7gklU9J9ty1) across Worker, Firestore, RTDB, and Storage rules.",
@@ -13,25 +13,25 @@
     "Ancestor-aware folder visibility propagation, recursive copy, and honest partial-failure delete reporting.",
     "Typed AI drawingScene geometry schema, deterministic verification (NOT_CHECKED default), and 75s complex drawing timeout."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.7/EGD-PRO-RELEASE.apk",
-  "sha256": "b747b5f5fe5089b089832bb9abbc63b7e92c38ecfcaacec75d4dca189bd04480",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.8/EGD-PRO-RELEASE.apk",
+  "sha256": "6a1d396d25a2c0e19502c150e71f09465949cf3aef28fb89777efaa51ff84ab4",
   "publishedAt": "2026-12-03",
   "android": {
-    "latestVersionCode": 397,
-    "latestVersionName": "3.9.7",
-    "minSupportedVersionCode": 396,
-    "forceUpdate": false,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.7/EGD-PRO-RELEASE.apk",
-    "sha256": "b747b5f5fe5089b089832bb9abbc63b7e92c38ecfcaacec75d4dca189bd04480",
+    "latestVersionCode": 398,
+    "latestVersionName": "3.9.8",
+    "minSupportedVersionCode": 398,
+    "forceUpdate": true,
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.8/EGD-PRO-RELEASE.apk",
+    "sha256": "6a1d396d25a2c0e19502c150e71f09465949cf3aef28fb89777efaa51ff84ab4",
     "releaseNotes": "Strict UID security, ancestor-aware folder sync, typed AI geometry validation & adaptive timeouts."
   },
   "website": {
-    "latestVersion": "3.9.7",
+    "latestVersion": "3.9.8",
     "buildTimestamp": "2026-12-03T15:15:00+05:30",
     "forceReload": false,
     "releaseNotes": "Strict UID security, ancestor-aware folder sync, typed AI geometry validation & adaptive timeouts."
   },
-  "versionName": "3.9.7",
-  "versionCode": 397,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.7/EGD-PRO-RELEASE.apk"
+  "versionName": "3.9.8",
+  "versionCode": 398,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.8/EGD-PRO-RELEASE.apk"
 }
