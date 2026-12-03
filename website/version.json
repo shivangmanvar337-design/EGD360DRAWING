@@ -13,7 +13,7 @@
     "Real-time bidirectional folder synchronization across Android APK and Website."
   ],
   "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.6/EGD-PRO-RELEASE.apk",
-  "sha256": "79dfca1096ba1eb299efc9ebc92afd5179d7bb9d862804804b5c1813a37d8a5d",
+  "sha256": "",
   "publishedAt": "2026-12-03",
   "android": {
     "latestVersionCode": 396,
@@ -21,7 +21,7 @@
     "minSupportedVersionCode": 396,
     "forceUpdate": true,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.6/EGD-PRO-RELEASE.apk",
-    "sha256": "79dfca1096ba1eb299efc9ebc92afd5179d7bb9d862804804b5c1813a37d8a5d",
+    "sha256": "",
     "releaseNotes": "EGD Drafting Studio v3.9.6: Bidirectional Firebase folder sync, Developer & Student access control, AI Solver & Sheet Studio."
   },
   "website": {
