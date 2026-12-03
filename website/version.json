@@ -14,7 +14,7 @@
     "Typed AI drawingScene geometry schema, deterministic verification (NOT_CHECKED default), and 75s complex drawing timeout."
   ],
   "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.7/EGD-PRO-RELEASE.apk",
-  "sha256": "39c5497c56d25ef0d222b9daffe4ecb22f2e817718930e5ccbea3a82b912a01e",
+  "sha256": "b747b5f5fe5089b089832bb9abbc63b7e92c38ecfcaacec75d4dca189bd04480",
   "publishedAt": "2026-12-03",
   "android": {
     "latestVersionCode": 397,
@@ -22,7 +22,7 @@
     "minSupportedVersionCode": 396,
     "forceUpdate": false,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.9.7/EGD-PRO-RELEASE.apk",
-    "sha256": "39c5497c56d25ef0d222b9daffe4ecb22f2e817718930e5ccbea3a82b912a01e",
+    "sha256": "b747b5f5fe5089b089832bb9abbc63b7e92c38ecfcaacec75d4dca189bd04480",
     "releaseNotes": "Strict UID security, ancestor-aware folder sync, typed AI geometry validation & adaptive timeouts."
   },
   "website": {
