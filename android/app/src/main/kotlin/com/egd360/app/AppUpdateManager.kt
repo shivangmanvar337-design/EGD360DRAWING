@@ -52,7 +52,7 @@ class AppUpdateManager(private val activity: FragmentActivity) {
             val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
         } catch (_: Exception) {
-            391L
+            396L
         }
     }
 
