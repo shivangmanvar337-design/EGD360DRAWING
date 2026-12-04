@@ -1189,7 +1189,7 @@ function saveState() {
   safeSet('egd_enroll', STATE.user.enrollment);
 }
 // Application State & Persistent Storage (LocalStorage + Firebase Auth/Firestore Sync Bridge)
-const STATE = {
+var STATE = window.STATE = {
   screen: 'HOME', // AUTH | HOME | STUDY_HUB | ALL_CHAPTERS | SYLLABUS | CHAPTER_DETAIL | QUESTION_LIST | WORKSPACE | PDF_VIEWER | PROGRESS | FAVORITES | SETTINGS | ADMIN
   isAuthenticated: false,
   authTab: 'LOGIN', // LOGIN | SIGNUP | FORGOT
