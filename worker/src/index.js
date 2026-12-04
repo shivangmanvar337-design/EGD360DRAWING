@@ -108,7 +108,7 @@ export function computeHealthStatus(env = {}) {
 
   return {
     status: secureAuthEnabled && folderBackendReady ? 'ok' : 'degraded',
-    version: '4.0.5',
+    version: '4.0.0',
     sparkPlanCompatible: true,
     secureAuthEnabled,
     firebaseAuthReady,
@@ -130,7 +130,7 @@ export default {
     const cors = resolveCorsHeaders(req, env);
     const hdrs = cors.headers;
     if (!cors.allowed) {
-      return new Response(JSON.stringify({ error: 'Forbidden origin', code: 'CORS_ORIGIN_DENIED' }), { status: 404, headers: hdrs });
+      return new Response(JSON.stringify({ error: 'Forbidden origin', code: 'CORS_ORIGIN_DENIED' }), { status: 403, headers: hdrs });
     }
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: hdrs });
     const url = new URL(req.url);
@@ -189,7 +189,7 @@ export default {
       }
 
       if (req.method === 'POST' && url.pathname === '/api/admin/publish-update') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const updated = await publishUpdateManifest(env, body, user.uid);
         return new Response(JSON.stringify({ ok: true, manifest: updated }), { status: 200, headers: hdrs });
       }
@@ -206,38 +206,38 @@ export default {
         return new Response(JSON.stringify({ ok: res.allowed, ...res }), { status: res.status || 200, headers: hdrs });
       }
       if (req.method === 'GET' && url.pathname === '/api/admin/folders/preview') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const fid = url.searchParams.get('folderId') || '';
         const preview = await getFolderPreview(env, fid);
         return new Response(JSON.stringify({ ok: true, ...preview }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/create') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const res = await upsertFolder(env, body, user.uid);
         return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/rename') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const res = await renameFolder(env, body.folderId, body.name, user.uid);
         return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/copy') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const res = await copyFolder(env, body.folderId, user.uid);
         return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/publish') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const res = await setFolderPublishState(env, body.folderId, Boolean(body.published), user.uid);
         return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/lock') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const res = await setFolderLockState(env, body.folderId, Boolean(body.locked), user.uid);
         return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/delete') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         if (body.confirmed !== true) return new Response(JSON.stringify({ error: 'Explicit confirmed: true is required to delete a folder.', code: 'CONFIRMATION_REQUIRED' }), { status: 400, headers: hdrs });
         const res = await deleteFolderCascade(env, body.folderId, { confirmed: true });
         return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
@@ -263,7 +263,7 @@ export default {
         return new Response(JSON.stringify({ ok: await deactivateUserDevice(env, user.uid, body.deviceId) }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/publish-content') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const status = body.status === 'draft' ? 'draft' : 'published';
         const cid = body.contentId || ('CNT_' + Date.now());
         if (status !== 'published') {
@@ -294,7 +294,7 @@ export default {
         return new Response(JSON.stringify({ ok: true, contentId: cid, status: 'published', notificationTriggered: true, logId, deepLink, report }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/send-notification') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const err = validateNotificationPayload(body); if (err) return new Response(JSON.stringify({ error: err }), { status: 400, headers: hdrs });
         if (isDuplicateBroadcast(`${user.uid}:${body.title}:${body.message}`)) return new Response(JSON.stringify({ error: 'Duplicate broadcast blocked' }), { status: 409, headers: hdrs });
         const normalizedPayload = { ...body, deepLink: resolveNotificationDeepLink(body) };
@@ -312,7 +312,7 @@ export default {
       }
       return new Response(JSON.stringify({ error: 'Not Found' }), { status: 404, headers: hdrs });
     } catch (e) {
-      return new Response(JSON.stringify({ error: e.message || 'Unauthorized' }), { status: 404, headers: hdrs });
+      return new Response(JSON.stringify({ error: e.message || 'Unauthorized' }), { status: 401, headers: hdrs });
     }
   }
 };
