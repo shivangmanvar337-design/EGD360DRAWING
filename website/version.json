@@ -2,36 +2,36 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.0.0",
-  "latestVersionCode": 400,
+  "latestVersionName": "4.0.1",
+  "latestVersionCode": 401,
   "minimumSupportedVersionCode": 397,
   "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.0.0 \u2014 Credential Manager Google Sign-In, KV-Safe Email OTP, Full Folder Sync & Security Upgrade.",
+  "updateMessage": "EGD Drafting Studio v4.0.1 \u2014 Deterministic AI Geometry Engine, Audited 50-Question Bank, Full Interactive Sheet Renderer Parity & Developer Access Fix.",
   "releaseNotes": [
-    "Major Release v4.0.0 (versionCode 400) for Android APK and Website.",
-    "Modern Android Credential Manager Google Sign-In + Same-UID Account Linking.",
-    "Full Folder Management (Add, Rename, Copy, Publish/Unpublish, Lock/Unlock, Preview, Delete) with live APK <-> Website sync.",
-    "Hardened Email OTP (Cloudflare KV 512-byte key fix + AUTH_KV + Apps Script relay) and strict single-UID Developer security."
+    "Release v4.0.1 (versionCode 401) for Android APK and Website.",
+    "Deterministic AI geometry engine + independent 5-state validator across all 12 EGD problem families.",
+    "Full 11-primitive Interactive Sheet renderer (45\u00b0 hatch, rotated ellipse, arc sweep, point, add/update/remove steps) with Android/Website parity.",
+    "Audited 50-question GTU bank including verified CH1-Q5 (36 sq.km, R.F. 1:50,000) & Developer UID window.STATE fix."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.0/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.1/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-03",
+  "publishedAt": "2026-12-04",
   "android": {
-    "latestVersionCode": 400,
-    "latestVersionName": "4.0.0",
+    "latestVersionCode": 401,
+    "latestVersionName": "4.0.1",
     "minSupportedVersionCode": 397,
     "forceUpdate": false,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.0/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.1/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "Strict UID security, ancestor-aware folder sync, typed AI geometry validation & adaptive timeouts."
+    "releaseNotes": "Deterministic AI geometry engine, 11-primitive Interactive Sheet parity & Developer UID fix."
   },
   "website": {
-    "latestVersion": "4.0.0",
-    "buildTimestamp": "2026-12-03T22:22:00+05:30",
+    "latestVersion": "4.0.1",
+    "buildTimestamp": "2026-12-04T13:25:00+05:30",
     "forceReload": false,
-    "releaseNotes": "Strict UID security, ancestor-aware folder sync, typed AI geometry validation & adaptive timeouts."
+    "releaseNotes": "Deterministic AI geometry engine, 11-primitive Interactive Sheet parity & Developer UID fix."
   },
-  "versionName": "4.0.0",
-  "versionCode": 400,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.0/EGD-PRO-RELEASE.apk"
+  "versionName": "4.0.1",
+  "versionCode": 401,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.1/EGD-PRO-RELEASE.apk"
 }

@@ -1,0 +1,15 @@
+name = "egd-pro-fcm-backend"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0312185195"
+FIRESTORE_DATABASE_ID = "ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9"
+ALLOWED_ORIGINS = "https://egd360drawing.web.app,https://egd360drawing.firebaseapp.com,https://gen-lang-client-0312185195.web.app,https://gen-lang-client-0312185195.firebaseapp.com,https://appassets.androidplatform.net,http://localhost,capacitor://localhost"
+ADMIN_UID_ALLOWLIST = "wndMxxj8LmOGBYkJX7gklU9J9ty1"
+GMAIL_GAS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxF0mbo7Kp1zHYx7OAJLOFRPsjuO49LMToD6UrxBFV04SfSQxaq2uJznUNSdgWH6QZb/exec"
+OTP_FROM_EMAIL = "EGD Drafting Studio <shivangmanvar2009@gmail.com>"
+
+[[kv_namespaces]]
+binding = "AUTH_KV"
+id = "e0a41c7575254d7fa714a6a0a6ffc798"
