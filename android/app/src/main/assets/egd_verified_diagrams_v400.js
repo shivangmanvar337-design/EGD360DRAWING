@@ -563,7 +563,7 @@
           L(Cp[0], Cp[1] + 10, O[0], O[1] - 8, COL.CEN, 1.1, '8,3,2,3', { isConst: true }),
           PT(V[0], V[1], COL.ACC, 3.6),
           T(A[0] - 14, A[1] + 5, 'A', { anchor: 'end' }), T(B[0] + 10, B[1] + 5, 'B'),
-          T(O[0] + 10, O[1] + 4, 'O (2h = 150 mm)'), T(V[0] + 10, V[1] + 4, 'V (h = 75 mm)', { fill: COL.ACC })
+          T(O[0] + 10, O[1] + 4, 'O (2h = 150 mm)'), T(V[0] + 54, V[1] - 4, 'V (h = 75 mm)', { fill: COL.ACC })
         ]},
         { phase: 'Step 2 • Triangle & Divisions', title: 'Join OA, OB & Divide Each into 10 Equal Parts', instruction: 'Form isosceles triangle OAB; mark 1–9 upward on OA and 1′–9′ downward on OB.', formula: '10 equal segments on OA & OB', tip: 'Number OA upward and OB downward.', elements: [
           L(A[0], A[1], O[0], O[1], COL.CON, 1.2, null, { isConst: true }),
@@ -745,7 +745,7 @@
     return makeModel({
       solutionType: 'Involute of Circle',
       sourceRef: { exp: 3, pdfQ: 'Q-5', pdfPage: 12, fig: 'Fig 3.5' },
-      viewBox: { minX: 120, minY: 20, width: 510, height: 395 },
+      viewBox: { minX: 120, minY: -10, width: 510, height: 425 },
       calcLines: ['Base Circle Diameter D = 30 mm (R = 15 mm)', 'String Length L = πD = 94.25 mm', 'Increment per 30° = 7.85 mm'],
       metrics: [['Diameter D', '30 mm'], ['Radius R', '15 mm'], ['Length L', '94.25 mm'], ['Divisions', '12 (30°)'], ['Step', '7.85 mm'], ['Normal', 'MN tangent to Ø30']],
       geometryMeta: { family: 'involute_circle', R, Lstr, M_mm, N_mm, normalDotTangent: nVec[0] * tUnit[0] + nVec[1] * tUnit[1] },
@@ -1105,7 +1105,7 @@
     return makeModel({
       solutionType: 'Multi-Quadrant Line (Find TL)',
       sourceRef: { exp: 4, pdfQ: 'Q-5', pdfPage: 19, fig: 'Fig 4.5' },
-      viewBox: { minX: 100, minY: 45, width: 520, height: 350 },
+      viewBox: { minX: 100, minY: 45, width: 520, height: 405 },
       calcLines: ['D = 130 mm, Δz = 115 mm, Δy = −55 mm', 'EL = 173.57 mm, PL = 141.16 mm', 'True Length TL = √(130² + 115² + 55²) = 182.07 mm'],
       metrics: [['End Dist D', '130 mm'], ['EL (FV)', '173.6 mm'], ['PL (TV)', '141.2 mm'], ['True Length', '182.1 mm'], ['P Quad', '4th'], ['Q Quad', '2nd']],
       geometryMeta: { family: 'line_two_points', D, zP, yP, zQ, yQ, EL: ELen, PL: PLen, TL },
@@ -1912,6 +1912,8 @@
           L(tf.x(c1_3[0] - R * Math.sin(alpha * D2R)), tf.y(c1_3[1] + R * Math.cos(alpha * D2R)), tf.x(c2_3[0] - R * Math.sin(alpha * D2R)), tf.y(c2_3[1] + R * Math.cos(alpha * D2R)), COL.VIS, 2.2),
           L(tf.x(c1_3[0] + R * Math.sin(alpha * D2R)), tf.y(c1_3[1] - R * Math.cos(alpha * D2R)), tf.x(c2_3[0] + R * Math.sin(alpha * D2R)), tf.y(c2_3[1] - R * Math.cos(alpha * D2R)), COL.VIS, 2.2),
           PL(e3_tv1, COL.VIS, 2.1, true), PL(e3_tv2, COL.VIS, 2.1, true),
+          L(e3_tv1[4][0], e3_tv1[4][1], e3_tv2[4][0], e3_tv2[4][1], COL.VIS, 2.0),
+          L(e3_tv1[20][0], e3_tv1[20][1], e3_tv2[20][0], e3_tv2[20][1], COL.VIS, 2.0),
           T(tf.x(c1_3[0] + 24), tf.y(c1_3[1] + 2), '35°', { fill: COL.ACC, size: 9.5 }),
           T(tf.x(x3 + 18), 55, 'Stage 3 (FV Axis 35° HP)', { anchor: 'middle', size: 10 })
         ]}
@@ -2100,7 +2102,7 @@
         { phase: 'Step 3 • True Shape', title: 'Project Elliptical True Shape (56.57 × 40 mm)', instruction: 'Project perpendicular to V.T. transferring circular chord widths from TV to plot and hatch the elliptical True Shape.', formula: 'Major = 40√2 = 56.57 mm | Minor = 40 mm', tip: 'Hatch strictly inside ellipse boundary.', elements: [
           HAT(tsPts, 45, 5.5, COL.HAT),
           PL(tsPts, COL.VIS, 2.3, true),
-          T(tsPts[9][0] - 6, tsPts[9][1] - 12, 'True Shape (Ellipse 56.6×40)', { anchor: 'middle', fill: COL.ACC, size: 10 })
+          T(tsPts[9][0] - 28, tsPts[9][1] - 22, 'True Shape (Ellipse 56.6×40)', { anchor: 'middle', fill: COL.ACC, size: 10 })
         ]}
       ]
     });
@@ -2288,7 +2290,7 @@
         { phase: 'Step 3 • True Shape', title: 'Construct Elongated Hexagonal True Shape', instruction: 'Project perpendicular to V.T. transferring hexagon widths to plot and hatch True Shape.', formula: 'True Shape length = 40√2 = 56.57 mm', tip: 'Hatch strictly inside hexagon.', elements: [
           HAT(tsPts, 45, 5.5, COL.HAT),
           PL(tsPts, COL.VIS, 2.3, true),
-          T(tsPts[2][0] - 12, tsPts[2][1] - 12, 'True Shape of Section', { anchor: 'middle', fill: COL.ACC, size: 10 })
+          T(tsPts[2][0] - 26, tsPts[2][1] - 22, 'True Shape of Section', { anchor: 'middle', fill: COL.ACC, size: 10 })
         ]}
       ]
     });
@@ -2435,7 +2437,7 @@
     return makeModel({
       solutionType: 'Column & Bracket Base (1st Angle)',
       sourceRef: { exp: 7, pdfQ: 'O-2', pdfPage: 39, fig: 'Fig 7.2' },
-      viewBox: { minX: 115, minY: 10, width: 495, height: 395 },
+      viewBox: { minX: 115, minY: -8, width: 495, height: 415 },
       calcLines: ['First Angle Projection: FV (top-left), LHSV (top-right), TV (bottom-left)', 'Length = 140 mm, Width = 85 mm, Base = 18 mm (2×Ø16 holes), Column Boss H = 100 mm (Ø55/Ø30)'],
       metrics: [['Method', '1st Angle'], ['Box L×W', '140 × 85'], ['Boss H', '100 mm'], ['Boss Ø', 'Ø55 / Ø30'], ['Left Brkt', 'H=38, Ø18'], ['Base Holes', '2 × Ø16']],
       geometryMeta: { family: 'orthographic_first_angle', L: Lx, W, H: 100, hasMiterLine: true },
@@ -2567,7 +2569,7 @@
           L(tf.x(xV - 10), tf.y(yTV + 30), tf.x(xV + 108), tf.y(yTV + 30), COL.CUT, 1.8, '10,3,2,3'),
           T(tf.x(xV - 12), tf.y(yTV + 34), 'A', { anchor: 'end', fill: COL.CUT, size: 10 }),
           T(tf.x(xV + 112), tf.y(yTV + 34), 'A', { fill: COL.CUT, size: 10 }),
-          DIM(tf.x(xV - 14), tf.y(yTV), tf.x(xV - 14), tf.y(yTV + W), '60'),
+          DIM(tf.x(xV - 26), tf.y(yTV), tf.x(xV - 26), tf.y(yTV + W), '60'),
           T(tf.x(xV + 50), tf.y(yTV + W + 12), 'TOP VIEW (THIRD ANGLE)', { anchor: 'middle', size: 10 })
         ]},
         { phase: 'Step 3 • Sectional FV', title: 'Project Down to Sectional FV (A–A) — Rib Unhatched', instruction: 'Hatch cut solid metal at 45°; leave both Ø20 bores and the 10 mm sloped longitudinal rib UNHATCHED per BIS SP-46.', formula: 'Longitudinal rib = unhatched', tip: 'Confirm hatching stays strictly inside solid cut walls.', elements: [
@@ -2610,7 +2612,7 @@
     return makeModel({
       solutionType: 'Sectional FV, Plan & RHSV (1st Angle)',
       sourceRef: { exp: 7, pdfQ: 'O-5', pdfPage: 42, fig: 'Fig 7.5' },
-      viewBox: { minX: 115, minY: 10, width: 495, height: 395 },
+      viewBox: { minX: 115, minY: -8, width: 495, height: 415 },
       calcLines: ['First Angle Projection: RHSV on LEFT of Sectional FV; Plan BELOW Sectional FV', 'Depth = 70 mm, Base = 12 mm (2×Ø12 holes), Boss H = 60 mm (R25/Ø30), Rib = 10 mm (UNHATCHED)'],
       metrics: [['Method', '1st Angle'], ['Depth', '70 mm'], ['Boss H', '60 mm'], ['Boss Ø', 'R25 / Ø30'], ['Rib (10mm)', 'Unhatched'], ['Miter Line', 'Bottom-Left']],
       geometryMeta: { family: 'orthographic_first_angle_sectional', depth: 70, bossH: 60, ribUnhatched: true, projectionAngle: 1 },
@@ -2855,7 +2857,7 @@
 
   // Expose globally for Android WebView and CommonJS for Node.js verification
   const api = {
-    version: '4.0.0',
+    version: '4.0.4',
     sourcePdf: 'GEC_Rajkot_EGD_Complete_Solutions.pdf',
     builders: BUILDERS,
     getModel: function (qid) {

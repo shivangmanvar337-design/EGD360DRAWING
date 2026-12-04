@@ -1,5 +1,5 @@
 /**
- * EGD Drafting Studio v4.0.3 — Deterministic-Validated Multimodal AI Service (Cloudflare Worker)
+ * EGD Drafting Studio v4.0.4 — Deterministic-Validated Multimodal AI Service (Cloudflare Worker)
  * Upgrades:
  *  1. Staged deterministic geometry solver & independent validator (`./geometry-engine.js`)
  *  2. Zero trust in Gemini self-asserted `satisfiesOriginalQuestion: true`
@@ -74,7 +74,7 @@ export function sanitizeAppContext(raw) {
     : [];
   return {
     platform: raw.platform === 'android' ? 'android' : 'website',
-    appVersion: String(raw.appVersion || '4.0.3').slice(0, 24),
+    appVersion: String(raw.appVersion || '4.0.4').slice(0, 24),
     currentScreen: String(raw.currentScreen || 'HOME').slice(0, 48),
     selectedChapterId: raw.selectedChapterId != null ? String(raw.selectedChapterId).slice(0, 24) : null,
     selectedQuestionId: raw.selectedQuestionId != null ? String(raw.selectedQuestionId).slice(0, 32) : null,
