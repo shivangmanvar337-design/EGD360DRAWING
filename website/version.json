@@ -2,36 +2,37 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.0.1",
-  "latestVersionCode": 401,
+  "latestVersionName": "4.0.2",
+  "latestVersionCode": 402,
   "minimumSupportedVersionCode": 397,
   "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.0.1 \u2014 Deterministic AI Geometry Engine, Audited 50-Question Bank, Full Interactive Sheet Renderer Parity & Developer Access Fix.",
+  "updateMessage": "EGD Drafting Studio v4.0.2 \u2014 Deterministic AI Geometry Engine, Audited 50-Question Bank, Full Interactive Sheet Renderer Parity & Developer Access Fix.",
   "releaseNotes": [
-    "Release v4.0.1 (versionCode 401) for Android APK and Website.",
+    "Release v4.0.2 (versionCode 402) for Android APK and Website.",
     "Deterministic AI geometry engine + independent 5-state validator across all 12 EGD problem families.",
     "Full 11-primitive Interactive Sheet renderer (45\u00b0 hatch, rotated ellipse, arc sweep, point, add/update/remove steps) with Android/Website parity.",
     "Audited 50-question GTU bank including verified CH1-Q5 (36 sq.km, R.F. 1:50,000) & Developer UID window.STATE fix."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.1/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.2/EGD-PRO-RELEASE.apk",
   "sha256": "",
   "publishedAt": "2026-12-04",
   "android": {
-    "latestVersionCode": 401,
-    "latestVersionName": "4.0.1",
+    "latestVersionCode": 402,
+    "latestVersionName": "4.0.2",
     "minSupportedVersionCode": 397,
     "forceUpdate": false,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.1/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.2/EGD-PRO-RELEASE.apk",
     "sha256": "",
     "releaseNotes": "Deterministic AI geometry engine, 11-primitive Interactive Sheet parity & Developer UID fix."
   },
   "website": {
-    "latestVersion": "4.0.1",
+    "latestVersion": "4.0.2",
     "buildTimestamp": "2026-12-04T13:25:00+05:30",
     "forceReload": false,
     "releaseNotes": "Deterministic AI geometry engine, 11-primitive Interactive Sheet parity & Developer UID fix."
   },
-  "versionName": "4.0.1",
-  "versionCode": 401,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.1/EGD-PRO-RELEASE.apk"
+  "versionName": "4.0.2",
+  "versionCode": 402,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.2/EGD-PRO-RELEASE.apk",
+  "buildTimestamp": "2026-12-04T16:38:00+05:30"
 }
