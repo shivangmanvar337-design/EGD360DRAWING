@@ -13398,7 +13398,7 @@ window.handleAndroidBackPress = function() {
   };
 
   // 4. CLEAN PHOTO-4 (28220.png) INTERACTIVE DRAWING SHEET FOR STEP-BY-STEP SOLUTION (Removes Photo 2 Clutter!)
-  window.openWorkspace = function(qid, startStep = 1) {
+  window.openWorkspace = function(qid, startStep) {
     if (typeof stopStepAnimation === 'function') stopStepAnimation();
     STATE.screen = 'WORKSPACE';
     STATE.selectedQuestionId = qid;
@@ -15349,6 +15349,10 @@ window.handleAndroidBackPress = function() {
   // --------------------------------------------------------------------------
   function buildStudioModelForQuestion(q) {
     const qid = String(q?.questionId || 'CH1-Q1').toUpperCase();
+    if (/^CH1-Q[1-6]$/.test(qid) && window.EGD_VERIFIED_DIAGRAMS_V400 && typeof window.EGD_VERIFIED_DIAGRAMS_V400.getModel === 'function') {
+      const scMod = window.EGD_VERIFIED_DIAGRAMS_V400.getModel(qid);
+      if (scMod) return scMod;
+    }
     if (CH1_STUDIO_CONFIGS[qid]) return CH1_STUDIO_CONFIGS[qid]();
 
     const algo = String(q?.algoType || '').toLowerCase();
@@ -16141,6 +16145,65 @@ window.handleAndroidBackPress = function() {
   function createStudioSvgEl(data, isHighlight) {
     const activeColor = '#ea580c';
     const cls = isHighlight ? 'active-step-stroke' : null;
+
+    // Point primitives are first-class geometry markers. The previous renderer
+    // silently discarded the PT() elements used throughout all EGD families.
+    if (data.type === 'point') {
+      return makeEl('circle', {
+        cx: fmt(data.x), cy: fmt(data.y), r: Math.max(1.2, Number(data.r || 2.4)),
+        fill: isHighlight ? activeColor : (data.fill || '#dc2626'),
+        stroke: data.stroke || '#ffffff', 'stroke-width': data.strokeWidth == null ? 0.55 : data.strokeWidth,
+        class: isHighlight ? 'active-step-fill' : null
+      });
+    }
+
+    // Render hatch strokes clipped mathematically to the supplied polygon.
+    // HAT() emits this primitive for sectioned solids, true-shape sections,
+    // AutoCAD metal regions and other cut surfaces. It was previously ignored.
+    if (data.type === 'hatch') {
+      const pts = Array.isArray(data.points) ? data.points.filter(p => Array.isArray(p) && p.length >= 2 && Number.isFinite(+p[0]) && Number.isFinite(+p[1])) : [];
+      if (pts.length < 3) return null;
+      const angle = Number(data.angle == null ? 45 : data.angle) * Math.PI / 180;
+      const dir = [Math.cos(angle), Math.sin(angle)];
+      const normal = [-dir[1], dir[0]];
+      const dot = (p, v) => p[0] * v[0] + p[1] * v[1];
+      const projections = pts.map(p => dot(p, normal));
+      const min = Math.min(...projections), max = Math.max(...projections);
+      const spacing = Math.max(1, Number(data.spacing || 6.5));
+      const group = makeEl('g', { 'data-geometry-layer': 'hatch' });
+      const color = isHighlight ? activeColor : (data.stroke || '#64748b');
+      const width = isHighlight ? 1.35 : Number(data.strokeWidth || 0.85);
+      const eps = 1e-7;
+      for (let offset = min + spacing * 0.5; offset < max + eps; offset += spacing) {
+        const intersections = [];
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i], b = pts[(i + 1) % pts.length];
+          const da = dot(a, normal) - offset;
+          const db = dot(b, normal) - offset;
+          if (Math.abs(da) <= eps) intersections.push(a);
+          if ((da < -eps && db > eps) || (da > eps && db < -eps)) {
+            const t = da / (da - db);
+            intersections.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+          }
+        }
+        const unique = [];
+        for (const q of intersections) {
+          if (!unique.some(v => Math.hypot(v[0] - q[0], v[1] - q[1]) < 1e-5)) unique.push(q);
+        }
+        unique.sort((a, b) => dot(a, dir) - dot(b, dir));
+        // Even/odd pairs also support concave polygon sections.
+        for (let i = 0; i + 1 < unique.length; i += 2) {
+          const a = unique[i], b = unique[i + 1];
+          if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5) continue;
+          group.appendChild(makeEl('line', {
+            x1: fmt(a[0]), y1: fmt(a[1]), x2: fmt(b[0]), y2: fmt(b[1]),
+            stroke: color, 'stroke-width': width, 'stroke-linecap': 'square'
+          }));
+        }
+      }
+      return group;
+    }
+
     if (data.type === 'line') {
       return makeEl('line', {
         x1:fmt(data.x1), y1:fmt(data.y1), x2:fmt(data.x2), y2:fmt(data.y2),
@@ -16186,14 +16249,22 @@ window.handleAndroidBackPress = function() {
       });
     }
     if (data.type === 'arc') {
-      const r = data.r || 10, a1 = (data.startAngle||0)*Math.PI/180, a2 = (data.endAngle||90)*Math.PI/180;
-      const x1 = data.cx + r*Math.cos(a1), y1 = data.cy + r*Math.sin(a1);
-      const x2 = data.cx + r*Math.cos(a2), y2 = data.cy + r*Math.sin(a2);
-      const la = Math.abs((data.endAngle||90) - (data.startAngle||0)) > 180 ? 1 : 0;
+      const r = Math.max(0.01, Number(data.r || 10));
+      const start = Number(data.startAngle == null ? 0 : data.startAngle);
+      const end = Number(data.endAngle == null ? 90 : data.endAngle);
+      const a1 = start * Math.PI / 180, a2 = end * Math.PI / 180;
+      const x1 = data.cx + r * Math.cos(a1), y1 = data.cy + r * Math.sin(a1);
+      const x2 = data.cx + r * Math.cos(a2), y2 = data.cy + r * Math.sin(a2);
+      // svgArcMath() supplies exact flags. Respect them instead of forcing every
+      // construction arc to sweep clockwise (the old behavior reversed some arcs).
+      const la = (data.largeArcFlag === 0 || data.largeArcFlag === 1)
+        ? data.largeArcFlag : (Math.abs(end - start) > 180 ? 1 : 0);
+      const sw = (data.sweepFlag === 0 || data.sweepFlag === 1) ? data.sweepFlag : 1;
       return makeEl('path', {
-        d:`M ${fmt(x1)} ${fmt(y1)} A ${fmt(r)} ${fmt(r)} 0 ${la} 1 ${fmt(x2)} ${fmt(y2)}`, fill:'none',
+        d:`M ${fmt(x1)} ${fmt(y1)} A ${fmt(r)} ${fmt(r)} 0 ${la} ${sw} ${fmt(x2)} ${fmt(y2)}`, fill:'none',
         stroke: isHighlight ? activeColor : (data.stroke || '#0284c7'),
-        'stroke-width': isHighlight ? Number(data.strokeWidth || 1) + 0.6 : (data.strokeWidth || 1), class:cls
+        'stroke-width': isHighlight ? Number(data.strokeWidth || 1) + 0.6 : (data.strokeWidth || 1),
+        'stroke-dasharray': data.strokeDasharray || null, class:cls
       });
     }
     if (data.type === 'text') {
@@ -16226,6 +16297,86 @@ window.handleAndroidBackPress = function() {
       return g;
     }
     return null;
+  }
+
+  // Expand the authored viewBox when any construction element or label would
+  // otherwise be clipped. This keeps every cumulative step visible on phones.
+  function fitStudioModelViewBox(model) {
+    if (!model || !Array.isArray(model.steps) || !model.steps.length) return model;
+    const supported = new Set(['line','circle','ellipse','rect','polyline','polygon','arc','text','dimension','point','hatch']);
+    const vb = model.viewBox || { minX:0, minY:0, width:720, height:420 };
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    let unsupported = [];
+    const add = (x,y) => {
+      x = Number(x); y = Number(y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      minX = Math.min(minX,x); minY = Math.min(minY,y); maxX = Math.max(maxX,x); maxY = Math.max(maxY,y);
+    };
+    const addText = e => {
+      const size = Number(e.size || 11);
+      const text = String(e.text || '');
+      const width = Math.max(size * 0.55, text.length * size * 0.61);
+      const x = Number(e.x || 0), y = Number(e.y || 0);
+      const anchor = e.anchor || 'start';
+      add(anchor === 'middle' ? x-width/2 : anchor === 'end' ? x-width : x, y-size*1.25);
+      add(anchor === 'middle' ? x+width/2 : anchor === 'end' ? x : x+width, y+size*0.45);
+    };
+    const addArc = e => {
+      const r = Math.max(0.01,Number(e.r || 10));
+      const start = Number(e.startAngle == null ? 0 : e.startAngle);
+      const end = Number(e.endAngle == null ? 90 : e.endAngle);
+      const sw = (e.sweepFlag === 0 || e.sweepFlag === 1) ? e.sweepFlag : 1;
+      const la = (e.largeArcFlag === 0 || e.largeArcFlag === 1) ? e.largeArcFlag : (Math.abs(end-start)>180?1:0);
+      let delta = sw === 1 ? ((end-start)%360+360)%360 : -((start-end)%360+360)%360;
+      if (la === 1 && Math.abs(delta) < 180) delta += sw === 1 ? 360 : -360;
+      if (la === 0 && Math.abs(delta) > 180) delta += sw === 1 ? -360 : 360;
+      for(let i=0;i<=48;i++){
+        const a=(start+delta*i/48)*Math.PI/180;
+        add(Number(e.cx)+r*Math.cos(a),Number(e.cy)+r*Math.sin(a));
+      }
+    };
+    for (const step of model.steps) {
+      if (!Array.isArray(step.elements)) continue;
+      for (const e of step.elements) {
+        if (!supported.has(e.type)) { unsupported.push(e.type); continue; }
+        if (e.type === 'line' || e.type === 'dimension') {
+          add(e.x1,e.y1); add(e.x2,e.y2);
+          if(e.extStart1) add(e.extStart1.x,e.extStart1.y);
+          if(e.extStart2) add(e.extStart2.x,e.extStart2.y);
+          if(e.type === 'dimension') addText({x:(e.x1+e.x2)/2,y:(e.y1+e.y2)/2-5,text:e.text,size:e.small?4.4:12,anchor:'middle'});
+        } else if (e.type === 'circle' || e.type === 'ellipse') {
+          const rx=Number(e.type==='circle'?e.r:e.rx), ry=Number(e.type==='circle'?e.r:e.ry);
+          add(Number(e.cx)-rx,Number(e.cy)-ry); add(Number(e.cx)+rx,Number(e.cy)+ry);
+        } else if (e.type === 'rect') {
+          add(e.x,e.y); add(Number(e.x)+Number(e.width),Number(e.y)+Number(e.height));
+        } else if (e.type === 'polyline' || e.type === 'polygon' || e.type === 'hatch') {
+          (e.points||[]).forEach(p=>add(p[0],p[1]));
+        } else if (e.type === 'point') {
+          const r=Number(e.r||2); add(Number(e.x)-r,Number(e.y)-r); add(Number(e.x)+r,Number(e.y)+r);
+        } else if (e.type === 'arc') {
+          addArc(e);
+        } else if (e.type === 'text') {
+          addText(e);
+        }
+      }
+    }
+    if (unsupported.length) {
+      model.renderWarnings = [...new Set(unsupported)].map(t=>`Unsupported drawing primitive: ${t}`);
+      return model;
+    }
+    if (!Number.isFinite(minX)) return model;
+    const pad = Math.max(8, Math.max(Number(vb.width)||720,Number(vb.height)||420) * 0.025);
+    let x0=Math.min(Number(vb.minX),minX-pad), y0=Math.min(Number(vb.minY),minY-pad);
+    let x1=Math.max(Number(vb.minX)+Number(vb.width),maxX+pad), y1=Math.max(Number(vb.minY)+Number(vb.height),maxY+pad);
+    // Keep the authored aspect ratio while expanding enough to include all elements.
+    const aspect=(Number(vb.width)||720)/(Number(vb.height)||420);
+    let w=x1-x0, h=y1-y0;
+    if (w/h < aspect) { const nw=h*aspect, extra=(nw-w)/2; x0-=extra; x1+=extra; }
+    else { const nh=w/aspect, extra=(nh-h)/2; y0-=extra; y1+=extra; }
+    if (x0 < vb.minX || y0 < vb.minY || x1 > vb.minX+vb.width || y1 > vb.minY+vb.height) {
+      model.viewBox={minX:Math.floor(x0*100)/100,minY:Math.floor(y0*100)/100,width:Math.ceil((x1-x0)*100)/100,height:Math.ceil((y1-y0)*100)/100};
+    }
+    return model;
   }
 
   // --------------------------------------------------------------------------
@@ -16364,12 +16515,13 @@ window.handleAndroidBackPress = function() {
       if (!grp) return;
       grp.innerHTML = '';
       for (let i = 0; i < this.currentStep; i++) {
-        const isCurrent = (i === this.currentStep - 1);
+        const isCurrent = (i === this.currentStep - 1) && (this.currentStep < total);
         const layerG = makeEl('g', { id: `step-layer-${i + 1}`, 'data-active': isCurrent ? 'true' : 'false' });
         for (const elem of this.model.steps[i].elements) {
           if (elem.isConst && !this.layers.construction) continue;
           if (elem.isLabel && !this.layers.labels) continue;
           if (elem.isDim && !this.layers.dimensions) continue;
+          if ((elem.isHatch || elem.type === 'hatch') && !this.layers.hatching) continue;
           const node = createStudioSvgEl(elem, isCurrent);
           if (node) layerG.appendChild(node);
         }
@@ -16432,12 +16584,12 @@ window.handleAndroidBackPress = function() {
     const q = (typeof getQuestionById === 'function' ? getQuestionById(qid) : null) || { questionId:qid, chapterId:1, title:qid };
     const chId = q.chapterId != null ? q.chapterId : 1;
     const chTitle = (typeof CHAPTERS !== 'undefined' && CHAPTERS.find(c => c.id == chId)?.title) || `Chapter ${chId}`;
-    const model = buildStudioModelForQuestion(q);
+    const model = fitStudioModelViewBox(buildStudioModelForQuestion(q));
 
     studio.q = q;
     studio.model = model;
     studio.totalSteps = model.steps.length;
-    studio.currentStep = Math.max(1, Math.min(studio.totalSteps, parseInt(startStep || 1, 10)));
+    studio.currentStep = (startStep != null && !isNaN(parseInt(startStep, 10))) ? Math.max(1, Math.min(studio.totalSteps, parseInt(startStep, 10))) : studio.totalSteps;
     studio.layers = { grid:true, construction:true, labels:true, dimensions:true, hatching:true };
     studio.view = { scale:1, ox:0, oy:0, dragging:false, lx:0, ly:0, pinch:0 };
 
