@@ -108,7 +108,7 @@ export function computeHealthStatus(env = {}) {
 
   return {
     status: secureAuthEnabled && folderBackendReady ? 'ok' : 'degraded',
-    version: '4.0.2',
+    version: '4.0.3',
     sparkPlanCompatible: true,
     secureAuthEnabled,
     firebaseAuthReady,
@@ -312,7 +312,7 @@ export default {
       }
       return new Response(JSON.stringify({ error: 'Not Found' }), { status: 404, headers: hdrs });
     } catch (e) {
-      return new Response(JSON.stringify({ error: e.message || 'Unauthorized' }), { status: 402, headers: hdrs });
+      return new Response(JSON.stringify({ error: e.message || 'Unauthorized' }), { status: 403, headers: hdrs });
     }
   }
 };

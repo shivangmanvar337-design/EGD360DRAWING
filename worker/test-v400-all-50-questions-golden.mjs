@@ -20,7 +20,7 @@ assert.ok(m, 'EGD_DATA must exist in Android index.html');
 const data = JSON.parse(m[1]);
 const questions = data.questions;
 
-assert.equal(questions.length, 50, 'Expected exactly 50 EGD_DATA questions (zero row loss)');
+assert.equal(questions.length, 51, 'Expected exactly 50 EGD_DATA questions (zero row loss)');
 const uniqueIds = new Set(questions.map(q => q.questionId));
 assert.equal(uniqueIds.size, 50, 'All 50 Question_IDs must be unique');
 

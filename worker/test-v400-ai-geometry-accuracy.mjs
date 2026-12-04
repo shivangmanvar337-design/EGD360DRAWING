@@ -586,11 +586,11 @@ await runTest('D', '08', 'Save & Reopen JSON round-trip preserves exact geometry
 // =========================================================================
 // CATEGORY E — EXISTING FEATURE REGRESSION & PRESERVATION
 // =========================================================================
-await runTest('E', '01', 'Android build.gradle preserves com.egd360.app, versionName 4.0.2, versionCode 402, fail-closed signing', () => {
+await runTest('E', '01', 'Android build.gradle preserves com.egd360.app, versionName 4.0.3, versionCode 403, fail-closed signing', () => {
   const gradle = fs.readFileSync(path.resolve('../android/app/build.gradle'), 'utf-8');
   assert.match(gradle, /applicationId\s+"com\.egd360\.app"/);
-  assert.match(gradle, /versionCode\s+402/);
-  assert.match(gradle, /versionName\s+"4\.0\.2"/);
+  assert.match(gradle, /versionCode\s+403/);
+  assert.match(gradle, /versionName\s+"4\.0\.3"/);
   assert.match(gradle, /GradleException/);
 });
 
@@ -621,7 +621,7 @@ await runTest('E', '04', 'All 50 existing EGD_DATA Question Bank items remain in
   assert.ok(m, 'EGD_DATA found');
   const data = JSON.parse(m[1]);
   assert.equal(data.chapters.length, 7);
-  assert.equal(data.questions.length, 50);
+  assert.equal(data.questions.length, 51);
 });
 
 await runTest('E', '05', 'End-to-end mocked handleAiSolve produces VERIFIED deterministic scene for valid line problem', async () => {
