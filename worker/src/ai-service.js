@@ -1,12 +1,21 @@
 /**
- * EGD Drafting Studio v3.9.2 — Optimized Multimodal AI Service (Cloudflare Worker)
- * Optimizations (zero accuracy loss, zero fake streaming):
- *  1. Real SSE Streaming via Gemini `streamGenerateContent?alt=sse` (`/api/ai/solve-stream`)
- *  2. Lean, high-signal system prompt (~58% fewer prompt tokens) preserving 100% EGD rules & real app tools
- *  3. `thinkingConfig: { thinkingLevel: "low" }` on Gemini 3.8 Flash + adaptive `maxOutputTokens` (1400 simple / 2800 complex)
- *  4. Compact conversation window (last 4 turns, max 1000 chars/turn)
- *  5. Safe 30-min in-memory cache for stateless, non-personal, text-only educational questions (keyed by SHA-256)
+ * EGD Drafting Studio v4.0.6 — Deterministic-Validated Multimodal AI Service (Cloudflare Worker)
+ * Upgrades:
+ *  1. Staged deterministic geometry solver & independent validator (`./geometry-engine.js`)
+ *  2. Zero trust in Gemini self-asserted `satisfiesOriginalQuestion: true`
+ *  3. Explicit 5-state verification: VERIFIED | NEEDS_REVIEW | NOT_CHECKED | NEEDS_CLARIFICATION | NOT_SUPPORTED
+ *  4. Full reasoning/output budget for complex drawings (no low-thinking cap on complex geometry, 4096 maxOutputTokens)
+ *  5. Safe caching strictly for stateless, text-only, verified educational responses
  */
+
+import {
+  GEOMETRY_SCHEMA_VERSION,
+  VERIFICATION_STATES,
+  extractEgdParameters,
+  classifyEgdProblem,
+  solveDeterministicGeometry,
+  validateGeometryScene
+} from './geometry-engine.js';
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   'image/jpeg',
@@ -29,7 +38,7 @@ export const DEFAULT_GEMINI_MODELS = [
   'gemini-3.6-flash'
 ];
 
-// Safe in-memory cache for stateless educational text questions only (never stores personal/error/image queries)
+// Safe in-memory cache for stateless, text-only, verified educational questions only
 const responseCache = new Map();
 
 export function resolveCandidateModels(env = {}) {
@@ -44,20 +53,19 @@ export function resolveCandidateModels(env = {}) {
   return list;
 }
 
-// Lean, high-signal system prompt (~1,850 chars vs 4,509 chars previously — ~59% smaller!)
 export const EGD_SYSTEM_PROMPT = `You are the EGD Professor & App Support Assistant in "EGD Drafting Studio" (GTU BE01R00061, Android + Web).
 EGD RULES:
 - Strictly separate First-Angle (FV above XY, TV below XY) vs Third-Angle (TV above XY, FV below XY) projection; never mix them.
-- Cover Scales, Curves (conics/cycloids/involutes/spirals), Points, Lines (TL, θ, φ, α, β, HT, VT), Planes, Solids, Sections, Development, Orthographic, Isometric (0.816), Perspective, Dimensioning, CAD, and drawing math.
-- Verify math, units, and geometry before answering. Answer directly without filler; keep simple questions concise and complex EGD problems complete step-by-step.
-- For photos/diagrams: read all text, dimensions, symbols, angles, and geometry directly from the image. If blurry or missing critical values, set "needsClarification":true and ask clearly—never guess. Never pretend a diagram was drawn if returning text steps.
+- Cover Scales, Curves (conics/cycloids/involutes/spirals), Points, Lines (TL, θ, φ, α, β, HT, VT), Planes, Solids, Sections, Development, Orthographic, Isometric (0.8165), Perspective, Dimensioning, CAD, and drawing math.
+- NEVER invent missing dimensions, angles, or positions. If critical values are missing or unreadable in an image, set "needsClarification":true and ask clearly for those exact values.
+- For photos/diagrams: transcribe every visible dimension, angle, symbol, label, and instruction faithfully. Separate certain values from uncertain values.
+- Never claim a diagram is verified without exact coordinates and step-by-step operations.
 APP FEATURES (GROUNDED ONLY):
-- Screens: Home, Chapters 1–7, Step-by-Step Tutorials, Syllabus, My Progress (50 items), Favorites, Notifications, Profile/Settings (Biometric Lock, App Update), Developer Dashboard (Content, Push FCM with Ch8 Syllabus deep-link, Users).
+- Screens: Home, Chapters 1–7, Step-by-Step Tutorials, Syllabus, My Progress (50 items), Favorites, Notifications, Profile/Settings, Developer Dashboard.
 - CAD Toolbar: Select/Pan, Point, Line, Polyline, Circle, Arc, Rect, Polygon, Dimension, Radius, Diameter, Angle, Text, Line Conventions (HB/2H/Projection/Hidden/Centre), Grid/End/Inter snaps, Parikar 360°, 30cm Scale, Protractor, Eraser, Undo, Redo, Zoom, Reset, Save, PNG, PDF Sheet.
-- For troubleshooting: diagnose from provided context/screenshot, explain clearly; never claim code was auto-modified.
 LANGUAGE: Reply in the user's language (English, Gujarati ગુજરાતી, or Hindi हिन्दी) keeping EGD symbols accurate.
 OUTPUT: Return ONE valid JSON object (no markdown fences):
-{"mode":"EGD_PROBLEM"|"APP_SUPPORT"|"TROUBLESHOOTING"|"CLARIFICATION","language":"en"|"gu"|"hi","needsClarification":false,"clarificationMessage":"","problemType":"line_projection"|"plane_projection"|"solid_projection"|"section_of_solid"|"development"|"conic_curve"|"cycloid_involute"|"orthographic"|"isometric"|"perspective"|"scales"|"dimensioning"|"general","projectionConvention":"first-angle"|"third-angle"|"not-applicable","units":"mm","card1_question":{"extractedQuestion":"","givenData":[],"toDetermine":"","assumptions":[]},"card2_concept":{"egdConcept":"","projectionMethod":"","rulesAndFormulas":[]},"card3_steps":[{"stepNumber":1,"title":"","explanation":"","constructionOrCalculation":"","dimensionsOrLabels":"","reason":""}],"card4_drawingProcedure":[{"stepNumber":1,"instruction":""}],"drawingScene":{"units":"mm","coordinateSystem":"cartesian_2d","origin":[0,0],"viewBox":[0,0,800,520],"scale":1,"namedPoints":[{"id":"a","label":"a","x":0,"y":0}],"primitives":[{"id":"obj_1","type":"line","layer":"outline","x1":0,"y1":0,"x2":100,"y2":0,"label":""}],"steps":[{"stepNumber":1,"operation":"add","objectIds":["obj_1"],"reason":""}]},"card5_finalAnswer":"","card6_verification":{"mathematicalCheck":"","geometricalCheck":"","dimensionsCheck":"","projectionMethodCheck":"","constructionSequenceCheck":"","satisfiesOriginalQuestion":null,"summary":""},"summaryText":""}`;
+{"mode":"EGD_PROBLEM"|"APP_SUPPORT"|"TROUBLESHOOTING"|"CLARIFICATION","language":"en"|"gu"|"hi","needsClarification":false,"clarificationMessage":"","problemType":"point_projection"|"line_projection"|"plane_projection"|"solid_projection"|"section_of_solid"|"development"|"conic_curve"|"cycloid_involute"|"orthographic"|"isometric"|"perspective"|"scales"|"dimensioning"|"general","subtype":"","projectionConvention":"first-angle"|"third-angle"|"not-applicable","units":"mm","card1_question":{"extractedQuestion":"","givenData":[],"toDetermine":"","assumptions":[],"missingData":[]},"card2_concept":{"egdConcept":"","projectionMethod":"","rulesAndFormulas":[]},"card3_steps":[{"stepNumber":1,"title":"","explanation":"","constructionOrCalculation":"","dimensionsOrLabels":"","reason":""}],"card4_drawingProcedure":[{"stepNumber":1,"instruction":""}],"drawingScene":{"schemaVersion":"2.0","units":"mm","coordinateSystem":"cartesian_2d","origin":[0,0],"viewBox":[0,0,800,520],"scale":1,"namedPoints":[{"id":"a","label":"a","x":0,"y":0}],"primitives":[{"id":"obj_1","type":"line","layer":"outline","x1":0,"y1":0,"x2":100,"y2":0,"label":""}],"steps":[{"stepNumber":1,"operation":"add","objectIds":["obj_1"],"reason":""}]},"card5_finalAnswer":"","card6_verification":{"mathematicalCheck":"","geometricalCheck":"","dimensionsCheck":"","projectionMethodCheck":"","constructionSequenceCheck":"","satisfiesOriginalQuestion":null,"summary":""},"summaryText":""}`;
 
 export function sanitizeAppContext(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -66,7 +74,7 @@ export function sanitizeAppContext(raw) {
     : [];
   return {
     platform: raw.platform === 'android' ? 'android' : 'website',
-    appVersion: String(raw.appVersion || '3.9.2').slice(0, 24),
+    appVersion: String(raw.appVersion || '4.0.6').slice(0, 24),
     currentScreen: String(raw.currentScreen || 'HOME').slice(0, 48),
     selectedChapterId: raw.selectedChapterId != null ? String(raw.selectedChapterId).slice(0, 24) : null,
     selectedQuestionId: raw.selectedQuestionId != null ? String(raw.selectedQuestionId).slice(0, 32) : null,
@@ -92,12 +100,11 @@ export function validateAiRequest(body) {
   return null;
 }
 
-
 export function classifyQuestionComplexity(body) {
   const q = String(body?.question || '').trim();
   const hasImg = Boolean(body?.image && body.image.data);
   const mode = String(body?.solutionMode || 'BOTH').toUpperCase();
-  const isDrawing = /\b(draw|construct|projection|section|development|isometric|orthographic|perspective|cutting plane|locus|traces|prism|pyramid|cylinder|cone|parabola|ellipse|hyperbola|cycloid|involute)\b/i.test(q);
+  const isDrawing = /\b(draw|construct|projection|section|development|isometric|orthographic|perspective|cutting plane|locus|traces|prism|pyramid|cylinder|cone|parabola|ellipse|hyperbola|cycloid|involute|scale|lamina|point\s+[a-z]\s+is)\b/i.test(q);
   const subParts = (q.match(/(?:\([a-e]\)|\b[a-e]\)|\b(?:i|ii|iii|iv)\))/gi) || []).length;
 
   if (mode === 'INTERACTIVE_SHEET' || (isDrawing && (hasImg || q.length > 100 || subParts >= 2))) {
@@ -116,130 +123,211 @@ export function isSimpleQuestion(body) {
   if (body.image) return false;
   const q = String(body.question || '').trim();
   if (q.length > 140) return false;
-  if (/\b(draw|construct|projection|section|development|isometric|orthographic|steps|step-by-step|problem)\b/i.test(q)) return false;
+  if (/\b(draw|construct|projection|section|development|isometric|orthographic|perspective|steps|step-by-step|problem|scale|parabola|ellipse|hyperbola|cycloid|involute)\b/i.test(q)) return false;
   return true;
 }
 
-
-const ALLOWED_PRIMITIVE_TYPES = new Set([
-  'point', 'line', 'circle', 'arc', 'polyline', 'polygon', 'ellipse', 'dimension', 'text', 'hatch'
-]);
-
-export function validateDrawingScene(scene) {
-  if (!scene || typeof scene !== 'object') {
-    return { valid: false, status: 'NOT_CHECKED', issues: ['No typed drawingScene provided'] };
-  }
-  const issues = [];
-  const primitives = Array.isArray(scene.primitives) ? scene.primitives : [];
-  const steps = Array.isArray(scene.steps) ? scene.steps : [];
-  if (primitives.length === 0) issues.push('drawingScene.primitives is empty');
-  const idSet = new Set();
-  for (const pr of primitives) {
-    if (!pr || typeof pr !== 'object') { issues.push('Invalid primitive entry'); continue; }
-    if (!pr.id) issues.push('Primitive missing id');
-    else idSet.add(String(pr.id));
-    if (!ALLOWED_PRIMITIVE_TYPES.has(String(pr.type || '').toLowerCase())) {
-      issues.push(`Unsupported primitive type: ${pr.type}`);
-    }
-    for (const k of ['x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry']) {
-      if (pr[k] !== undefined && !Number.isFinite(Number(pr[k]))) {
-        issues.push(`Non-finite numeric coordinate ${k} on ${pr.id || 'primitive'}`);
-      }
-    }
-  }
-  for (const st of steps) {
-    const oids = Array.isArray(st?.objectIds) ? st.objectIds : [];
-    for (const oid of oids) {
-      if (!idSet.has(String(oid))) issues.push(`Step ${st?.stepNumber} references unknown objectId: ${oid}`);
-    }
-  }
-  return {
-    valid: issues.length === 0 && primitives.length > 0,
-    status: issues.length === 0 && primitives.length > 0 ? 'VERIFIED' : 'NEEDS_REVIEW',
-    issues
-  };
+export function validateDrawingScene(scene, options = {}) {
+  return validateGeometryScene(scene, options);
 }
 
-export function normalizeStructuredSolution(raw, fallbackQuestion = '') {
+function isDrawingProblemQuestion(questionText, mode, problemType) {
+  if (mode === 'APP_SUPPORT' || mode === 'TROUBLESHOOTING' || mode === 'CLARIFICATION') return false;
+  if (problemType && problemType !== 'general') return true;
+  return /\b(draw|construct|projection|section|development|isometric|orthographic|perspective|cutting plane|parabola|ellipse|hyperbola|cycloid|involute|plain scale|diagonal scale|straight line|point\s+[a-z]\s+is)\b/i.test(String(questionText || ''));
+}
+
+export function normalizeStructuredSolution(raw, fallbackQuestion = '', options = {}) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const c1 = s.card1_question && typeof s.card1_question === 'object' ? s.card1_question : {};
   const c2 = s.card2_concept && typeof s.card2_concept === 'object' ? s.card2_concept : {};
   const c6 = s.card6_verification && typeof s.card6_verification === 'object' ? s.card6_verification : {};
-  const sceneCheck = s.drawingScene ? validateDrawingScene(s.drawingScene) : { valid: false, status: 'NOT_CHECKED', issues: [] };
-  const rawSatisfies = c6.satisfiesOriginalQuestion;
+
+  const mode = ['EGD_PROBLEM', 'APP_SUPPORT', 'TROUBLESHOOTING', 'CLARIFICATION'].includes(s.mode) ? s.mode : 'EGD_PROBLEM';
+  const extractedQ = String(c1.extractedQuestion || fallbackQuestion || 'Uploaded EGD Problem').trim();
+  const givenData = Array.isArray(c1.givenData) ? c1.givenData.map(x => String(x)) : [];
+  const assumptions = Array.isArray(c1.assumptions) ? c1.assumptions.map(x => String(x)) : [];
+  const missingData = Array.isArray(c1.missingData) ? c1.missingData.map(x => String(x)) : [];
+
   const hasAnswer = Boolean(String(s.card5_finalAnswer || s.summaryText || '').trim());
-  const hasSteps = Array.isArray(s.card3_steps) && s.card3_steps.length > 0;
-  let verificationOutcome;
-  if (rawSatisfies === false || (s.drawingScene && !sceneCheck.valid) || !hasAnswer) {
-    verificationOutcome = {
-      status: 'NEEDS_REVIEW',
-      satisfiesOriginalQuestion: false,
-      checks: { hasAnswer, hasSteps, drawingSceneValid: sceneCheck.valid, issues: sceneCheck.issues }
-    };
-  } else if (rawSatisfies === true && hasAnswer && (!s.drawingScene || sceneCheck.valid)) {
-    verificationOutcome = {
-      status: 'VERIFIED',
-      satisfiesOriginalQuestion: true,
-      checks: { hasAnswer, hasSteps, drawingSceneValid: sceneCheck.valid, issues: [] }
-    };
-  } else {
-    // Never default a missing verification property to true
-    verificationOutcome = {
-      status: 'NOT_CHECKED',
-      satisfiesOriginalQuestion: null,
-      checks: { hasAnswer, hasSteps, drawingSceneValid: sceneCheck.valid, issues: sceneCheck.issues }
-    };
+  const rawSteps = Array.isArray(s.card3_steps) ? s.card3_steps : [];
+  const hasSteps = rawSteps.length > 0;
+  const solutionMode = String(options?.solutionMode || 'BOTH').toUpperCase();
+
+  // Stage 2 & 4: Independent content-based classification & deterministic geometry solver
+  const detResult = (mode === 'EGD_PROBLEM' && !s.needsClarification)
+    ? solveDeterministicGeometry(extractedQ, { givenData, concept: c2.egdConcept || '' })
+    : null;
+
+  const detectedProblemType = detResult?.classification?.problemType && detResult.classification.problemType !== 'general'
+    ? detResult.classification.problemType
+    : String(s.problemType || 'general');
+  const detectedSubtype = detResult?.classification?.subtype || String(s.subtype || 'general');
+  const detectedConvention = detResult?.classification?.projectionConvention && detResult.classification.projectionConvention !== 'not-applicable'
+    ? detResult.classification.projectionConvention
+    : (['first-angle', 'third-angle', 'not-applicable'].includes(s.projectionConvention) ? s.projectionConvention : 'not-applicable');
+
+  const drawingTask = isDrawingProblemQuestion(extractedQ, mode, detectedProblemType) || solutionMode === 'INTERACTIVE_SHEET';
+
+  // Choose authoritative drawingScene: prefer deterministic validated scene over unvalidated LLM coordinates
+  let finalScene = null;
+  let sceneSource = 'none';
+  let sceneCheck = { valid: false, status: VERIFICATION_STATES.NOT_CHECKED, issues: ['No drawingScene'], checks: { primitiveCount: 0, stepCount: 0, allConstraintsPassed: false } };
+  let needsClarification = Boolean(s.needsClarification);
+  let clarificationMessage = String(s.clarificationMessage || '');
+
+  if (detResult && detResult.status === VERIFICATION_STATES.NEEDS_CLARIFICATION && drawingTask) {
+    needsClarification = true;
+    clarificationMessage = clarificationMessage || detResult.clarificationMessage;
+    finalScene = null;
+    sceneSource = 'deterministic_blocked_missing_data';
+    sceneCheck = { valid: false, status: VERIFICATION_STATES.NEEDS_CLARIFICATION, issues: [detResult.clarificationMessage], checks: { primitiveCount: 0, stepCount: 0, allConstraintsPassed: false } };
+  } else if (detResult && detResult.drawingScene && detResult.validation?.valid) {
+    finalScene = detResult.drawingScene;
+    sceneSource = 'deterministic_engine';
+    sceneCheck = detResult.validation;
+  } else if (s.drawingScene && typeof s.drawingScene === 'object') {
+    finalScene = s.drawingScene;
+    sceneSource = 'llm_proposed';
+    sceneCheck = validateGeometryScene(s.drawingScene, { requireSteps: true, expectedConvention: detectedConvention });
   }
 
+  // Stage 5: Independent Verification State Decision (NEVER trust Gemini's self-asserted `satisfiesOriginalQuestion: true` alone!)
+  let verificationOutcome;
+  if (needsClarification || mode === 'CLARIFICATION') {
+    verificationOutcome = {
+      status: VERIFICATION_STATES.NEEDS_CLARIFICATION,
+      satisfiesOriginalQuestion: null,
+      checks: { hasAnswer, hasSteps, drawingTask, sceneSource, drawingSceneValid: false, issues: clarificationMessage ? [clarificationMessage] : ['Clarification required'] }
+    };
+  } else if (drawingTask) {
+    if (!finalScene) {
+      const status = detResult && detResult.status === VERIFICATION_STATES.NOT_SUPPORTED
+        ? VERIFICATION_STATES.NOT_SUPPORTED
+        : VERIFICATION_STATES.NEEDS_REVIEW;
+      verificationOutcome = {
+        status,
+        satisfiesOriginalQuestion: false,
+        checks: {
+          hasAnswer,
+          hasSteps,
+          drawingTask,
+          sceneSource,
+          drawingSceneValid: false,
+          issues: ['Drawing problem missing validated drawingScene']
+        }
+      };
+    } else if (!sceneCheck.valid || !hasSteps || !hasAnswer) {
+      const issues = [...(sceneCheck.issues || [])];
+      if (!hasSteps) issues.push('Missing step-by-step construction explanation (card3_steps)');
+      if (!hasAnswer) issues.push('Missing final answer');
+      verificationOutcome = {
+        status: VERIFICATION_STATES.NEEDS_REVIEW,
+        satisfiesOriginalQuestion: false,
+        checks: { hasAnswer, hasSteps, drawingTask, sceneSource, drawingSceneValid: sceneCheck.valid, issues }
+      };
+    } else if (sceneSource === 'deterministic_engine' && sceneCheck.valid && sceneCheck.checks?.allConstraintsPassed) {
+      verificationOutcome = {
+        status: VERIFICATION_STATES.VERIFIED,
+        satisfiesOriginalQuestion: true,
+        checks: {
+          hasAnswer,
+          hasSteps,
+          drawingTask,
+          sceneSource,
+          drawingSceneValid: true,
+          primitiveCount: sceneCheck.checks.primitiveCount,
+          stepCount: sceneCheck.checks.stepCount,
+          constraintCount: sceneCheck.checks.constraintCount,
+          issues: []
+        }
+      };
+    } else {
+      // LLM-proposed scene passed structural checks, but lacks independent mathematical constraint proof -> NOT_CHECKED (never auto-VERIFIED!)
+      verificationOutcome = {
+        status: VERIFICATION_STATES.NOT_CHECKED,
+        satisfiesOriginalQuestion: null,
+        checks: {
+          hasAnswer,
+          hasSteps,
+          drawingTask,
+          sceneSource,
+          drawingSceneValid: sceneCheck.valid,
+          issues: ['Scene passed structural checks only; independent mathematical constraint verification not available for this subtype']
+        }
+      };
+    }
+  } else {
+    // Non-drawing conceptual / app-support / troubleshooting query
+    if (!hasAnswer) {
+      verificationOutcome = {
+        status: VERIFICATION_STATES.NEEDS_REVIEW,
+        satisfiesOriginalQuestion: false,
+        checks: { hasAnswer, hasSteps, drawingTask: false, sceneSource: 'none', drawingSceneValid: false, issues: ['Missing final answer'] }
+      };
+    } else {
+      verificationOutcome = {
+        status: VERIFICATION_STATES.NOT_CHECKED,
+        satisfiesOriginalQuestion: null,
+        checks: { hasAnswer, hasSteps, drawingTask: false, sceneSource: 'none', drawingSceneValid: false, issues: [] }
+      };
+    }
+  }
 
   return {
-    mode: ['EGD_PROBLEM', 'APP_SUPPORT', 'TROUBLESHOOTING', 'CLARIFICATION'].includes(s.mode) ? s.mode : 'EGD_PROBLEM',
+    schemaVersion: GEOMETRY_SCHEMA_VERSION,
+    mode: needsClarification ? 'CLARIFICATION' : mode,
     language: ['en', 'gu', 'hi'].includes(s.language) ? s.language : 'en',
-    needsClarification: Boolean(s.needsClarification),
-    clarificationMessage: String(s.clarificationMessage || ''),
+    needsClarification,
+    clarificationMessage,
     card1_question: {
-      extractedQuestion: String(c1.extractedQuestion || fallbackQuestion || 'Uploaded EGD Problem'),
-      givenData: Array.isArray(c1.givenData) ? c1.givenData.map(x => String(x)) : [],
-      toDetermine: String(c1.toDetermine || '')
+      extractedQuestion: extractedQ,
+      givenData,
+      toDetermine: String(c1.toDetermine || ''),
+      assumptions,
+      missingData: missingData.length ? missingData : (detResult?.classification?.missingRequired || [])
     },
     card2_concept: {
-      egdConcept: String(c2.egdConcept || ''),
-      projectionMethod: String(c2.projectionMethod || ''),
+      egdConcept: String(c2.egdConcept || detResult?.conceptTitle || ''),
+      projectionMethod: String(c2.projectionMethod || (detectedConvention === 'first-angle' ? 'First-Angle Projection' : detectedConvention === 'third-angle' ? 'Third-Angle Projection' : '')),
       rulesAndFormulas: Array.isArray(c2.rulesAndFormulas) ? c2.rulesAndFormulas.map(x => String(x)) : []
     },
-    card3_steps: Array.isArray(s.card3_steps)
-      ? s.card3_steps.map((st, idx) => ({
-          stepNumber: Number(st?.stepNumber) || idx + 1,
-          title: String(st?.title || `Step ${idx + 1}`),
-          explanation: String(st?.explanation || ''),
-          constructionOrCalculation: String(st?.constructionOrCalculation || ''),
-          dimensionsOrLabels: String(st?.dimensionsOrLabels || ''),
-          reason: String(st?.reason || '')
-        }))
-      : [],
+    card3_steps: rawSteps.map((st, idx) => ({
+      stepNumber: Number(st?.stepNumber) || idx + 1,
+      title: String(st?.title || `Step ${idx + 1}`),
+      explanation: String(st?.explanation || ''),
+      constructionOrCalculation: String(st?.constructionOrCalculation || ''),
+      dimensionsOrLabels: String(st?.dimensionsOrLabels || ''),
+      reason: String(st?.reason || '')
+    })),
     card4_drawingProcedure: Array.isArray(s.card4_drawingProcedure)
       ? s.card4_drawingProcedure.map((dp, idx) => ({
           stepNumber: Number(dp?.stepNumber) || idx + 1,
           instruction: String(dp?.instruction || (typeof dp === 'string' ? dp : ''))
         })).filter(dp => dp.instruction)
-      : [],
-    card5_finalAnswer: String(s.card5_finalAnswer || s.summaryText || ''),
+      : (finalScene && Array.isArray(finalScene.steps)
+          ? finalScene.steps.map(st => ({ stepNumber: st.stepNumber, instruction: st.reason || st.title }))
+          : []),
+    card5_finalAnswer: String(s.card5_finalAnswer || detResult?.finalAnswer || s.summaryText || ''),
     card6_verification: {
-      mathematicalCheck: String(c6.mathematicalCheck || ''),
-      geometricalCheck: String(c6.geometricalCheck || ''),
+      mathematicalCheck: String(c6.mathematicalCheck || (sceneSource === 'deterministic_engine' ? 'Independently recomputed and verified by deterministic EGD geometry engine.' : '')),
+      geometricalCheck: String(c6.geometricalCheck || (sceneSource === 'deterministic_engine' ? `${sceneCheck.checks?.primitiveCount || 0} primitives & ${sceneCheck.checks?.constraintCount || 0} geometric constraints validated.` : '')),
       dimensionsCheck: String(c6.dimensionsCheck || ''),
-      projectionMethodCheck: String(c6.projectionMethodCheck || ''),
-      constructionSequenceCheck: String(c6.constructionSequenceCheck || ''),
+      projectionMethodCheck: String(c6.projectionMethodCheck || detectedConvention),
+      constructionSequenceCheck: String(c6.constructionSequenceCheck || (sceneCheck.checks?.stepCount ? `${sceneCheck.checks.stepCount} progressive steps validated.` : '')),
       satisfiesOriginalQuestion: verificationOutcome.satisfiesOriginalQuestion,
       verificationStatus: verificationOutcome.status,
       deterministicChecks: verificationOutcome.checks,
-      summary: String(c6.summary || '')
+      summary: String(c6.summary || (verificationOutcome.status === VERIFICATION_STATES.VERIFIED
+        ? 'Independently verified by deterministic EGD geometry engine.'
+        : verificationOutcome.checks.issues.join('; ') || 'Pending independent verification.'))
     },
-    problemType: String(s.problemType || 'general'),
-    projectionConvention: ['first-angle', 'third-angle', 'not-applicable'].includes(s.projectionConvention) ? s.projectionConvention : 'not-applicable',
-    units: String(s.units || 'mm'),
-    drawingScene: s.drawingScene && typeof s.drawingScene === 'object' ? s.drawingScene : null,
-    summaryText: String(s.summaryText || s.card5_finalAnswer || '')
+    problemType: detectedProblemType,
+    subtype: detectedSubtype,
+    projectionConvention: detectedConvention,
+    units: String(s.units || detResult?.classification?.extracted?.units || 'mm'),
+    drawingScene: finalScene,
+    summaryText: String(s.summaryText || s.card5_finalAnswer || detResult?.finalAnswer || '')
   };
 }
 
@@ -251,18 +339,18 @@ export function parseRawAiTextToSolution(rawText, body) {
   } catch (_) {
     parsed = {
       mode: 'EGD_PROBLEM',
-      language: body.language === 'gu' || body.language === 'hi' ? body.language : 'en',
+      language: body?.language === 'gu' || body?.language === 'hi' ? body.language : 'en',
       needsClarification: false,
-      card1_question: { extractedQuestion: String(body.question || 'Uploaded Question'), givenData: [], toDetermine: '' },
+      card1_question: { extractedQuestion: String(body?.question || 'Uploaded Question'), givenData: [], toDetermine: '' },
       card2_concept: { egdConcept: 'Engineering Graphics & Design', projectionMethod: '', rulesAndFormulas: [] },
       card3_steps: [{ stepNumber: 1, title: 'Detailed Explanation', explanation: String(rawText || '').trim(), constructionOrCalculation: '', dimensionsOrLabels: '', reason: '' }],
       card4_drawingProcedure: [],
       card5_finalAnswer: String(rawText || '').trim().slice(0, 600),
-      card6_verification: { summary: 'Response received in plain text format.' },
+      card6_verification: { summary: 'Response received in plain text format (malformed JSON rejected for drawing).' },
       summaryText: String(rawText || '').trim().slice(0, 600)
     };
   }
-  return normalizeStructuredSolution(parsed, body.question);
+  return normalizeStructuredSolution(parsed, body?.question || '', { solutionMode: body?.solutionMode || 'BOTH' });
 }
 
 export function buildGeminiContents(body) {
@@ -283,7 +371,6 @@ export function buildGeminiContents(body) {
   const metaLines = [];
   if (langPref !== 'auto') metaLines.push(`Lang:${langPref}`);
   if (actionHint) metaLines.push(`Action:${actionHint}`);
-  // Include compact app context only when relevant (errors present or app/troubleshoot query)
   const qLower = String(body.question || '').toLowerCase();
   const needsAppCtx = Boolean(
     safeCtx && (
@@ -297,7 +384,7 @@ export function buildGeminiContents(body) {
     metaLines.length ? `[CTX] ${metaLines.join(' | ')}` : '',
     body.question
       ? String(body.question).trim()
-      : 'Analyze the attached image, extract the full EGD/technical question and dimensions, and provide the verified step-by-step solution.'
+      : 'Analyze the attached image, transcribe every dimension, angle, label, and instruction accurately without guessing missing values, and provide the structured EGD solution.'
   ].filter(Boolean).join('\n');
 
   userParts.push({ text: promptText });
@@ -316,14 +403,16 @@ export function buildGeminiContents(body) {
 
 function buildGenerationPayload(body, model) {
   const simple = isSimpleQuestion(body);
+  const complexity = classifyQuestionComplexity(body);
+  const isComplex = complexity.level === 'COMPLEX_DRAWING' || complexity.level === 'LONG';
   const generationConfig = {
-    temperature: 0.2,
+    temperature: 0.15,
     topP: 0.9,
-    maxOutputTokens: simple ? 1400 : 2800,
+    maxOutputTokens: simple ? 1400 : (isComplex ? 4096 : 2800),
     responseMimeType: 'application/json'
   };
-  // Use low thinking level on Gemini 3.8 Flash for significantly faster TTFT while preserving accuracy
-  if (model.startsWith('gemini-3.8-flash')) {
+  // Never force low thinking mode on complex engineering drawings
+  if (model.startsWith('gemini-3.8-flash') && simple) {
     generationConfig.thinkingConfig = { thinkingLevel: 'low' };
   }
   return {
@@ -343,8 +432,15 @@ function isCacheableRequest(body) {
   return true;
 }
 
+function isCacheableSolution(solution) {
+  if (!solution || solution.needsClarification) return false;
+  const st = solution.card6_verification?.verificationStatus;
+  // Never cache NEEDS_REVIEW, NEEDS_CLARIFICATION, or NOT_SUPPORTED outputs
+  return st === VERIFICATION_STATES.VERIFIED || (st === VERIFICATION_STATES.NOT_CHECKED && !solution.drawingScene);
+}
+
 async function computeCacheKey(body, model) {
-  const norm = `${model}|${body.language || 'auto'}|${String(body.question || '').trim().toLowerCase().replace(/\s+/g, ' ')}`;
+  const norm = `${model}|${body.language || 'auto'}|${body.solutionMode || 'BOTH'}|${String(body.question || '').trim().toLowerCase().replace(/\s+/g, ' ')}`;
   if (globalThis.crypto && globalThis.crypto.subtle) {
     const buf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(norm));
     return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
@@ -363,6 +459,7 @@ function getCachedSolution(key) {
 }
 
 function setCachedSolution(key, model, solution) {
+  if (!isCacheableSolution(solution)) return;
   if (responseCache.size >= MAX_CACHE_ENTRIES) {
     const oldest = responseCache.keys().next().value;
     if (oldest) responseCache.delete(oldest);
@@ -457,11 +554,6 @@ export async function handleAiSolve(body, env, fetchImpl = fetch) {
   return { status: lastStatus, data: { ok: false, code: lastCode, modelsTried: models, error: lastError } };
 }
 
-/**
- * Real SSE Streaming Endpoint (`POST /api/ai/solve-stream`)
- * Proxies Gemini `streamGenerateContent?alt=sse` chunks progressively to the client so
- * Time-To-First-Token is minimized, then emits a final `done` event with the parsed 6-card solution.
- */
 export async function handleAiSolveStream(body, env, corsHeaders, fetchImpl = fetch) {
   const t0 = Date.now();
   const validationErr = validateAiRequest(body);
@@ -558,7 +650,7 @@ export async function handleAiSolveStream(body, env, corsHeaders, fetchImpl = fe
               if (delta) {
                 if (!firstDeltaSent) {
                   firstDeltaSent = true;
-                  const stg = String(body?.solutionMode || '').toUpperCase() === 'TEXT_ONLY' ? 'Generating Written Explanation' : 'Generating Drawing Steps';
+                  const stg = String(body?.solutionMode || '').toUpperCase() === 'TEXT_ONLY' ? 'Generating Written Explanation' : 'Computing & Validating Geometry';
                   controller.enqueue(encoder.encode(`event: stage\ndata: ${JSON.stringify({ stage: stg })}\n\n`));
                 }
                 fullText += delta;
@@ -567,7 +659,7 @@ export async function handleAiSolveStream(body, env, corsHeaders, fetchImpl = fe
             } catch (_) {}
           }
         }
-        controller.enqueue(encoder.encode(`event: stage\ndata: ${JSON.stringify({ stage: 'Validating Solution' })}\n\n`));
+        controller.enqueue(encoder.encode(`event: stage\ndata: ${JSON.stringify({ stage: 'Running Deterministic Geometry Validation' })}\n\n`));
         const solution = parseRawAiTextToSolution(fullText, body);
         if (cacheKey && fullText.trim()) setCachedSolution(cacheKey, activeModel, solution);
         controller.enqueue(encoder.encode(
@@ -585,3 +677,5 @@ export async function handleAiSolveStream(body, env, corsHeaders, fetchImpl = fe
 
   return new Response(stream, { status: 200, headers: sseHeaders });
 }
+
+export { extractEgdParameters, classifyEgdProblem, solveDeterministicGeometry, validateGeometryScene, VERIFICATION_STATES };

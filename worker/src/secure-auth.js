@@ -437,14 +437,14 @@ async function verifyRecaptchaToken(env, token, remoteIp, now = Date.now()) {
   if (env && typeof env.__testVerifyCaptcha === 'function') {
     verifyResult = await env.__testVerifyCaptcha(cleanTok, remoteIp);
   } else {
-    const secret = env.RECAPTCHA_SECRET_KEY;
+    const secret = String(env.RECAPTCHA_SECRET_KEY || '').trim();
     if (!secret) {
       return { valid: false, reason: 'Server CAPTCHA secret key is not configured.' };
     }
     const form = new URLSearchParams();
     form.set('secret', secret);
     form.set('response', cleanTok);
-    if (remoteIp && remoteIp !== 'unknown') form.set('remoteip', remoteIp);
+    // Omit optional remoteip to avoid Cloudflare IPv6/proxy mismatch in siteverify
     const res = await fetch('https://www.google.com/recaptcha/api/siteverify', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
