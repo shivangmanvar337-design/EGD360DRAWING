@@ -1116,7 +1116,6 @@ body.android-native-webview .main-container {
   @media (max-width:640px) { .egdw-q-grid { grid-template-columns:1fr; } }
 </style>
 
-  <script src="https://www.google.com/recaptcha/api.js?onload=onEgdRecaptchaLoad&render=explicit" async defer></script>
 
 <style id="egdSecureAuthStyles">
 .top-header, .breadcrumb-bar, .mob-bottom-nav, .legacy-header, .legacy-nav { display: none !important; }
@@ -18246,7 +18245,7 @@ window.handleAndroidBackPress = function() {
 (function initSecure3StepAuth() {
   const AUTH_API_BASE = window.EGD_AUTH_API_BASE || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
   // Replace with your Google reCAPTCHA v2 Checkbox Site Key from https://www.google.com/recaptcha/admin
-  const RECAPTCHA_SITE_KEY = window.EGD_RECAPTCHA_SITE_KEY || '6LeUqy4uAAAAAFXemxXB1HE3Av40PRU_IudEi2Z5';
+  const RECAPTCHA_SITE_KEY = window.EGD_RECAPTCHA_SITE_KEY || '6LcdrT8uAAAAADU1IZYoeXuTVgr65emWpzuJQij8';
 
   const authFlow = {
     tab: 'LOGIN', // 'LOGIN' | 'SIGNUP'
@@ -18473,30 +18472,21 @@ window.handleAndroidBackPress = function() {
                   <input id="egdwPass" type="${authFlow.showPass ? 'text' : 'password'}" placeholder="Enter Password" autocomplete="current-password" aria-label="Password" ${authFlow.otpSent ? 'disabled' : ''} />
                   <button type="button" id="egdwTogglePass" aria-label="Toggle password visibility" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:12px;font-weight:700;color:#475569;">${authFlow.showPass ? 'Hide' : 'Show'}</button>
                 </div>
-              </div>
-
-              <!-- STEP 2: I'm Not a Robot Verification + Send OTP -->
-              <div class="egdw-step-box">
-                <div class="egdw-step-head">
-                  <span class="egdw-step-num ${authFlow.otpSent ? 'egdw-step-done' : ''}">2</span>
-                  <span>I'm Not a Robot Verification</span>
-                </div>
-                <div id="egdwRecaptchaMount" class="egdw-recaptcha-shell"></div>
-                <button type="button" id="egdwSendOtpBtn" class="egdw-btn-send" ${authFlow.sending ? 'disabled' : ''}>
+                <button type="button" id="egdwSendOtpBtn" class="egdw-btn-send" style="margin-top:10px;" ${authFlow.sending ? 'disabled' : ''}>
                   ${authFlow.sending ? 'Verifying & Sending OTP...' : '&#9993; Send OTP &rarr;'}
                 </button>
               </div>
 
-              <!-- STEP 3: Email OTP Verification + Final Login -->
+              <!-- STEP 2: Email OTP Verification + Final Login -->
               <div class="egdw-step-box">
                 <div class="egdw-step-head">
-                  <span class="egdw-step-num ${authFlow.otpVerified ? 'egdw-step-done' : ''}">3</span>
+                  <span class="egdw-step-num ${authFlow.otpVerified ? 'egdw-step-done' : ''}">2</span>
                   <span>Email OTP Verification</span>
                 </div>
                 <div id="egdwMaskedInfo" style="font-size:12px;color:${authFlow.otpSent ? '#166534' : '#64748B'};font-weight:700;margin-bottom:6px;">
                   ${authFlow.otpSent
                     ? `&#9989; Registered Email: <strong>${authFlow.maskedEmail}</strong> &mdash; A 6-digit OTP has been sent to your registered email address.`
-                    : 'Complete Step 1 &amp; Step 2 to receive a 6-digit OTP on your registered email.'}
+                    : 'Complete Step 1 to receive a 6-digit OTP on your registered email.'}
                 </div>
                 <div class="egdw-otp-grid" role="group" aria-label="6-digit Email OTP">
                   ${[0,1,2,3,4,5].map(i => `<input id="egdwOtpBox${i}" class="egdw-otp-digit" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="OTP Digit ${i+1}" ${authFlow.otpSent && !authFlow.otpVerified ? '' : 'disabled'} />`).join('')}
