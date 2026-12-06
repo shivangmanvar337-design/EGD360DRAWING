@@ -56,7 +56,53 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+
+      - name: Accept Android SDK licenses & install required platform/build-tools
+        shell: bash
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager executable not found under $SDK_DIR/cmdline-tools."
+            exit 1
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Pre-Build Android SDK Validation
+        shell: bash
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "ERROR: Android SDK directory does not exist at $SDK_DIR"
+            exit 1
+          fi
+          SDKMANAGER=$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "ERROR: Android Command-line Tools (sdkmanager) missing in $SDK_DIR"
+            exit 1
+          fi
+          if [ ! -d "$SDK_DIR/cmdline-tools" ]; then
+            echo "ERROR: Android cmdline-tools directory missing at $SDK_DIR/cmdline-tools"
+            exit 1
+          fi
+          if [ ! -d "$SDK_DIR/platforms/android-34" ]; then
+            echo "ERROR: Required Android platform platforms;android-34 is not installed (needed by compileSdk 34)"
+            exit 1
+          fi
+          if [ ! -d "$SDK_DIR/build-tools/34.0.0" ]; then
+            echo "ERROR: Required Android build-tools;34.0.0 is not installed"
+            exit 1
+          fi
+          if [ ! -d "$SDK_DIR/licenses" ] || [ -z "$(ls -A "$SDK_DIR/licenses" 2>/dev/null)" ]; then
+            echo "ERROR: Android SDK licenses are not accepted ($SDK_DIR/licenses is missing or empty)"
+            exit 1
+          fi
+          echo "SDK_DIR=$SDK_DIR"
+          echo "SDKMANAGER=$SDKMANAGER"
+          echo "Android SDK pre-build validation PASSED (platforms;android-34, build-tools;34.0.0, cmdline-tools, licenses verified)."
 
       - name: Setup Gradle 8.2.1 with caching
         uses: gradle/actions/setup-gradle@v4
@@ -126,7 +172,7 @@ jobs:
             gradle :app:assembleRelease :app:bundleRelease --no-daemon
           fi
 
-      - name: Verify Signed Release APK signature, package ID & SHA-256
+      - name: Verify Signed Release APK & AAB signatures, package ID, version & SHA-256
         if: steps.signing.outputs.mode == 'release'
         id: verify_release
         env:
@@ -136,7 +182,11 @@ jobs:
           AAB="android/app/build/outputs/bundle/release/app-release.aab"
           test -f "$APK"
           test -f "$AAB"
-          BUILD_TOOLS=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/"* | sort -V | tail -n 1)
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS="$SDK_DIR/build-tools/34.0.0"
+          if [ ! -d "$BUILD_TOOLS" ]; then
+            BUILD_TOOLS=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
+          fi
           CERT_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK")
           echo "$CERT_OUT"
           SIGNER_SHA=$(echo "$CERT_OUT" | grep -m1 "Signer #1 certificate SHA-256 digest:" | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
@@ -147,6 +197,7 @@ jobs:
               exit 1
             fi
           fi
+          jarsigner -verify -strict "$AAB"
           BADGING=$("$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1)
           echo "$BADGING"
           echo "$BADGING" | grep -q "name='com.egd360.app'"

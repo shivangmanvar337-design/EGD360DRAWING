@@ -222,6 +222,18 @@
       .egds408-tool-line { margin: 4px 0 0 0; font-size: 12px; font-weight: 600; color: #b45309; }
       .egds408-bullets { margin: 0; padding-left: 18px; font-size: 13px; color: #334155; line-height: 1.55; }
       .egds408-bullets li { margin-bottom: 4px; }
+      
+      .egds408-linespec {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+        padding: 8px 10px; border-radius: 10px;
+        background: #f8fafc; border: 1px solid #e2e8f0; font-size: 11px;
+      }
+      .egds408-ls-item { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+      .egds408-ls-item.full { grid-column: 1 / -1; }
+      .egds408-ls-lbl { font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; }
+      .egds408-ls-val { font-size: 11.5px; font-weight: 600; color: #0f172a; word-break: break-word; }
+      .egds408-ls-seq { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; color: #1d4ed8; }
+
       .egds408-tip {
         background: rgba(239, 246, 255, 0.75); border: 1px solid #dbeafe;
         border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #1e3a8a; line-height: 1.45;
@@ -496,7 +508,7 @@
     const total = model.steps.length;
     const initialStep = (startStep != null && startStep !== '' && !isNaN(parseInt(startStep, 10)))
       ? Math.max(1, Math.min(total, parseInt(startStep, 10)))
-      : total;
+      : 1;
 
     // Build dynamic stage jump tabs from the question's real sourceStage values
     const stageMap = new Map();
@@ -672,6 +684,7 @@
                 <h2 id="egds408-step-title" class="egds408-step-h2"></h2>
                 <p id="egds408-tool-line" class="egds408-tool-line"></p>
               </div>
+              <div id="egds408-linespec" class="egds408-linespec"></div>
               <ul id="egds408-bullets" class="egds408-bullets"></ul>
               <div id="egds408-tip" class="egds408-tip"></div>
             </div>
@@ -778,12 +791,21 @@
         targetLayer.appendChild(node);
       }
 
-      // Subtle compass/centre tool hint on current step when Tools ON
-      if (sheetState.showTools && sheetState.step < total) {
-        const curElems = (model.steps[sheetState.step - 1] || {}).elements || [];
+      // Subtle start/end point & compass tool hints on current step when Tools ON
+      if (sheetState.showTools) {
+        const curSt = model.steps[sheetState.step - 1] || {};
+        const curElems = curSt.elements || [];
+        const ls = curSt.lineSpec;
+        const mScale = Math.max(1, vb.width / 420);
+        if (ls && ls.startCoord && Number.isFinite(ls.startCoord.x) && Number.isFinite(ls.startCoord.y)) {
+          makeEl('circle', { cx: fmt(ls.startCoord.x), cy: fmt(ls.startCoord.y), r: 3.2 * mScale, fill: '#10b981', stroke: '#ffffff', 'stroke-width': 1 * mScale }, layers.tools);
+        }
+        if (ls && ls.endCoord && Number.isFinite(ls.endCoord.x) && Number.isFinite(ls.endCoord.y)) {
+          makeEl('circle', { cx: fmt(ls.endCoord.x), cy: fmt(ls.endCoord.y), r: 2.8 * mScale, fill: '#2563eb', stroke: '#ffffff', 'stroke-width': 0.9 * mScale }, layers.tools);
+        }
         for (const el of curElems) {
           if ((el.type === 'circle' || el.type === 'arc') && Number.isFinite(+el.cx) && Number.isFinite(+el.cy)) {
-            makeEl('circle', { cx: fmt(el.cx), cy: fmt(el.cy), r: 4, fill: 'none', stroke: '#d97706', 'stroke-width': 1, 'stroke-dasharray': '2 2' }, layers.tools);
+            makeEl('circle', { cx: fmt(el.cx), cy: fmt(el.cy), r: 4 * mScale, fill: 'none', stroke: '#d97706', 'stroke-width': 1 * mScale, 'stroke-dasharray': '2 2' }, layers.tools);
           }
         }
       }
@@ -831,7 +853,37 @@
       document.getElementById('egds408-stage-badge').textContent = st.phase || (gu ? `તબક્કો ${st.sourceStage || 1}` : `Stage ${st.sourceStage || 1}`);
       document.getElementById('egds408-pencil-badge').textContent = loc.pencil === 'H' ? (gu ? '✏️ H પેન્સિલ (ડાર્ક)' : '✏️ H Pencil (Dark)') : (gu ? '✏️ 2H/4H પેન્સિલ (લાઈટ)' : '✏️ 2H/4H Pencil (Light)');
       document.getElementById('egds408-step-title').textContent = `${sheetState.step}. ${gu ? loc.titleGu : loc.titleEn}`;
-      document.getElementById('egds408-tool-line').textContent = (gu ? 'સાધન: ' : 'Instrument: ') + (gu ? loc.toolGu : loc.toolEn);
+      const ls = st.lineSpec || null;
+      const instrText = ls ? (gu ? ls.instrumentGu : ls.instrumentEn) : (gu ? loc.toolGu : loc.toolEn);
+      document.getElementById('egds408-tool-line').textContent = (gu ? 'સાધન: ' : 'Instrument: ') + instrText;
+
+      const lsBox = document.getElementById('egds408-linespec');
+      if (lsBox && ls) {
+        lsBox.style.display = 'grid';
+        lsBox.innerHTML = `
+          <div class="egds408-ls-item full">
+            <span class="egds408-ls-seq">📐 ${gu ? `લાઈન ${ls.lineNumber} / ${total}` : `Line ${ls.lineNumber} of ${total}`} • ${esc(gu ? ls.sequenceGu : ls.sequenceEn)}</span>
+          </div>
+          <div class="egds408-ls-item">
+            <span class="egds408-ls-lbl">${gu ? 'શરૂઆત (Start)' : 'Start Point'}</span>
+            <span class="egds408-ls-val egds408-mono">${esc(ls.startPoint)}</span>
+          </div>
+          <div class="egds408-ls-item">
+            <span class="egds408-ls-lbl">${gu ? 'અંત (End)' : 'End Point'}</span>
+            <span class="egds408-ls-val egds408-mono">${esc(ls.endPoint)}</span>
+          </div>
+          <div class="egds408-ls-item">
+            <span class="egds408-ls-lbl">${gu ? 'લંબાઈ / માપ' : 'Length / Size'}</span>
+            <span class="egds408-ls-val egds408-mono">${esc(ls.length)}</span>
+          </div>
+          <div class="egds408-ls-item">
+            <span class="egds408-ls-lbl">${gu ? 'ખૂણો / દિશા' : 'Angle / Direction'}</span>
+            <span class="egds408-ls-val">${esc(gu ? ls.angleGu : ls.angleEn)}</span>
+          </div>
+        `;
+      } else if (lsBox) {
+        lsBox.style.display = 'none';
+      }
 
       const ul = document.getElementById('egds408-bullets');
       ul.innerHTML = '';
@@ -952,9 +1004,9 @@
       } catch (_) {}
     };
 
-    // Mouse + Touch pan support on viewport
+    // Mouse + Touch pan & two-finger pinch-zoom + resize/orientation Fit recompute + keyboard shortcuts
     const vp = document.getElementById('egds408-viewport');
-    let pan = false, sx = 0, sy = 0, sl = 0, st0 = 0;
+    let pan = false, sx = 0, sy = 0, sl = 0, st0 = 0, pinchDist = 0;
     vp.onmousedown = (e) => { pan = true; sx = e.pageX - vp.offsetLeft; sy = e.pageY - vp.offsetTop; sl = vp.scrollLeft; st0 = vp.scrollTop; };
     window.addEventListener('mouseup', () => { pan = false; });
     vp.onmousemove = (e) => {
@@ -963,6 +1015,39 @@
       vp.scrollLeft = sl - ((e.pageX - vp.offsetLeft) - sx);
       vp.scrollTop = st0 - ((e.pageY - vp.offsetTop) - sy);
     };
+    const tDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    vp.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) pinchDist = tDist(e.touches);
+    }, { passive: true });
+    vp.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && pinchDist > 0) {
+        const d = tDist(e.touches);
+        const ratio = d / pinchDist;
+        if (Math.abs(ratio - 1) > 0.04) {
+          sheetState.zoom = Math.max(0.8, Math.min(2.6, +(sheetState.zoom * ratio).toFixed(2)));
+          pinchDist = d;
+          renderUI();
+        }
+      }
+    }, { passive: true });
+    vp.addEventListener('touchend', () => { pinchDist = 0; }, { passive: true });
+
+    const onResizeRefit = () => {
+      if (!document.getElementById('egds408-viewport')) return;
+      renderUI();
+    };
+    window.addEventListener('resize', onResizeRefit);
+    window.addEventListener('orientationchange', onResizeRefit);
+
+    if (window._egds408KeyHandler) window.removeEventListener('keydown', window._egds408KeyHandler);
+    window._egds408KeyHandler = (e) => {
+      if (!document.getElementById('egds408-viewport')) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'ArrowRight') { stopAuto(); setStep(sheetState.step + 1); }
+      else if (e.key === 'ArrowLeft') { stopAuto(); setStep(sheetState.step - 1); }
+      else if (e.key === ' ') { e.preventDefault(); if (sheetState.playing) { stopAuto(); renderUI(); } else startAuto(); }
+    };
+    window.addEventListener('keydown', window._egds408KeyHandler);
 
     // Keep EGDSheetStudio global compatible with existing app hooks
     window.EGDSheetStudio = Object.assign(window.EGDSheetStudio || {}, {
