@@ -1,0 +1,100 @@
+name: CI Validation (Website, Android & WORKS)
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+    paths:
+      - 'website/**'
+      - 'android/**'
+      - 'worker/**'
+      - 'WORKS/**'
+      - 'scripts/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: egd-ci-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-website:
+    name: Validate Website & Firebase Config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate Website HTML, JS, JSON & Firebase config
+        run: node scripts/validate-website.mjs .
+
+      - name: Validate version.json schema
+        if: hashFiles('scripts/validate-version-manifest.mjs') != ''
+        run: node scripts/validate-version-manifest.mjs website/version.json
+
+  validate-android:
+    name: Validate Android Project & Assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate Android Gradle config, WebView assets & signing hygiene
+        run: node scripts/validate-android.mjs .
+
+  validate-works:
+    name: Validate WORKS / Worker & Dry-Run ZIP
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate WORKS / Worker JS syntax & tests
+        run: |
+          WORKS_DIR=""
+          for d in WORKS works worker backend; do
+            if [ -d "$d" ]; then WORKS_DIR="$d"; break; fi
+          done
+          if [ -z "$WORKS_DIR" ]; then
+            echo "ERROR: No WORKS/worker directory found."
+            exit 1
+          fi
+          echo "Detected WORKS directory: $WORKS_DIR"
+          if [ -d "$WORKS_DIR/src" ]; then
+            for f in "$WORKS_DIR"/src/*.js; do
+              [ -f "$f" ] && node --check "$f"
+            done
+          fi
+          for t in "$WORKS_DIR"/test-*.mjs; do
+            if [ -f "$t" ]; then
+              echo "Running $t ..."
+              node "$t"
+            fi
+          done
+
+      - name: Dry-run WORKS.zip build & corruption check
+        run: python3 scripts/build-works-zip.py --repo-root . --out /tmp/WORKS-ci-check.zip

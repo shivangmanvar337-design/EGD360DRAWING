@@ -1,10 +1,11 @@
-name: Website Automatic Deploy (Firebase Hosting Spark)
+name: Website Automatic Deploy (Firebase Hosting)
 
 on:
   push:
     branches: [ main ]
     paths:
       - 'website/**'
+      - 'scripts/validate-website.mjs'
       - 'scripts/validate-version-manifest.mjs'
       - '.github/workflows/website-deploy.yml'
   workflow_dispatch:
@@ -18,6 +19,7 @@ concurrency:
 
 jobs:
   validate-and-deploy:
+    name: Validate & Deploy to Firebase Hosting
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -28,27 +30,40 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Validate required website files & version.json
+      - name: Run Website validation gate
         run: |
-          test -f website/index.html
-          test -f website/404.html
-          test -f website/firebase.json
-          test -f website/version.json
-          node scripts/validate-version-manifest.mjs website/version.json
-          # Ensure no APK binaries are inside Firebase Hosting public directory (Spark restriction)
-          if find website -name "*.apk" | grep -q .; then
-            echo "ERROR: APK binaries must not be hosted in Firebase Hosting on Spark plan."
+          node scripts/validate-website.mjs .
+          if [ -f scripts/validate-version-manifest.mjs ]; then
+            node scripts/validate-version-manifest.mjs website/version.json
+          fi
+
+      - name: Verify Firebase Service Account secret is configured
+        env:
+          FB_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG }}
+        run: |
+          set +x
+          if [ -z "$FB_SA" ]; then
+            echo "ERROR: GitHub Secret FIREBASE_SERVICE_ACCOUNT_GEN_LANG is not configured."
+            echo "Add your Firebase service account JSON for project gen-lang-client-0312185195 in Repository Settings > Secrets and variables > Actions."
             exit 1
           fi
 
-      - name: Prepare Firebase Hosting directory
+      - name: Stage production website bundle (preserving existing Firebase config)
         run: |
+          rm -rf deploy_stage
           mkdir -p deploy_stage/public
-          cp -r website/* deploy_stage/public/
-          cp website/firebase.json website/.firebaserc website/firestore.rules website/database.rules.json deploy_stage/
-          python3 -c "import json; d=json.load(open('deploy_stage/firebase.json')); d['hosting']['site']='egd360drawing'; d['hosting']['public']='public'; json.dump(d,open('deploy_stage/firebase.json','w'),indent=2)"
+          cp -a website/. deploy_stage/public/
+          # Remove non-public config/helper files from public root while keeping them at deploy_stage root
+          mv deploy_stage/public/firebase.json deploy_stage/firebase.json
+          mv deploy_stage/public/.firebaserc deploy_stage/.firebaserc
+          [ -f deploy_stage/public/firestore.rules ] && mv deploy_stage/public/firestore.rules deploy_stage/firestore.rules
+          [ -f deploy_stage/public/firestore.indexes.json ] && mv deploy_stage/public/firestore.indexes.json deploy_stage/firestore.indexes.json
+          [ -f deploy_stage/public/database.rules.json ] && mv deploy_stage/public/database.rules.json deploy_stage/database.rules.json
+          [ -f deploy_stage/public/storage.rules ] && mv deploy_stage/public/storage.rules deploy_stage/storage.rules
+          rm -rf deploy_stage/public/functions deploy_stage/public/backend deploy_stage/public/register-and-authorize-developer.js
+          python3 -c "import json; p='deploy_stage/firebase.json'; d=json.load(open(p)); d['hosting']['site']='egd360drawing'; d['hosting']['public']='public'; json.dump(d,open(p,'w'),indent=2)"
 
-      - name: Deploy Website & Rules to Firebase Hosting (Spark Free)
+      - name: Deploy to Firebase Hosting (gen-lang-client-0312185195)
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
@@ -60,6 +75,10 @@ jobs:
 
       - name: Verify live HTTPS website & version.json
         run: |
-          curl -fsSI https://egd360drawing.web.app | head -n 5
+          HTTP_CODE=$(curl -fsS -o /dev/null -w "%{http_code}" https://egd360drawing.web.app/)
+          echo "Live Website HTTP status: $HTTP_CODE"
+          test "$HTTP_CODE" -eq 200
           curl -fsSL https://egd360drawing.web.app/version.json -o /tmp/live_version.json
-          node scripts/validate-version-manifest.mjs /tmp/live_version.json
+          if [ -f scripts/validate-version-manifest.mjs ]; then
+            node scripts/validate-version-manifest.mjs /tmp/live_version.json
+          fi

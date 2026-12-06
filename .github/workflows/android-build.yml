@@ -1,0 +1,209 @@
+name: Android APK & AAB Build
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/**'
+      - 'scripts/validate-android.mjs'
+      - '.github/workflows/android-build.yml'
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build mode (auto selects signed release when secrets exist, otherwise debug)'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - release
+          - debug
+
+permissions:
+  contents: write
+
+concurrency:
+  group: egd-android-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-android:
+    name: Validate, Test & Build APK/AAB
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate Android project & WebView assets
+        run: node scripts/validate-android.mjs .
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle 8.2.1 with caching
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2.1'
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Determine signing mode & decode keystore securely (when available)
+        id: signing
+        shell: bash
+        env:
+          EGD_KEYSTORE_BASE64: ${{ secrets.EGD_KEYSTORE_BASE64 }}
+          EGD_KEYSTORE_PASSWORD: ${{ secrets.EGD_KEYSTORE_PASSWORD }}
+          EGD_KEY_ALIAS: ${{ secrets.EGD_KEY_ALIAS }}
+          EGD_KEY_PASSWORD: ${{ secrets.EGD_KEY_PASSWORD }}
+          REQ_MODE: ${{ inputs.build_type || 'auto' }}
+          IS_TAG: ${{ github.ref_type == 'tag' }}
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set +x
+          HAS_SECRETS="false"
+          if [ -n "$EGD_KEYSTORE_BASE64" ] && [ -n "$EGD_KEYSTORE_PASSWORD" ] && [ -n "$EGD_KEY_ALIAS" ] && [ -n "$EGD_KEY_PASSWORD" ]; then
+            HAS_SECRETS="true"
+          fi
+
+          if [ "$REQ_MODE" = "debug" ] || [ "$IS_PR" = "true" ]; then
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "Running debug APK/AAB build (pull request or debug mode requested)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ "$HAS_SECRETS" = "true" ]; then
+            echo "$EGD_KEYSTORE_BASE64" | base64 --decode > android/egd360-release.jks
+            cat > android/keystore.properties << EOF
+          storeFile=${{ github.workspace }}/android/egd360-release.jks
+          storePassword=${EGD_KEYSTORE_PASSWORD}
+          keyAlias=${EGD_KEY_ALIAS}
+          keyPassword=${EGD_KEY_PASSWORD}
+          EOF
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets detected: building signed release APK and AAB." >> "$GITHUB_STEP_SUMMARY"
+          else
+            if [ "$REQ_MODE" = "release" ] || [ "$IS_TAG" = "true" ]; then
+              echo "ERROR: Signing secrets are missing. Refusing to publish an unsigned APK/AAB as a release."
+              exit 1
+            fi
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "NOTICE: Android signing secrets (EGD_KEYSTORE_BASE64, EGD_KEYSTORE_PASSWORD, EGD_KEY_ALIAS, EGD_KEY_PASSWORD) are not configured. Generated debug APK/AAB instead. Do NOT distribute debug builds as production releases." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Run Android unit tests
+        working-directory: android
+        run: |
+          if [ -x ./gradlew ]; then
+            ./gradlew :app:testDebugUnitTest --no-daemon
+          else
+            gradle :app:testDebugUnitTest --no-daemon
+          fi
+
+      - name: Build Signed Release APK & AAB
+        if: steps.signing.outputs.mode == 'release'
+        working-directory: android
+        run: |
+          if [ -x ./gradlew ]; then
+            ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
+          else
+            gradle :app:assembleRelease :app:bundleRelease --no-daemon
+          fi
+
+      - name: Verify Signed Release APK signature, package ID & SHA-256
+        if: steps.signing.outputs.mode == 'release'
+        id: verify_release
+        env:
+          EXPECTED_SIGNER_SHA256: ${{ secrets.EXPECTED_SIGNER_SHA256 }}
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          test -f "$APK"
+          test -f "$AAB"
+          BUILD_TOOLS=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools/"* | sort -V | tail -n 1)
+          CERT_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK")
+          echo "$CERT_OUT"
+          SIGNER_SHA=$(echo "$CERT_OUT" | grep -m1 "Signer #1 certificate SHA-256 digest:" | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
+          if [ -n "$EXPECTED_SIGNER_SHA256" ]; then
+            EXP=$(echo "$EXPECTED_SIGNER_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            if [ "$SIGNER_SHA" != "$EXP" ]; then
+              echo "ERROR: Signer SHA-256 mismatch! Refusing to publish mismatched APK."
+              exit 1
+            fi
+          fi
+          BADGING=$("$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "name='com.egd360.app'"
+          mkdir -p android_out
+          cp "$APK" android_out/EGD-PRO-RELEASE.apk
+          cp "$AAB" android_out/EGD-PRO-RELEASE.aab
+          sha256sum android_out/EGD-PRO-RELEASE.apk > android_out/EGD-PRO-RELEASE.apk.sha256
+          sha256sum android_out/EGD-PRO-RELEASE.aab > android_out/EGD-PRO-RELEASE.aab.sha256
+          echo "apk_sha256=$(awk '{print $1}' android_out/EGD-PRO-RELEASE.apk.sha256)" >> "$GITHUB_OUTPUT"
+
+      - name: Build Debug APK & AAB (when signing secrets unavailable or debug mode)
+        if: steps.signing.outputs.mode == 'debug'
+        working-directory: android
+        run: |
+          if [ -x ./gradlew ]; then
+            ./gradlew :app:assembleDebug :app:bundleDebug --no-daemon
+          else
+            gradle :app:assembleDebug :app:bundleDebug --no-daemon
+          fi
+          mkdir -p ../android_out
+          cp app/build/outputs/apk/debug/app-debug.apk ../android_out/EGD-PRO-DEBUG.apk
+          cp app/build/outputs/bundle/debug/app-debug.aab ../android_out/EGD-PRO-DEBUG.aab
+          sha256sum ../android_out/EGD-PRO-DEBUG.apk > ../android_out/EGD-PRO-DEBUG.apk.sha256
+          sha256sum ../android_out/EGD-PRO-DEBUG.aab > ../android_out/EGD-PRO-DEBUG.aab.sha256
+
+      - name: Always wipe temporary keystore files
+        if: always()
+        run: rm -f android/egd360-release.jks android/keystore.properties
+
+      - name: Upload Signed Release APK & AAB Artifacts
+        if: steps.signing.outputs.mode == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: egd-android-signed-release
+          path: android_out/*
+          retention-days: 30
+
+      - name: Upload Debug APK & AAB Artifacts
+        if: steps.signing.outputs.mode == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: egd-android-debug-build
+          path: android_out/*
+          retention-days: 14
+
+      - name: Publish Signed Release APK & AAB to GitHub Releases (on version tags)
+        if: steps.signing.outputs.mode == 'release' && github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: EGD Drafting Studio ${{ github.ref_name }}
+          body: |
+            Automated signed Android release for **EGD Drafting Studio ${{ github.ref_name }}**.
+
+            - **APK SHA-256:** `${{ steps.verify_release.outputs.apk_sha256 }}`
+          files: |
+            android_out/EGD-PRO-RELEASE.apk
+            android_out/EGD-PRO-RELEASE.apk.sha256
+            android_out/EGD-PRO-RELEASE.aab
+            android_out/EGD-PRO-RELEASE.aab.sha256

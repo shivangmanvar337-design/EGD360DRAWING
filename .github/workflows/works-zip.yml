@@ -1,0 +1,91 @@
+name: WORKS ZIP Automatic Build & Publish
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'worker/**'
+      - 'WORKS/**'
+      - 'scripts/build-works-zip.py'
+      - '.github/workflows/works-zip.yml'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: egd-works-zip
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish-works-zip:
+    name: Build, Validate & Publish WORKS.zip
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run WORKS / Worker tests before packaging
+        run: |
+          WORKS_DIR=""
+          for d in WORKS works worker backend; do
+            if [ -d "$d" ]; then WORKS_DIR="$d"; break; fi
+          done
+          if [ -z "$WORKS_DIR" ]; then
+            echo "ERROR: Could not detect WORKS or worker folder."
+            exit 1
+          fi
+          for t in "$WORKS_DIR"/test-*.mjs; do
+            if [ -f "$t" ]; then
+              echo "Running $t ..."
+              node "$t"
+            fi
+          done
+
+      - name: Build & validate clean WORKS.zip (without modifying source folder)
+        id: build_zip
+        run: |
+          mkdir -p dist
+          python3 scripts/build-works-zip.py --repo-root . --out dist/WORKS.zip > dist/works-manifest.json
+          cat dist/works-manifest.json
+          python3 -m zipfile -t dist/WORKS.zip
+          SHA=$(awk '{print $1}' dist/WORKS.zip.sha256)
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Upload WORKS.zip as GitHub Actions Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: egd-works-zip
+          path: |
+            dist/WORKS.zip
+            dist/WORKS.zip.sha256
+            dist/works-manifest.json
+          retention-days: 30
+
+      - name: Publish persistent latest WORKS.zip to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'works-latest' }}
+          name: ${{ github.ref_type == 'tag' && format('EGD Drafting Studio {0}', github.ref_name) || 'EGD Drafting Studio — Latest WORKS.zip' }}
+          make_latest: ${{ github.ref_type == 'tag' && 'true' || 'false' }}
+          body: |
+            Automated clean `WORKS.zip` archive generated from commit `${{ github.sha }}`.
+
+            - **Direct Download:** `WORKS.zip`
+            - **SHA-256:** `${{ steps.build_zip.outputs.sha256 }}`
+            - **Exclusions enforced:** `node_modules/`, `.wrangler/`, `.env*`, keystores, passwords, temp & cache files.
+          files: |
+            dist/WORKS.zip
+            dist/WORKS.zip.sha256
