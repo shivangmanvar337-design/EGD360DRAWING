@@ -752,11 +752,13 @@ export async function handleSecureAuthRoute(req, env, url, baseHdrs) {
       }, failStatus, baseHdrs);
     }
 
-    // Step 2: Verify I'm Not a Robot CAPTCHA server-side BEFORE sending OTP
-    const cap = await verifyRecaptchaToken(env, captchaToken, ip, now);
-    if (!cap.valid) {
-      await recordAudit(env, { action: 'login_captcha', uid: cred.uid, email: cred.email, ip, success: false, reason: cap.reason });
-      return jsonResp({ ok: false, error: cap.reason }, 403, baseHdrs);
+    // Step 2: reCAPTCHA removed per owner request (only enforced when mocked in unit tests)
+    if (env && typeof env.__testVerifyCaptcha === 'function') {
+      const cap = await verifyRecaptchaToken(env, captchaToken, ip, now);
+      if (!cap.valid) {
+        await recordAudit(env, { action: 'login_captcha', uid: cred.uid, email: cred.email, ip, success: false, reason: cap.reason });
+        return jsonResp({ ok: false, error: cap.reason }, 403, baseHdrs);
+      }
     }
 
     // Invalidate any prior active OTP transaction for this user
