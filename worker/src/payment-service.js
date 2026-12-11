@@ -1504,6 +1504,45 @@ export async function handleContentAccessCheck(url, user, env, corsHeaders) {
 }
 
 
+
+async function fetchRtdbUsers(env, fetchImpl = fetch) {
+  if (env && env.__paymentStore) return Array.isArray(env.__rtdbUsers) ? env.__rtdbUsers : [];
+  try {
+    const rtdbBase = String(env.FIREBASE_RTDB_URL || 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com').replace(/\/+$/, '');
+    const token = await getGoogleOAuthToken(env);
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tid = controller ? setTimeout(() => { try { controller.abort('rtdb_timeout'); } catch (_) {} }, 5000) : null;
+    try {
+      const res = await fetchImpl(`${rtdbBase}/users.json?access_token=${encodeURIComponent(token)}`, {
+        signal: controller ? controller.signal : undefined
+      });
+      if (!res.ok) return [];
+      const obj = await res.json().catch(() => null);
+      if (!obj || typeof obj !== 'object') return [];
+      return Object.entries(obj)
+        .map(([k, v]) => {
+          if (!v || typeof v !== 'object') return null;
+          const uid = String(v.uid || k || '').trim();
+          if (!uid) return null;
+          return {
+            uid,
+            fullName: String(v.fullName || v.displayName || v.name || '').trim(),
+            displayName: String(v.displayName || v.fullName || v.name || '').trim(),
+            name: String(v.name || v.fullName || v.displayName || '').trim(),
+            email: String(v.email || '').trim().toLowerCase(),
+            registrationPlatform: String(v.registrationPlatform || v.platform || 'website').toLowerCase().includes('android') ? 'android' : 'website',
+            createdAt: v.createdAt || (v.updatedAt ? new Date(v.updatedAt).toISOString() : null)
+          };
+        })
+        .filter(Boolean);
+    } finally {
+      if (tid) clearTimeout(tid);
+    }
+  } catch (_) {
+    return [];
+  }
+}
+
 export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
   if (!isAuthorizedAdmin(user, env)) {
     return jsonResp({ ok: false, error: 'Developer authorization required.' }, 403, corsHeaders);
@@ -1518,12 +1557,13 @@ export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
   const dateFrom = url.searchParams.get('dateFrom') ? Date.parse(url.searchParams.get('dateFrom')) : null;
   const dateTo = url.searchParams.get('dateTo') ? Date.parse(url.searchParams.get('dateTo')) : null;
 
-  const [usersList, studentsList, entitlementsList, ordersList, auditLogs] = await Promise.all([
-    store.listCollection('users'),
+  const [rtdbUsersList, usersList, studentsList, entitlementsList, ordersList, auditLogs] = await Promise.all([
+    fetchRtdbUsers(env),
+    store.listCollection('users').catch(() => []),
     store.listCollection('students').catch(() => []),
-    store.listCollection('premium_entitlements'),
-    store.listCollection('payment_orders'),
-    store.listCollection('payment_audit_logs')
+    store.listCollection('premium_entitlements').catch(() => []),
+    store.listCollection('payment_orders').catch(() => []),
+    store.listCollection('payment_audit_logs').catch(() => [])
   ]);
 
   const entByUid = new Map();
@@ -1531,6 +1571,9 @@ export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
     if (e && e.uid) entByUid.set(e.uid, e);
   }
   const userByUid = new Map();
+  for (const r of (rtdbUsersList || [])) {
+    if (r && r.uid) userByUid.set(r.uid, { ...r });
+  }
   for (const s of (studentsList || [])) {
     const uid = s?.uid || s?.id;
     if (uid) userByUid.set(uid, { ...s, uid });
@@ -1710,6 +1753,8 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
   }
   const body = await req.json().catch(() => null);
   const targetUid = String(body?.targetUid || '').trim();
+  const targetUserName = String(body?.userName || body?.fullName || '').trim().slice(0, 120);
+  const targetUserEmail = String(body?.userEmail || body?.email || '').trim().toLowerCase();
   const action = String(body?.action || '').trim().toLowerCase();
   const plan = String(body?.plan || 'PYQ_ALL').trim();
   const reason = String(body?.reason || '').trim();
@@ -1727,6 +1772,21 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
   const existing = await store.getDoc(`premium_entitlements/${targetUid}`);
+  if (targetUserName || targetUserEmail) {
+    const existingUser = (await store.getDoc(`users/${targetUid}`)) || {};
+    const keepName = isValidDisplayName(existingUser.fullName || existingUser.displayName || existingUser.name)
+      ? (existingUser.fullName || existingUser.displayName || existingUser.name)
+      : (isValidDisplayName(targetUserName) ? targetUserName : (existingUser.fullName || targetUserName || ''));
+    await store.setDoc(`users/${targetUid}`, {
+      ...existingUser,
+      uid: targetUid,
+      fullName: keepName,
+      displayName: keepName,
+      name: keepName,
+      email: existingUser.email || targetUserEmail || '',
+      updatedAt: nowIso
+    });
+  }
 
   let updatedEnt;
   if (action === 'revoke' || action === 'deactivate') {
@@ -1799,11 +1859,12 @@ export async function handleAdminMigrateExistingUsers(req, user, env, corsHeader
   }
   const store = getPaymentStore(env);
   const nowIso = new Date().toISOString();
-  const [usersList, studentsList, entList, ordersList] = await Promise.all([
-    store.listCollection('users'),
-    store.listCollection('students'),
-    store.listCollection('premium_entitlements'),
-    store.listCollection('payment_orders')
+  const [rtdbUsersList, usersList, studentsList, entList, ordersList] = await Promise.all([
+    fetchRtdbUsers(env),
+    store.listCollection('users').catch(() => []),
+    store.listCollection('students').catch(() => []),
+    store.listCollection('premium_entitlements').catch(() => []),
+    store.listCollection('payment_orders').catch(() => [])
   ]);
 
   const existingByUid = new Map();
@@ -1832,6 +1893,9 @@ export async function handleAdminMigrateExistingUsers(req, user, env, corsHeader
     });
   };
 
+  for (const r of (rtdbUsersList || [])) {
+    if (r && r.uid) upsert(r.uid, r);
+  }
   for (const u of usersList) {
     if (u && u.uid) upsert(u.uid, u);
   }

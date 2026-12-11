@@ -88,18 +88,25 @@
     document.head.appendChild(style);
   }
 
+  function withTimeout(promise, ms) {
+    return Promise.race([
+      Promise.resolve(promise),
+      new Promise(resolve => setTimeout(() => resolve(null), ms))
+    ]);
+  }
+
   async function getIdToken() {
-    // 1. Primary EGD token refresher (works on both Android APK WebView & Website REST/SDK auth)
+    // 1. Primary EGD token refresher (4s timeout so UI never hangs)
     try {
       if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
-        const refreshed = await window.refreshFirebaseIdTokenForFcm();
+        const refreshed = await withTimeout(window.refreshFirebaseIdTokenForFcm(), 4000);
         if (refreshed) return refreshed;
       }
     } catch (_) {}
     // 2. Firebase JS SDK currentUser
     try {
       if (window.firebase && window.firebase.auth && window.firebase.auth().currentUser) {
-        const sdkTok = await window.firebase.auth().currentUser.getIdToken();
+        const sdkTok = await withTimeout(window.firebase.auth().currentUser.getIdToken(), 3000);
         if (sdkTok) return sdkTok;
       }
     } catch (_) {}
@@ -113,7 +120,7 @@
     // 4. Legacy hook fallback
     try {
       if (typeof window.getFreshFirebaseIdToken === 'function') {
-        const tok = await window.getFreshFirebaseIdToken();
+        const tok = await withTimeout(window.getFreshFirebaseIdToken(), 3000);
         if (tok) return tok;
       }
     } catch (_) {}
@@ -123,16 +130,28 @@
   async function apiCall(path, method = 'GET', bodyObj = null) {
     const token = await getIdToken();
     if (!token) throw new Error('Please sign in with your account to continue.');
-    const res = await fetch(`${WORKER_BASE}${path}`, {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      },
-      body: bodyObj ? JSON.stringify(bodyObj) : undefined
-    });
-    const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
-    return { status: res.status, data };
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tid = controller ? setTimeout(() => { try { controller.abort(); } catch (_) {} }, 12000) : null;
+    try {
+      const res = await fetch(`${WORKER_BASE}${path}`, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: bodyObj ? JSON.stringify(bodyObj) : undefined,
+        signal: controller ? controller.signal : undefined
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+      return { status: res.status, data };
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error('Request timed out (12s). Check internet connection and tap Retry.');
+      }
+      throw err;
+    } finally {
+      if (tid) clearTimeout(tid);
+    }
   }
 
   async function syncEntitlements() {
@@ -447,70 +466,125 @@
         </div>
       `).join('');
 
-      const userRows = (data.users || []).map(u => `
-        <tr>
-          <td><b>${esc(u.fullName || u.displayName || '—')}</b><div style="font-size:10.5px;color:#64748B;">${esc(u.email || '—')}</div></td>
-          <td><code style="font-size:10px;">${esc(u.uid)}</code></td>
-          <td>${esc(String(u.registrationPlatform || 'website').toUpperCase())}</td>
-          <td>${esc(u.createdAt ? u.createdAt.slice(0, 10) : '—')}</td>
-          <td>
-            <span style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:800;${u.isPremium ? 'background:#DCFCE7;color:#166534;' : 'background:#F1F5F9;color:#475569;'}">${esc(u.premiumStatus)}</span>
-            ${u.premiumSource ? `<div style="font-size:9.5px;color:#64748B;margin-top:2px;">${esc(u.premiumSource)}</div>` : ''}
-          </td>
-          <td>${esc(u.startDate ? u.startDate.slice(0, 10) : '—')} / ${esc(u.expiryDate ? u.expiryDate.slice(0, 10) : '—')}</td>
-          <td><b>${esc(u.lastPaymentStatus || 'NONE')}</b><div style="font-size:10px;"><code>${esc(u.lastSubmittedUTR || '—')}</code></div></td>
-          <td>
-            ${!u.isPremium
-              ? `<button type="button" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:4px 8px;font-size:10.5px;background:#059669;" data-ent-act="activate" data-ent-uid="${esc(u.uid)}" data-ent-name="${esc(u.fullName || u.email || u.uid)}">Activate</button>`
-              : `<button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:4px 8px;font-size:10.5px;color:#9F1239;border-color:#FECDD3;" data-ent-act="deactivate" data-ent-uid="${esc(u.uid)}" data-ent-name="${esc(u.fullName || u.email || u.uid)}">Deactivate</button>`}
-          </td>
-        </tr>
-      `).join('');
+      // Merge backend Firestore+RTDB users with locally synced Firebase RTDB STATE.registeredUsers so ALL registered users always appear
+      const mergedMap = new Map();
+      (data.users || []).forEach(u => {
+        if (u && u.uid) mergedMap.set(u.uid, { ...u });
+      });
+      const localReg = (window.STATE && Array.isArray(window.STATE.registeredUsers)) ? window.STATE.registeredUsers : [];
+      localReg.forEach(lu => {
+        if (!lu || !lu.uid) return;
+        const prev = mergedMap.get(lu.uid);
+        if (!prev) {
+          mergedMap.set(lu.uid, {
+            uid: lu.uid,
+            fullName: lu.name || lu.displayName || 'Student',
+            displayName: lu.name || lu.displayName || 'Student',
+            email: lu.email || '',
+            registrationPlatform: 'android',
+            createdAt: lu.createdAt || '',
+            isPremium: false,
+            premiumStatus: 'INACTIVE',
+            premiumSource: '',
+            lastPaymentStatus: 'NONE',
+            lastSubmittedUTR: ''
+          });
+        } else if (!prev.fullName || /^(student|unknown|anonymous)$/i.test(prev.fullName)) {
+          if (lu.name && !/^(student|unknown|anonymous)$/i.test(lu.name)) {
+            prev.fullName = lu.name;
+            prev.displayName = lu.name;
+          }
+        }
+      });
 
+      const qFilter = String(filters.q || '').trim().toLowerCase();
       const activePrem = filters.premium || 'ALL';
+      const allUsersList = Array.from(mergedMap.values()).filter(u => {
+        if (qFilter && !(
+          String(u.fullName || '').toLowerCase().includes(qFilter) ||
+          String(u.email || '').toLowerCase().includes(qFilter) ||
+          String(u.uid || '').toLowerCase().includes(qFilter) ||
+          String(u.lastSubmittedUTR || '').toLowerCase().includes(qFilter)
+        )) return false;
+        if (activePrem === 'ACTIVE' && !u.isPremium) return false;
+        if (activePrem === 'INACTIVE' && u.isPremium) return false;
+        if (activePrem === 'PENDING' && !(u.lastPaymentStatus === 'UNDER_REVIEW' || u.lastPaymentStatus === 'PENDING')) return false;
+        if (activePrem === 'REJECTED' && u.lastPaymentStatus !== 'FAILED') return false;
+        return true;
+      });
+
+      const totalCount = mergedMap.size;
+      const activeCount = Array.from(mergedMap.values()).filter(u => u.isPremium).length;
+      const inactiveCount = totalCount - activeCount;
+
+      const userCards = allUsersList.map(u => {
+        const displayName = u.fullName || u.displayName || u.email || u.uid;
+        const isAct = Boolean(u.isPremium);
+        return `
+        <div style="border:1.5px solid ${isAct ? '#10B981' : '#CBD5E1'};border-radius:12px;padding:10px 12px;margin-bottom:9px;background:${isAct ? '#F0FDF4' : '#F8FAFC'};font-size:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="font-weight:900;font-size:13.5px;color:#0F172A;">👤 ${esc(displayName)}</div>
+            <span style="display:inline-block;padding:3px 9px;border-radius:99px;font-size:10.5px;font-weight:800;${isAct ? 'background:#16A34A;color:#FFFFFF;' : 'background:#E2E8F0;color:#475569;'}">${isAct ? '🟢 PREMIUM ACTIVE' : '⚪ NOT ACTIVE'}</span>
+          </div>
+          <div style="color:#334155;margin-top:3px;">✉️ ${esc(u.email || '—')}</div>
+          <div style="font-family:monospace;font-size:10.5px;color:#1E40AF;margin-top:2px;word-break:break-all;">🔑 UID: ${esc(u.uid)}</div>
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;color:#475569;font-size:11px;margin-top:4px;">
+            <span>📱 ${esc(String(u.registrationPlatform || 'website').toUpperCase())} • Joined: ${esc(u.createdAt ? String(u.createdAt).slice(0, 10) : '—')}</span>
+            <span>${u.premiumSource ? `Source: <b>${esc(u.premiumSource)}</b>` : ''}${u.expiryDate ? ` • Exp: ${esc(String(u.expiryDate).slice(0, 10))}` : ''}</span>
+          </div>
+          ${u.lastSubmittedUTR ? `<div style="font-size:11px;color:#92400E;margin-top:3px;">UTR: <code>${esc(u.lastSubmittedUTR)}</code> • Payment: <b>${esc(u.lastPaymentStatus || 'NONE')}</b></div>` : ''}
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button type="button" class="egdpay-btn" style="flex:1;min-width:0;padding:8px 10px;font-size:12px;border-radius:9px;border:none;font-weight:800;cursor:pointer;${isAct ? 'background:#BBF7D0;color:#166534;opacity:0.7;' : 'background:#059669;color:#FFFFFF;'}" data-ent-act="activate" data-ent-uid="${esc(u.uid)}" data-ent-name="${esc(displayName)}" data-ent-email="${esc(u.email || '')}" ${isAct ? 'disabled' : ''}>✅ Activate Premium</button>
+            <button type="button" class="egdpay-btn" style="flex:1;min-width:0;padding:8px 10px;font-size:12px;border-radius:9px;border:1.5px solid #FCA5A5;font-weight:800;cursor:pointer;${!isAct ? 'background:#F1F5F9;color:#94A3B8;border-color:#CBD5E1;opacity:0.7;' : 'background:#DC2626;color:#FFFFFF;border-color:#DC2626;'}" data-ent-act="deactivate" data-ent-uid="${esc(u.uid)}" data-ent-name="${esc(displayName)}" data-ent-email="${esc(u.email || '')}" ${!isAct ? 'disabled' : ''}>⛔ Not Active</button>
+          </div>
+        </div>`;
+      }).join('');
+
       const pillBtn = (val, label) => `<button type="button" data-prem-filter="${val}" style="padding:5px 10px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${activePrem===val?'#1E40AF':'#CBD5E1'};background:${activePrem===val?'#1E40AF':'#fff'};color:${activePrem===val?'#fff':'#0F172A'};">${label}</button>`;
 
       container.innerHTML = `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:6px;margin-bottom:12px;">
-          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#64748B;">Total Users</div><div style="font-size:17px;font-weight:900;">${sm.totalRegisteredUsers || 0}</div></div>
-          <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#065F46;">Active Premium</div><div style="font-size:17px;font-weight:900;color:#065F46;">${sm.totalActivePremiumUsers || 0}</div></div>
-          <div style="background:#F1F5F9;border:1px solid #CBD5E1;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#475569;">Inactive</div><div style="font-size:17px;font-weight:900;color:#475569;">${sm.totalInactivePremiumUsers || 0}</div></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px;">
+          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#64748B;">Total Users</div><div style="font-size:17px;font-weight:900;">${totalCount}</div></div>
+          <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#065F46;">Active Premium</div><div style="font-size:17px;font-weight:900;color:#065F46;">${activeCount}</div></div>
+          <div style="background:#F1F5F9;border:1px solid #CBD5E1;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#475569;">Not Active</div><div style="font-size:17px;font-weight:900;color:#475569;">${inactiveCount}</div></div>
           <div style="background:#FEF3C7;border:1px solid #F59E0B;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#92400E;">Pending UTR</div><div style="font-size:17px;font-weight:900;color:#92400E;">${sm.pendingPaymentRequests || 0}</div></div>
           <div style="background:#EFF6FF;border:1px solid #93C5FD;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#1E40AF;">Verified</div><div style="font-size:17px;font-weight:900;color:#1E40AF;">${sm.verifiedPayments || 0}</div></div>
           <div style="background:#FFF1F2;border:1px solid #FECDD3;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#9F1239;">Rejected</div><div style="font-size:17px;font-weight:900;color:#9F1239;">${sm.rejectedPayments || 0}</div></div>
         </div>
 
-        <div style="font-weight:900;font-size:13.5px;color:#92400E;margin:10px 0 6px;">⏳ Pending Payment Requests (${pendingList.length}) • Destination UPI: ${esc(data.merchantVpa || '8160917302@upi')}</div>
+        <div style="font-weight:900;font-size:13.5px;color:#92400E;margin:10px 0 6px;">⏳ Pending Payment Requests (${pendingList.length}) • UPI: ${esc(data.merchantVpa || '8160917302@upi')}</div>
         ${pendingCards || '<div style="padding:10px;background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;font-size:12px;color:#64748B;margin-bottom:12px;">No pending UTR verification requests right now.</div>'}
 
-        <div style="font-weight:900;font-size:13.5px;color:#0F172A;margin:12px 0 6px;">👥 All Registered Users — Android APK + Website (${(data.users || []).length})</div>
+        <div style="font-weight:900;font-size:13.5px;color:#0F172A;margin:12px 0 6px;">👥 All Registered Users — Android + Website (${allUsersList.length})</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-          <input id="egdpay-adm-q" type="text" value="${esc(filters.q || '')}" placeholder="Search User Name, Email, UID, or UTR..." style="flex:1;min-width:170px;padding:7px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
+          <input id="egdpay-adm-q" type="text" value="${esc(filters.q || '')}" placeholder="Search User Name, Email, UID, or UTR..." style="flex:1;min-width:150px;padding:7px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
           <button type="button" id="egdpay-adm-filter-btn" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:7px 12px;font-size:12px;">Search</button>
-          <button type="button" id="egdpay-adm-migrate-btn" class="egdpay-btn egdpay-btn-ghost" style="min-width:auto;padding:7px 10px;font-size:11.5px;">🔄 Sync Existing Users</button>
+          <button type="button" id="egdpay-adm-migrate-btn" class="egdpay-btn egdpay-btn-ghost" style="min-width:auto;padding:7px 10px;font-size:11.5px;">🔄 Sync Users</button>
         </div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">
           ${pillBtn('ALL', 'All Users')}
           ${pillBtn('ACTIVE', 'Active Premium')}
-          ${pillBtn('INACTIVE', 'Deactive Premium')}
-          ${pillBtn('PENDING', 'Pending Payments')}
-          ${pillBtn('REJECTED', 'Rejected Payments')}
+          ${pillBtn('INACTIVE', 'Not Active')}
+          ${pillBtn('PENDING', 'Pending UTR')}
+          ${pillBtn('REJECTED', 'Rejected')}
         </div>
-        <div style="overflow-x:auto;">
-          <table class="egdpay-admin-table">
-            <thead><tr><th>Name &amp; Email</th><th>Firebase UID</th><th>Platform</th><th>Joined</th><th>Premium</th><th>Start / Expiry</th><th>Payment / UTR</th><th>Action</th></tr></thead>
-            <tbody>${userRows || '<tr><td colspan="8">No registered users matched.</td></tr>'}</tbody>
-          </table>
-        </div>
+        <div>${userCards || '<div style="padding:12px;text-align:center;color:#64748B;font-size:12px;">No registered users matched.</div>'}</div>
       `;
 
       const migrateBtn = container.querySelector('#egdpay-adm-migrate-btn');
       if (migrateBtn) {
         migrateBtn.onclick = async () => {
-          if (!window.confirm('Scan existing Firebase students, entitlements, and orders to backfill missing user profiles? (No data will be deleted.)')) return;
           migrateBtn.disabled = true;
-          const res = await apiCall('/api/admin/users/migrate', 'POST', {});
-          window.alert((res.data && (res.data.message || res.data.error)) || 'User sync completed.');
+          migrateBtn.textContent = 'Syncing...';
+          try {
+            if (typeof window.syncUsersFromFirebaseRtdb === 'function') {
+              await window.syncUsersFromFirebaseRtdb();
+            }
+            const res = await apiCall('/api/admin/users/migrate', 'POST', {});
+            if (typeof window.showToast === 'function') window.showToast((res.data && res.data.message) || 'Users synced.');
+          } catch (e) {
+            window.alert(e.message || 'Sync failed.');
+          }
           renderAdminPanel(container, filters);
         };
       }
@@ -532,23 +606,43 @@
           const action = btn.getAttribute('data-ent-act');
           const targetUid = btn.getAttribute('data-ent-uid');
           const label = btn.getAttribute('data-ent-name') || targetUid;
-          if (!window.confirm(`Confirm ${action.toUpperCase()} Premium for ${label}?`)) return;
-          const reason = window.prompt(`Audit reason to ${action.toUpperCase()} Premium (min 8 chars):`, action === 'activate' ? 'Admin manual premium grant' : 'Admin deactivated premium');
-          if (!reason || reason.trim().length < 8) return;
+          const userEmail = btn.getAttribute('data-ent-email') || '';
+          const msg = action === 'activate'
+            ? `Activate Premium for ${label}?`
+            : `Set Premium NOT ACTIVE (Deactivate) for ${label}?`;
+          if (!window.confirm(msg)) return;
           btn.disabled = true;
-          const res = await apiCall('/api/admin/premium/entitlement', 'POST', { targetUid, action, plan: 'PYQ_ALL', expiryDays: 365, reason: reason.trim() });
-          window.alert((res.data && (res.data.message || res.data.error)) || 'Updated.');
+          btn.textContent = action === 'activate' ? 'Activating...' : 'Deactivating...';
+          try {
+            const reason = action === 'activate'
+              ? `Developer activated Premium for ${label}`
+              : `Developer deactivated Premium for ${label}`;
+            const res = await apiCall('/api/admin/premium/entitlement', 'POST', {
+              targetUid,
+              action,
+              plan: 'PYQ_ALL',
+              expiryDays: 365,
+              userName: label,
+              userEmail,
+              reason
+            });
+            if (res.status !== 200 || !res.data || !res.data.ok) {
+              window.alert((res.data && res.data.error) || 'Failed to update Premium status.');
+            } else if (typeof window.showToast === 'function') {
+              window.showToast(action === 'activate' ? `✅ Premium ACTIVATED for ${label}` : `⛔ Premium set NOT ACTIVE for ${label}`);
+            }
+          } catch (e) {
+            window.alert(e.message || 'Network error updating Premium status.');
+          }
           renderAdminPanel(container, filters);
         };
       });
       container.querySelectorAll('[data-upi-approve]').forEach(btn => {
         btn.onclick = async () => {
           const oid = btn.getAttribute('data-upi-approve');
-          if (!window.confirm('Have you verified ₹10 credit in your 8160917302@upi bank/BHIM statement?')) return;
-          const reason = window.prompt('Enter verification note (min 8 chars):', 'Verified Rs 10 received on 8160917302@upi');
-          if (!reason || reason.trim().length < 8) return;
+          if (!window.confirm('Approve this UTR payment and ACTIVATE Premium for the user?')) return;
           btn.disabled = true;
-          const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'approve', reason: reason.trim() });
+          const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'approve', reason: 'Verified Rs 10 received on 8160917302@upi' });
           window.alert((res.data && (res.data.message || res.data.error)) || 'Approved.');
           renderAdminPanel(container, filters);
         };
@@ -556,16 +650,20 @@
       container.querySelectorAll('[data-upi-reject]').forEach(btn => {
         btn.onclick = async () => {
           const oid = btn.getAttribute('data-upi-reject');
-          const reason = window.prompt('Reason for rejecting this UTR (min 8 chars):', 'UTR not found in bank statement');
-          if (!reason || reason.trim().length < 8) return;
+          if (!window.confirm('Reject this UTR payment? User Premium will remain NOT ACTIVE.')) return;
           btn.disabled = true;
-          const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'reject', reason: reason.trim() });
+          const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'reject', reason: 'UTR not found in bank statement' });
           window.alert((res.data && (res.data.message || res.data.error)) || 'Rejected.');
           renderAdminPanel(container, filters);
         };
       });
     } catch (err) {
-      container.innerHTML = `<div class="egdpay-status err">${esc(err.message)}</div>`;
+      container.innerHTML = `
+        <div class="egdpay-status err" style="margin-bottom:8px;">${esc(err.message || 'Failed to load Manage Premium.')}</div>
+        <button type="button" id="egdpay-adm-retry-btn" class="egdpay-btn egdpay-btn-primary" style="width:100%;padding:9px;font-size:12.5px;">🔄 Retry Loading Manage Premium</button>
+      `;
+      const retryBtn = container.querySelector('#egdpay-adm-retry-btn');
+      if (retryBtn) retryBtn.onclick = () => renderAdminPanel(container, filters);
     }
   }
 
@@ -838,13 +936,21 @@
           if (tab === 'PREMIUM') {
             const mobBody = appView.querySelector('.mob-body');
             if (mobBody) {
-              // Keep top dev banner + tab grid (first 2 children), replace body below
               while (mobBody.children.length > 2) mobBody.removeChild(mobBody.lastChild);
               const host = document.createElement('div');
               host.id = 'egd-manage-premium-host';
               host.style.cssText = 'background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:16px;padding:12px;';
               mobBody.appendChild(host);
               renderAdminPanel(host);
+              // Keep Folder Management card hidden while Manage Premium tab is active
+              const hideSiblings = () => {
+                if (!window.STATE || window.STATE.devTab !== 'PREMIUM') return;
+                Array.from(mobBody.children).forEach((ch, idx) => {
+                  if (idx >= 2 && ch.id !== 'egd-manage-premium-host') ch.style.display = 'none';
+                });
+              };
+              setTimeout(hideSiblings, 60);
+              setTimeout(hideSiblings, 300);
             }
           }
         } catch (_) {}
