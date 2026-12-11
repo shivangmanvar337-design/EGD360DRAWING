@@ -1148,9 +1148,11 @@ export async function handleGetUserEntitlements(user, env, corsHeaders) {
   const central = await store.getDoc(`premium_entitlements/${user.uid}`);
   const centralActive = Boolean(central && central.isPremium === true && (!central.expiryDate || Date.parse(central.expiryDate) > now));
   if (centralActive) {
-    unlockedSet.add('PYQ_ALL');
-    unlockedSet.add('INTERACTIVE_SHEET_ALL');
     if (central.plan) unlockedSet.add(central.plan);
+    if (central.plan === 'PYQ_ALL' || central.plan === 'EGD_PREMIUM') {
+      unlockedSet.add('PYQ_ALL');
+      unlockedSet.add('INTERACTIVE_SHEET_ALL');
+    }
   }
   return jsonResp({
     ok: true,

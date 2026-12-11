@@ -10,7 +10,7 @@ import {
   handleCreateOrder,
   handleSubmitUtr,
   handleVerifyPayment,
-  handleRazorpayWebhook,
+  handlePaymentWebhook,
   handleGetUserEntitlements,
   handleAdminReconcilePayment,
   handleAdminPremiumDashboard,
@@ -277,14 +277,14 @@ await scenario(10, 'Duplicate Razorpay webhook handled idempotently (no double a
     headers: { 'x-razorpay-signature': sig, 'x-razorpay-event-id': 'evt_dup_central_001' },
     body: payload
   });
-  const r1 = await handleRazorpayWebhook(req1, rzpEnv, {});
+  const r1 = await handlePaymentWebhook(req1, rzpEnv, {});
   assert.equal(r1.status, 200);
   const req2 = new Request('https://egd-pro-fcm-backend.shivangmanvar337.workers.dev/api/payment/webhook', {
     method: 'POST',
     headers: { 'x-razorpay-signature': sig, 'x-razorpay-event-id': 'evt_dup_central_001' },
     body: payload
   });
-  const r2 = await handleRazorpayWebhook(req2, rzpEnv, {});
+  const r2 = await handlePaymentWebhook(req2, rzpEnv, {});
   assert.equal(r2.status, 200);
   assert.equal((await r2.json()).duplicate, true);
 });
@@ -318,14 +318,14 @@ await scenario(14, 'Website purchase unlocks Android APK Premium access (same Fi
   const entRes = await handleGetUserEntitlements({ uid: USER_A }, directEnv, {});
   const ent = await entRes.json();
   assert.equal(ent.isPremium, true);
-  assert.ok(ent.unlockedProductIds.includes('PYQ_ALL'));
+  assert.ok(ent.unlockedProductIds.includes('PYQ_CH1'));
 });
 
 await scenario(15, 'Android purchase unlocks Website Premium access (same Firebase UID)', async () => {
   const entRes = await handleGetUserEntitlements({ uid: USER_B }, directEnv, {});
   const ent = await entRes.json();
   assert.equal(ent.isPremium, true);
-  assert.ok(ent.unlockedProductIds.includes('INTERACTIVE_SHEET_ALL'));
+  assert.ok(ent.unlockedProductIds.includes('PYQ_CH2'));
 });
 
 // Scenario 16: Expired Premium account rejected server-side
