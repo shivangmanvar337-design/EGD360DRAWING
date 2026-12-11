@@ -1,0 +1,1016 @@
+/**
+ * EGD Drafting Studio v4.0.13 — Secure UPI QR Payment + Server-Side UTR Verification Service
+ * Gateway: Razorpay Official QR Codes API (v1/payments/qr_codes) + Signed Webhooks (HMAC-SHA256)
+ *
+ * SECURITY GUARANTEES:
+ * 1. Server-calculated fixed price: ₹10 = 1000 paise INR for PYQ, DRAWING_SHEET, ASSIGNMENT, INTERACTIVE_SHEET.
+ * 2. One purchase unlocks ONLY the exact purchased productId (never an entire category).
+ * 3. Double verification gate: BOTH (A) Razorpay independent payment confirmation (captured, 1000 paise, INR,
+ *    matching QR/order, not refunded) AND (B) user-submitted UTR matching Razorpay acquirer_data.rrn.
+ * 4. Global UTR uniqueness index prevents replay across any account/order/purchase.
+ * 5. Raw-body constant-time HMAC-SHA256 webhook verification + x-razorpay-event-id idempotency.
+ * 6. Defaults strictly to Test Mode (RAZORPAY_MODE=test) until adult/legal-guardian merchant KYC is live.
+ */
+
+import { getGoogleOAuthToken } from './firebase-token.js';
+const fsBase = (env) => `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195'}/databases/${env.FIRESTORE_DATABASE_ID || 'ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9'}/documents`;
+import { isAuthorizedAdmin } from './admin-service.js';
+
+export const PAYMENT_STATES = Object.freeze({
+  CREATED: 'CREATED',
+  QR_GENERATED: 'QR_GENERATED',
+  AWAITING_PAYMENT: 'AWAITING_PAYMENT',
+  PAYMENT_RECEIVED_WAITING_UTR: 'PAYMENT_RECEIVED_WAITING_UTR',
+  UTR_SUBMITTED: 'UTR_SUBMITTED',
+  VERIFYING: 'VERIFYING',
+  VERIFIED: 'VERIFIED',
+  FAILED: 'FAILED',
+  EXPIRED: 'EXPIRED',
+  REJECTED: 'REJECTED',
+  MANUAL_REVIEW: 'MANUAL_REVIEW',
+  REFUNDED: 'REFUNDED'
+});
+
+export const PRODUCT_CATALOG = Object.freeze({
+  PYQ: { productType: 'PYQ', label: 'PYQ', amountPaise: 1000, currency: 'INR' },
+  DRAWING_SHEET: { productType: 'DRAWING_SHEET', label: 'Drawing Sheet', amountPaise: 1000, currency: 'INR' },
+  ASSIGNMENT: { productType: 'ASSIGNMENT', label: 'Assignment', amountPaise: 1000, currency: 'INR' },
+  INTERACTIVE_SHEET: { productType: 'INTERACTIVE_SHEET', label: 'Interactive Sheet', amountPaise: 1000, currency: 'INR' }
+});
+
+const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
+const QR_EXPIRY_SECONDS = 15 * 60; // 15 minutes (Razorpay enforces 2 min – 2 hours)
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_MAX_REQ = 12;
+
+const memRateLimits = new Map();
+
+function jsonResp(data, status = 200, corsHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders }
+  });
+}
+
+function randomHex(bytes = 12) {
+  const arr = new Uint8Array(bytes);
+  crypto.getRandomValues(arr);
+  return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function normalizeUtr(raw) {
+  return String(raw || '').trim().replace(/\s+/g, '').toUpperCase();
+}
+
+export function isPlausibleUtrFormat(utr) {
+  // Format check ONLY rejects obvious garbage; NEVER used to approve a payment.
+  return /^[A-Z0-9]{10,32}$/.test(utr);
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
+  return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function hmacSha256Hex(secret, message) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(String(secret)),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(String(message)));
+  return Array.from(new Uint8Array(sig), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function timingSafeEqualHex(a, b) {
+  const s1 = String(a || '').toLowerCase();
+  const s2 = String(b || '').toLowerCase();
+  if (!s1 || s1.length !== s2.length) return false;
+  let diff = 0;
+  for (let i = 0; i < s1.length; i++) diff |= s1.charCodeAt(i) ^ s2.charCodeAt(i);
+  return diff === 0;
+}
+
+export function getGatewayConfig(env) {
+  const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
+  const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
+  const webhookSecret = String(env.RAZORPAY_WEBHOOK_SECRET || '').trim();
+  const expectedMerchantAccountId = String(env.RAZORPAY_ACCOUNT_ID || '').trim();
+  const requestedMode = String(env.RAZORPAY_MODE || 'test').trim().toLowerCase();
+  const isLiveKey = keyId.startsWith('rzp_live_');
+  const isTestKey = keyId.startsWith('rzp_test_');
+  const livePaymentsEnabled = requestedMode === 'live' && isLiveKey && Boolean(keySecret) && Boolean(webhookSecret);
+  const mode = livePaymentsEnabled ? 'live' : 'test';
+  const configured = Boolean(keyId && keySecret && (mode === 'live' ? isLiveKey : isTestKey));
+  return { keyId, keySecret, webhookSecret, expectedMerchantAccountId, mode, livePaymentsEnabled, configured };
+}
+
+async function checkPaymentRateLimit(env, uid, action, now = Date.now()) {
+  const key = `pay_rl:${action}:${uid}`;
+  const bucket = Math.floor(now / RATE_LIMIT_WINDOW_MS);
+  const fullKey = `${key}:${bucket}`;
+  if (env && env.AUTH_KV) {
+    const raw = await env.AUTH_KV.get(fullKey);
+    const count = raw ? parseInt(raw, 10) : 0;
+    if (count >= RATE_LIMIT_MAX_REQ) return false;
+    await env.AUTH_KV.put(fullKey, String(count + 1), { expirationTtl: 90 });
+    return true;
+  }
+  const cur = memRateLimits.get(fullKey) || 0;
+  if (cur >= RATE_LIMIT_MAX_REQ) return false;
+  memRateLimits.set(fullKey, cur + 1);
+  if (memRateLimits.size > 500) memRateLimits.clear();
+  return true;
+}
+
+// ============================================================================
+// STORAGE ADAPTER (Firestore REST in Production; Injectable In-Memory Store in Tests)
+// ============================================================================
+function toFsValue(v) {
+  if (v === null || v === undefined) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === 'string') return { stringValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(toFsValue) } };
+  if (typeof v === 'object') {
+    const fields = {};
+    for (const [k, val] of Object.entries(v)) fields[k] = toFsValue(val);
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(v) };
+}
+
+function fromFsValue(v) {
+  if (!v || typeof v !== 'object') return null;
+  if ('nullValue' in v) return null;
+  if ('booleanValue' in v) return Boolean(v.booleanValue);
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return Number(v.doubleValue);
+  if ('stringValue' in v) return String(v.stringValue);
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(fromFsValue);
+  if ('mapValue' in v) {
+    const out = {};
+    for (const [k, val] of Object.entries(v.mapValue.fields || {})) out[k] = fromFsValue(val);
+    return out;
+  }
+  return null;
+}
+
+function fromFsDoc(doc) {
+  if (!doc || !doc.fields) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(doc.fields)) out[k] = fromFsValue(v);
+  return out;
+}
+
+export function createMemoryPaymentStore() {
+  const docs = new Map();
+  return {
+    _docs: docs,
+    async getDoc(path) {
+      const val = docs.get(path);
+      return val ? JSON.parse(JSON.stringify(val)) : null;
+    },
+    async setDoc(path, data) {
+      docs.set(path, JSON.parse(JSON.stringify(data)));
+      return true;
+    },
+    async createDocIfAbsent(path, data) {
+      if (docs.has(path)) return false;
+      docs.set(path, JSON.parse(JSON.stringify(data)));
+      return true;
+    },
+    async deleteDoc(path) {
+      docs.delete(path);
+      return true;
+    },
+    async listCollection(prefix) {
+      const p = prefix.endsWith('/') ? prefix : `${prefix}/`;
+      const out = [];
+      for (const [k, v] of docs.entries()) {
+        if (k.startsWith(p) && !k.slice(p.length).includes('/')) {
+          out.push(JSON.parse(JSON.stringify(v)));
+        }
+      }
+      return out;
+    }
+  };
+}
+
+function getPaymentStore(env) {
+  if (env && env.__paymentStore) return env.__paymentStore;
+  return {
+    async getDoc(docPath) {
+      const token = await getGoogleOAuthToken(env);
+      const res = await fetch(`${fsBase(env)}/${docPath}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`Firestore read failed (${res.status})`);
+      return fromFsDoc(await res.json());
+    },
+    async setDoc(docPath, data) {
+      const token = await getGoogleOAuthToken(env);
+      const fields = {};
+      for (const [k, v] of Object.entries(data)) fields[k] = toFsValue(v);
+      const res = await fetch(`${fsBase(env)}/${docPath}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields })
+      });
+      if (!res.ok) throw new Error(`Firestore write failed (${res.status})`);
+      return true;
+    },
+    async createDocIfAbsent(docPath, data) {
+      // Atomic Firestore precondition: currentDocument.exists=false
+      const token = await getGoogleOAuthToken(env);
+      const fields = {};
+      for (const [k, v] of Object.entries(data)) fields[k] = toFsValue(v);
+      const res = await fetch(`${fsBase(env)}/${docPath}?currentDocument.exists=false`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields })
+      });
+      if (res.status === 409 || res.status === 412 || res.status === 400) return false;
+      if (!res.ok) throw new Error(`Firestore atomic create failed (${res.status})`);
+      return true;
+    },
+    async deleteDoc(docPath) {
+      const token = await getGoogleOAuthToken(env);
+      const res = await fetch(`${fsBase(env)}/${docPath}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      return res.ok || res.status === 404;
+    },
+    async listCollection(collectionPath) {
+      const token = await getGoogleOAuthToken(env);
+      const res = await fetch(`${fsBase(env)}/${collectionPath}?pageSize=200`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.status === 404) return [];
+      if (!res.ok) throw new Error(`Firestore list failed (${res.status})`);
+      const json = await res.json();
+      return (json.documents || []).map(fromFsDoc).filter(Boolean);
+    }
+  };
+}
+
+// ============================================================================
+// RAZORPAY OFFICIAL API CLIENT (Dynamic UPI QR + Payment Fetch)
+// ============================================================================
+async function razorpayRequest(cfg, method, path, bodyObj = null, fetchImpl = fetch) {
+  const authHeader = 'Basic ' + btoa(`${cfg.keyId}:${cfg.keySecret}`);
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const tid = controller ? setTimeout(() => { try { controller.abort('gateway_timeout'); } catch (_) {} }, 15000) : null;
+  try {
+    const res = await fetchImpl(`${RAZORPAY_API_BASE}${path}`, {
+      method,
+      headers: {
+        Authorization: authHeader,
+        'Content-Type': 'application/json'
+      },
+      body: bodyObj ? JSON.stringify(bodyObj) : undefined,
+      signal: controller ? controller.signal : undefined
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = data?.error?.description || data?.error?.reason || `Razorpay API HTTP ${res.status}`;
+      const err = new Error(msg);
+      err.status = res.status;
+      err.gatewayError = data?.error || null;
+      throw err;
+    }
+    return data;
+  } finally {
+    if (tid) clearTimeout(tid);
+  }
+}
+
+async function persistPurchaseRecord(store, order) {
+  await store.setDoc(`payment_orders/${order.orderId}`, order);
+  await store.setDoc(`users/${order.uid}/purchases/${order.purchaseId}`, order);
+}
+
+async function recordPaymentAudit(store, entry) {
+  const id = `AUD_${Date.now()}_${randomHex(4)}`;
+  await store.setDoc(`payment_audit_logs/${id}`, { auditId: id, timestamp: new Date().toISOString(), ...entry });
+}
+
+function sanitizeOrderForClient(order, cfg) {
+  return {
+    purchaseId: order.purchaseId,
+    orderId: order.orderId,
+    productId: order.productId,
+    productType: order.productType,
+    productTitle: order.productTitle,
+    amountPaise: order.amountPaise,
+    currency: order.currency,
+    gateway: order.gateway,
+    gatewayQRId: order.gatewayQRId,
+    qrImageUrl: order.qrImageUrl || '',
+    paymentStatus: order.paymentStatus,
+    verificationStatus: order.verificationStatus,
+    submittedUTR: order.submittedUTR || '',
+    verifiedUTR: order.verifiedUTR || '',
+    unlocked: order.paymentStatus === PAYMENT_STATES.VERIFIED && order.verificationStatus === PAYMENT_STATES.VERIFIED && !order.isTestTransaction,
+    testModeUnlockedPreview: order.paymentStatus === PAYMENT_STATES.VERIFIED && Boolean(order.isTestTransaction),
+    isTestTransaction: Boolean(order.isTestTransaction),
+    livePaymentsEnabled: cfg.livePaymentsEnabled,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    verifiedAt: order.verifiedAt || null,
+    expiryAt: order.expiryAt,
+    statusMessage: order.statusMessage || ''
+  };
+}
+
+// ============================================================================
+// CORE SERVER-SIDE RECONCILIATION ENGINE (STRICT 13-POINT VERIFICATION)
+// ============================================================================
+async function reconcileOrderWithGatewayPayment({ env, store, cfg, order, gwPayment, gwAccountId = null, now = Date.now() }) {
+  // Never overwrite terminal VERIFIED unless a refund occurs; never process already refunded
+  if (order.paymentStatus === PAYMENT_STATES.REFUNDED) {
+    return { order, unlocked: false, message: 'This payment was refunded and access has been revoked.' };
+  }
+
+  const submittedUtr = normalizeUtr(order.submittedUTR);
+  const nowIso = new Date(now).toISOString();
+
+  // Check QR expiry when no captured payment has arrived
+  const expiryMs = Date.parse(order.expiryAt || '');
+  if (!gwPayment) {
+    if (Number.isFinite(expiryMs) && now > expiryMs && order.paymentStatus !== PAYMENT_STATES.VERIFIED) {
+      order.paymentStatus = PAYMENT_STATES.EXPIRED;
+      order.verificationStatus = PAYMENT_STATES.EXPIRED;
+      order.statusMessage = 'QR Code Expired';
+      order.updatedAt = nowIso;
+      await persistPurchaseRecord(store, order);
+      return { order, unlocked: false, message: 'QR Code Expired. Please generate a new QR code.' };
+    }
+    return { order, unlocked: false, message: 'Payment Not Found in gateway records yet. If you just paid, please wait a few seconds and retry.' };
+  }
+
+  // Condition 10: Verify merchant account if configured
+  if (cfg.expectedMerchantAccountId && gwAccountId && gwAccountId !== cfg.expectedMerchantAccountId) {
+    order.paymentStatus = PAYMENT_STATES.REJECTED;
+    order.verificationStatus = PAYMENT_STATES.REJECTED;
+    order.statusMessage = 'Merchant account mismatch';
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    return { order, unlocked: false, message: 'Merchant account mismatch. Verification rejected.' };
+  }
+
+  // Refund check
+  if (gwPayment.status === 'refunded' || Number(gwPayment.amount_refunded || 0) > 0) {
+    order.paymentStatus = PAYMENT_STATES.REFUNDED;
+    order.verificationStatus = PAYMENT_STATES.REFUNDED;
+    order.statusMessage = 'Payment refunded; access revoked';
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    await store.deleteDoc(`users/${order.uid}/entitlements/${order.productId}`);
+    return { order, unlocked: false, message: 'Payment has been refunded. Content access revoked.' };
+  }
+
+  // Failed payment check
+  if (gwPayment.status === 'failed') {
+    order.gatewayPaymentId = gwPayment.id || order.gatewayPaymentId;
+    order.paymentStatus = PAYMENT_STATES.FAILED;
+    order.verificationStatus = PAYMENT_STATES.FAILED;
+    order.statusMessage = 'Payment Failed at UPI gateway';
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    return { order, unlocked: false, message: 'Payment failed at gateway. Please generate a new QR code to retry.' };
+  }
+
+  // Pending / authorized (not yet captured)
+  if (gwPayment.status !== 'captured' || gwPayment.captured !== true) {
+    order.gatewayPaymentId = gwPayment.id || order.gatewayPaymentId;
+    order.paymentStatus = PAYMENT_STATES.AWAITING_PAYMENT;
+    order.verificationStatus = PAYMENT_STATES.VERIFYING;
+    order.statusMessage = 'Payment Verification Pending';
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    return { order, unlocked: false, message: 'Payment is still pending confirmation at your bank. Please retry in a few seconds.' };
+  }
+
+  // Condition 7 & 8: Exact amount = 1000 paise & currency = INR
+  const paidAmount = Number(gwPayment.amount);
+  const paidCurrency = String(gwPayment.currency || '').toUpperCase();
+  if (paidCurrency !== 'INR') {
+    order.paymentStatus = PAYMENT_STATES.REJECTED;
+    order.verificationStatus = PAYMENT_STATES.REJECTED;
+    order.statusMessage = `Invalid currency (${paidCurrency})`;
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    return { order, unlocked: false, message: 'Currency mismatch (expected INR). Verification rejected.' };
+  }
+  if (paidAmount < order.amountPaise) {
+    order.paymentStatus = PAYMENT_STATES.REJECTED;
+    order.verificationStatus = PAYMENT_STATES.REJECTED;
+    order.statusMessage = `Underpayment detected (₹${(paidAmount / 100).toFixed(2)} < ₹10)`;
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    return { order, unlocked: false, message: 'Paid amount is below ₹10. Verification rejected.' };
+  }
+  if (paidAmount > order.amountPaise) {
+    order.paymentStatus = PAYMENT_STATES.MANUAL_REVIEW;
+    order.verificationStatus = PAYMENT_STATES.MANUAL_REVIEW;
+    order.statusMessage = 'Contact Support for Manual Verification (overpayment detected)';
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    return { order, unlocked: false, message: 'Paid amount exceeds ₹10. Sent for manual review.' };
+  }
+
+  // Extract official gateway-reported UTR (Razorpay acquirer_data.rrn)
+  const gatewayUtr = normalizeUtr(gwPayment.acquirer_data?.rrn || '');
+  order.gatewayPaymentId = String(gwPayment.id || '');
+  order.gatewayReportedUTR = gatewayUtr;
+
+  // If gateway has not yet exposed RRN/UTR on the captured record, DO NOT fake approval
+  if (!gatewayUtr) {
+    order.paymentStatus = PAYMENT_STATES.MANUAL_REVIEW;
+    order.verificationStatus = PAYMENT_STATES.MANUAL_REVIEW;
+    order.statusMessage = 'Payment received — UTR verification pending (Manual verification required)';
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    return { order, unlocked: false, message: 'Payment received — UTR verification pending. Contact Support for Manual Verification.' };
+  }
+
+  // If webhook arrived BEFORE user submitted UTR
+  if (!submittedUtr) {
+    order.paymentStatus = PAYMENT_STATES.PAYMENT_RECEIVED_WAITING_UTR;
+    order.verificationStatus = PAYMENT_STATES.PAYMENT_RECEIVED_WAITING_UTR;
+    order.statusMessage = 'Payment received — Enter Your UPI Transaction ID / UTR to complete verification';
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    return { order, unlocked: false, message: 'Payment received by gateway. Please enter your UPI Transaction ID / UTR to unlock.' };
+  }
+
+  // Condition 5: Strict exact match between user-submitted UTR and gateway-reported UTR
+  if (submittedUtr !== gatewayUtr) {
+    order.paymentStatus = PAYMENT_STATES.REJECTED;
+    order.verificationStatus = PAYMENT_STATES.REJECTED;
+    order.statusMessage = 'Invalid Transaction ID';
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    await recordPaymentAudit(store, {
+      action: 'utr_mismatch',
+      orderId: order.orderId,
+      uid: order.uid,
+      gatewayPaymentId: order.gatewayPaymentId
+    });
+    return { order, unlocked: false, message: 'Invalid Transaction ID. The UTR does not match this QR payment.' };
+  }
+
+  // Condition 11: Atomic global UTR uniqueness index (blocks replay across users/orders)
+  const utrHash = await sha256Hex(gatewayUtr);
+  const utrIndexPath = `payment_utr_index/${utrHash}`;
+  const existingUtrClaim = await store.getDoc(utrIndexPath);
+  if (existingUtrClaim && existingUtrClaim.orderId !== order.orderId) {
+    order.paymentStatus = PAYMENT_STATES.REJECTED;
+    order.verificationStatus = PAYMENT_STATES.REJECTED;
+    order.statusMessage = 'Payment Already Used';
+    order.updatedAt = nowIso;
+    await persistPurchaseRecord(store, order);
+    await recordPaymentAudit(store, {
+      action: 'utr_replay_blocked',
+      orderId: order.orderId,
+      uid: order.uid,
+      existingOrderId: existingUtrClaim.orderId
+    });
+    return { order, unlocked: false, message: 'Payment Already Used. This UTR has already been redeemed on another purchase.' };
+  }
+
+  if (!existingUtrClaim) {
+    const claimed = await store.createDocIfAbsent(utrIndexPath, {
+      utrHash,
+      orderId: order.orderId,
+      purchaseId: order.purchaseId,
+      uid: order.uid,
+      productId: order.productId,
+      gatewayPaymentId: order.gatewayPaymentId,
+      claimedAt: nowIso
+    });
+    if (!claimed) {
+      order.paymentStatus = PAYMENT_STATES.REJECTED;
+      order.verificationStatus = PAYMENT_STATES.REJECTED;
+      order.statusMessage = 'Payment Already Used';
+      order.updatedAt = nowIso;
+      await persistPurchaseRecord(store, order);
+      return { order, unlocked: false, message: 'Payment Already Used.' };
+    }
+  }
+
+  // ALL 13 CONDITIONS PASSED — Mark VERIFIED & grant entitlement for ONLY this exact productId
+  order.verifiedUTR = gatewayUtr;
+  order.paymentStatus = PAYMENT_STATES.VERIFIED;
+  order.verificationStatus = PAYMENT_STATES.VERIFIED;
+  order.verifiedAt = nowIso;
+  order.updatedAt = nowIso;
+  order.statusMessage = order.isTestTransaction
+    ? 'Test Payment Verified (Live Payments Not Enabled — Test Mode Only)'
+    : 'Payment Verified Successfully';
+  await persistPurchaseRecord(store, order);
+
+  // Live production entitlement ONLY when not a test transaction; test mode writes isolated test_entitlements
+  if (!order.isTestTransaction) {
+    await store.setDoc(`users/${order.uid}/entitlements/${order.productId}`, {
+      productId: order.productId,
+      productType: order.productType,
+      productTitle: order.productTitle,
+      purchaseId: order.purchaseId,
+      orderId: order.orderId,
+      verifiedUTR: gatewayUtr,
+      unlockedAt: nowIso,
+      active: true
+    });
+  } else {
+    await store.setDoc(`users/${order.uid}/test_entitlements/${order.productId}`, {
+      productId: order.productId,
+      productType: order.productType,
+      purchaseId: order.purchaseId,
+      orderId: order.orderId,
+      isTestTransaction: true,
+      verifiedAt: nowIso
+    });
+  }
+
+  await recordPaymentAudit(store, {
+    action: 'payment_verified',
+    orderId: order.orderId,
+    purchaseId: order.purchaseId,
+    uid: order.uid,
+    productId: order.productId,
+    productType: order.productType,
+    amountPaise: order.amountPaise,
+    isTestTransaction: Boolean(order.isTestTransaction)
+  });
+
+  return {
+    order,
+    unlocked: !order.isTestTransaction,
+    message: order.statusMessage
+  };
+}
+
+// ============================================================================
+// HTTP ROUTE HANDLERS
+// ============================================================================
+export async function handleCreateOrder(req, user, env, corsHeaders, fetchImpl = fetch) {
+  const cfg = getGatewayConfig(env);
+  if (!cfg.configured) {
+    return jsonResp({
+      ok: false,
+      code: 'GATEWAY_NOT_CONFIGURED',
+      livePaymentsEnabled: false,
+      error: 'Payment gateway is not configured yet. Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and RAZORPAY_WEBHOOK_SECRET on the Cloudflare Worker.'
+    }, 503, corsHeaders);
+  }
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object') {
+    return jsonResp({ ok: false, error: 'Invalid JSON request body.' }, 400, corsHeaders);
+  }
+
+  const productType = String(body.productType || '').trim().toUpperCase();
+  const productId = String(body.productId || '').trim();
+  const productTitle = String(body.productTitle || productId).trim().slice(0, 140);
+
+  const catalogItem = PRODUCT_CATALOG[productType];
+  if (!catalogItem) {
+    return jsonResp({ ok: false, error: 'Invalid productType. Must be PYQ, DRAWING_SHEET, ASSIGNMENT, or INTERACTIVE_SHEET.' }, 400, corsHeaders);
+  }
+  if (!productId || !/^[A-Za-z0-9._:-]{2,80}$/.test(productId)) {
+    return jsonResp({ ok: false, error: 'Invalid productId.' }, 400, corsHeaders);
+  }
+
+  const store = getPaymentStore(env);
+  // Prevent double charging if already unlocked for this UID
+  const existingEnt = await store.getDoc(`users/${user.uid}/entitlements/${productId}`);
+  if (existingEnt && existingEnt.active === true) {
+    return jsonResp({ ok: true, alreadyUnlocked: true, productId, message: 'This item is already unlocked on your account.' }, 200, corsHeaders);
+  }
+
+  const now = Date.now();
+  const orderId = `EGD_ORD_${now}_${randomHex(4).toUpperCase()}`;
+  const purchaseId = `PUR_${now}_${randomHex(4).toUpperCase()}`;
+  const closeByUnix = Math.floor(now / 1000) + QR_EXPIRY_SECONDS;
+
+  // Call Razorpay Official Dynamic Single-Use UPI QR API
+  let qrResp;
+  try {
+    qrResp = await razorpayRequest(cfg, 'POST', '/payments/qr_codes', {
+      type: 'upi_qr',
+      name: 'EGD Drafting Studio',
+      usage: 'single_use',
+      fixed_amount: true,
+      payment_amount: catalogItem.amountPaise, // Strictly server-enforced 1000 paise (₹10)
+      description: `${catalogItem.label}: ${productId}`.slice(0, 120),
+      close_by: closeByUnix,
+      notes: {
+        orderId,
+        purchaseId,
+        uid: user.uid,
+        productId,
+        productType
+      }
+    }, fetchImpl);
+  } catch (err) {
+    return jsonResp({
+      ok: false,
+      code: 'QR_GENERATION_FAILED',
+      error: `Unable to generate Dynamic UPI QR from payment gateway: ${err.message}`
+    }, 502, corsHeaders);
+  }
+
+  const effectiveCloseBy = Number(qrResp.close_by || closeByUnix);
+  const nowIso = new Date(now).toISOString();
+  const order = {
+    purchaseId,
+    uid: user.uid,
+    orderId,
+    productId,
+    productType,
+    productTitle,
+    amountPaise: catalogItem.amountPaise,
+    currency: catalogItem.currency,
+    gateway: 'razorpay',
+    gatewayMode: cfg.mode,
+    isTestTransaction: cfg.mode !== 'live',
+    gatewayOrderId: orderId,
+    gatewayPaymentId: '',
+    gatewayQRId: String(qrResp.id || ''),
+    qrImageUrl: String(qrResp.image_url || ''),
+    submittedUTR: '',
+    gatewayReportedUTR: '',
+    verifiedUTR: '',
+    paymentStatus: PAYMENT_STATES.AWAITING_PAYMENT,
+    verificationStatus: PAYMENT_STATES.AWAITING_PAYMENT,
+    statusMessage: 'Scan QR Code to Pay ₹10',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    verifiedAt: null,
+    expiryAt: new Date(effectiveCloseBy * 1000).toISOString()
+  };
+
+  await persistPurchaseRecord(store, order);
+  await store.setDoc(`payment_qr_index/${order.gatewayQRId}`, { orderId, uid: user.uid, createdAt: nowIso });
+
+  return jsonResp({
+    ok: true,
+    order: sanitizeOrderForClient(order, cfg)
+  }, 201, corsHeaders);
+}
+
+export async function handleSubmitUtr(req, user, env, corsHeaders, fetchImpl = fetch) {
+  const now = Date.now();
+  if (!(await checkPaymentRateLimit(env, user.uid, 'submit_utr', now))) {
+    return jsonResp({ ok: false, code: 'RATE_LIMITED', error: 'Too many UTR attempts. Please wait a minute and try again.' }, 429, corsHeaders);
+  }
+
+  const body = await req.json().catch(() => null);
+  const orderId = String(body?.orderId || '').trim();
+  const utr = normalizeUtr(body?.utr || body?.transactionId || '');
+
+  if (!orderId) return jsonResp({ ok: false, error: 'Missing orderId.' }, 400, corsHeaders);
+  if (!isPlausibleUtrFormat(utr)) {
+    return jsonResp({ ok: false, code: 'INVALID_UTR_FORMAT', error: 'Invalid Transaction ID. Enter the exact 12-digit UTR / Transaction ID from your UPI app.' }, 400, corsHeaders);
+  }
+
+  const store = getPaymentStore(env);
+  const cfg = getGatewayConfig(env);
+  const order = await store.getDoc(`payment_orders/${orderId}`);
+  if (!order || order.uid !== user.uid) {
+    return jsonResp({ ok: false, error: 'Payment order not found for your account.' }, 404, corsHeaders);
+  }
+  if (order.paymentStatus === PAYMENT_STATES.VERIFIED) {
+    return jsonResp({ ok: true, order: sanitizeOrderForClient(order, cfg), message: 'Payment Verified Successfully' }, 200, corsHeaders);
+  }
+  if (order.paymentStatus === PAYMENT_STATES.REFUNDED) {
+    return jsonResp({ ok: false, order: sanitizeOrderForClient(order, cfg), error: 'This payment order was refunded.' }, 400, corsHeaders);
+  }
+
+  // Reject if UTR was already redeemed on a different order
+  const utrHash = await sha256Hex(utr);
+  const prior = await store.getDoc(`payment_utr_index/${utrHash}`);
+  if (prior && prior.orderId !== order.orderId) {
+    order.submittedUTR = utr;
+    order.paymentStatus = PAYMENT_STATES.REJECTED;
+    order.verificationStatus = PAYMENT_STATES.REJECTED;
+    order.statusMessage = 'Payment Already Used';
+    order.updatedAt = new Date(now).toISOString();
+    await persistPurchaseRecord(store, order);
+    return jsonResp({ ok: false, code: 'UTR_ALREADY_USED', order: sanitizeOrderForClient(order, cfg), error: 'Payment Already Used.' }, 409, corsHeaders);
+  }
+
+  // Store UTR as submitted (NEVER unlock from submission alone)
+  order.submittedUTR = utr;
+  order.paymentStatus = PAYMENT_STATES.UTR_SUBMITTED;
+  order.verificationStatus = PAYMENT_STATES.VERIFYING;
+  order.statusMessage = 'Verifying Your Payment...';
+  order.updatedAt = new Date(now).toISOString();
+  await persistPurchaseRecord(store, order);
+
+  // Immediately run server-side gateway reconciliation
+  return runGatewayVerification(order, env, store, cfg, corsHeaders, fetchImpl, now);
+}
+
+export async function handleVerifyPayment(req, user, env, corsHeaders, fetchImpl = fetch) {
+  const now = Date.now();
+  if (!(await checkPaymentRateLimit(env, user.uid, 'verify', now))) {
+    return jsonResp({ ok: false, code: 'RATE_LIMITED', error: 'Too many verification requests. Please wait a minute.' }, 429, corsHeaders);
+  }
+
+  const body = await req.json().catch(() => null);
+  const orderId = String(body?.orderId || '').trim();
+  if (!orderId) return jsonResp({ ok: false, error: 'Missing orderId.' }, 400, corsHeaders);
+
+  const store = getPaymentStore(env);
+  const cfg = getGatewayConfig(env);
+  const order = await store.getDoc(`payment_orders/${orderId}`);
+  if (!order || order.uid !== user.uid) {
+    return jsonResp({ ok: false, error: 'Payment order not found for your account.' }, 404, corsHeaders);
+  }
+  if (order.paymentStatus === PAYMENT_STATES.VERIFIED) {
+    return jsonResp({ ok: true, order: sanitizeOrderForClient(order, cfg), message: 'Payment Verified Successfully' }, 200, corsHeaders);
+  }
+
+  return runGatewayVerification(order, env, store, cfg, corsHeaders, fetchImpl, now);
+}
+
+async function runGatewayVerification(order, env, store, cfg, corsHeaders, fetchImpl, now) {
+  if (!cfg.configured) {
+    return jsonResp({ ok: false, error: 'Payment gateway credentials are not configured on server.' }, 503, corsHeaders);
+  }
+
+  // Fetch payments linked strictly to this exact Razorpay Dynamic QR ID
+  let gwResp;
+  try {
+    gwResp = await razorpayRequest(cfg, 'GET', `/payments/qr_codes/${encodeURIComponent(order.gatewayQRId)}/payments`, null, fetchImpl);
+  } catch (err) {
+    return jsonResp({
+      ok: false,
+      code: 'GATEWAY_TIMEOUT_OR_ERROR',
+      order: sanitizeOrderForClient(order, cfg),
+      error: `Gateway verification temporarily unavailable (${err.message}). Please retry.`
+    }, 502, corsHeaders);
+  }
+
+  const items = Array.isArray(gwResp?.items) ? gwResp.items : [];
+  // Prefer captured payment, otherwise newest attempt on this QR
+  const captured = items.find(p => p && p.status === 'captured' && p.captured === true);
+  const refunded = items.find(p => p && (p.status === 'refunded' || Number(p.amount_refunded || 0) > 0));
+  const gwPayment = refunded || captured || items[0] || null;
+
+  const result = await reconcileOrderWithGatewayPayment({ env, store, cfg, order, gwPayment, now });
+  const ok = result.order.paymentStatus === PAYMENT_STATES.VERIFIED;
+  const httpStatus = ok ? 200 : (result.order.paymentStatus === PAYMENT_STATES.REJECTED || result.order.paymentStatus === PAYMENT_STATES.EXPIRED || result.order.paymentStatus === PAYMENT_STATES.FAILED ? 400 : 202);
+  return jsonResp({
+    ok,
+    unlocked: result.unlocked,
+    order: sanitizeOrderForClient(result.order, cfg),
+    message: result.message
+  }, httpStatus, corsHeaders);
+}
+
+export async function handlePaymentWebhook(req, env, corsHeaders) {
+  const cfg = getGatewayConfig(env);
+  if (!cfg.webhookSecret) {
+    return jsonResp({ ok: false, error: 'Webhook secret not configured.' }, 503, corsHeaders);
+  }
+
+  const rawBody = await req.text();
+  const signature = req.headers.get('X-Razorpay-Signature') || req.headers.get('x-razorpay-signature') || '';
+  const eventId = req.headers.get('x-razorpay-event-id') || req.headers.get('X-Razorpay-Event-Id') || '';
+
+  if (!signature) {
+    return jsonResp({ ok: false, error: 'Missing X-Razorpay-Signature header.' }, 400, corsHeaders);
+  }
+  const expectedSig = await hmacSha256Hex(cfg.webhookSecret, rawBody);
+  if (!timingSafeEqualHex(signature, expectedSig)) {
+    return jsonResp({ ok: false, error: 'Invalid webhook signature.' }, 400, corsHeaders);
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch (_) {
+    return jsonResp({ ok: false, error: 'Malformed webhook JSON.' }, 400, corsHeaders);
+  }
+
+  const store = getPaymentStore(env);
+  const now = Date.now();
+  const dedupeKey = eventId || await sha256Hex(rawBody);
+  const firstTime = await store.createDocIfAbsent(`payment_webhook_events/${dedupeKey}`, {
+    eventId: dedupeKey,
+    event: String(payload.event || ''),
+    receivedAt: new Date(now).toISOString()
+  });
+  if (!firstTime) {
+    return jsonResp({ ok: true, duplicate: true, message: 'Duplicate webhook safely ignored.' }, 200, corsHeaders);
+  }
+
+  const eventName = String(payload.event || '');
+  const gwAccountId = String(payload.account_id || '');
+  const qrEntity = payload?.payload?.qr_code?.entity || null;
+  const paymentLinkEntity = payload?.payload?.payment_link?.entity || null;
+  const payEntity = payload?.payload?.payment?.entity || null;
+  const refundEntity = payload?.payload?.refund?.entity || null;
+  const paymentLinkId = String(paymentLinkEntity?.id || '').trim();
+
+  let orderId = String(
+    paymentLinkEntity?.notes?.orderId ||
+    paymentLinkEntity?.reference_id ||
+    qrEntity?.notes?.orderId ||
+    payEntity?.notes?.orderId ||
+    ''
+  ).trim();
+  if (!orderId && paymentLinkId) {
+    const idx = await store.getDoc(`payment_link_index/${paymentLinkId}`);
+    if (idx?.orderId) orderId = idx.orderId;
+  }
+  if (!orderId && qrEntity?.id) {
+    const idx = await store.getDoc(`payment_qr_index/${qrEntity.id}`);
+    if (idx?.orderId) orderId = idx.orderId;
+  }
+
+  // Handle refund webhook by payment_id lookup if notes didn't carry orderId
+  if (!orderId && (eventName.startsWith('refund.') && (refundEntity?.payment_id || payEntity?.id))) {
+    const targetPayId = refundEntity?.payment_id || payEntity?.id;
+    const allOrders = await store.listCollection('payment_orders');
+    const found = allOrders.find(o => o.gatewayPaymentId === targetPayId);
+    if (found) orderId = found.orderId;
+  }
+
+  if (!orderId) {
+    return jsonResp({ ok: true, ignored: true, reason: 'No matching EGD orderId in webhook.' }, 200, corsHeaders);
+  }
+
+  const order = await store.getDoc(`payment_orders/${orderId}`);
+  if (!order) {
+    return jsonResp({ ok: true, ignored: true, reason: 'Order not found.' }, 200, corsHeaders);
+  }
+
+  if (eventName === 'qr_code.closed') {
+    if (order.paymentStatus !== PAYMENT_STATES.VERIFIED && order.paymentStatus !== PAYMENT_STATES.PAYMENT_RECEIVED_WAITING_UTR) {
+      order.paymentStatus = PAYMENT_STATES.EXPIRED;
+      order.verificationStatus = PAYMENT_STATES.EXPIRED;
+      order.statusMessage = 'QR Code Expired';
+      order.updatedAt = new Date(now).toISOString();
+      await persistPurchaseRecord(store, order);
+    }
+    return jsonResp({ ok: true, event: eventName, status: order.paymentStatus }, 200, corsHeaders);
+  }
+
+  if (eventName.startsWith('refund.')) {
+    const syntheticRefundPay = { ...(payEntity || {}), status: 'refunded', amount_refunded: refundEntity?.amount || order.amountPaise };
+    await reconcileOrderWithGatewayPayment({ env, store, cfg, order, gwPayment: syntheticRefundPay, gwAccountId, now });
+    return jsonResp({ ok: true, event: eventName, status: PAYMENT_STATES.REFUNDED }, 200, corsHeaders);
+  }
+
+  if (eventName === 'payment_link.paid') {
+    const linkStatus = String(paymentLinkEntity?.status || '').toLowerCase();
+    const payStatus = String(payEntity?.status || '').toLowerCase();
+    const paidAmount = Number(payEntity?.amount ?? paymentLinkEntity?.amount_paid ?? paymentLinkEntity?.amount ?? 0);
+    const paidCurrency = String(payEntity?.currency || paymentLinkEntity?.currency || '').toUpperCase();
+    if (!paymentLinkId) {
+      return jsonResp({ ok: false, error: 'Missing payment_link_id in payment_link.paid webhook.' }, 400, corsHeaders);
+    }
+    if (order.paymentLinkId && order.paymentLinkId !== paymentLinkId) {
+      return jsonResp({ ok: false, error: 'payment_link_id mismatch for order.' }, 400, corsHeaders);
+    }
+    if (linkStatus !== 'paid' || (payEntity && payStatus !== 'captured')) {
+      return jsonResp({ ok: true, ignored: true, event: eventName, reason: 'Payment link or payment not in paid/captured state.' }, 200, corsHeaders);
+    }
+    if (paidCurrency !== 'INR') {
+      return jsonResp({ ok: false, error: `Invalid currency "${paidCurrency}". Expected INR.` }, 400, corsHeaders);
+    }
+    if (paidAmount !== Number(order.amountPaise || 1000)) {
+      return jsonResp({ ok: false, error: `Amount mismatch: received ${paidAmount} paise, expected ${order.amountPaise || 1000} paise.` }, 400, corsHeaders);
+    }
+    order.paymentLinkId = paymentLinkId;
+    const mergedPayment = {
+      ...(payEntity || {}),
+      id: payEntity?.id || `plink_pay_${paymentLinkId}`,
+      status: 'captured',
+      captured: true,
+      amount: paidAmount,
+      currency: paidCurrency,
+      method: payEntity?.method || 'upi',
+      acquirer_data: {
+        ...(payEntity?.acquirer_data || {}),
+        rrn: payEntity?.acquirer_data?.rrn || payEntity?.acquirer_data?.upi_transaction_id || order.submittedUtr || ''
+      }
+    };
+    const res = await reconcileOrderWithGatewayPayment({ env, store, cfg, order, gwPayment: mergedPayment, gwAccountId, now });
+    return jsonResp({ ok: true, event: eventName, paymentLinkId, status: res.order.paymentStatus }, 200, corsHeaders);
+  }
+
+  if (eventName === 'payment_link.expired' || eventName === 'payment_link.cancelled') {
+    if (order.paymentStatus !== PAYMENT_STATES.VERIFIED && order.paymentStatus !== PAYMENT_STATES.PAYMENT_RECEIVED_WAITING_UTR) {
+      order.paymentStatus = PAYMENT_STATES.EXPIRED;
+      order.verificationStatus = PAYMENT_STATES.EXPIRED;
+      order.statusMessage = 'Payment Link Expired';
+      order.updatedAt = new Date(now).toISOString();
+      await persistPurchaseRecord(store, order);
+    }
+    return jsonResp({ ok: true, event: eventName, paymentLinkId, status: order.paymentStatus }, 200, corsHeaders);
+  }
+
+  if (eventName === 'qr_code.credited' || eventName === 'payment.captured' || eventName === 'payment.failed') {
+    const res = await reconcileOrderWithGatewayPayment({ env, store, cfg, order, gwPayment: payEntity, gwAccountId, now });
+    return jsonResp({ ok: true, event: eventName, status: res.order.paymentStatus }, 200, corsHeaders);
+  }
+
+  return jsonResp({ ok: true, ignored: true, event: eventName }, 200, corsHeaders);
+}
+
+export async function handleGetPaymentStatus(orderId, user, env, corsHeaders) {
+  const store = getPaymentStore(env);
+  const cfg = getGatewayConfig(env);
+  const order = await store.getDoc(`payment_orders/${orderId}`);
+  if (!order) return jsonResp({ ok: false, error: 'Order not found.' }, 404, corsHeaders);
+  if (order.uid !== user.uid && !isAuthorizedAdmin(user, env)) {
+    return jsonResp({ ok: false, error: 'Forbidden: cannot inspect another user order.' }, 403, corsHeaders);
+  }
+  return jsonResp({ ok: true, order: sanitizeOrderForClient(order, cfg) }, 200, corsHeaders);
+}
+
+export async function handleGetUserEntitlements(user, env, corsHeaders) {
+  const store = getPaymentStore(env);
+  const cfg = getGatewayConfig(env);
+  const liveItems = await store.listCollection(`users/${user.uid}/entitlements`);
+  const unlockedProductIds = liveItems.filter(i => i && i.active === true).map(i => i.productId);
+  return jsonResp({
+    ok: true,
+    uid: user.uid,
+    livePaymentsEnabled: cfg.livePaymentsEnabled,
+    mode: cfg.mode,
+    unlockedProductIds,
+    entitlements: liveItems.filter(i => i && i.active === true)
+  }, 200, corsHeaders);
+}
+
+export async function handleAdminListPayments(user, env, corsHeaders) {
+  if (!isAuthorizedAdmin(user, env)) {
+    return jsonResp({ ok: false, error: 'Developer authorization required.' }, 403, corsHeaders);
+  }
+  const store = getPaymentStore(env);
+  const cfg = getGatewayConfig(env);
+  const orders = await store.listCollection('payment_orders');
+  orders.sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+  return jsonResp({
+    ok: true,
+    mode: cfg.mode,
+    livePaymentsEnabled: cfg.livePaymentsEnabled,
+    count: orders.length,
+    payments: orders.map(o => ({
+      purchaseId: o.purchaseId,
+      uid: o.uid,
+      productId: o.productId,
+      productTitle: o.productTitle,
+      productType: o.productType,
+      orderId: o.orderId,
+      amountPaise: o.amountPaise,
+      currency: o.currency,
+      submittedUTR: o.submittedUTR || '',
+      gatewayReportedUTR: o.gatewayReportedUTR || '',
+      gatewayPaymentId: o.gatewayPaymentId || '',
+      paymentStatus: o.paymentStatus,
+      verificationStatus: o.verificationStatus,
+      isTestTransaction: Boolean(o.isTestTransaction),
+      createdAt: o.createdAt,
+      verifiedAt: o.verifiedAt || null
+    }))
+  }, 200, corsHeaders);
+}
+
+export async function handleAdminReconcilePayment(req, user, env, corsHeaders, fetchImpl = fetch) {
+  if (!isAuthorizedAdmin(user, env)) {
+    return jsonResp({ ok: false, error: 'Developer authorization required.' }, 403, corsHeaders);
+  }
+  const body = await req.json().catch(() => null);
+  const orderId = String(body?.orderId || '').trim();
+  const reason = String(body?.reason || '').trim();
+  if (!orderId || reason.length < 8) {
+    return jsonResp({ ok: false, error: 'orderId and an audit reason (min 8 chars) are required. Blind manual approval is prohibited.' }, 400, corsHeaders);
+  }
+
+  const store = getPaymentStore(env);
+  const cfg = getGatewayConfig(env);
+  const order = await store.getDoc(`payment_orders/${orderId}`);
+  if (!order) return jsonResp({ ok: false, error: 'Order not found.' }, 404, corsHeaders);
+
+  await recordPaymentAudit(store, {
+    action: 'admin_gateway_reconcile_requested',
+    adminUid: user.uid,
+    orderId,
+    reason
+  });
+
+  // Always reconciles against genuine live/test Razorpay gateway records — NEVER blindly marks paid
+  return runGatewayVerification(order, env, store, cfg, corsHeaders, fetchImpl, Date.now());
+}

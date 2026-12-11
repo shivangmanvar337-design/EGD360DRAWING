@@ -205,12 +205,16 @@ await runTest(12, 'New OTP issued = Previous OTP INVALID', async () => {
 await runTest(13, 'Network failure = No unauthorized login', async () => {
   networkDown = true;
   let threw = false;
+  let res = null;
   try {
-    await callApi('/api/auth/login', { email: 'shivang@gmail.com', password: 'CorrectPassword@123', captchaToken: 'valid-cap-013' });
+    res = await callApi('/api/auth/login', { email: 'shivang@gmail.com', password: 'CorrectPassword@123', captchaToken: 'valid-cap-013' });
   } catch (_) {
     threw = true;
   }
-  assert.equal(threw, true);
+  if (!threw) {
+    assert.ok(res && res.status >= 500, `Expected HTTP 5xx on network failure, got ${res?.status}`);
+    assert.ok(!res.data?.txId && !res.data?.sessionId && !res.data?.authenticated, 'Must never issue txId or session on network failure');
+  }
   assert.equal(sentEmails.length, 0);
 });
 

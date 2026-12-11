@@ -59,7 +59,9 @@ export function generateVersionManifest({
   versionCodeOverride,
   forceUpdateOverride,
   releaseNotesInput,
-  publishedAt
+  publishedAt,
+  buildRunId,
+  commitSha
 }) {
   const parsed = parseSemverTag(tag);
   const existing = JSON.parse(fs.readFileSync(existingManifestPath, 'utf8'));
@@ -125,6 +127,8 @@ export function generateVersionManifest({
     sha256: resolvedSha256,
     fileSize,
     publishedAt: nowIso,
+    ...(buildRunId ? { buildRunId: String(buildRunId) } : {}),
+    ...(commitSha ? { commitSha: String(commitSha) } : {}),
     releaseNotes: notesStr ? [notesStr] : (Array.isArray(existing.releaseNotes) ? existing.releaseNotes : ['Bug fixes and stability improvements.']),
     android: {
       ...(existing.android || {}),
@@ -169,7 +173,9 @@ if (import.meta.url === `file://${path.resolve(process.argv[1] || '')}`) {
       sha256: getArg('--sha256') || process.env.SHA,
       versionCodeOverride: getArg('--version-code') || process.env.VCODE,
       forceUpdateOverride: getArg('--force-update') || process.env.FORCE,
-      releaseNotesInput: getArg('--notes') || process.env.NOTES
+      releaseNotesInput: getArg('--notes') || process.env.NOTES,
+      buildRunId: getArg('--run-id') || process.env.GITHUB_RUN_ID,
+      commitSha: getArg('--commit-sha') || process.env.GITHUB_SHA
     });
     console.log(
       `✅ Generated ${outPath} for tag "${parsed.originalTag}" -> v${manifest.latestVersionName} (${parsed.major}.${parsed.minor}.${parsed.patch}, versionCode=${manifest.latestVersionCode}, size=${manifest.fileSize})`

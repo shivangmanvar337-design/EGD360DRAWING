@@ -2,37 +2,37 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.0.11",
-  "latestVersionCode": 411,
-  "minimumSupportedVersionCode": 397,
+  "latestVersionName": "4.0.12",
+  "latestVersionCode": 412,
+  "minimumSupportedVersionCode": 396,
   "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.0.11 \u2014 Line-by-Line EGD Interactive Drawing Engine across all 51 questions (Start/End coordinates, exact length, angle/direction, instrument & 5-stage sequence).",
+  "updateMessage": "EGD Drafting Studio v4.0.12 \u2014 Synchronized v4.0.12 (412) Release, Atomic Firebase Auto-Update, Masked FCM Diagnostics, Native A2 Interactive Sheet & Hardened CI/CD.",
   "releaseNotes": [
-    "Release v4.0.11 (versionCode 411) for Android APK/AAB and Website.",
-    "Line-by-Line EGD Construction Engine active on ALL 51 questions (940+ individual drawing operations).",
-    "Every step shows Line #, 5-stage EGD sequence, Start \u2192 End coordinates, exact length/radius, angle/direction, drafting instrument, and highlighted start/end markers.",
-    "All questions now start at Line 1 so students build the complete engineering drawing step by step."
+    "Release v4.0.12 (versionCode 412) for Android APK/AAB, Website, and Cloudflare Worker.",
+    "Synchronized app version displays (Settings, About, Footer, Update Popup) to v4.0.12.",
+    "Hardened atomic GitHub Release -> Firebase version.json auto-update and masked FCM diagnostics."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.11/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.12/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-06",
+  "publishedAt": "2026-12-11T02:35:00Z",
   "android": {
-    "latestVersionCode": 411,
-    "latestVersionName": "4.0.11",
-    "minSupportedVersionCode": 397,
+    "latestVersionCode": 412,
+    "latestVersionName": "4.0.12",
+    "minSupportedVersionCode": 396,
     "forceUpdate": false,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.11/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.12/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "Line-by-Line EGD Interactive Drawing Engine across all 51 questions (Start/End coordinates, exact length, angle/direction, instrument & 5-stage sequence)."
+    "releaseNotes": "EGD Drafting Studio v4.0.12 \u2014 Synchronized v4.0.12 (412) Release, Atomic Firebase Auto-Update, Masked FCM Diagnostics, Native A2 Interactive Sheet & Hardened CI/CD."
   },
   "website": {
-    "latestVersion": "4.0.11",
-    "buildTimestamp": "2026-12-06T20:30:00+05:30",
+    "latestVersion": "4.0.12",
+    "buildTimestamp": "2026-12-11T02:35:00Z",
     "forceReload": false,
-    "releaseNotes": "Line-by-Line EGD Interactive Drawing Engine across all 51 questions (Start/End coordinates, exact length, angle/direction, instrument & 5-stage sequence)."
+    "releaseNotes": "EGD Drafting Studio v4.0.12 \u2014 Synchronized v4.0.12 (412) Release, Atomic Firebase Auto-Update, Masked FCM Diagnostics, Native A2 Interactive Sheet & Hardened CI/CD."
   },
-  "versionName": "4.0.11",
-  "versionCode": 411,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.11/EGD-PRO-RELEASE.apk",
-  "buildTimestamp": "2026-12-06T20:30:00+05:30"
+  "versionName": "4.0.12",
+  "versionCode": 412,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.12/EGD-PRO-RELEASE.apk",
+  "buildTimestamp": "2026-12-10T22:55:00+05:30",
+  "updatedAt": "2026-12-11T02:35:00Z"
 }

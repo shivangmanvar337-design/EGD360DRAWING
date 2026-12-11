@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = process.env.GITHUB_WORKSPACE
+  ? path.resolve(process.env.GITHUB_WORKSPACE)
+  : path.resolve(__TEST_DIR, '..');
 import { isAuthorizedAdmin, PRIMARY_DEVELOPER_UID } from './src/admin-service.js';
 import { resolveCorsHeaders, computeHealthStatus } from './src/index.js';
 import { requireStrongHmacSecret } from './src/secure-auth.js';
@@ -96,7 +102,7 @@ runTest('G1: Missing satisfiesOriginalQuestion becomes NOT_CHECKED (never true)'
   assert.equal(sol.card6_verification.verificationStatus, 'NOT_CHECKED');
   assert.equal(sol.card6_verification.satisfiesOriginalQuestion, null);
 });
-runTest('G2: Valid typed drawingScene + explicit true -> VERIFIED', () => {
+runTest('G2: Valid typed drawingScene + deterministic solver -> VERIFIED', () => {
   const scene = {
     units: 'mm',
     viewBox: [0, 0, 800, 520],
@@ -105,6 +111,8 @@ runTest('G2: Valid typed drawingScene + explicit true -> VERIFIED', () => {
   };
   assert.equal(validateDrawingScene(scene).valid, true);
   const sol = normalizeStructuredSolution({
+    card1_question: { extractedQuestion: 'A straight line AB 70 mm long is inclined at 30 deg to HP and 45 deg to VP. End A is 15 mm above HP and 20 mm in front of VP. Draw its projections.' },
+    card3_steps: [{ stepNumber: 1, title: 'Draw XY line', instruction: 'Draw XY reference line.' }],
     card5_finalAnswer: 'TL = 70 mm',
     drawingScene: scene,
     card6_verification: { satisfiesOriginalQuestion: true }
@@ -118,7 +126,10 @@ runTest('G3: Invalid drawingScene (NaN coordinate or bad ref) -> NEEDS_REVIEW ev
     primitives: [{ id: 'L1', type: 'line', x1: 0, y1: NaN, x2: 50, y2: 0 }],
     steps: [{ stepNumber: 1, operation: 'add', objectIds: ['MISSING_ID'] }]
   };
+  assert.equal(validateDrawingScene(badScene).valid, false);
   const sol = normalizeStructuredSolution({
+    card1_question: { extractedQuestion: 'Draw custom engineering diagram.' },
+    card3_steps: [{ stepNumber: 1, title: 'Step 1', instruction: 'Draw line.' }],
     card5_finalAnswer: 'TL = 70 mm',
     drawingScene: badScene,
     card6_verification: { satisfiesOriginalQuestion: true }
@@ -127,14 +138,14 @@ runTest('G3: Invalid drawingScene (NaN coordinate or bad ref) -> NEEDS_REVIEW ev
   assert.equal(sol.card6_verification.satisfiesOriginalQuestion, false);
 });
 
-// 5. TASK I: Auto-update version 3.9.7 evaluation
-runTest('I1: Auto-update triggers for 396 -> 397 and stays up-to-date on 397', () => {
-  const vj = JSON.parse(fs.readFileSync('../website/version.json', 'utf8'));
-  assert.equal(vj.versionName, '3.9.7');
-  assert.equal(vj.versionCode, 397);
+// 5. TASK I: Auto-update version 4.0.12 (412) evaluation
+runTest('I1: Auto-update triggers for 411 -> 412 and stays up-to-date on 412', () => {
+  const vj = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'website', 'version.json'), 'utf8'));
+  assert.equal(vj.versionName, '4.0.12');
+  assert.equal(vj.versionCode, 412);
   assert.equal(vj.forceUpdate, false);
-  assert.equal(evaluateClientUpdate(vj, 'android', 396).updateAvailable, true);
-  assert.equal(evaluateClientUpdate(vj, 'android', 397).updateAvailable, false);
+  assert.equal(evaluateClientUpdate(vj, 'android', 411).updateAvailable, true);
+  assert.equal(evaluateClientUpdate(vj, 'android', 412).updateAvailable, false);
 });
 
 console.log(`\nV397_AUDIT_SUMMARY: ${passed}/${passed + failed} PASSED, ${failed} FAILED`);

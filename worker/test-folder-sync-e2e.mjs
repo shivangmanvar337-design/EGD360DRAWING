@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = process.env.GITHUB_WORKSPACE
+  ? path.resolve(process.env.GITHUB_WORKSPACE)
+  : path.resolve(__TEST_DIR, '..');
 import {
   validateFolderName,
   computeEffectiveStudentVisibility,
@@ -132,9 +138,9 @@ await test('V6: deleteFolderCascade rejects calls without confirmed: true', asyn
 
 // 7. Security rules static check
 await test('V7: Firestore, RTDB, and Storage rules separate private chapter_folders from public_folder_access/public_chapter_folders', () => {
-  const fsr = fs.readFileSync('../website/firestore.rules', 'utf8');
-  const rtdb = JSON.parse(fs.readFileSync('../website/database.rules.json', 'utf8'));
-  const st = fs.readFileSync('../website/storage.rules', 'utf8');
+  const fsr = fs.readFileSync(path.join(REPO_ROOT, 'website', 'firestore.rules'), 'utf8');
+  const rtdb = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'website', 'database.rules.json'), 'utf8'));
+  const st = fs.readFileSync(path.join(REPO_ROOT, 'website', 'storage.rules'), 'utf8');
   assert.ok(fsr.includes('match /public_folder_access/{folderId}'));
   assert.ok(fsr.includes('isPublicFolderVisible(folderId)'));
   assert.ok(rtdb.rules.public_chapter_folders);

@@ -1,3 +1,13 @@
+import {
+  handleCreateOrder,
+  handleSubmitUtr,
+  handleVerifyPayment,
+  handlePaymentWebhook,
+  handleGetPaymentStatus,
+  handleGetUserEntitlements,
+  handleAdminListPayments,
+  handleAdminReconcilePayment
+} from './payment-service.js';
 import { requireAuthenticatedUser } from './auth.js';
 import { isAuthorizedAdmin } from './admin-service.js';
 import { upsertUserDevice, deactivateUserDevice, writeNotificationLog, listPermanentNotifications, markNotificationReadForUser } from './firestore.js';
@@ -168,10 +178,51 @@ export default {
       return handleSecureAuthRoute(req, env, url, hdrs);
     }
 
+    // Razorpay Signed Webhook — excluded from Firebase Bearer token auth (verified via X-Razorpay-Signature HMAC-SHA256 on raw body)
+    if (url.pathname === '/api/payment/webhook') {
+      if (req.method === 'GET') {
+        return new Response(
+          JSON.stringify({ ok: true, message: 'Webhook endpoint active. POST request required.' }),
+          { status: 200, headers: hdrs }
+        );
+      }
+      if (req.method === 'POST') {
+        return handlePaymentWebhook(req, env, hdrs);
+      }
+      return new Response(
+        JSON.stringify({ ok: false, error: 'Method not allowed. POST request required.' }),
+        { status: 405, headers: { ...hdrs, Allow: 'POST, GET, OPTIONS' } }
+      );
+    }
+
     // Authenticated User / AI / Admin / FCM / Auto-Update Publish routes
     try {
       const user = await requireAuthenticatedUser(req, env);
       if (!checkRateLimit(user.uid).allowed) return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), { status: 429, headers: hdrs });
+      // Authenticated UPI QR Payment & UTR Verification routes
+      if (req.method === 'POST' && url.pathname === '/api/payment/create-order') {
+        return handleCreateOrder(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/payment/submit-utr') {
+        return handleSubmitUtr(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/payment/verify') {
+        return handleVerifyPayment(req, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname.startsWith('/api/payment/status/')) {
+        const orderId = decodeURIComponent(url.pathname.slice('/api/payment/status/'.length));
+        return handleGetPaymentStatus(orderId, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/payment/entitlements') {
+        return handleGetUserEntitlements(user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/payments') {
+        return handleAdminListPayments(user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/payments/reconcile') {
+        return handleAdminReconcilePayment(req, user, env, hdrs);
+      }
+
       const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
 
       if (req.method === 'POST' && url.pathname === '/api/ai/solve-stream') {

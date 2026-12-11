@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = process.env.GITHUB_WORKSPACE
+  ? path.resolve(process.env.GITHUB_WORKSPACE)
+  : path.resolve(__TEST_DIR, '..');
 import { execFileSync } from 'node:child_process';
 import { verifyFirebasePassword, classifyFirebasePasswordError } from './src/secure-auth.js';
 import { resolveCorsHeaders, computeHealthStatus } from './src/index.js';
@@ -166,9 +172,20 @@ await test(17, '/health reports exact missing auth config keys without leaking s
 });
 
 await test(18, 'Website firebase-config.js matches project gen-lang-client-0312185195 & index.html passes syntax check', () => {
-  const cfg = fs.readFileSync('../website/firebase-config.js', 'utf8');
-  assert.ok(cfg.includes('gen-lang-client-0312185195'));
-  const html = fs.readFileSync('../website/index.html', 'utf8');
+  const cfgPath = path.join(REPO_ROOT, 'website', 'firebase-config.js');
+  const htmlPath = path.join(REPO_ROOT, 'website', 'index.html');
+  assert.ok(fs.existsSync(cfgPath), `Missing Firebase config at ${cfgPath}`);
+  assert.ok(fs.existsSync(htmlPath), `Missing website index.html at ${htmlPath}`);
+  execFileSync('node', ['--check', cfgPath]);
+  const cfg = fs.readFileSync(cfgPath, 'utf8');
+  assert.ok(cfg.includes('projectId: "gen-lang-client-0312185195"') || cfg.includes("projectId: 'gen-lang-client-0312185195'"), 'projectId must match gen-lang-client-0312185195');
+  const keyMatch = cfg.match(/apiKey\s*:\s*["']([^"']+)["']/);
+  assert.ok(keyMatch && keyMatch[1].startsWith('AIza') && keyMatch[1] !== 'API' && keyMatch[1].length >= 25, 'Valid non-placeholder Firebase apiKey required');
+  for (const field of ['authDomain', 'databaseURL', 'storageBucket', 'messagingSenderId', 'appId']) {
+    assert.ok(new RegExp(`${field}\\s*:\\s*["'][^"']+["']`).test(cfg), `Missing required Firebase config field: ${field}`);
+  }
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  assert.ok(html.includes('gen-lang-client-0312185195') && html.includes('initFirebaseRealSdk'), 'website/index.html must initialize Firebase project gen-lang-client-0312185195');
   assert.ok(html.includes('egdSecureAuthV320'));
   const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
   let n = 0;

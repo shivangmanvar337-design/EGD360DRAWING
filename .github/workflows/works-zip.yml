@@ -6,6 +6,7 @@ on:
     paths:
       - 'worker/**'
       - 'WORKS/**'
+      - 'website/firebase-config.js'
       - 'scripts/build-works-zip.py'
       - '.github/workflows/works-zip.yml'
     tags:
@@ -38,15 +39,18 @@ jobs:
           python-version: '3.12'
 
       - name: Run WORKS / Worker tests before packaging
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
         run: |
           WORKS_DIR=""
           for d in WORKS works worker backend; do
-            if [ -d "$d" ]; then WORKS_DIR="$d"; break; fi
+            if [ -d "$GITHUB_WORKSPACE/$d" ]; then WORKS_DIR="$GITHUB_WORKSPACE/$d"; break; fi
           done
           if [ -z "$WORKS_DIR" ]; then
-            echo "ERROR: Could not detect WORKS or worker folder."
+            echo "ERROR: Could not detect WORKS or worker folder under $GITHUB_WORKSPACE."
             exit 1
           fi
+          echo "Detected WORKS directory: $WORKS_DIR"
           for t in "$WORKS_DIR"/test-*.mjs; do
             if [ -f "$t" ]; then
               echo "Running $t ..."
@@ -57,11 +61,11 @@ jobs:
       - name: Build & validate clean WORKS.zip (without modifying source folder)
         id: build_zip
         run: |
-          mkdir -p dist
-          python3 scripts/build-works-zip.py --repo-root . --out dist/WORKS.zip > dist/works-manifest.json
-          cat dist/works-manifest.json
-          python3 -m zipfile -t dist/WORKS.zip
-          SHA=$(awk '{print $1}' dist/WORKS.zip.sha256)
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          python3 "$GITHUB_WORKSPACE/scripts/build-works-zip.py" --repo-root "$GITHUB_WORKSPACE" --out "$GITHUB_WORKSPACE/dist/WORKS.zip" > "$GITHUB_WORKSPACE/dist/works-manifest.json"
+          cat "$GITHUB_WORKSPACE/dist/works-manifest.json"
+          python3 -m zipfile -t "$GITHUB_WORKSPACE/dist/WORKS.zip"
+          SHA=$(awk '{print $1}' "$GITHUB_WORKSPACE/dist/WORKS.zip.sha256")
           echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
 
       - name: Upload WORKS.zip as GitHub Actions Artifact

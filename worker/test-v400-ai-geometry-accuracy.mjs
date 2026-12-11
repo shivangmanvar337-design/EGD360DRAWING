@@ -11,6 +11,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = process.env.GITHUB_WORKSPACE ? path.resolve(process.env.GITHUB_WORKSPACE) : path.resolve(__TEST_DIR, '..');
 import vm from 'node:vm';
 import {
   extractEgdParameters,
@@ -455,8 +458,8 @@ function extractFrontendBridge(htmlPath) {
   return sandbox.__exports;
 }
 
-const androidHtmlPath = path.resolve('../android/app/src/main/assets/index.html');
-const websiteHtmlPath = path.resolve('../website/index.html');
+const androidHtmlPath = path.join(REPO_ROOT, 'android', 'app', 'src', 'main', 'assets', 'index.html');
+const websiteHtmlPath = path.join(REPO_ROOT, 'website', 'index.html');
 const andBridge = extractFrontendBridge(androidHtmlPath);
 const webBridge = extractFrontendBridge(websiteHtmlPath);
 
@@ -586,11 +589,11 @@ await runTest('D', '08', 'Save & Reopen JSON round-trip preserves exact geometry
 // =========================================================================
 // CATEGORY E — EXISTING FEATURE REGRESSION & PRESERVATION
 // =========================================================================
-await runTest('E', '01', 'Android build.gradle preserves com.egd360.app, versionName 4.0.3, versionCode 403, fail-closed signing', () => {
-  const gradle = fs.readFileSync(path.resolve('../android/app/build.gradle'), 'utf-8');
+await runTest('E', '01', 'Android build.gradle preserves com.egd360.app, versionName 4.0.12, versionCode 412, fail-closed signing', () => {
+  const gradle = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'build.gradle'), 'utf-8');
   assert.match(gradle, /applicationId\s+"com\.egd360\.app"/);
-  assert.match(gradle, /versionCode\s+403/);
-  assert.match(gradle, /versionName\s+"4\.0\.3"/);
+  assert.match(gradle, /versionCode\s+412/);
+  assert.match(gradle, /versionName\s+"4\.0\.12"/);
   assert.match(gradle, /GradleException/);
 });
 
@@ -609,8 +612,8 @@ await runTest('E', '03', 'EGDSheetStudio preserves all CAD tools & SVG hatch/arc
   for (const h of [andHtml, webHtml]) {
     assert.ok(h.includes("if (data.type === 'hatch')"));
     assert.ok(h.includes("if (data.type === 'point')"));
-    assert.ok(h.includes('removedAtStep'));
-    assert.ok(h.includes('updatedOverride'));
+    assert.ok(h.includes('removedIds'));
+    assert.ok(h.includes('updatedElements'));
     assert.ok(h.includes('EGDSheetStudio.exportSvg()'));
   }
 });

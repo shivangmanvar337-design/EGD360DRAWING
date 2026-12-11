@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = process.env.GITHUB_WORKSPACE
+  ? path.resolve(process.env.GITHUB_WORKSPACE)
+  : path.resolve(__TEST_DIR, '..');
 import { execFileSync } from 'node:child_process';
 import { isAuthorizedAdmin, PRIMARY_DEVELOPER_UID } from './src/admin-service.js';
 import { resolveCorsHeaders } from './src/index.js';
@@ -109,7 +115,7 @@ await runTest('B5: Valid credentials preserve exact password bytes and return ex
 
 // === TASK C: Legacy Cleanup & HTML Syntax Integrity ===
 await runTest('C1: website/backend/register-and-authorize-developer.js is strictly read-only with zero hardcoded passwords', () => {
-  const txt = fs.readFileSync('../website/backend/register-and-authorize-developer.js', 'utf8');
+  const txt = fs.readFileSync(path.join(REPO_ROOT, 'website', 'backend', 'register-and-authorize-developer.js'), 'utf8');
   assert.equal(txt.includes('EgdStudio#2026'), false);
   assert.equal(txt.includes('createUser'), false);
   assert.equal(txt.includes('setCustomUserClaims'), false);
@@ -117,7 +123,7 @@ await runTest('C1: website/backend/register-and-authorize-developer.js is strict
 });
 
 await runTest('C2: Android & Website index.html contain canonical role verification & pass node --check', () => {
-  for (const p of ['../android/app/src/main/assets/index.html', '../website/index.html']) {
+  for (const p of [path.join(REPO_ROOT, 'android', 'app', 'src', 'main', 'assets', 'index.html'), path.join(REPO_ROOT, 'website', 'index.html')]) {
     const html = fs.readFileSync(p, 'utf8');
     assert.equal(html.includes('id="egdCanonicalRoleVerificationV397"'), true);
     const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);

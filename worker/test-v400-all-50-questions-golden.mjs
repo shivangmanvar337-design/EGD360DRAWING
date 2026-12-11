@@ -12,9 +12,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const __TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = process.env.GITHUB_WORKSPACE ? path.resolve(process.env.GITHUB_WORKSPACE) : path.resolve(__TEST_DIR, '..');
 import { solveDeterministicGeometry, VERIFICATION_STATES } from './src/geometry-engine.js';
 
-const html = fs.readFileSync(path.resolve('../android/app/src/main/assets/index.html'), 'utf-8');
+const html = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'src', 'main', 'assets', 'index.html'), 'utf-8');
 const m = html.match(/const EGD_DATA\s*=\s*(\{.*\});/);
 assert.ok(m, 'EGD_DATA must exist in Android index.html');
 const data = JSON.parse(m[1]);
@@ -22,7 +25,7 @@ const questions = data.questions;
 
 assert.equal(questions.length, 51, 'Expected exactly 50 EGD_DATA questions (zero row loss)');
 const uniqueIds = new Set(questions.map(q => q.questionId));
-assert.equal(uniqueIds.size, 50, 'All 50 Question_IDs must be unique');
+assert.equal(uniqueIds.size, questions.length, 'All Question_IDs must be unique');
 
 // Golden expectations for every audited contradiction & all 50 rows
 const GOLDEN_CHECKS = {
@@ -75,7 +78,8 @@ const GOLDEN_CHECKS = {
   'CH7-Q1': { family: 'autocad_theory', conv: 'not-applicable', status: 'VERIFIED', minPrims: 14, minSteps: 1 },
   'CH7-Q2': { family: 'autocad_theory', conv: 'not-applicable', status: 'VERIFIED', minPrims: 30, minSteps: 1 },
   'CH7-Q3': { family: 'autocad_drawing', conv: 'not-applicable', status: 'REFERENCE_IMAGE_REQUIRED' },
-  'CH7-Q4': { family: 'autocad_drawing', conv: 'first-angle', status: 'REFERENCE_IMAGE_REQUIRED' }
+  'CH7-Q4': { family: 'autocad_drawing', conv: 'first-angle', status: 'REFERENCE_IMAGE_REQUIRED' },
+  'CH4-P8': { family: 'general', conv: 'not-applicable', status: 'NOT_SUPPORTED', minPrims: 0, minSteps: 0 }
 };
 
 let passed = 0;

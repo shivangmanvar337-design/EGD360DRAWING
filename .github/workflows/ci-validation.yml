@@ -35,11 +35,12 @@ jobs:
           node-version: '20'
 
       - name: Validate Website HTML, JS, JSON & Firebase config
-        run: node scripts/validate-website.mjs .
+        run: node "$GITHUB_WORKSPACE/scripts/validate-website.mjs" "$GITHUB_WORKSPACE"
 
-      - name: Validate version.json schema
-        if: hashFiles('scripts/validate-version-manifest.mjs') != ''
-        run: node scripts/validate-version-manifest.mjs website/version.json
+      - name: Validate version.json schema & consistency with build.gradle
+        run: |
+          VNAME=$(grep -m1 -E 'versionName\s+"[^"]+"' "$GITHUB_WORKSPACE/android/app/build.gradle" | sed -E 's/.*"([^"]+)".*/\1/')
+          node "$GITHUB_WORKSPACE/scripts/validate-version-manifest.mjs" "$GITHUB_WORKSPACE/website/version.json" --expected-tag "v${VNAME}"
 
   validate-android:
     name: Validate Android Project & Assets
@@ -54,7 +55,7 @@ jobs:
           node-version: '20'
 
       - name: Validate Android Gradle config, WebView assets & signing hygiene
-        run: node scripts/validate-android.mjs .
+        run: node "$GITHUB_WORKSPACE/scripts/validate-android.mjs" "$GITHUB_WORKSPACE"
 
   validate-works:
     name: Validate WORKS / Worker & Dry-Run ZIP
@@ -74,13 +75,15 @@ jobs:
           python-version: '3.12'
 
       - name: Validate WORKS / Worker JS syntax & tests
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
         run: |
           WORKS_DIR=""
           for d in WORKS works worker backend; do
-            if [ -d "$d" ]; then WORKS_DIR="$d"; break; fi
+            if [ -d "$GITHUB_WORKSPACE/$d" ]; then WORKS_DIR="$GITHUB_WORKSPACE/$d"; break; fi
           done
           if [ -z "$WORKS_DIR" ]; then
-            echo "ERROR: No WORKS/worker directory found."
+            echo "ERROR: No WORKS/worker directory found under $GITHUB_WORKSPACE."
             exit 1
           fi
           echo "Detected WORKS directory: $WORKS_DIR"
@@ -97,4 +100,6 @@ jobs:
           done
 
       - name: Dry-run WORKS.zip build & corruption check
-        run: python3 scripts/build-works-zip.py --repo-root . --out /tmp/WORKS-ci-check.zip
+        run: |
+          python3 "$GITHUB_WORKSPACE/scripts/build-works-zip.py" --repo-root "$GITHUB_WORKSPACE" --out /tmp/WORKS-ci-check.zip
+          python3 -m zipfile -t /tmp/WORKS-ci-check.zip
