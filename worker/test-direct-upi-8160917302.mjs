@@ -18,7 +18,7 @@ function makeEnv(store) {
   return {
     PAYMENT_PROVIDER: 'direct_upi',
     UPI_MERCHANT_VPA: '8160917302@upi',
-    UPI_MERCHANT_NAME: 'EGD Drafting Studio',
+    UPI_MERCHANT_NAME: 'MANVAR SHIVANG PRAVINBHAI',
     ADMIN_UID_ALLOWLIST: DEV_UID,
     __paymentStore: store
   };
@@ -71,7 +71,9 @@ await test('Create order returns 8160917302@upi, QR image path, UPI intent URL &
   assert.equal(data.order.merchantVpa, '8160917302@upi');
   assert.equal(data.order.amountPaise, 1000);
   assert.equal(data.order.qrImageUrl, 'upi_qr_8160917302.png');
-  assert.ok(data.order.upiIntentUrl.startsWith('upi://pay?pa=8160917302%40upi'));
+  assert.ok(data.order.upiIntentUrl.startsWith('upi://pay?pa=8160917302@upi'));
+  assert.ok(!data.order.upiIntentUrl.includes('%40'), 'pa must NOT percent-encode @ for BHIM');
+  assert.ok(!data.order.upiIntentUrl.includes('&tr='), 'P2P UPI URI must not include merchant-only tr=');
   assert.ok(data.order.upiIntentUrl.includes('am=10.00'));
   createdOrderId = data.order.orderId;
 });

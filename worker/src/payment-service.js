@@ -97,7 +97,7 @@ export function timingSafeEqualHex(a, b) {
 export function getGatewayConfig(env) {
   const providerRaw = String(env.PAYMENT_PROVIDER || '').trim().toLowerCase();
   const merchantVpa = String(env.UPI_MERCHANT_VPA || '').trim();
-  const merchantName = String(env.UPI_MERCHANT_NAME || 'EGD Drafting Studio').trim();
+  const merchantName = String(env.UPI_MERCHANT_NAME || 'MANVAR SHIVANG PRAVINBHAI').trim();
   const validVpa = /^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,32}$/.test(merchantVpa);
   const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
   const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
@@ -343,6 +343,51 @@ export function toCanonicalPaymentStatus(paymentStatus, verificationStatus = '')
   return 'PENDING';
 }
 
+function isValidDisplayName(name) {
+  const s = String(name || '').trim();
+  if (!s || s.length < 2) return false;
+  const low = s.toLowerCase();
+  return !['anonymous', 'unknown', 'unknown user', 'student', 'user', 'guest', 'n/a'].includes(low);
+}
+
+export async function handleSyncUserProfile(req, user, env, corsHeaders) {
+  const body = await req.json().catch(() => ({}));
+  const store = getPaymentStore(env);
+  const nowIso = new Date().toISOString();
+  const existing = (await store.getDoc(`users/${user.uid}`)) || {};
+
+  const incomingName = String(body?.fullName || body?.displayName || body?.name || user.name || '').trim().slice(0, 120);
+  const existingName = String(existing.fullName || existing.displayName || existing.name || '').trim();
+  const resolvedName = isValidDisplayName(incomingName)
+    ? incomingName
+    : (isValidDisplayName(existingName) ? existingName : (incomingName || existingName || ''));
+
+  const incomingEmail = String(user.email || body?.email || existing.email || '').trim().toLowerCase();
+  const incomingPlatform = String(body?.registrationPlatform || body?.platform || '').trim().toLowerCase();
+  const normalizedPlatform = incomingPlatform.includes('android') ? 'android' : (incomingPlatform.includes('web') ? 'website' : (existing.registrationPlatform || 'website'));
+  const phoneNumber = String(body?.phoneNumber || existing.phoneNumber || '').trim().slice(0, 24);
+
+  const merged = {
+    ...existing,
+    uid: user.uid,
+    fullName: resolvedName,
+    displayName: resolvedName,
+    name: resolvedName,
+    email: incomingEmail,
+    phoneNumber,
+    registrationPlatform: existing.registrationPlatform || normalizedPlatform,
+    lastPlatform: normalizedPlatform,
+    createdAt: existing.createdAt || nowIso,
+    updatedAt: nowIso,
+    premiumStatus: existing.premiumStatus || 'INACTIVE',
+    premiumSource: existing.premiumSource || '',
+    premiumExpiry: existing.premiumExpiry || existing.premiumExpiryDate || null,
+    isActive: existing.isActive !== false
+  };
+  await store.setDoc(`users/${user.uid}`, merged);
+  return jsonResp({ ok: true, profile: merged }, 200, corsHeaders);
+}
+
 export async function syncCentralizedPremiumEntitlement(store, {
   uid,
   isPremium,
@@ -350,20 +395,29 @@ export async function syncCentralizedPremiumEntitlement(store, {
   paymentId = '',
   startDate = null,
   expiryDate = null,
-  updatedBy = 'system'
+  updatedBy = 'system',
+  premiumSource = '',
+  deactivationReason = ''
 }) {
   const nowIso = new Date().toISOString();
   const effectiveStart = startDate || nowIso;
   const effectiveExpiry = expiryDate || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+  const resolvedSource = Boolean(isPremium)
+    ? (premiumSource || (updatedBy === 'razorpay_verified' ? 'VERIFIED_PAYMENT' : 'ADMIN_GRANTED'))
+    : 'REVOKED';
   const entDoc = {
     uid,
     isPremium: Boolean(isPremium),
+    premiumStatus: Boolean(isPremium) ? 'ACTIVE' : 'INACTIVE',
+    premiumSource: resolvedSource,
     plan: String(plan || 'EGD_PREMIUM'),
     startDate: Boolean(isPremium) ? effectiveStart : null,
     expiryDate: Boolean(isPremium) ? effectiveExpiry : null,
     paymentId: String(paymentId || ''),
     updatedAt: nowIso,
-    updatedBy: String(updatedBy || 'system')
+    updatedBy: String(updatedBy || 'system'),
+    deactivatedAt: Boolean(isPremium) ? null : nowIso,
+    deactivationReason: Boolean(isPremium) ? '' : String(deactivationReason || '')
   };
   await store.setDoc(`premium_entitlements/${uid}`, entDoc);
 
@@ -371,11 +425,15 @@ export async function syncCentralizedPremiumEntitlement(store, {
   await store.setDoc(`users/${uid}`, {
     ...existingUser,
     uid,
-    premiumStatus: Boolean(isPremium) ? 'ACTIVE' : 'FREE',
+    premiumStatus: Boolean(isPremium) ? 'ACTIVE' : 'INACTIVE',
+    premiumSource: resolvedSource,
     premiumPlan: Boolean(isPremium) ? entDoc.plan : '',
     premiumStartDate: entDoc.startDate,
     premiumExpiryDate: entDoc.expiryDate,
-    lastVerifiedPaymentId: paymentId ? String(paymentId) : (existingUser.lastVerifiedPaymentId || ''),
+    premiumExpiry: entDoc.expiryDate,
+    lastVerifiedPaymentId: paymentId && resolvedSource === 'VERIFIED_PAYMENT'
+      ? String(paymentId)
+      : (existingUser.lastVerifiedPaymentId || ''),
     updatedAt: nowIso
   });
   return entDoc;
@@ -717,14 +775,21 @@ export async function handleCreateOrder(req, user, env, corsHeaders, fetchImpl =
   if (cfg.provider === 'direct_upi') {
     const nowIso = new Date(now).toISOString();
     const amountRupees = (catalogItem.amountPaise / 100).toFixed(2);
-    const upiParams = `pa=${encodeURIComponent(cfg.merchantVpa)}&pn=${encodeURIComponent(cfg.merchantName)}&am=${amountRupees}&cu=${encodeURIComponent(catalogItem.currency)}&tr=${encodeURIComponent(orderId)}&tn=${encodeURIComponent(`EGD Premium ${productId}`.slice(0, 60))}`;
+    // NPCI UPI Specification: pa MUST keep literal '@' unencoded (encoding '@' as '%40' causes BHIM "BENEFICIARY UPI ID INCORRECT").
+    // Personal P2P VPAs must omit merchant-only 'tr=' parameter; order reference goes in 'tn='.
+    const safeVpa = cfg.merchantVpa.replace(/[^A-Za-z0-9._@-]/g, '');
+    const upiParams = `pa=${safeVpa}&pn=${encodeURIComponent(cfg.merchantName)}&am=${amountRupees}&cu=${encodeURIComponent(catalogItem.currency)}&tn=${encodeURIComponent(`EGD ${orderId}`.slice(0, 50))}`;
     const upiIntentUrl = `upi://pay?${upiParams}`;
     const gpayIntentUrl = `tez://upi/pay?${upiParams}`;
     const phonepeIntentUrl = `phonepe://pay?${upiParams}`;
-    const bhimIntentUrl = `bhim://upi/pay?${upiParams}`;
+    // Official NPCI standard URI for BHIM (avoids custom-scheme parameter rejection)
+    const bhimIntentUrl = `upi://pay?${upiParams}`;
     const order = {
       purchaseId,
       uid: user.uid,
+      userName: String(body.userName || user.name || '').trim(),
+      userEmail: String(user.email || body.userEmail || '').trim().toLowerCase(),
+      platform: String(body.platform || '').trim().toLowerCase() || 'website',
       orderId,
       productId,
       productType,
@@ -1289,7 +1354,8 @@ export async function handleAdminReconcilePayment(req, user, env, corsHeaders, f
         plan: order.productId,
         paymentId: order.purchaseId,
         startDate: nowIso,
-        updatedBy: user.uid
+        updatedBy: user.uid,
+        premiumSource: 'VERIFIED_PAYMENT'
       });
       await recordPaymentAudit(store, {
         action: 'admin_direct_upi_approved',
@@ -1447,12 +1513,14 @@ export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
   const now = Date.now();
   const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
   const statusFilter = String(url.searchParams.get('status') || '').trim().toUpperCase();
+  const premiumFilter = String(url.searchParams.get('premium') || 'ALL').trim().toUpperCase();
   const planFilter = String(url.searchParams.get('plan') || '').trim().toLowerCase();
   const dateFrom = url.searchParams.get('dateFrom') ? Date.parse(url.searchParams.get('dateFrom')) : null;
   const dateTo = url.searchParams.get('dateTo') ? Date.parse(url.searchParams.get('dateTo')) : null;
 
-  const [usersList, entitlementsList, ordersList, auditLogs] = await Promise.all([
+  const [usersList, studentsList, entitlementsList, ordersList, auditLogs] = await Promise.all([
     store.listCollection('users'),
+    store.listCollection('students').catch(() => []),
     store.listCollection('premium_entitlements'),
     store.listCollection('payment_orders'),
     store.listCollection('payment_audit_logs')
@@ -1463,49 +1531,95 @@ export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
     if (e && e.uid) entByUid.set(e.uid, e);
   }
   const userByUid = new Map();
+  for (const s of (studentsList || [])) {
+    const uid = s?.uid || s?.id;
+    if (uid) userByUid.set(uid, { ...s, uid });
+  }
   for (const u of usersList) {
     const uid = u?.uid || u?.id;
-    if (uid) userByUid.set(uid, u);
+    if (!uid) continue;
+    const prev = userByUid.get(uid) || {};
+    const resolvedName = isValidDisplayName(u.fullName) ? u.fullName
+      : isValidDisplayName(u.displayName) ? u.displayName
+      : isValidDisplayName(u.name) ? u.name
+      : isValidDisplayName(prev.fullName || prev.displayName || prev.name) ? (prev.fullName || prev.displayName || prev.name)
+      : (u.fullName || u.displayName || u.name || prev.name || '');
+    userByUid.set(uid, { ...prev, ...u, uid, fullName: resolvedName, displayName: resolvedName });
   }
   for (const o of ordersList) {
-    if (o && o.uid && !userByUid.has(o.uid)) {
-      userByUid.set(o.uid, { uid: o.uid, email: o.email || '', displayName: o.displayName || '' });
-    }
+    if (!o || !o.uid) continue;
+    const prev = userByUid.get(o.uid) || { uid: o.uid };
+    const resolvedName = isValidDisplayName(prev.fullName || prev.displayName || prev.name)
+      ? (prev.fullName || prev.displayName || prev.name)
+      : (isValidDisplayName(o.userName) ? o.userName : (prev.fullName || o.userName || ''));
+    userByUid.set(o.uid, {
+      ...prev,
+      uid: o.uid,
+      fullName: resolvedName,
+      displayName: resolvedName,
+      email: prev.email || o.userEmail || '',
+      registrationPlatform: prev.registrationPlatform || o.platform || 'website'
+    });
   }
   for (const [uid] of entByUid.entries()) {
-    if (!userByUid.has(uid)) userByUid.set(uid, { uid, email: '', displayName: '' });
+    if (!userByUid.has(uid)) userByUid.set(uid, { uid, fullName: '', displayName: '', email: '' });
   }
 
-  let totalPremiumUsers = 0;
+  // Latest payment per user for the Users table
+  const latestOrderByUid = new Map();
+  const sortedOrdersRaw = [...ordersList].sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+  for (const o of sortedOrdersRaw) {
+    if (o && o.uid && !latestOrderByUid.has(o.uid)) latestOrderByUid.set(o.uid, o);
+  }
+
+  let totalActivePremiumUsers = 0;
+  let totalInactivePremiumUsers = 0;
   const mergedUsers = [];
   for (const [uid, u] of userByUid.entries()) {
     const ent = entByUid.get(uid) || null;
     const isActive = Boolean(ent && ent.isPremium === true && (!ent.expiryDate || Date.parse(ent.expiryDate) > now));
-    if (isActive) totalPremiumUsers++;
+    if (isActive) totalActivePremiumUsers++;
+    else totalInactivePremiumUsers++;
+    const lastOrd = latestOrderByUid.get(uid) || null;
+    const lastCanon = lastOrd ? toCanonicalPaymentStatus(lastOrd.paymentStatus, lastOrd.verificationStatus) : 'NONE';
     mergedUsers.push({
       uid,
+      fullName: u.fullName || u.displayName || u.name || '',
+      displayName: u.displayName || u.fullName || u.name || '',
       email: u.email || '',
-      displayName: u.displayName || u.name || '',
+      registrationPlatform: u.registrationPlatform || u.lastPlatform || 'website',
+      createdAt: u.createdAt || lastOrd?.createdAt || null,
       isPremium: isActive,
-      premiumStatus: isActive ? 'ACTIVE' : (ent && ent.expiryDate && Date.parse(ent.expiryDate) <= now ? 'EXPIRED' : 'FREE'),
+      premiumStatus: isActive ? 'ACTIVE' : 'INACTIVE',
+      premiumSource: ent?.premiumSource || u.premiumSource || '',
       plan: ent?.plan || u.premiumPlan || '',
       startDate: ent?.startDate || u.premiumStartDate || null,
-      expiryDate: ent?.expiryDate || u.premiumExpiryDate || null,
+      expiryDate: ent?.expiryDate || u.premiumExpiryDate || u.premiumExpiry || null,
+      lastPaymentStatus: lastCanon,
+      lastSubmittedUTR: lastOrd?.submittedUTR || '',
       lastVerifiedPaymentId: ent?.paymentId || u.lastVerifiedPaymentId || ''
     });
   }
+  mergedUsers.sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
 
-  let totalSuccessfulPayments = 0;
-  let totalPendingPayments = 0;
-  let totalFailedPayments = 0;
-  const normalizedOrders = ordersList.map(o => {
+  let verifiedPayments = 0;
+  let pendingPaymentRequests = 0;
+  let rejectedPayments = 0;
+  const normalizedOrders = sortedOrdersRaw.map(o => {
     const canonicalStatus = toCanonicalPaymentStatus(o.paymentStatus, o.verificationStatus);
-    if (canonicalStatus === 'SUCCESS') totalSuccessfulPayments++;
-    else if (canonicalStatus === 'PENDING' || canonicalStatus === 'CREATED' || canonicalStatus === 'UNDER_REVIEW') totalPendingPayments++;
-    else totalFailedPayments++;
+    const isPendingVerify = canonicalStatus === 'UNDER_REVIEW' || (canonicalStatus === 'PENDING' && Boolean(o.submittedUTR));
+    if (canonicalStatus === 'SUCCESS') verifiedPayments++;
+    else if (isPendingVerify || canonicalStatus === 'PENDING' || canonicalStatus === 'CREATED') pendingPaymentRequests++;
+    else rejectedPayments++;
+    const u = userByUid.get(o.uid) || {};
+    const ent = entByUid.get(o.uid) || null;
+    const userPremiumActive = Boolean(ent && ent.isPremium === true && (!ent.expiryDate || Date.parse(ent.expiryDate) > now));
     return {
       purchaseId: o.purchaseId,
       uid: o.uid,
+      userName: u.fullName || u.displayName || o.userName || '',
+      userEmail: u.email || o.userEmail || '',
+      platform: u.registrationPlatform || o.platform || 'website',
       orderId: o.orderId,
       productId: o.productId,
       productTitle: o.productTitle,
@@ -1513,33 +1627,47 @@ export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
       amountPaise: o.amountPaise,
       currency: o.currency,
       gateway: o.gateway || 'razorpay',
-      merchantVpa: o.merchantVpa || '',
+      paymentUpiId: o.merchantVpa || cfg.merchantVpa || '8160917302@upi',
+      merchantVpa: o.merchantVpa || cfg.merchantVpa || '8160917302@upi',
       paymentMethod: o.paymentMethod || 'UPI_QR',
       payerVpa: o.payerVpa || '',
       submittedUTR: o.submittedUTR || '',
       gatewayReportedUTR: o.gatewayReportedUTR || '',
       gatewayPaymentId: o.gatewayPaymentId || '',
-      paymentStatus: o.paymentStatus,
+      paymentStatus: isPendingVerify ? 'PENDING_ADMIN_VERIFICATION' : o.paymentStatus,
       verificationStatus: o.verificationStatus,
       canonicalStatus,
+      userPremiumStatus: userPremiumActive ? 'ACTIVE' : 'NOT_ACTIVE',
       createdAt: o.createdAt,
       verifiedAt: o.verifiedAt || null
     };
   });
-  normalizedOrders.sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+
+  const pendingRequestsList = normalizedOrders.filter(
+    o => o.canonicalStatus === 'UNDER_REVIEW' || (o.canonicalStatus === 'PENDING' && Boolean(o.submittedUTR))
+  );
 
   const filteredUsers = mergedUsers.filter(u => {
-    if (q && !(u.uid.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.displayName.toLowerCase().includes(q))) return false;
+    if (q && !(
+      u.uid.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.fullName.toLowerCase().includes(q) ||
+      String(u.lastSubmittedUTR || '').toLowerCase().includes(q)
+    )) return false;
+    if (premiumFilter === 'ACTIVE' && !u.isPremium) return false;
+    if (premiumFilter === 'INACTIVE' && u.isPremium) return false;
+    if (premiumFilter === 'PENDING' && !(u.lastPaymentStatus === 'UNDER_REVIEW' || u.lastPaymentStatus === 'PENDING')) return false;
+    if (premiumFilter === 'REJECTED' && u.lastPaymentStatus !== 'FAILED') return false;
     if (planFilter && !String(u.plan || '').toLowerCase().includes(planFilter)) return false;
     return true;
   });
 
   const filteredOrders = normalizedOrders.filter(o => {
-    const u = userByUid.get(o.uid) || {};
     if (q && !(
       String(o.orderId || '').toLowerCase().includes(q) ||
       String(o.uid || '').toLowerCase().includes(q) ||
-      String(u.email || '').toLowerCase().includes(q) ||
+      String(o.userEmail || '').toLowerCase().includes(q) ||
+      String(o.userName || '').toLowerCase().includes(q) ||
       String(o.submittedUTR || '').toLowerCase().includes(q)
     )) return false;
     if (statusFilter && statusFilter !== 'ALL' && o.canonicalStatus !== statusFilter) return false;
@@ -1556,14 +1684,20 @@ export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
     ok: true,
     mode: cfg.mode,
     provider: cfg.provider,
-    merchantVpa: cfg.merchantVpa || '',
+    merchantVpa: cfg.merchantVpa || '8160917302@upi',
     summary: {
       totalRegisteredUsers: mergedUsers.length,
-      totalPremiumUsers,
-      totalSuccessfulPayments,
-      totalPendingPayments,
-      totalFailedPayments
+      totalPremiumUsers: totalActivePremiumUsers,
+      totalActivePremiumUsers,
+      totalInactivePremiumUsers,
+      pendingPaymentRequests,
+      totalPendingPayments: pendingPaymentRequests,
+      verifiedPayments,
+      totalSuccessfulPayments: verifiedPayments,
+      rejectedPayments,
+      totalFailedPayments: rejectedPayments
     },
+    pendingRequests: pendingRequestsList,
     users: filteredUsers,
     payments: filteredOrders,
     auditLogs: auditLogs.slice(0, 50)
@@ -1582,7 +1716,7 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
   const expiryDays = Number(body?.expiryDays || 365);
   const explicitExpiry = body?.expiryDate ? String(body.expiryDate).trim() : null;
 
-  if (!targetUid || !['activate', 'revoke', 'extend'].includes(action)) {
+  if (!targetUid || !['activate', 'deactivate', 'revoke', 'extend'].includes(action)) {
     return jsonResp({ ok: false, error: 'targetUid and action (activate | revoke | extend) are required.' }, 400, corsHeaders);
   }
   if (reason.length < 8) {
@@ -1595,13 +1729,14 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
   const existing = await store.getDoc(`premium_entitlements/${targetUid}`);
 
   let updatedEnt;
-  if (action === 'revoke') {
+  if (action === 'revoke' || action === 'deactivate') {
     updatedEnt = await syncCentralizedPremiumEntitlement(store, {
       uid: targetUid,
       isPremium: false,
       plan: '',
       paymentId: existing?.paymentId || '',
-      updatedBy: user.uid
+      updatedBy: user.uid,
+      deactivationReason: reason
     });
     const itemEnts = await store.listCollection(`users/${targetUid}/entitlements`);
     for (const item of itemEnts) {
@@ -1626,7 +1761,8 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
       paymentId: existing?.paymentId || `ADMIN_GRANT_${now}`,
       startDate: existing?.startDate || nowIso,
       expiryDate: expiryIso,
-      updatedBy: user.uid
+      updatedBy: user.uid,
+      premiumSource: 'ADMIN_GRANTED'
     });
     await store.setDoc(`users/${targetUid}/entitlements/PYQ_ALL`, {
       productId: 'PYQ_ALL',

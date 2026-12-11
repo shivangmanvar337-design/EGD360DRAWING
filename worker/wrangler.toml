@@ -11,7 +11,7 @@ GMAIL_GAS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxF0mbo7Kp1zHYx
 OTP_FROM_EMAIL = "EGD Drafting Studio <shivangmanvar2009@gmail.com>"
 PAYMENT_PROVIDER = "direct_upi"
 UPI_MERCHANT_VPA = "8160917302@upi"
-UPI_MERCHANT_NAME = "EGD Drafting Studio"
+UPI_MERCHANT_NAME = "MANVAR SHIVANG PRAVINBHAI"
 
 [[kv_namespaces]]
 binding = "AUTH_KV"

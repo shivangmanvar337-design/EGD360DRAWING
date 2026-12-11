@@ -32,7 +32,7 @@ function makeDirectUpiEnv(store) {
   return {
     PAYMENT_PROVIDER: 'direct_upi',
     UPI_MERCHANT_VPA: '8160917302@upi',
-    UPI_MERCHANT_NAME: 'EGD Drafting Studio',
+    UPI_MERCHANT_NAME: 'MANVAR SHIVANG PRAVINBHAI',
     ADMIN_UID_ALLOWLIST: DEV_UID,
     __paymentStore: store
   };
@@ -108,7 +108,8 @@ await scenario(1, 'Successful Google Pay payment (tez:// intent + backend verifi
   assert.equal(res.status, 201);
   const d = await res.json();
   assert.equal(d.order.paymentMethod, 'GPAY');
-  assert.ok(d.order.gpayIntentUrl.startsWith('tez://upi/pay?pa=8160917302%40upi'));
+  assert.ok(d.order.gpayIntentUrl.startsWith('tez://upi/pay?pa=8160917302@upi'));
+  assert.ok(!d.order.gpayIntentUrl.includes('%40'));
   gpayOrderId = d.order.orderId;
 
   const sub = await handleSubmitUtr(makeJsonReq({ orderId: gpayOrderId, utr: '500111222333' }), { uid: USER_A }, directEnv, {});
@@ -141,7 +142,8 @@ await scenario(2, 'Successful BHIM UPI payment (bhim:// intent + backend verifie
   assert.equal(res.status, 201);
   const d = await res.json();
   assert.equal(d.order.paymentMethod, 'BHIM');
-  assert.ok(d.order.bhimIntentUrl.startsWith('bhim://upi/pay?pa=8160917302%40upi'));
+  assert.ok(d.order.bhimIntentUrl.startsWith('upi://pay?pa=8160917302@upi'));
+  assert.ok(!d.order.bhimIntentUrl.includes('%40'));
   bhimOrderId = d.order.orderId;
 
   await handleSubmitUtr(makeJsonReq({ orderId: bhimOrderId, utr: '500444555666' }), { uid: USER_B }, directEnv, {});

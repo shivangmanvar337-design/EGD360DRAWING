@@ -246,7 +246,16 @@
       if (verifyBtn) verifyBtn.disabled = true;
       setStatus('info', 'Creating unique ₹10 payment order...');
       try {
-        const { status, data } = await apiCall('/api/payment/create-order', 'POST', { productId, productType, productTitle });
+        const isAndroidShell = Boolean(window.Android || window.AndroidAuth || (location.hostname && location.hostname.includes('appassets.androidplatform.net')));
+        const uObj = (window.STATE && window.STATE.user) || {};
+        const { status, data } = await apiCall('/api/payment/create-order', 'POST', {
+          productId,
+          productType,
+          productTitle,
+          userName: uObj.name || uObj.displayName || '',
+          userEmail: uObj.email || '',
+          platform: isAndroidShell ? 'android' : 'website'
+        });
         if (data && data.alreadyUnlocked) {
           ENTITLEMENT_SET.add(String(productId));
           setStatus('ok', 'Payment Verified Successfully — Item already unlocked!');
@@ -269,11 +278,12 @@
           const vpaText = activeOrder.merchantVpa || '8160917302@upi';
           qrArea.innerHTML = `
             <div style="width:100%;text-align:left;">
-              <div style="font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:6px;text-align:center;">Choose Payment Option (₹10.00 INR)</div>
+              <div style="font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:6px;text-align:center;">Pay ₹10.00 INR to ${esc(activeOrder.merchantName || 'MANVAR SHIVANG PRAVINBHAI')}</div>
+              <a href="${esc(activeOrder.upiIntentUrl || bhimHref)}" id="egdpay-any-upi-btn" style="display:flex;align-items:center;justify-content:center;padding:10px 12px;border-radius:10px;background:#16A34A;color:#fff;font-weight:800;font-size:13px;text-decoration:none;margin-bottom:8px;">Pay by Any UPI App (BHIM / GPay / PhonePe)</a>
               <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;">
+                <a href="${esc(bhimHref)}" id="egdpay-bhim-btn" style="display:flex;align-items:center;justify-content:center;padding:9px 6px;border-radius:10px;background:#0F766E;color:#fff;font-weight:800;font-size:12px;text-decoration:none;text-align:center;">BHIM UPI</a>
                 <a href="${esc(gpayHref)}" id="egdpay-gpay-btn" style="display:flex;align-items:center;justify-content:center;padding:9px 6px;border-radius:10px;background:#1A73E8;color:#fff;font-weight:800;font-size:12px;text-decoration:none;text-align:center;">Google Pay</a>
                 <a href="${esc(phonepeHref)}" id="egdpay-phonepe-btn" style="display:flex;align-items:center;justify-content:center;padding:9px 6px;border-radius:10px;background:#5F259F;color:#fff;font-weight:800;font-size:12px;text-decoration:none;text-align:center;">PhonePe</a>
-                <a href="${esc(bhimHref)}" id="egdpay-bhim-btn" style="display:flex;align-items:center;justify-content:center;padding:9px 6px;border-radius:10px;background:#0F766E;color:#fff;font-weight:800;font-size:12px;text-decoration:none;text-align:center;">BHIM UPI</a>
               </div>
               <div style="display:flex;gap:6px;margin-bottom:8px;">
                 <button type="button" id="egdpay-toggle-qr-btn" style="flex:1;padding:8px 10px;border-radius:10px;border:1.5px solid #1E40AF;background:#EFF6FF;color:#1E3A8A;font-weight:800;font-size:12px;cursor:pointer;">Show UPI QR Code</button>
@@ -341,7 +351,7 @@
               }
             };
           }
-          ['egdpay-gpay-btn', 'egdpay-phonepe-btn', 'egdpay-bhim-btn'].forEach(id => {
+          ['egdpay-any-upi-btn', 'egdpay-gpay-btn', 'egdpay-phonepe-btn', 'egdpay-bhim-btn'].forEach(id => {
             const el = document.getElementById(id);
             if (el) {
               el.addEventListener('click', () => {
@@ -401,77 +411,94 @@
 
   async function renderAdminPanel(container, filters = {}) {
     if (!container) return;
-    container.innerHTML = '<div style="padding:12px;font-size:12.5px;">Loading centralized Premium &amp; Payment dashboard...</div>';
+    container.innerHTML = '<div style="padding:12px;font-size:12.5px;">Loading Manage Premium &amp; Pending UTR Requests...</div>';
     try {
       const qs = new URLSearchParams();
       if (filters.q) qs.set('q', filters.q);
+      if (filters.premium && filters.premium !== 'ALL') qs.set('premium', filters.premium);
       if (filters.status && filters.status !== 'ALL') qs.set('status', filters.status);
-      if (filters.plan) qs.set('plan', filters.plan);
       const endpoint = '/api/admin/premium/dashboard' + (qs.toString() ? '?' + qs.toString() : '');
       const { status, data } = await apiCall(endpoint, 'GET');
       if (status !== 200 || !data || !data.ok) {
-        container.innerHTML = `<div class="egdpay-status err">${esc((data && data.error) || 'Developer authorization required to view dashboard.')}</div>`;
+        container.innerHTML = `<div class="egdpay-status err">${esc((data && data.error) || 'Developer authorization required to access Manage Premium.')}</div>`;
         return;
       }
       const sm = data.summary || {};
+      const pendingList = data.pendingRequests || [];
+
+      const pendingCards = pendingList.map(p => `
+        <div style="background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <strong style="color:#92400E;">⏳ PENDING_ADMIN_VERIFICATION</strong>
+            <span style="background:#FEE2E2;color:#991B1B;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:800;">Premium: ${esc(p.userPremiumStatus || 'NOT_ACTIVE')}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 10px;font-size:11.5px;color:#0F172A;margin-bottom:8px;">
+            <div><b>Payment UPI ID:</b> <code>${esc(p.paymentUpiId || '8160917302@upi')}</code></div>
+            <div><b>Submitted UTR:</b> <code style="background:#FEF3C7;padding:1px 5px;border-radius:4px;font-weight:800;">${esc(p.submittedUTR || '—')}</code></div>
+            <div><b>User Name:</b> ${esc(p.userName || '(No name saved)')}</div>
+            <div><b>Email:</b> ${esc(p.userEmail || '—')}</div>
+            <div><b>Firebase UID:</b> <code>${esc(p.uid)}</code></div>
+            <div><b>Amount:</b> ₹${(Number(p.amountPaise || 0) / 100).toFixed(2)} • <b>Date:</b> ${esc(p.createdAt ? p.createdAt.slice(0, 16).replace('T', ' ') : '—')}</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:6px 12px;font-size:11.5px;background:#059669;" data-upi-approve="${esc(p.orderId)}">✓ Approve Payment &amp; Activate</button>
+            <button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:6px 12px;font-size:11.5px;color:#9F1239;border-color:#FECDD3;" data-upi-reject="${esc(p.orderId)}">✕ Reject Payment</button>
+          </div>
+        </div>
+      `).join('');
+
       const userRows = (data.users || []).map(u => `
         <tr>
-          <td><code>${esc(u.uid)}</code></td>
-          <td>${esc(u.email || u.displayName || '—')}</td>
-          <td><b>${esc(u.premiumStatus)}</b></td>
-          <td>${esc(u.plan || '—')}</td>
-          <td>${esc(u.expiryDate ? u.expiryDate.slice(0, 10) : '—')}</td>
+          <td><b>${esc(u.fullName || u.displayName || '—')}</b><div style="font-size:10.5px;color:#64748B;">${esc(u.email || '—')}</div></td>
+          <td><code style="font-size:10px;">${esc(u.uid)}</code></td>
+          <td>${esc(String(u.registrationPlatform || 'website').toUpperCase())}</td>
+          <td>${esc(u.createdAt ? u.createdAt.slice(0, 10) : '—')}</td>
           <td>
-            <button type="button" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:3px 7px;font-size:10.5px;margin-right:3px;" data-ent-act="activate" data-ent-uid="${esc(u.uid)}">Activate</button>
-            <button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:3px 7px;font-size:10.5px;margin-right:3px;" data-ent-act="extend" data-ent-uid="${esc(u.uid)}">+365d</button>
-            <button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:3px 7px;font-size:10.5px;" data-ent-act="revoke" data-ent-uid="${esc(u.uid)}">Revoke</button>
+            <span style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:800;${u.isPremium ? 'background:#DCFCE7;color:#166534;' : 'background:#F1F5F9;color:#475569;'}">${esc(u.premiumStatus)}</span>
+            ${u.premiumSource ? `<div style="font-size:9.5px;color:#64748B;margin-top:2px;">${esc(u.premiumSource)}</div>` : ''}
+          </td>
+          <td>${esc(u.startDate ? u.startDate.slice(0, 10) : '—')} / ${esc(u.expiryDate ? u.expiryDate.slice(0, 10) : '—')}</td>
+          <td><b>${esc(u.lastPaymentStatus || 'NONE')}</b><div style="font-size:10px;"><code>${esc(u.lastSubmittedUTR || '—')}</code></div></td>
+          <td>
+            ${!u.isPremium
+              ? `<button type="button" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:4px 8px;font-size:10.5px;background:#059669;" data-ent-act="activate" data-ent-uid="${esc(u.uid)}" data-ent-name="${esc(u.fullName || u.email || u.uid)}">Activate</button>`
+              : `<button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:4px 8px;font-size:10.5px;color:#9F1239;border-color:#FECDD3;" data-ent-act="deactivate" data-ent-uid="${esc(u.uid)}" data-ent-name="${esc(u.fullName || u.email || u.uid)}">Deactivate</button>`}
           </td>
         </tr>
       `).join('');
 
-      const payRows = (data.payments || []).map(p => `
-        <tr>
-          <td><code>${esc(p.orderId)}</code></td>
-          <td><code>${esc(p.uid)}</code></td>
-          <td>${esc(p.productTitle || p.productId)}</td>
-          <td>${esc(p.paymentMethod || 'UPI_QR')}</td>
-          <td>₹${(Number(p.amountPaise || 0) / 100).toFixed(2)}</td>
-          <td><code>${esc(p.submittedUTR || '—')}</code></td>
-          <td><b>${esc(p.canonicalStatus || p.paymentStatus)}</b></td>
-          <td>${esc(p.createdAt ? p.createdAt.slice(0, 16).replace('T', ' ') : '—')}</td>
-          <td>${p.gateway === 'direct_upi' && p.canonicalStatus !== 'SUCCESS'
-            ? `<button type="button" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:4px 8px;font-size:11px;margin-right:4px;" data-upi-approve="${esc(p.orderId)}">Approve ₹10</button><button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:4px 8px;font-size:11px;" data-upi-reject="${esc(p.orderId)}">Reject</button>`
-            : `<button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:4px 8px;font-size:11px;" data-reconcile="${esc(p.orderId)}">Re-Verify</button>`}</td>
-        </tr>
-      `).join('');
+      const activePrem = filters.premium || 'ALL';
+      const pillBtn = (val, label) => `<button type="button" data-prem-filter="${val}" style="padding:5px 10px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${activePrem===val?'#1E40AF':'#CBD5E1'};background:${activePrem===val?'#1E40AF':'#fff'};color:${activePrem===val?'#fff':'#0F172A'};">${label}</button>`;
 
       container.innerHTML = `
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:12px;">
-          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:8px;"><div style="font-size:10.5px;color:#64748B;">Users</div><div style="font-size:18px;font-weight:800;">${sm.totalRegisteredUsers || 0}</div></div>
-          <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:8px;"><div style="font-size:10.5px;color:#065F46;">Premium Users</div><div style="font-size:18px;font-weight:800;color:#065F46;">${sm.totalPremiumUsers || 0}</div></div>
-          <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:8px;"><div style="font-size:10.5px;color:#1E40AF;">Paid (SUCCESS)</div><div style="font-size:18px;font-weight:800;color:#1E40AF;">${sm.totalSuccessfulPayments || 0}</div></div>
-          <div style="background:#FEF3C7;border:1px solid #FDE68A;border-radius:10px;padding:8px;"><div style="font-size:10.5px;color:#92400E;">Pending / Review</div><div style="font-size:18px;font-weight:800;color:#92400E;">${sm.totalPendingPayments || 0}</div></div>
-          <div style="background:#FFF1F2;border:1px solid #FECDD3;border-radius:10px;padding:8px;"><div style="font-size:10.5px;color:#9F1239;">Failed / Rejected</div><div style="font-size:18px;font-weight:800;color:#9F1239;">${sm.totalFailedPayments || 0}</div></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:6px;margin-bottom:12px;">
+          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#64748B;">Total Users</div><div style="font-size:17px;font-weight:900;">${sm.totalRegisteredUsers || 0}</div></div>
+          <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#065F46;">Active Premium</div><div style="font-size:17px;font-weight:900;color:#065F46;">${sm.totalActivePremiumUsers || 0}</div></div>
+          <div style="background:#F1F5F9;border:1px solid #CBD5E1;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#475569;">Inactive</div><div style="font-size:17px;font-weight:900;color:#475569;">${sm.totalInactivePremiumUsers || 0}</div></div>
+          <div style="background:#FEF3C7;border:1px solid #F59E0B;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#92400E;">Pending UTR</div><div style="font-size:17px;font-weight:900;color:#92400E;">${sm.pendingPaymentRequests || 0}</div></div>
+          <div style="background:#EFF6FF;border:1px solid #93C5FD;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#1E40AF;">Verified</div><div style="font-size:17px;font-weight:900;color:#1E40AF;">${sm.verifiedPayments || 0}</div></div>
+          <div style="background:#FFF1F2;border:1px solid #FECDD3;border-radius:10px;padding:8px;"><div style="font-size:10px;color:#9F1239;">Rejected</div><div style="font-size:17px;font-weight:900;color:#9F1239;">${sm.rejectedPayments || 0}</div></div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-          <input id="egdpay-adm-q" type="text" value="${esc(filters.q || '')}" placeholder="Search email, UID, Order ID, or UTR..." style="flex:1;min-width:180px;padding:6px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
-          <select id="egdpay-adm-status" style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;">
-            ${['ALL','SUCCESS','PENDING','UNDER_REVIEW','FAILED','CANCELLED','EXPIRED','REFUNDED'].map(st => `<option value="${st}" ${(filters.status||'ALL')===st?'selected':''}>${st}</option>`).join('')}
-          </select>
-          <button type="button" id="egdpay-adm-filter-btn" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:6px 12px;font-size:12px;">Filter</button>
+
+        <div style="font-weight:900;font-size:13.5px;color:#92400E;margin:10px 0 6px;">⏳ Pending Payment Requests (${pendingList.length}) • Destination UPI: ${esc(data.merchantVpa || '8160917302@upi')}</div>
+        ${pendingCards || '<div style="padding:10px;background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;font-size:12px;color:#64748B;margin-bottom:12px;">No pending UTR verification requests right now.</div>'}
+
+        <div style="font-weight:900;font-size:13.5px;color:#0F172A;margin:12px 0 6px;">👥 All Registered Users — Android APK + Website (${(data.users || []).length})</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <input id="egdpay-adm-q" type="text" value="${esc(filters.q || '')}" placeholder="Search User Name, Email, UID, or UTR..." style="flex:1;min-width:170px;padding:7px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
+          <button type="button" id="egdpay-adm-filter-btn" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:7px 12px;font-size:12px;">Search</button>
         </div>
-        <div style="font-weight:800;font-size:13px;margin:8px 0 6px;">Centralized User Premium Entitlements (${(data.users || []).length})</div>
-        <div style="overflow-x:auto;margin-bottom:14px;">
-          <table class="egdpay-admin-table">
-            <thead><tr><th>UID</th><th>User</th><th>Status</th><th>Plan</th><th>Expiry</th><th>Manage (Audited)</th></tr></thead>
-            <tbody>${userRows || '<tr><td colspan="6">No users matched.</td></tr>'}</tbody>
-          </table>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">
+          ${pillBtn('ALL', 'All Users')}
+          ${pillBtn('ACTIVE', 'Active Premium')}
+          ${pillBtn('INACTIVE', 'Deactive Premium')}
+          ${pillBtn('PENDING', 'Pending Payments')}
+          ${pillBtn('REJECTED', 'Rejected Payments')}
         </div>
-        <div style="font-weight:800;font-size:13px;margin:8px 0 6px;">UPI Payment History (${(data.payments || []).length}) • Provider: ${esc(String(data.provider || 'direct_upi').toUpperCase())} ${data.merchantVpa ? '(' + esc(data.merchantVpa) + ')' : ''}</div>
         <div style="overflow-x:auto;">
           <table class="egdpay-admin-table">
-            <thead><tr><th>Order ID</th><th>UID</th><th>Plan</th><th>Method</th><th>Amount</th><th>UTR</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
-            <tbody>${payRows || '<tr><td colspan="9">No payment orders matched.</td></tr>'}</tbody>
+            <thead><tr><th>Name &amp; Email</th><th>Firebase UID</th><th>Platform</th><th>Joined</th><th>Premium</th><th>Start / Expiry</th><th>Payment / UTR</th><th>Action</th></tr></thead>
+            <tbody>${userRows || '<tr><td colspan="8">No registered users matched.</td></tr>'}</tbody>
           </table>
         </div>
       `;
@@ -480,26 +507,34 @@
       if (filterBtn) {
         filterBtn.onclick = () => {
           const qVal = (container.querySelector('#egdpay-adm-q') || {}).value || '';
-          const stVal = (container.querySelector('#egdpay-adm-status') || {}).value || 'ALL';
-          renderAdminPanel(container, { q: qVal.trim(), status: stVal });
+          renderAdminPanel(container, { ...filters, q: qVal.trim() });
         };
       }
+      container.querySelectorAll('[data-prem-filter]').forEach(btn => {
+        btn.onclick = () => {
+          const qVal = (container.querySelector('#egdpay-adm-q') || {}).value || '';
+          renderAdminPanel(container, { ...filters, q: qVal.trim(), premium: btn.getAttribute('data-prem-filter') });
+        };
+      });
       container.querySelectorAll('[data-ent-act]').forEach(btn => {
         btn.onclick = async () => {
           const action = btn.getAttribute('data-ent-act');
           const targetUid = btn.getAttribute('data-ent-uid');
-          const reason = window.prompt(`Audit reason to ${action.toUpperCase()} Premium for ${targetUid} (min 8 chars):`, `Admin ${action} verified`);
+          const label = btn.getAttribute('data-ent-name') || targetUid;
+          if (!window.confirm(`Confirm ${action.toUpperCase()} Premium for ${label}?`)) return;
+          const reason = window.prompt(`Audit reason to ${action.toUpperCase()} Premium (min 8 chars):`, action === 'activate' ? 'Admin manual premium grant' : 'Admin deactivated premium');
           if (!reason || reason.trim().length < 8) return;
           btn.disabled = true;
           const res = await apiCall('/api/admin/premium/entitlement', 'POST', { targetUid, action, plan: 'PYQ_ALL', expiryDays: 365, reason: reason.trim() });
-          window.alert((res.data && (res.data.message || res.data.error)) || 'Done.');
+          window.alert((res.data && (res.data.message || res.data.error)) || 'Updated.');
           renderAdminPanel(container, filters);
         };
       });
       container.querySelectorAll('[data-upi-approve]').forEach(btn => {
         btn.onclick = async () => {
           const oid = btn.getAttribute('data-upi-approve');
-          const reason = window.prompt('Confirm ₹10 received on 8160917302@upi (min 8 chars):', 'Verified Rs 10 in UPI app');
+          if (!window.confirm('Have you verified ₹10 credit in your 8160917302@upi bank/BHIM statement?')) return;
+          const reason = window.prompt('Enter verification note (min 8 chars):', 'Verified Rs 10 received on 8160917302@upi');
           if (!reason || reason.trim().length < 8) return;
           btn.disabled = true;
           const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'approve', reason: reason.trim() });
@@ -510,22 +545,11 @@
       container.querySelectorAll('[data-upi-reject]').forEach(btn => {
         btn.onclick = async () => {
           const oid = btn.getAttribute('data-upi-reject');
-          const reason = window.prompt('Reason for rejecting this UTR (min 8 chars):', 'UTR not found in UPI statement');
+          const reason = window.prompt('Reason for rejecting this UTR (min 8 chars):', 'UTR not found in bank statement');
           if (!reason || reason.trim().length < 8) return;
           btn.disabled = true;
           const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'reject', reason: reason.trim() });
           window.alert((res.data && (res.data.message || res.data.error)) || 'Rejected.');
-          renderAdminPanel(container, filters);
-        };
-      });
-      container.querySelectorAll('[data-reconcile]').forEach(btn => {
-        btn.onclick = async () => {
-          const oid = btn.getAttribute('data-reconcile');
-          const reason = window.prompt('Enter audit reason for gateway reconciliation (min 8 chars):');
-          if (!reason || reason.trim().length < 8) return;
-          btn.disabled = true;
-          const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, reason: reason.trim() });
-          window.alert((res.data && (res.data.message || res.data.error)) || 'Reconciliation complete.');
           renderAdminPanel(container, filters);
         };
       });
@@ -753,11 +777,104 @@
     }
   });
 
+  let lastProfileSyncedKey = '';
+  async function syncCurrentUserProfile(explicitUser = null) {
+    try {
+      const u = explicitUser || (window.STATE && window.STATE.user) || {};
+      const uid = String(u.uid || '').trim();
+      if (!uid) return;
+      const isAndroidShell = Boolean(window.Android || window.AndroidAuth || (location.hostname && location.hostname.includes('appassets.androidplatform.net')));
+      const fullName = String(u.name || u.displayName || '').trim();
+      const email = String(u.email || '').trim().toLowerCase();
+      const syncKey = `${uid}|${fullName}|${email}`;
+      if (syncKey === lastProfileSyncedKey) return;
+      const { status } = await apiCall('/api/user/sync-profile', 'POST', {
+        fullName,
+        displayName: fullName,
+        email,
+        registrationPlatform: isAndroidShell ? 'android' : 'website'
+      });
+      if (status === 200) lastProfileSyncedKey = syncKey;
+    } catch (_) {}
+  }
+
+  function installDeveloperManagePremiumTabHook() {
+    if (window.__egdManagePremiumTabHooked) return;
+    if (typeof window.renderAdminPanel === 'function') {
+      const origRenderAdmin = window.renderAdminPanel;
+      window.renderAdminPanel = function patchedRenderAdminPanel() {
+        const res = origRenderAdmin.apply(this, arguments);
+        try {
+          const appView = document.getElementById('appView');
+          if (!appView) return res;
+          const tab = (window.STATE && window.STATE.devTab) || 'CONTENT';
+          // Inject 4th tab button: Manage Premium
+          const usersBtn = appView.querySelector('button[onclick*="switchDevTab(\'USERS\')"]');
+          if (usersBtn && usersBtn.parentElement && !appView.querySelector('#egd-dev-tab-premium-btn')) {
+            usersBtn.parentElement.style.gridTemplateColumns = 'repeat(2,1fr)';
+            const premBtn = document.createElement('button');
+            premBtn.id = 'egd-dev-tab-premium-btn';
+            premBtn.className = 'btn ' + (tab === 'PREMIUM' ? 'btn-primary' : 'btn-outline');
+            premBtn.style.cssText = 'justify-content:center;font-size:12px;';
+            premBtn.textContent = '💎 4. Manage Premium';
+            premBtn.onclick = () => {
+              if (window.STATE) window.STATE.devTab = 'PREMIUM';
+              window.renderAdminPanel();
+            };
+            usersBtn.parentElement.appendChild(premBtn);
+          }
+          // When tab === 'PREMIUM', render Manage Premium panel cleanly inside mob-body
+          if (tab === 'PREMIUM') {
+            const mobBody = appView.querySelector('.mob-body');
+            if (mobBody) {
+              // Keep top dev banner + tab grid (first 2 children), replace body below
+              while (mobBody.children.length > 2) mobBody.removeChild(mobBody.lastChild);
+              const host = document.createElement('div');
+              host.id = 'egd-manage-premium-host';
+              host.style.cssText = 'background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:16px;padding:12px;';
+              mobBody.appendChild(host);
+              renderAdminPanel(host);
+            }
+          }
+        } catch (_) {}
+        return res;
+      };
+      window.__egdManagePremiumTabHooked = true;
+    }
+    // Wrap syncUserToFirebaseCloud so every new Signup / Login syncs real fullName to Firestore users/{uid}
+    if (typeof window.syncUserToFirebaseCloud === 'function' && !window.__egdSyncProfileHooked) {
+      const origSyncCloud = window.syncUserToFirebaseCloud;
+      window.syncUserToFirebaseCloud = async function patchedSyncCloud(uid, userObj, idToken) {
+        const r = await origSyncCloud.apply(this, arguments);
+        syncCurrentUserProfile(userObj);
+        return r;
+      };
+      window.__egdSyncProfileHooked = true;
+    }
+  }
+
+  // Real-time background sync of user profile & Premium entitlements across Website & Android APK
+  setInterval(() => {
+    installDeveloperManagePremiumTabHook();
+    if (document.visibilityState === 'visible' && window.STATE && window.STATE.user && window.STATE.user.uid) {
+      syncCurrentUserProfile();
+      syncEntitlements();
+    }
+  }, 15000);
+  setTimeout(() => {
+    installDeveloperManagePremiumTabHook();
+    if (window.STATE && window.STATE.user && window.STATE.user.uid) {
+      syncCurrentUserProfile();
+      syncEntitlements();
+    }
+  }, 1500);
+
   window.EGD_UPI_PAYMENT = {
     version: '4.1.0',
     openPaymentFlow,
     syncEntitlements,
     onReturnFromUpiApp,
+    syncCurrentUserProfile,
     isItemUnlocked,
     hasPyqPremiumAccess,
     hasInteractiveSheetPremiumAccess,
