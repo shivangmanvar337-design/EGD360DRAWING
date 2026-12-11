@@ -399,6 +399,7 @@ function sanitizeOrderForClient(order, cfg) {
     payerVpa: order.payerVpa || '',
     upiIntentUrl: order.upiIntentUrl || '',
     gpayIntentUrl: order.gpayIntentUrl || '',
+    phonepeIntentUrl: order.phonepeIntentUrl || '',
     bhimIntentUrl: order.bhimIntentUrl || '',
     upiCollectSupported: Boolean(cfg.provider === 'razorpay' && cfg.configured),
     canonicalStatus: toCanonicalPaymentStatus(order.paymentStatus, order.verificationStatus),
@@ -690,7 +691,7 @@ export async function handleCreateOrder(req, user, env, corsHeaders, fetchImpl =
   const productId = String(body.productId || '').trim();
   const productTitle = String(body.productTitle || productId).trim().slice(0, 140);
   const rawMethod = String(body.paymentMethod || 'UPI_QR').trim().toUpperCase();
-  const paymentMethod = ['GPAY', 'BHIM', 'UPI_ID', 'UPI_QR'].includes(rawMethod) ? rawMethod : 'UPI_QR';
+  const paymentMethod = ['GPAY', 'PHONEPE', 'BHIM', 'UPI_ID', 'UPI_QR'].includes(rawMethod) ? rawMethod : 'UPI_QR';
   const payerVpa = String(body.payerVpa || '').trim().slice(0, 80);
 
   const catalogItem = PRODUCT_CATALOG[productType];
@@ -719,6 +720,7 @@ export async function handleCreateOrder(req, user, env, corsHeaders, fetchImpl =
     const upiParams = `pa=${encodeURIComponent(cfg.merchantVpa)}&pn=${encodeURIComponent(cfg.merchantName)}&am=${amountRupees}&cu=${encodeURIComponent(catalogItem.currency)}&tr=${encodeURIComponent(orderId)}&tn=${encodeURIComponent(`EGD Premium ${productId}`.slice(0, 60))}`;
     const upiIntentUrl = `upi://pay?${upiParams}`;
     const gpayIntentUrl = `tez://upi/pay?${upiParams}`;
+    const phonepeIntentUrl = `phonepe://pay?${upiParams}`;
     const bhimIntentUrl = `bhim://upi/pay?${upiParams}`;
     const order = {
       purchaseId,
@@ -741,6 +743,7 @@ export async function handleCreateOrder(req, user, env, corsHeaders, fetchImpl =
       payerVpa,
       upiIntentUrl,
       gpayIntentUrl,
+      phonepeIntentUrl,
       bhimIntentUrl,
       qrImageUrl: 'upi_qr_8160917302.png',
       submittedUTR: '',

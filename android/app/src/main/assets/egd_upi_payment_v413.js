@@ -89,12 +89,34 @@
   }
 
   async function getIdToken() {
-    if (window.firebase && window.firebase.auth && window.firebase.auth().currentUser) {
-      return window.firebase.auth().currentUser.getIdToken();
-    }
-    if (typeof window.getFreshFirebaseIdToken === 'function') {
-      return window.getFreshFirebaseIdToken();
-    }
+    // 1. Primary EGD token refresher (works on both Android APK WebView & Website REST/SDK auth)
+    try {
+      if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+        const refreshed = await window.refreshFirebaseIdTokenForFcm();
+        if (refreshed) return refreshed;
+      }
+    } catch (_) {}
+    // 2. Firebase JS SDK currentUser
+    try {
+      if (window.firebase && window.firebase.auth && window.firebase.auth().currentUser) {
+        const sdkTok = await window.firebase.auth().currentUser.getIdToken();
+        if (sdkTok) return sdkTok;
+      }
+    } catch (_) {}
+    // 3. EGD STATE.user.idToken or persisted egd_id_token
+    try {
+      const stateTok = (window.STATE && window.STATE.user && window.STATE.user.idToken) || '';
+      if (stateTok) return stateTok;
+      const lsTok = localStorage.getItem('egd_id_token') || '';
+      if (lsTok) return lsTok;
+    } catch (_) {}
+    // 4. Legacy hook fallback
+    try {
+      if (typeof window.getFreshFirebaseIdToken === 'function') {
+        const tok = await window.getFreshFirebaseIdToken();
+        if (tok) return tok;
+      }
+    } catch (_) {}
     return null;
   }
 
@@ -241,72 +263,96 @@
         if (testBanner) testBanner.style.display = activeOrder.livePaymentsEnabled ? 'none' : 'block';
 
         if (qrArea) {
-          const vpaHtml = activeOrder.merchantVpa
-            ? `<div style="margin-top:8px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;">
-                 <span style="font-family:JetBrains Mono,monospace;font-size:12.5px;font-weight:800;color:#0F172A;background:#E2E8F0;padding:4px 10px;border-radius:8px;">Merchant UPI ID: ${esc(activeOrder.merchantVpa)}</span>
-                 <button type="button" id="egdpay-copy-vpa-btn" style="padding:4px 10px;border-radius:8px;border:1px solid #CBD5E1;background:#fff;font-size:11.5px;font-weight:700;cursor:pointer;color:#0F172A;">Copy</button>
-               </div>`
-            : '';
           const gpayHref = activeOrder.gpayIntentUrl || activeOrder.upiIntentUrl || '';
+          const phonepeHref = activeOrder.phonepeIntentUrl || activeOrder.upiIntentUrl || '';
           const bhimHref = activeOrder.bhimIntentUrl || activeOrder.upiIntentUrl || '';
-          const appsHtml = (gpayHref || bhimHref)
-            ? `<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-                 <a href="${esc(gpayHref)}" id="egdpay-gpay-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;background:#1A73E8;color:#fff;font-weight:800;font-size:12.5px;text-decoration:none;">Google Pay (GPay)</a>
-                 <a href="${esc(bhimHref)}" id="egdpay-bhim-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;background:#0F766E;color:#fff;font-weight:800;font-size:12.5px;text-decoration:none;">BHIM UPI</a>
-               </div>
-               <div style="margin-top:8px;text-align:left;background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:8px 10px;">
-                 <div style="font-size:11px;font-weight:700;color:#334155;margin-bottom:4px;">Pay via UPI ID (Optional VPA Reference)</div>
-                 <div style="display:flex;gap:6px;">
-                   <input id="egdpay-payer-vpa" type="text" placeholder="yourname@okaxis / @upi" style="flex:1;padding:6px 8px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
-                   <button type="button" id="egdpay-refresh-btn" style="padding:6px 10px;border-radius:8px;border:1px solid #CBD5E1;background:#F8FAFC;font-size:11.5px;font-weight:700;cursor:pointer;">Refresh Status</button>
-                 </div>
-                 <div style="font-size:10.5px;color:#64748B;margin-top:4px;">${activeOrder.upiCollectSupported ? 'Verified PSP collect supported.' : 'Direct UPI mode: pay ₹10 via GPay, BHIM UPI, or QR above, then submit your 12-digit UTR below.'}</div>
-               </div>`
-            : '';
-          const metaHtml = `<div style="font-family:JetBrains Mono,monospace;font-size:10.5px;color:#475569;margin-top:8px;line-height:1.5;">
-              <div>Order ID: <b>${esc(activeOrder.orderId)}</b> • Payment ID: <b>${esc(activeOrder.purchaseId || '—')}</b></div>
-              <div>Status: <b id="egdpay-canon-status">${esc(activeOrder.canonicalStatus || activeOrder.paymentStatus || 'PENDING')}</b> • Support: share Order ID &amp; UTR if delayed</div>
-            </div>`;
-          qrArea.innerHTML = activeOrder.qrImageUrl
-            ? `<img class="egdpay-qr-img" src="${esc(activeOrder.qrImageUrl)}" alt="UPI QR ₹10 (${esc(activeOrder.merchantVpa || 'UPI')})" />${vpaHtml}${appsHtml}${metaHtml}`
-            : `<div style="font-size:12px;color:#9F1239;">Gateway QR image missing. Please retry.</div>`;
+          const vpaText = activeOrder.merchantVpa || '8160917302@upi';
+          qrArea.innerHTML = `
+            <div style="width:100%;text-align:left;">
+              <div style="font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:6px;text-align:center;">Choose Payment Option (₹10.00 INR)</div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;">
+                <a href="${esc(gpayHref)}" id="egdpay-gpay-btn" style="display:flex;align-items:center;justify-content:center;padding:9px 6px;border-radius:10px;background:#1A73E8;color:#fff;font-weight:800;font-size:12px;text-decoration:none;text-align:center;">Google Pay</a>
+                <a href="${esc(phonepeHref)}" id="egdpay-phonepe-btn" style="display:flex;align-items:center;justify-content:center;padding:9px 6px;border-radius:10px;background:#5F259F;color:#fff;font-weight:800;font-size:12px;text-decoration:none;text-align:center;">PhonePe</a>
+                <a href="${esc(bhimHref)}" id="egdpay-bhim-btn" style="display:flex;align-items:center;justify-content:center;padding:9px 6px;border-radius:10px;background:#0F766E;color:#fff;font-weight:800;font-size:12px;text-decoration:none;text-align:center;">BHIM UPI</a>
+              </div>
+              <div style="display:flex;gap:6px;margin-bottom:8px;">
+                <button type="button" id="egdpay-toggle-qr-btn" style="flex:1;padding:8px 10px;border-radius:10px;border:1.5px solid #1E40AF;background:#EFF6FF;color:#1E3A8A;font-weight:800;font-size:12px;cursor:pointer;">Show UPI QR Code</button>
+                <button type="button" id="egdpay-copy-vpa-btn" style="padding:8px 10px;border-radius:10px;border:1px solid #CBD5E1;background:#fff;color:#0F172A;font-weight:700;font-size:11.5px;cursor:pointer;">Copy ${esc(vpaText)}</button>
+              </div>
+              <div id="egdpay-qr-panel" style="display:block;text-align:center;background:#fff;border:1px solid #E2E8F0;border-radius:12px;padding:10px;margin-bottom:8px;">
+                ${activeOrder.qrImageUrl
+                  ? `<img class="egdpay-qr-img" src="${esc(activeOrder.qrImageUrl)}" alt="UPI QR ₹10 (${esc(vpaText)})" />`
+                  : `<div style="font-size:12px;color:#9F1239;">QR unavailable. Please retry.</div>`}
+                <div style="font-family:JetBrains Mono,monospace;font-size:12px;font-weight:800;color:#0F172A;margin-top:4px;">UPI ID: ${esc(vpaText)}</div>
+              </div>
+              <div style="background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:8px 10px;margin-bottom:6px;">
+                <div style="font-size:11px;font-weight:800;color:#334155;margin-bottom:4px;">Pay via UPI ID Request</div>
+                <div style="display:flex;gap:6px;">
+                  <input id="egdpay-payer-vpa" type="text" placeholder="Enter your UPI ID (e.g. name@oksbi)" style="flex:1;padding:6px 8px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
+                  <button type="button" id="egdpay-vpa-req-btn" style="padding:6px 10px;border-radius:8px;border:none;background:#0F172A;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;">Request</button>
+                </div>
+                <div id="egdpay-vpa-msg" style="font-size:10.5px;color:#64748B;margin-top:4px;">${activeOrder.upiCollectSupported ? 'Enter UPI ID to send a verified collect request.' : 'After paying ₹10 via GPay / PhonePe / BHIM / QR, Pro unlocks ONLY after backend payment verification.'}</div>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-family:JetBrains Mono,monospace;font-size:10.5px;color:#475569;margin-top:4px;">
+                <span>Order: <b>${esc(activeOrder.orderId)}</b> • Status: <b id="egdpay-canon-status">${esc(activeOrder.canonicalStatus || activeOrder.paymentStatus || 'PENDING')}</b></span>
+                <button type="button" id="egdpay-refresh-btn" style="padding:4px 8px;border-radius:6px;border:1px solid #CBD5E1;background:#fff;font-size:10.5px;font-weight:700;cursor:pointer;">Refresh Status</button>
+              </div>
+            </div>
+          `;
 
+          const qrPanel = document.getElementById('egdpay-qr-panel');
+          const toggleQrBtn = document.getElementById('egdpay-toggle-qr-btn');
+          if (toggleQrBtn && qrPanel) {
+            toggleQrBtn.onclick = () => {
+              const visible = qrPanel.style.display !== 'none';
+              qrPanel.style.display = visible ? 'none' : 'block';
+              toggleQrBtn.textContent = visible ? 'Show UPI QR Code' : 'Hide UPI QR Code';
+            };
+          }
           const copyBtn = document.getElementById('egdpay-copy-vpa-btn');
-          if (copyBtn && activeOrder.merchantVpa) {
+          if (copyBtn) {
             copyBtn.onclick = async () => {
               try {
-                await navigator.clipboard.writeText(activeOrder.merchantVpa);
+                await navigator.clipboard.writeText(vpaText);
                 copyBtn.textContent = 'Copied!';
-                setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1600);
+                setTimeout(() => { copyBtn.textContent = 'Copy ' + vpaText; }, 1600);
               } catch (_) {
-                window.prompt('Copy UPI ID:', activeOrder.merchantVpa);
+                window.prompt('Copy UPI ID:', vpaText);
               }
             };
           }
-          const refreshBtn = document.getElementById('egdpay-refresh-btn');
-          if (refreshBtn) {
-            refreshBtn.onclick = async () => {
-              refreshBtn.disabled = true;
-              refreshBtn.textContent = 'Checking...';
-              try {
-                const stRes = await apiCall('/api/payment/status/' + encodeURIComponent(activeOrder.orderId), 'GET');
-                if (stRes.data && stRes.data.order) {
-                  activeOrder = stRes.data.order;
-                  const cs = document.getElementById('egdpay-canon-status');
-                  if (cs) cs.textContent = activeOrder.canonicalStatus || activeOrder.paymentStatus;
-                  if (activeOrder.unlocked) {
-                    ENTITLEMENT_SET.add(String(productId));
-                    setStatus('ok', 'Payment Verified Successfully — Premium unlocked on Website & Android!');
-                    if (onUnlockedCallback) onUnlockedCallback(productId);
-                  } else {
-                    setStatus('info', activeOrder.statusMessage || ('Current status: ' + (activeOrder.canonicalStatus || activeOrder.paymentStatus)));
-                  }
-                }
-              } finally {
-                refreshBtn.disabled = false;
-                refreshBtn.textContent = 'Refresh Status';
+          const vpaReqBtn = document.getElementById('egdpay-vpa-req-btn');
+          if (vpaReqBtn) {
+            vpaReqBtn.onclick = () => {
+              const vpaIn = document.getElementById('egdpay-payer-vpa');
+              const vpaMsg = document.getElementById('egdpay-vpa-msg');
+              const entered = String(vpaIn ? vpaIn.value : '').trim();
+              if (!/^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,32}$/.test(entered)) {
+                if (vpaMsg) { vpaMsg.style.color = '#9F1239'; vpaMsg.textContent = 'Please enter a valid UPI ID (e.g. yourname@okaxis).'; }
+                return;
+              }
+              if (vpaMsg) {
+                vpaMsg.style.color = '#1E3A8A';
+                vpaMsg.textContent = `UPI ID ${entered} saved. Opening UPI app to pay ₹10 to ${vpaText} — Pro unlocks after verification.`;
+              }
+              if (activeOrder.upiIntentUrl) {
+                window.__egdAwaitingUpiReturn = true;
+                window.location.href = activeOrder.upiIntentUrl;
               }
             };
+          }
+          ['egdpay-gpay-btn', 'egdpay-phonepe-btn', 'egdpay-bhim-btn'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+              el.addEventListener('click', () => {
+                window.__egdAwaitingUpiReturn = true;
+                setStatus('info', 'Redirecting to UPI app... After payment, you will return here automatically for verification.');
+              });
+            }
+          });
+          const refreshBtn = document.getElementById('egdpay-refresh-btn');
+          if (refreshBtn) {
+            refreshBtn.onclick = () => checkOrderStatusOnBackend(true);
           }
         }
         if (verifyBtn) verifyBtn.disabled = false;
@@ -666,10 +712,52 @@
     setTimeout(installPremiumAccessGates, 400);
   }
 
+  async function checkOrderStatusOnBackend(manual = false) {
+    if (!activeOrder || !activeOrder.orderId) return;
+    try {
+      const stRes = await apiCall('/api/payment/status/' + encodeURIComponent(activeOrder.orderId), 'GET');
+      if (stRes.data && stRes.data.order) {
+        activeOrder = stRes.data.order;
+        const cs = document.getElementById('egdpay-canon-status');
+        if (cs) cs.textContent = activeOrder.canonicalStatus || activeOrder.paymentStatus;
+        if (activeOrder.unlocked) {
+          ENTITLEMENT_SET.add(String(activeOrder.productId));
+          setStatus('ok', 'Payment Verified Successfully — Pro unlocked on Website & Android!');
+          if (onUnlockedCallback) onUnlockedCallback(activeOrder.productId);
+          return;
+        }
+        const stBox = document.getElementById('egdpay-status-box');
+        if (stBox) {
+          stBox.style.display = 'block';
+          stBox.className = 'egdpay-status warn';
+          stBox.textContent = manual
+            ? (activeOrder.statusMessage || 'Payment not verified yet. Enter your 12-digit UTR below & tap Verify Payment.')
+            : 'Returned from UPI app — Payment is NOT active until verified. Enter your 12-digit UTR below & tap Verify Payment.';
+        }
+        const utrEl = document.getElementById('egdpay-utr-input');
+        if (utrEl) utrEl.focus();
+      }
+    } catch (_) {}
+  }
+
+  function onReturnFromUpiApp() {
+    window.__egdAwaitingUpiReturn = false;
+    if (activeModal && activeOrder) {
+      checkOrderStatusOnBackend(false);
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && window.__egdAwaitingUpiReturn) {
+      onReturnFromUpiApp();
+    }
+  });
+
   window.EGD_UPI_PAYMENT = {
     version: '4.1.0',
     openPaymentFlow,
     syncEntitlements,
+    onReturnFromUpiApp,
     isItemUnlocked,
     hasPyqPremiumAccess,
     hasInteractiveSheetPremiumAccess,

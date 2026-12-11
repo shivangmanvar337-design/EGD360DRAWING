@@ -588,6 +588,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val upiPaymentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { _ ->
+        // Automatically returns to EGD app after Google Pay / PhonePe / BHIM completes.
+        // Never unlocks Pro from client intent result; triggers strict backend verification check.
+        runOnUiThread {
+            if (::webView.isInitialized) {
+                webView.evaluateJavascript(
+                    "if(window.EGD_UPI_PAYMENT && typeof window.EGD_UPI_PAYMENT.onReturnFromUpiApp==='function'){window.EGD_UPI_PAYMENT.onReturnFromUpiApp();}",
+                    null
+                )
+            }
+        }
+    }
+
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -878,31 +893,28 @@ class MainActivity : AppCompatActivity() {
                     requestNotificationPermissionIfNeeded()
                     return true
                 }
-                if (url.startsWith("upi://") || url.startsWith("tez://") || url.startsWith("bhim://")) {
+                if (url.startsWith("upi://") || url.startsWith("tez://") || url.startsWith("phonepe://") || url.startsWith("bhim://")) {
                     try {
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
-                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        startActivity(intent)
+                        upiPaymentLauncher.launch(intent)
                     } catch (e: Exception) {
-                        // Fallback to generic upi:// chooser if GPay or BHIM is not installed
                         val fallbackUrl = when {
                             url.startsWith("tez://upi/pay") -> "upi://pay" + url.removePrefix("tez://upi/pay")
+                            url.startsWith("phonepe://pay") -> "upi://pay" + url.removePrefix("phonepe://pay")
                             url.startsWith("bhim://upi/pay") -> "upi://pay" + url.removePrefix("bhim://upi/pay")
                             else -> url
                         }
                         try {
                             val fallbackIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(fallbackUrl))
-                            fallbackIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(android.content.Intent.createChooser(fallbackIntent, "Pay via UPI App"))
+                            upiPaymentLauncher.launch(android.content.Intent.createChooser(fallbackIntent, "Pay via UPI App"))
                         } catch (_: Exception) {
                             android.widget.Toast.makeText(
                                 this@MainActivity,
-                                "No UPI app found. Please scan the QR code or copy UPI ID.",
+                                "No UPI app found. Please use UPI QR Code or copy UPI ID.",
                                 android.widget.Toast.LENGTH_LONG
                             ).show()
                         }
                     }
-                    // Launching a UPI app NEVER activates Premium; backend verification is strictly required.
                     return true
                 }
                 return false
