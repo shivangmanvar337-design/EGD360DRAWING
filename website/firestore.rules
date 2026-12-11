@@ -67,9 +67,18 @@ service cloud.firestore {
       match /files/{fileId} {
         allow read, create, update, delete: if isOwner(uid) || isAdmin();
       }
+      // Strictly server-written payment purchases & entitlements (clients can NEVER modify status or UTR)
       match /purchases/{purchaseId} {
         allow read: if isOwner(uid) || isAdmin();
-        allow write: if isAdmin();
+        allow write: if false;
+      }
+      match /entitlements/{productId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+      match /test_entitlements/{productId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
       }
       match /subscriptions/{subscriptionId} {
         allow read: if isOwner(uid) || isAdmin();
@@ -102,5 +111,25 @@ service cloud.firestore {
     }
 
     match /notificationLogs/{notificationId} { allow read, write: if isAdmin(); }
+
+    // Server-controlled global payment & anti-replay collections (trusted Worker service account only)
+    match /payment_orders/{orderId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /payment_utr_index/{utrHash} {
+      allow read, write: if false;
+    }
+    match /payment_qr_index/{qrId} {
+      allow read, write: if false;
+    }
+    match /payment_webhook_events/{eventId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /payment_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
   }
 }

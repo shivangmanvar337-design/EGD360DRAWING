@@ -139,11 +139,17 @@ jobs:
           EGD_KEYSTORE_PASSWORD: ${{ secrets.EGD_KEYSTORE_PASSWORD }}
           EGD_KEY_ALIAS: ${{ secrets.EGD_KEY_ALIAS }}
           EGD_KEY_PASSWORD: ${{ secrets.EGD_KEY_PASSWORD }}
+          FIREBASE_SERVICE_ACCOUNT_GEN_LANG: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG }}
           REQ_MODE: ${{ inputs.build_type || 'auto' }}
           IS_TAG: ${{ github.ref_type == 'tag' }}
           IS_PR: ${{ github.event_name == 'pull_request' }}
         run: |
           set +x
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT_GEN_LANG" ]; then
+            echo "has_firebase_sa=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_firebase_sa=false" >> "$GITHUB_OUTPUT"
+          fi
           HAS_SECRETS="false"
           if [ -n "$EGD_KEYSTORE_BASE64" ] && [ -n "$EGD_KEYSTORE_PASSWORD" ] && [ -n "$EGD_KEY_ALIAS" ] && [ -n "$EGD_KEY_PASSWORD" ]; then
             HAS_SECRETS="true"
@@ -302,7 +308,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/website/version.json" "$GITHUB_WORKSPACE/android_out/version.json"
 
       - name: Stage Website with Updated Atomic version.json for Firebase Hosting
-        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG != ''
+        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && steps.signing.outputs.has_firebase_sa == 'true'
         run: |
           rm -rf "$GITHUB_WORKSPACE/deploy_stage"
           mkdir -p "$GITHUB_WORKSPACE/deploy_stage/public"
@@ -317,7 +323,7 @@ jobs:
           python3 -c "import json, os; p=os.path.join(os.environ['GITHUB_WORKSPACE'], 'deploy_stage', 'firebase.json'); d=json.load(open(p)); d['hosting']['site']='egd360drawing'; d['hosting']['public']='public'; json.dump(d,open(p,'w'),indent=2)"
 
       - name: Sync Live version.json to Firebase Hosting (Triggers Update Popup on All User Phones)
-        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG != ''
+        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && steps.signing.outputs.has_firebase_sa == 'true'
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
@@ -328,7 +334,7 @@ jobs:
           entryPoint: ./deploy_stage
 
       - name: Verify Live Public Firebase version.json Matches Released Version
-        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG != ''
+        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && steps.signing.outputs.has_firebase_sa == 'true'
         run: |
           TAG="${{ steps.gradle_ver.outputs.tag }}"
           sleep 5
