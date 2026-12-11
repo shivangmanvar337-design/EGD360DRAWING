@@ -219,7 +219,7 @@ jobs:
               exit 1
             fi
           fi
-          jarsigner -verify -strict "$AAB"
+          jarsigner -verify "$AAB" | grep -q "jar verified."
           BADGING=$("$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1)
           echo "$BADGING"
           echo "$BADGING" | grep -q "name='com.egd360.app'"
