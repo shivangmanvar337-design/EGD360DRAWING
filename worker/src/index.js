@@ -7,6 +7,8 @@ import {
   handleGetUserEntitlements,
   handleAdminListPayments,
   handleAdminReconcilePayment,
+  handleAdminPremiumDashboard,
+  handleAdminManageEntitlement,
   verifyPremiumContentAccess,
   handleContentAccessCheck
 } from './payment-service.js';
@@ -223,6 +225,12 @@ export default {
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/payments/reconcile') {
         return handleAdminReconcilePayment(req, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/premium/dashboard') {
+        return handleAdminPremiumDashboard(url, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/premium/entitlement') {
+        return handleAdminManageEntitlement(req, user, env, hdrs);
       }
 
       const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};

@@ -22,6 +22,7 @@ export const PAYMENT_STATES = Object.freeze({
   AWAITING_PAYMENT: 'AWAITING_PAYMENT',
   PAYMENT_RECEIVED_WAITING_UTR: 'PAYMENT_RECEIVED_WAITING_UTR',
   UTR_SUBMITTED: 'UTR_SUBMITTED',
+  PENDING_ADMIN_APPROVAL: 'PENDING_ADMIN_APPROVAL',
   VERIFYING: 'VERIFYING',
   VERIFIED: 'VERIFIED',
   FAILED: 'FAILED',
@@ -94,17 +95,46 @@ export function timingSafeEqualHex(a, b) {
 }
 
 export function getGatewayConfig(env) {
+  const providerRaw = String(env.PAYMENT_PROVIDER || '').trim().toLowerCase();
+  const merchantVpa = String(env.UPI_MERCHANT_VPA || '').trim();
+  const merchantName = String(env.UPI_MERCHANT_NAME || 'EGD Drafting Studio').trim();
+  const validVpa = /^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,32}$/.test(merchantVpa);
   const keyId = String(env.RAZORPAY_KEY_ID || '').trim();
   const keySecret = String(env.RAZORPAY_KEY_SECRET || '').trim();
   const webhookSecret = String(env.RAZORPAY_WEBHOOK_SECRET || '').trim();
   const expectedMerchantAccountId = String(env.RAZORPAY_ACCOUNT_ID || '').trim();
   const requestedMode = String(env.RAZORPAY_MODE || 'test').trim().toLowerCase();
+  if (providerRaw === 'direct_upi' && validVpa) {
+    return {
+      provider: 'direct_upi',
+      merchantVpa,
+      merchantName,
+      keyId,
+      keySecret,
+      webhookSecret,
+      expectedMerchantAccountId,
+      mode: 'live',
+      livePaymentsEnabled: true,
+      configured: true
+    };
+  }
   const isLiveKey = keyId.startsWith('rzp_live_');
   const isTestKey = keyId.startsWith('rzp_test_');
   const livePaymentsEnabled = requestedMode === 'live' && isLiveKey && Boolean(keySecret) && Boolean(webhookSecret);
   const mode = livePaymentsEnabled ? 'live' : 'test';
   const configured = Boolean(keyId && keySecret && (mode === 'live' ? isLiveKey : isTestKey));
-  return { keyId, keySecret, webhookSecret, expectedMerchantAccountId, mode, livePaymentsEnabled, configured };
+  return {
+    provider: 'razorpay',
+    merchantVpa: validVpa ? merchantVpa : '',
+    merchantName,
+    keyId,
+    keySecret,
+    webhookSecret,
+    expectedMerchantAccountId,
+    mode,
+    livePaymentsEnabled,
+    configured
+  };
 }
 
 async function checkPaymentRateLimit(env, uid, action, now = Date.now()) {
@@ -299,6 +329,58 @@ async function recordPaymentAudit(store, entry) {
   await store.setDoc(`payment_audit_logs/${id}`, { auditId: id, timestamp: new Date().toISOString(), ...entry });
 }
 
+export function toCanonicalPaymentStatus(paymentStatus, verificationStatus = '') {
+  const ps = String(paymentStatus || '').toUpperCase();
+  const vs = String(verificationStatus || '').toUpperCase();
+  if (ps === 'VERIFIED' || ps === 'SUCCESS') return 'SUCCESS';
+  if (ps === 'REFUNDED') return 'REFUNDED';
+  if (ps === 'EXPIRED') return 'EXPIRED';
+  if (ps === 'CANCELLED') return 'CANCELLED';
+  if (ps === 'FAILED' || ps === 'REJECTED') return 'FAILED';
+  if (vs === 'PENDING_ADMIN_APPROVAL' || ps === 'UTR_SUBMITTED' || ps === 'UNDER_REVIEW' || ps === 'VERIFYING') return 'UNDER_REVIEW';
+  if (ps === 'AWAITING_PAYMENT' || ps === 'PAYMENT_RECEIVED_WAITING_UTR' || ps === 'PENDING') return 'PENDING';
+  if (ps === 'QR_GENERATED' || ps === 'CREATED') return 'CREATED';
+  return 'PENDING';
+}
+
+export async function syncCentralizedPremiumEntitlement(store, {
+  uid,
+  isPremium,
+  plan = 'EGD_PREMIUM',
+  paymentId = '',
+  startDate = null,
+  expiryDate = null,
+  updatedBy = 'system'
+}) {
+  const nowIso = new Date().toISOString();
+  const effectiveStart = startDate || nowIso;
+  const effectiveExpiry = expiryDate || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+  const entDoc = {
+    uid,
+    isPremium: Boolean(isPremium),
+    plan: String(plan || 'EGD_PREMIUM'),
+    startDate: Boolean(isPremium) ? effectiveStart : null,
+    expiryDate: Boolean(isPremium) ? effectiveExpiry : null,
+    paymentId: String(paymentId || ''),
+    updatedAt: nowIso,
+    updatedBy: String(updatedBy || 'system')
+  };
+  await store.setDoc(`premium_entitlements/${uid}`, entDoc);
+
+  const existingUser = (await store.getDoc(`users/${uid}`)) || { uid };
+  await store.setDoc(`users/${uid}`, {
+    ...existingUser,
+    uid,
+    premiumStatus: Boolean(isPremium) ? 'ACTIVE' : 'FREE',
+    premiumPlan: Boolean(isPremium) ? entDoc.plan : '',
+    premiumStartDate: entDoc.startDate,
+    premiumExpiryDate: entDoc.expiryDate,
+    lastVerifiedPaymentId: paymentId ? String(paymentId) : (existingUser.lastVerifiedPaymentId || ''),
+    updatedAt: nowIso
+  });
+  return entDoc;
+}
+
 function sanitizeOrderForClient(order, cfg) {
   return {
     purchaseId: order.purchaseId,
@@ -311,6 +393,15 @@ function sanitizeOrderForClient(order, cfg) {
     gateway: order.gateway,
     gatewayQRId: order.gatewayQRId,
     qrImageUrl: order.qrImageUrl || '',
+    merchantVpa: order.merchantVpa || '',
+    merchantName: order.merchantName || '',
+    paymentMethod: order.paymentMethod || 'UPI_QR',
+    payerVpa: order.payerVpa || '',
+    upiIntentUrl: order.upiIntentUrl || '',
+    gpayIntentUrl: order.gpayIntentUrl || '',
+    bhimIntentUrl: order.bhimIntentUrl || '',
+    upiCollectSupported: Boolean(cfg.provider === 'razorpay' && cfg.configured),
+    canonicalStatus: toCanonicalPaymentStatus(order.paymentStatus, order.verificationStatus),
     paymentStatus: order.paymentStatus,
     verificationStatus: order.verificationStatus,
     submittedUTR: order.submittedUTR || '',
@@ -527,6 +618,26 @@ async function reconcileOrderWithGatewayPayment({ env, store, cfg, order, gwPaym
       unlockedAt: nowIso,
       active: true
     });
+    await store.setDoc(`payments/${order.purchaseId}`, {
+      uid: order.uid,
+      orderId: order.orderId,
+      amount: order.amountPaise / 100,
+      amountPaise: order.amountPaise,
+      currency: order.currency,
+      paymentMethod: order.paymentMethod || 'UPI_QR',
+      transactionReference: gatewayUtr,
+      providerPaymentId: order.gatewayPaymentId || '',
+      status: 'SUCCESS',
+      verifiedAt: nowIso
+    });
+    await syncCentralizedPremiumEntitlement(store, {
+      uid: order.uid,
+      isPremium: true,
+      plan: order.productId,
+      paymentId: order.purchaseId,
+      startDate: nowIso,
+      updatedBy: 'razorpay_verified'
+    });
   } else {
     await store.setDoc(`users/${order.uid}/test_entitlements/${order.productId}`, {
       productId: order.productId,
@@ -578,6 +689,9 @@ export async function handleCreateOrder(req, user, env, corsHeaders, fetchImpl =
   const productType = String(body.productType || '').trim().toUpperCase();
   const productId = String(body.productId || '').trim();
   const productTitle = String(body.productTitle || productId).trim().slice(0, 140);
+  const rawMethod = String(body.paymentMethod || 'UPI_QR').trim().toUpperCase();
+  const paymentMethod = ['GPAY', 'BHIM', 'UPI_ID', 'UPI_QR'].includes(rawMethod) ? rawMethod : 'UPI_QR';
+  const payerVpa = String(body.payerVpa || '').trim().slice(0, 80);
 
   const catalogItem = PRODUCT_CATALOG[productType];
   if (!catalogItem) {
@@ -598,6 +712,51 @@ export async function handleCreateOrder(req, user, env, corsHeaders, fetchImpl =
   const orderId = `EGD_ORD_${now}_${randomHex(4).toUpperCase()}`;
   const purchaseId = `PUR_${now}_${randomHex(4).toUpperCase()}`;
   const closeByUnix = Math.floor(now / 1000) + QR_EXPIRY_SECONDS;
+
+  if (cfg.provider === 'direct_upi') {
+    const nowIso = new Date(now).toISOString();
+    const amountRupees = (catalogItem.amountPaise / 100).toFixed(2);
+    const upiParams = `pa=${encodeURIComponent(cfg.merchantVpa)}&pn=${encodeURIComponent(cfg.merchantName)}&am=${amountRupees}&cu=${encodeURIComponent(catalogItem.currency)}&tr=${encodeURIComponent(orderId)}&tn=${encodeURIComponent(`EGD Premium ${productId}`.slice(0, 60))}`;
+    const upiIntentUrl = `upi://pay?${upiParams}`;
+    const gpayIntentUrl = `tez://upi/pay?${upiParams}`;
+    const bhimIntentUrl = `bhim://upi/pay?${upiParams}`;
+    const order = {
+      purchaseId,
+      uid: user.uid,
+      orderId,
+      productId,
+      productType,
+      productTitle,
+      amountPaise: catalogItem.amountPaise,
+      currency: catalogItem.currency,
+      gateway: 'direct_upi',
+      gatewayMode: 'live',
+      isTestTransaction: false,
+      gatewayOrderId: orderId,
+      gatewayPaymentId: '',
+      gatewayQRId: `DIRECT_UPI_${orderId}`,
+      merchantVpa: cfg.merchantVpa,
+      merchantName: cfg.merchantName,
+      paymentMethod,
+      payerVpa,
+      upiIntentUrl,
+      gpayIntentUrl,
+      bhimIntentUrl,
+      qrImageUrl: 'upi_qr_8160917302.png',
+      submittedUTR: '',
+      gatewayReportedUTR: '',
+      verifiedUTR: '',
+      paymentStatus: PAYMENT_STATES.AWAITING_PAYMENT,
+      verificationStatus: PAYMENT_STATES.AWAITING_PAYMENT,
+      statusMessage: `Scan QR or pay ₹10 to ${cfg.merchantVpa}`,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      verifiedAt: null,
+      expiryAt: new Date(closeByUnix * 1000).toISOString()
+    };
+    await persistPurchaseRecord(store, order);
+    return jsonResp({ ok: true, order: sanitizeOrderForClient(order, cfg) }, 201, corsHeaders);
+  }
 
   // Call Razorpay Official Dynamic Single-Use UPI QR API
   let qrResp;
@@ -642,6 +801,8 @@ export async function handleCreateOrder(req, user, env, corsHeaders, fetchImpl =
     isTestTransaction: cfg.mode !== 'live',
     gatewayOrderId: orderId,
     gatewayPaymentId: '',
+    paymentMethod,
+    payerVpa,
     gatewayQRId: String(qrResp.id || ''),
     qrImageUrl: String(qrResp.image_url || ''),
     submittedUTR: '',
@@ -742,6 +903,44 @@ export async function handleVerifyPayment(req, user, env, corsHeaders, fetchImpl
 }
 
 async function runGatewayVerification(order, env, store, cfg, corsHeaders, fetchImpl, now) {
+  if (order.gateway === 'direct_upi') {
+    if (order.paymentStatus === PAYMENT_STATES.VERIFIED && order.verificationStatus === PAYMENT_STATES.VERIFIED) {
+      return jsonResp({
+        ok: true,
+        unlocked: true,
+        order: sanitizeOrderForClient(order, cfg),
+        message: 'Payment Verified Successfully'
+      }, 200, corsHeaders);
+    }
+    if (order.paymentStatus === PAYMENT_STATES.REJECTED) {
+      return jsonResp({
+        ok: false,
+        unlocked: false,
+        order: sanitizeOrderForClient(order, cfg),
+        message: order.statusMessage || 'Payment rejected by admin verification.'
+      }, 400, corsHeaders);
+    }
+    if (order.submittedUTR) {
+      order.paymentStatus = PAYMENT_STATES.UTR_SUBMITTED;
+      order.verificationStatus = PAYMENT_STATES.PENDING_ADMIN_APPROVAL;
+      order.statusMessage = `UTR ${order.submittedUTR} submitted — Pending Admin verification for ${order.merchantVpa || cfg.merchantVpa}.`;
+      order.updatedAt = new Date(now).toISOString();
+      await persistPurchaseRecord(store, order);
+      return jsonResp({
+        ok: false,
+        unlocked: false,
+        pendingAdminApproval: true,
+        order: sanitizeOrderForClient(order, cfg),
+        message: order.statusMessage
+      }, 202, corsHeaders);
+    }
+    return jsonResp({
+      ok: false,
+      unlocked: false,
+      order: sanitizeOrderForClient(order, cfg),
+      message: `Complete ₹10 UPI payment to ${order.merchantVpa || cfg.merchantVpa} and submit your 12-digit UTR.`
+    }, 202, corsHeaders);
+  }
   if (!cfg.configured) {
     return jsonResp({ ok: false, error: 'Payment gateway credentials are not configured on server.' }, 503, corsHeaders);
   }
@@ -942,15 +1141,28 @@ export async function handleGetPaymentStatus(orderId, user, env, corsHeaders) {
 export async function handleGetUserEntitlements(user, env, corsHeaders) {
   const store = getPaymentStore(env);
   const cfg = getGatewayConfig(env);
+  const now = Date.now();
   const liveItems = await store.listCollection(`users/${user.uid}/entitlements`);
-  const unlockedProductIds = liveItems.filter(i => i && i.active === true).map(i => i.productId);
+  const activeItems = liveItems.filter(i => i && i.active === true && (!i.expiresAt || Date.parse(i.expiresAt) > now));
+  const unlockedSet = new Set(activeItems.map(i => i.productId));
+  const central = await store.getDoc(`premium_entitlements/${user.uid}`);
+  const centralActive = Boolean(central && central.isPremium === true && (!central.expiryDate || Date.parse(central.expiryDate) > now));
+  if (centralActive) {
+    unlockedSet.add('PYQ_ALL');
+    unlockedSet.add('INTERACTIVE_SHEET_ALL');
+    if (central.plan) unlockedSet.add(central.plan);
+  }
   return jsonResp({
     ok: true,
     uid: user.uid,
+    isPremium: centralActive || unlockedSet.size > 0,
+    centralizedEntitlement: centralActive ? central : (central ? { ...central, isPremium: false, expired: true } : null),
     livePaymentsEnabled: cfg.livePaymentsEnabled,
     mode: cfg.mode,
-    unlockedProductIds,
-    entitlements: liveItems.filter(i => i && i.active === true)
+    provider: cfg.provider,
+    merchantVpa: cfg.merchantVpa || '',
+    unlockedProductIds: Array.from(unlockedSet),
+    entitlements: activeItems
   }, 200, corsHeaders);
 }
 
@@ -978,6 +1190,8 @@ export async function handleAdminListPayments(user, env, corsHeaders) {
       currency: o.currency,
       submittedUTR: o.submittedUTR || '',
       gatewayReportedUTR: o.gatewayReportedUTR || '',
+      gateway: o.gateway || 'razorpay',
+      merchantVpa: o.merchantVpa || '',
       gatewayPaymentId: o.gatewayPaymentId || '',
       paymentStatus: o.paymentStatus,
       verificationStatus: o.verificationStatus,
@@ -1010,6 +1224,105 @@ export async function handleAdminReconcilePayment(req, user, env, corsHeaders, f
     orderId,
     reason
   });
+
+  if (order.gateway === 'direct_upi') {
+    const action = String(body?.action || '').trim().toLowerCase();
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    if (action === 'approve') {
+      if (!order.submittedUTR || !isPlausibleUtrFormat(order.submittedUTR)) {
+        return jsonResp({ ok: false, error: 'Cannot approve Direct UPI order without a valid user-submitted UTR.' }, 400, corsHeaders);
+      }
+      const utrHash = await sha256Hex(order.submittedUTR);
+      const prior = await store.getDoc(`payment_utr_index/${utrHash}`);
+      if (prior && prior.orderId !== order.orderId) {
+        return jsonResp({ ok: false, error: 'This UTR is already redeemed on another order.' }, 409, corsHeaders);
+      }
+      await store.setDoc(`payment_utr_index/${utrHash}`, {
+        orderId: order.orderId,
+        uid: order.uid,
+        productId: order.productId,
+        verifiedAt: nowIso
+      });
+      order.gatewayReportedUTR = order.submittedUTR;
+      order.verifiedUTR = order.submittedUTR;
+      order.gatewayPaymentId = `UPI_ADMIN_${order.submittedUTR}`;
+      order.paymentStatus = PAYMENT_STATES.VERIFIED;
+      order.verificationStatus = PAYMENT_STATES.VERIFIED;
+      order.verifiedAt = nowIso;
+      order.updatedAt = nowIso;
+      order.statusMessage = 'Payment Verified Successfully (Direct UPI Approved)';
+      await persistPurchaseRecord(store, order);
+      await store.setDoc(`users/${order.uid}/entitlements/${order.productId}`, {
+        productId: order.productId,
+        productType: order.productType,
+        productTitle: order.productTitle,
+        orderId: order.orderId,
+        purchaseId: order.purchaseId,
+        verifiedUTR: order.verifiedUTR,
+        gateway: 'direct_upi',
+        merchantVpa: order.merchantVpa || cfg.merchantVpa,
+        active: true,
+        grantedAt: nowIso,
+        grantedByAdminUid: user.uid
+      });
+      await store.setDoc(`payments/${order.purchaseId}`, {
+        uid: order.uid,
+        orderId: order.orderId,
+        amount: order.amountPaise / 100,
+        amountPaise: order.amountPaise,
+        currency: order.currency,
+        paymentMethod: order.paymentMethod || 'UPI_QR',
+        transactionReference: order.verifiedUTR,
+        providerPaymentId: order.gatewayPaymentId || '',
+        status: 'SUCCESS',
+        verifiedAt: nowIso
+      });
+      await syncCentralizedPremiumEntitlement(store, {
+        uid: order.uid,
+        isPremium: true,
+        plan: order.productId,
+        paymentId: order.purchaseId,
+        startDate: nowIso,
+        updatedBy: user.uid
+      });
+      await recordPaymentAudit(store, {
+        action: 'admin_direct_upi_approved',
+        adminUid: user.uid,
+        orderId: order.orderId,
+        uid: order.uid,
+        utr: order.verifiedUTR,
+        reason
+      });
+      return jsonResp({
+        ok: true,
+        unlocked: true,
+        order: sanitizeOrderForClient(order, cfg),
+        message: `Approved ₹10 Direct UPI payment (${order.verifiedUTR}) and unlocked ${order.productId} for user.`
+      }, 200, corsHeaders);
+    }
+    if (action === 'reject') {
+      order.paymentStatus = PAYMENT_STATES.REJECTED;
+      order.verificationStatus = PAYMENT_STATES.REJECTED;
+      order.updatedAt = nowIso;
+      order.statusMessage = `Payment rejected: ${reason}`;
+      await persistPurchaseRecord(store, order);
+      await recordPaymentAudit(store, {
+        action: 'admin_direct_upi_rejected',
+        adminUid: user.uid,
+        orderId: order.orderId,
+        uid: order.uid,
+        reason
+      });
+      return jsonResp({
+        ok: true,
+        unlocked: false,
+        order: sanitizeOrderForClient(order, cfg),
+        message: 'Direct UPI payment order rejected.'
+      }, 200, corsHeaders);
+    }
+    return jsonResp({ ok: false, error: 'For Direct UPI orders, specify action: "approve" or "reject".' }, 400, corsHeaders);
+  }
 
   // Always reconciles against genuine live/test Razorpay gateway records — NEVER blindly marks paid
   return runGatewayVerification(order, env, store, cfg, corsHeaders, fetchImpl, Date.now());
@@ -1051,6 +1364,11 @@ export async function verifyPremiumContentAccess(user, env, { folderId = '', cha
 
   const store = getPaymentStore(env);
   const now = Date.now();
+  const central = await store.getDoc(`premium_entitlements/${user.uid}`);
+  const centralActive = Boolean(central && central.isPremium === true && (!central.expiryDate || Date.parse(central.expiryDate) > now));
+  if (centralActive) {
+    return { allowed: true, status: 200, entitlementVerified: true, centralizedPremium: true, plan: central.plan || 'EGD_PREMIUM', expiryDate: central.expiryDate || null };
+  }
   const liveItems = await store.listCollection(`users/${user.uid}/entitlements`);
   const activeIds = new Set(
     liveItems
@@ -1112,4 +1430,224 @@ export async function handleContentAccessCheck(url, user, env, corsHeaders) {
     contentType: url.searchParams.get('contentType') || ''
   });
   return jsonResp({ ok: result.allowed, ...result }, result.status || 200, corsHeaders);
+}
+
+
+export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
+  if (!isAuthorizedAdmin(user, env)) {
+    return jsonResp({ ok: false, error: 'Developer authorization required.' }, 403, corsHeaders);
+  }
+  const store = getPaymentStore(env);
+  const cfg = getGatewayConfig(env);
+  const now = Date.now();
+  const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
+  const statusFilter = String(url.searchParams.get('status') || '').trim().toUpperCase();
+  const planFilter = String(url.searchParams.get('plan') || '').trim().toLowerCase();
+  const dateFrom = url.searchParams.get('dateFrom') ? Date.parse(url.searchParams.get('dateFrom')) : null;
+  const dateTo = url.searchParams.get('dateTo') ? Date.parse(url.searchParams.get('dateTo')) : null;
+
+  const [usersList, entitlementsList, ordersList, auditLogs] = await Promise.all([
+    store.listCollection('users'),
+    store.listCollection('premium_entitlements'),
+    store.listCollection('payment_orders'),
+    store.listCollection('payment_audit_logs')
+  ]);
+
+  const entByUid = new Map();
+  for (const e of entitlementsList) {
+    if (e && e.uid) entByUid.set(e.uid, e);
+  }
+  const userByUid = new Map();
+  for (const u of usersList) {
+    const uid = u?.uid || u?.id;
+    if (uid) userByUid.set(uid, u);
+  }
+  for (const o of ordersList) {
+    if (o && o.uid && !userByUid.has(o.uid)) {
+      userByUid.set(o.uid, { uid: o.uid, email: o.email || '', displayName: o.displayName || '' });
+    }
+  }
+  for (const [uid] of entByUid.entries()) {
+    if (!userByUid.has(uid)) userByUid.set(uid, { uid, email: '', displayName: '' });
+  }
+
+  let totalPremiumUsers = 0;
+  const mergedUsers = [];
+  for (const [uid, u] of userByUid.entries()) {
+    const ent = entByUid.get(uid) || null;
+    const isActive = Boolean(ent && ent.isPremium === true && (!ent.expiryDate || Date.parse(ent.expiryDate) > now));
+    if (isActive) totalPremiumUsers++;
+    mergedUsers.push({
+      uid,
+      email: u.email || '',
+      displayName: u.displayName || u.name || '',
+      isPremium: isActive,
+      premiumStatus: isActive ? 'ACTIVE' : (ent && ent.expiryDate && Date.parse(ent.expiryDate) <= now ? 'EXPIRED' : 'FREE'),
+      plan: ent?.plan || u.premiumPlan || '',
+      startDate: ent?.startDate || u.premiumStartDate || null,
+      expiryDate: ent?.expiryDate || u.premiumExpiryDate || null,
+      lastVerifiedPaymentId: ent?.paymentId || u.lastVerifiedPaymentId || ''
+    });
+  }
+
+  let totalSuccessfulPayments = 0;
+  let totalPendingPayments = 0;
+  let totalFailedPayments = 0;
+  const normalizedOrders = ordersList.map(o => {
+    const canonicalStatus = toCanonicalPaymentStatus(o.paymentStatus, o.verificationStatus);
+    if (canonicalStatus === 'SUCCESS') totalSuccessfulPayments++;
+    else if (canonicalStatus === 'PENDING' || canonicalStatus === 'CREATED' || canonicalStatus === 'UNDER_REVIEW') totalPendingPayments++;
+    else totalFailedPayments++;
+    return {
+      purchaseId: o.purchaseId,
+      uid: o.uid,
+      orderId: o.orderId,
+      productId: o.productId,
+      productTitle: o.productTitle,
+      productType: o.productType,
+      amountPaise: o.amountPaise,
+      currency: o.currency,
+      gateway: o.gateway || 'razorpay',
+      merchantVpa: o.merchantVpa || '',
+      paymentMethod: o.paymentMethod || 'UPI_QR',
+      payerVpa: o.payerVpa || '',
+      submittedUTR: o.submittedUTR || '',
+      gatewayReportedUTR: o.gatewayReportedUTR || '',
+      gatewayPaymentId: o.gatewayPaymentId || '',
+      paymentStatus: o.paymentStatus,
+      verificationStatus: o.verificationStatus,
+      canonicalStatus,
+      createdAt: o.createdAt,
+      verifiedAt: o.verifiedAt || null
+    };
+  });
+  normalizedOrders.sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+
+  const filteredUsers = mergedUsers.filter(u => {
+    if (q && !(u.uid.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.displayName.toLowerCase().includes(q))) return false;
+    if (planFilter && !String(u.plan || '').toLowerCase().includes(planFilter)) return false;
+    return true;
+  });
+
+  const filteredOrders = normalizedOrders.filter(o => {
+    const u = userByUid.get(o.uid) || {};
+    if (q && !(
+      String(o.orderId || '').toLowerCase().includes(q) ||
+      String(o.uid || '').toLowerCase().includes(q) ||
+      String(u.email || '').toLowerCase().includes(q) ||
+      String(o.submittedUTR || '').toLowerCase().includes(q)
+    )) return false;
+    if (statusFilter && statusFilter !== 'ALL' && o.canonicalStatus !== statusFilter) return false;
+    if (planFilter && !String(o.productId || '').toLowerCase().includes(planFilter)) return false;
+    const ts = Date.parse(o.createdAt || 0);
+    if (dateFrom && !Number.isNaN(dateFrom) && ts < dateFrom) return false;
+    if (dateTo && !Number.isNaN(dateTo) && ts > dateTo) return false;
+    return true;
+  });
+
+  auditLogs.sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
+
+  return jsonResp({
+    ok: true,
+    mode: cfg.mode,
+    provider: cfg.provider,
+    merchantVpa: cfg.merchantVpa || '',
+    summary: {
+      totalRegisteredUsers: mergedUsers.length,
+      totalPremiumUsers,
+      totalSuccessfulPayments,
+      totalPendingPayments,
+      totalFailedPayments
+    },
+    users: filteredUsers,
+    payments: filteredOrders,
+    auditLogs: auditLogs.slice(0, 50)
+  }, 200, corsHeaders);
+}
+
+export async function handleAdminManageEntitlement(req, user, env, corsHeaders) {
+  if (!isAuthorizedAdmin(user, env)) {
+    return jsonResp({ ok: false, error: 'Developer authorization required.' }, 403, corsHeaders);
+  }
+  const body = await req.json().catch(() => null);
+  const targetUid = String(body?.targetUid || '').trim();
+  const action = String(body?.action || '').trim().toLowerCase();
+  const plan = String(body?.plan || 'PYQ_ALL').trim();
+  const reason = String(body?.reason || '').trim();
+  const expiryDays = Number(body?.expiryDays || 365);
+  const explicitExpiry = body?.expiryDate ? String(body.expiryDate).trim() : null;
+
+  if (!targetUid || !['activate', 'revoke', 'extend'].includes(action)) {
+    return jsonResp({ ok: false, error: 'targetUid and action (activate | revoke | extend) are required.' }, 400, corsHeaders);
+  }
+  if (reason.length < 8) {
+    return jsonResp({ ok: false, error: 'Audit reason (minimum 8 characters) is required.' }, 400, corsHeaders);
+  }
+
+  const store = getPaymentStore(env);
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const existing = await store.getDoc(`premium_entitlements/${targetUid}`);
+
+  let updatedEnt;
+  if (action === 'revoke') {
+    updatedEnt = await syncCentralizedPremiumEntitlement(store, {
+      uid: targetUid,
+      isPremium: false,
+      plan: '',
+      paymentId: existing?.paymentId || '',
+      updatedBy: user.uid
+    });
+    const itemEnts = await store.listCollection(`users/${targetUid}/entitlements`);
+    for (const item of itemEnts) {
+      if (item && item.productId && item.active === true) {
+        await store.setDoc(`users/${targetUid}/entitlements/${item.productId}`, {
+          ...item,
+          active: false,
+          revokedAt: nowIso,
+          revokedByAdminUid: user.uid
+        });
+      }
+    }
+  } else {
+    const baseMs = action === 'extend' && existing?.expiryDate && Date.parse(existing.expiryDate) > now
+      ? Date.parse(existing.expiryDate)
+      : now;
+    const expiryIso = explicitExpiry || new Date(baseMs + Math.max(1, expiryDays) * 24 * 60 * 60 * 1000).toISOString();
+    updatedEnt = await syncCentralizedPremiumEntitlement(store, {
+      uid: targetUid,
+      isPremium: true,
+      plan: plan || existing?.plan || 'PYQ_ALL',
+      paymentId: existing?.paymentId || `ADMIN_GRANT_${now}`,
+      startDate: existing?.startDate || nowIso,
+      expiryDate: expiryIso,
+      updatedBy: user.uid
+    });
+    await store.setDoc(`users/${targetUid}/entitlements/PYQ_ALL`, {
+      productId: 'PYQ_ALL',
+      productType: 'pyq',
+      productTitle: 'EGD Centralized Premium',
+      active: true,
+      expiresAt: expiryIso,
+      grantedAt: nowIso,
+      grantedByAdminUid: user.uid
+    });
+  }
+
+  await recordPaymentAudit(store, {
+    action: `admin_premium_${action}`,
+    adminUid: user.uid,
+    targetUid,
+    plan: updatedEnt.plan,
+    expiryDate: updatedEnt.expiryDate,
+    reason
+  });
+
+  return jsonResp({
+    ok: true,
+    action,
+    targetUid,
+    entitlement: updatedEnt,
+    message: `Premium ${action} completed for ${targetUid}.`
+  }, 200, corsHeaders);
 }

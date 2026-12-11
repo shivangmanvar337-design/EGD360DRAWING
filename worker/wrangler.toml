@@ -9,6 +9,9 @@ ALLOWED_ORIGINS = "https://egd360drawing.web.app,https://egd360drawing.firebasea
 ADMIN_UID_ALLOWLIST = "wndMxxj8LmOGBYkJX7gklU9J9ty1"
 GMAIL_GAS_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxF0mbo7Kp1zHYx7OAJLOFRPsjuO49LMToD6UrxBFV04SfSQxaq2uJznUNSdgWH6QZb/exec"
 OTP_FROM_EMAIL = "EGD Drafting Studio <shivangmanvar2009@gmail.com>"
+PAYMENT_PROVIDER = "direct_upi"
+UPI_MERCHANT_VPA = "8160917302@upi"
+UPI_MERCHANT_NAME = "EGD Drafting Studio"
 
 [[kv_namespaces]]
 binding = "AUTH_KV"

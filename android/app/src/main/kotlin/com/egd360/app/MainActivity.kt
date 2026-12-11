@@ -878,6 +878,33 @@ class MainActivity : AppCompatActivity() {
                     requestNotificationPermissionIfNeeded()
                     return true
                 }
+                if (url.startsWith("upi://") || url.startsWith("tez://") || url.startsWith("bhim://")) {
+                    try {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        // Fallback to generic upi:// chooser if GPay or BHIM is not installed
+                        val fallbackUrl = when {
+                            url.startsWith("tez://upi/pay") -> "upi://pay" + url.removePrefix("tez://upi/pay")
+                            url.startsWith("bhim://upi/pay") -> "upi://pay" + url.removePrefix("bhim://upi/pay")
+                            else -> url
+                        }
+                        try {
+                            val fallbackIntent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(fallbackUrl))
+                            fallbackIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(android.content.Intent.createChooser(fallbackIntent, "Pay via UPI App"))
+                        } catch (_: Exception) {
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "No UPI app found. Please scan the QR code or copy UPI ID.",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    // Launching a UPI app NEVER activates Premium; backend verification is strictly required.
+                    return true
+                }
                 return false
             }
 

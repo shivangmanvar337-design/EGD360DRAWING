@@ -7,6 +7,11 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
     }
+    function hasCentralizedPremium() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/premium_entitlements/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/premium_entitlements/$(request.auth.uid)).data.isPremium == true;
+    }
     function hasActiveEntitlement(productId) {
       return isSignedIn() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)/entitlements/$(productId)) &&
@@ -14,6 +19,7 @@ service cloud.firestore {
     }
     function isPremiumContentAllowed(chapterId, contentId) {
       return isAdmin() ||
+        hasCentralizedPremium() ||
         hasActiveEntitlement('PYQ_ALL') ||
         hasActiveEntitlement('PYQ_CH' + chapterId) ||
         hasActiveEntitlement('INTERACTIVE_SHEET_ALL') ||
@@ -61,8 +67,8 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid) && !('role' in request.resource.data) && !('admin' in request.resource.data) && !('subscriptionStatus' in request.resource.data);
-      allow update: if (isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','admin','subscriptionStatus'])) || isAdmin();
+      allow create: if isOwner(uid) && !request.resource.data.keys().hasAny(['role','admin','subscriptionStatus','premiumStatus','premiumPlan','premiumStartDate','premiumExpiryDate','lastVerifiedPaymentId','isPremium']);
+      allow update: if (isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','admin','subscriptionStatus','premiumStatus','premiumPlan','premiumStartDate','premiumExpiryDate','lastVerifiedPaymentId','isPremium'])) || isAdmin();
       allow delete: if isAdmin();
 
       match /progress/{activityId} {
@@ -141,6 +147,15 @@ service cloud.firestore {
     }
     match /payment_audit_logs/{logId} {
       allow read: if isAdmin();
+      allow write: if false;
+    }
+    // Centralized Premium entitlements & payments mirror (strictly server/admin written)
+    match /premium_entitlements/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow write: if false;
     }
   }

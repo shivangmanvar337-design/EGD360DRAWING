@@ -241,9 +241,73 @@
         if (testBanner) testBanner.style.display = activeOrder.livePaymentsEnabled ? 'none' : 'block';
 
         if (qrArea) {
+          const vpaHtml = activeOrder.merchantVpa
+            ? `<div style="margin-top:8px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;">
+                 <span style="font-family:JetBrains Mono,monospace;font-size:12.5px;font-weight:800;color:#0F172A;background:#E2E8F0;padding:4px 10px;border-radius:8px;">Merchant UPI ID: ${esc(activeOrder.merchantVpa)}</span>
+                 <button type="button" id="egdpay-copy-vpa-btn" style="padding:4px 10px;border-radius:8px;border:1px solid #CBD5E1;background:#fff;font-size:11.5px;font-weight:700;cursor:pointer;color:#0F172A;">Copy</button>
+               </div>`
+            : '';
+          const gpayHref = activeOrder.gpayIntentUrl || activeOrder.upiIntentUrl || '';
+          const bhimHref = activeOrder.bhimIntentUrl || activeOrder.upiIntentUrl || '';
+          const appsHtml = (gpayHref || bhimHref)
+            ? `<div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                 <a href="${esc(gpayHref)}" id="egdpay-gpay-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;background:#1A73E8;color:#fff;font-weight:800;font-size:12.5px;text-decoration:none;">Google Pay (GPay)</a>
+                 <a href="${esc(bhimHref)}" id="egdpay-bhim-btn" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;background:#0F766E;color:#fff;font-weight:800;font-size:12.5px;text-decoration:none;">BHIM UPI</a>
+               </div>
+               <div style="margin-top:8px;text-align:left;background:#fff;border:1px solid #E2E8F0;border-radius:10px;padding:8px 10px;">
+                 <div style="font-size:11px;font-weight:700;color:#334155;margin-bottom:4px;">Pay via UPI ID (Optional VPA Reference)</div>
+                 <div style="display:flex;gap:6px;">
+                   <input id="egdpay-payer-vpa" type="text" placeholder="yourname@okaxis / @upi" style="flex:1;padding:6px 8px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
+                   <button type="button" id="egdpay-refresh-btn" style="padding:6px 10px;border-radius:8px;border:1px solid #CBD5E1;background:#F8FAFC;font-size:11.5px;font-weight:700;cursor:pointer;">Refresh Status</button>
+                 </div>
+                 <div style="font-size:10.5px;color:#64748B;margin-top:4px;">${activeOrder.upiCollectSupported ? 'Verified PSP collect supported.' : 'Direct UPI mode: pay ₹10 via GPay, BHIM UPI, or QR above, then submit your 12-digit UTR below.'}</div>
+               </div>`
+            : '';
+          const metaHtml = `<div style="font-family:JetBrains Mono,monospace;font-size:10.5px;color:#475569;margin-top:8px;line-height:1.5;">
+              <div>Order ID: <b>${esc(activeOrder.orderId)}</b> • Payment ID: <b>${esc(activeOrder.purchaseId || '—')}</b></div>
+              <div>Status: <b id="egdpay-canon-status">${esc(activeOrder.canonicalStatus || activeOrder.paymentStatus || 'PENDING')}</b> • Support: share Order ID &amp; UTR if delayed</div>
+            </div>`;
           qrArea.innerHTML = activeOrder.qrImageUrl
-            ? `<img class="egdpay-qr-img" src="${esc(activeOrder.qrImageUrl)}" alt="Dynamic UPI QR ₹10" /><div style="font-family:JetBrains Mono,monospace;font-size:11px;color:#475569;margin-top:4px;">Order: ${esc(activeOrder.orderId)}</div>`
+            ? `<img class="egdpay-qr-img" src="${esc(activeOrder.qrImageUrl)}" alt="UPI QR ₹10 (${esc(activeOrder.merchantVpa || 'UPI')})" />${vpaHtml}${appsHtml}${metaHtml}`
             : `<div style="font-size:12px;color:#9F1239;">Gateway QR image missing. Please retry.</div>`;
+
+          const copyBtn = document.getElementById('egdpay-copy-vpa-btn');
+          if (copyBtn && activeOrder.merchantVpa) {
+            copyBtn.onclick = async () => {
+              try {
+                await navigator.clipboard.writeText(activeOrder.merchantVpa);
+                copyBtn.textContent = 'Copied!';
+                setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1600);
+              } catch (_) {
+                window.prompt('Copy UPI ID:', activeOrder.merchantVpa);
+              }
+            };
+          }
+          const refreshBtn = document.getElementById('egdpay-refresh-btn');
+          if (refreshBtn) {
+            refreshBtn.onclick = async () => {
+              refreshBtn.disabled = true;
+              refreshBtn.textContent = 'Checking...';
+              try {
+                const stRes = await apiCall('/api/payment/status/' + encodeURIComponent(activeOrder.orderId), 'GET');
+                if (stRes.data && stRes.data.order) {
+                  activeOrder = stRes.data.order;
+                  const cs = document.getElementById('egdpay-canon-status');
+                  if (cs) cs.textContent = activeOrder.canonicalStatus || activeOrder.paymentStatus;
+                  if (activeOrder.unlocked) {
+                    ENTITLEMENT_SET.add(String(productId));
+                    setStatus('ok', 'Payment Verified Successfully — Premium unlocked on Website & Android!');
+                    if (onUnlockedCallback) onUnlockedCallback(productId);
+                  } else {
+                    setStatus('info', activeOrder.statusMessage || ('Current status: ' + (activeOrder.canonicalStatus || activeOrder.paymentStatus)));
+                  }
+                }
+              } finally {
+                refreshBtn.disabled = false;
+                refreshBtn.textContent = 'Refresh Status';
+              }
+            };
+          }
         }
         if (verifyBtn) verifyBtn.disabled = false;
         setStatus('info', 'Payment Pending — Complete ₹10 UPI payment, then enter your UTR and tap Verify Payment.');
@@ -289,64 +353,134 @@
     await createFreshOrder();
   }
 
-  async function renderAdminPanel(container) {
+  async function renderAdminPanel(container, filters = {}) {
     if (!container) return;
-    injectStyles();
-    container.innerHTML = '<div style="padding:12px;font-size:12.5px;">Loading payment records...</div>';
+    container.innerHTML = '<div style="padding:12px;font-size:12.5px;">Loading centralized Premium &amp; Payment dashboard...</div>';
     try {
-      const { status, data } = await apiCall('/api/admin/payments', 'GET');
+      const qs = new URLSearchParams();
+      if (filters.q) qs.set('q', filters.q);
+      if (filters.status && filters.status !== 'ALL') qs.set('status', filters.status);
+      if (filters.plan) qs.set('plan', filters.plan);
+      const endpoint = '/api/admin/premium/dashboard' + (qs.toString() ? '?' + qs.toString() : '');
+      const { status, data } = await apiCall(endpoint, 'GET');
       if (status !== 200 || !data || !data.ok) {
-        container.innerHTML = `<div class="egdpay-status err">${esc((data && data.error) || 'Unable to load payment records.')}</div>`;
+        container.innerHTML = `<div class="egdpay-status err">${esc((data && data.error) || 'Developer authorization required to view dashboard.')}</div>`;
         return;
       }
-      const rows = (data.payments || []).map(p => `
+      const sm = data.summary || {};
+      const userRows = (data.users || []).map(u => `
         <tr>
-          <td><code>${esc(p.purchaseId)}</code></td>
-          <td><code>${esc(p.uid)}</code></td>
-          <td>${esc(p.productTitle)}</td>
-          <td>${esc(p.productType)}</td>
+          <td><code>${esc(u.uid)}</code></td>
+          <td>${esc(u.email || u.displayName || '—')}</td>
+          <td><b>${esc(u.premiumStatus)}</b></td>
+          <td>${esc(u.plan || '—')}</td>
+          <td>${esc(u.expiryDate ? u.expiryDate.slice(0, 10) : '—')}</td>
+          <td>
+            <button type="button" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:3px 7px;font-size:10.5px;margin-right:3px;" data-ent-act="activate" data-ent-uid="${esc(u.uid)}">Activate</button>
+            <button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:3px 7px;font-size:10.5px;margin-right:3px;" data-ent-act="extend" data-ent-uid="${esc(u.uid)}">+365d</button>
+            <button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:3px 7px;font-size:10.5px;" data-ent-act="revoke" data-ent-uid="${esc(u.uid)}">Revoke</button>
+          </td>
+        </tr>
+      `).join('');
+
+      const payRows = (data.payments || []).map(p => `
+        <tr>
           <td><code>${esc(p.orderId)}</code></td>
+          <td><code>${esc(p.uid)}</code></td>
+          <td>${esc(p.productTitle || p.productId)}</td>
+          <td>${esc(p.paymentMethod || 'UPI_QR')}</td>
           <td>₹${(Number(p.amountPaise || 0) / 100).toFixed(2)}</td>
           <td><code>${esc(p.submittedUTR || '—')}</code></td>
-          <td><code>${esc(p.gatewayReportedUTR || '—')}</code></td>
-          <td><code>${esc(p.gatewayPaymentId || '—')}</code></td>
-          <td><b>${esc(p.paymentStatus)}</b></td>
-          <td>${esc(p.verificationStatus)}</td>
-          <td>${esc(p.createdAt || '—')}</td>
-          <td>${esc(p.verifiedAt || '—')}</td>
-          <td><button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:4px 8px;font-size:11px;" data-reconcile="${esc(p.orderId)}">Re-Verify via Gateway</button></td>
+          <td><b>${esc(p.canonicalStatus || p.paymentStatus)}</b></td>
+          <td>${esc(p.createdAt ? p.createdAt.slice(0, 16).replace('T', ' ') : '—')}</td>
+          <td>${p.gateway === 'direct_upi' && p.canonicalStatus !== 'SUCCESS'
+            ? `<button type="button" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:4px 8px;font-size:11px;margin-right:4px;" data-upi-approve="${esc(p.orderId)}">Approve ₹10</button><button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:4px 8px;font-size:11px;" data-upi-reject="${esc(p.orderId)}">Reject</button>`
+            : `<button type="button" class="egdpay-btn egdpay-btn-secondary" style="min-width:auto;padding:4px 8px;font-size:11px;" data-reconcile="${esc(p.orderId)}">Re-Verify</button>`}</td>
         </tr>
       `).join('');
 
       container.innerHTML = `
-        <div style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-          <div style="font-weight:800;font-size:14px;">UPI QR Payments (${data.count}) • Mode: ${esc(String(data.mode || 'test').toUpperCase())}</div>
-          <div style="font-size:11.5px;color:#475569;">Re-Verify always queries Razorpay directly (blind manual approval disabled).</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:12px;">
+          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:8px;"><div style="font-size:10.5px;color:#64748B;">Users</div><div style="font-size:18px;font-weight:800;">${sm.totalRegisteredUsers || 0}</div></div>
+          <div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;padding:8px;"><div style="font-size:10.5px;color:#065F46;">Premium Users</div><div style="font-size:18px;font-weight:800;color:#065F46;">${sm.totalPremiumUsers || 0}</div></div>
+          <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:8px;"><div style="font-size:10.5px;color:#1E40AF;">Paid (SUCCESS)</div><div style="font-size:18px;font-weight:800;color:#1E40AF;">${sm.totalSuccessfulPayments || 0}</div></div>
+          <div style="background:#FEF3C7;border:1px solid #FDE68A;border-radius:10px;padding:8px;"><div style="font-size:10.5px;color:#92400E;">Pending / Review</div><div style="font-size:18px;font-weight:800;color:#92400E;">${sm.totalPendingPayments || 0}</div></div>
+          <div style="background:#FFF1F2;border:1px solid #FECDD3;border-radius:10px;padding:8px;"><div style="font-size:10.5px;color:#9F1239;">Failed / Rejected</div><div style="font-size:18px;font-weight:800;color:#9F1239;">${sm.totalFailedPayments || 0}</div></div>
         </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <input id="egdpay-adm-q" type="text" value="${esc(filters.q || '')}" placeholder="Search email, UID, Order ID, or UTR..." style="flex:1;min-width:180px;padding:6px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
+          <select id="egdpay-adm-status" style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;">
+            ${['ALL','SUCCESS','PENDING','UNDER_REVIEW','FAILED','CANCELLED','EXPIRED','REFUNDED'].map(st => `<option value="${st}" ${(filters.status||'ALL')===st?'selected':''}>${st}</option>`).join('')}
+          </select>
+          <button type="button" id="egdpay-adm-filter-btn" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:6px 12px;font-size:12px;">Filter</button>
+        </div>
+        <div style="font-weight:800;font-size:13px;margin:8px 0 6px;">Centralized User Premium Entitlements (${(data.users || []).length})</div>
+        <div style="overflow-x:auto;margin-bottom:14px;">
+          <table class="egdpay-admin-table">
+            <thead><tr><th>UID</th><th>User</th><th>Status</th><th>Plan</th><th>Expiry</th><th>Manage (Audited)</th></tr></thead>
+            <tbody>${userRows || '<tr><td colspan="6">No users matched.</td></tr>'}</tbody>
+          </table>
+        </div>
+        <div style="font-weight:800;font-size:13px;margin:8px 0 6px;">UPI Payment History (${(data.payments || []).length}) • Provider: ${esc(String(data.provider || 'direct_upi').toUpperCase())} ${data.merchantVpa ? '(' + esc(data.merchantVpa) + ')' : ''}</div>
         <div style="overflow-x:auto;">
           <table class="egdpay-admin-table">
-            <thead>
-              <tr>
-                <th>Purchase ID</th><th>UID</th><th>Product</th><th>Type</th><th>Order ID</th><th>Amount</th>
-                <th>Submitted UTR</th><th>Gateway UTR</th><th>Gateway Pay ID</th><th>Payment Status</th>
-                <th>Verification</th><th>Created</th><th>Verified</th><th>Action</th>
-              </tr>
-            </thead>
-            <tbody>${rows || '<tr><td colspan="14">No payment orders recorded yet.</td></tr>'}</tbody>
+            <thead><tr><th>Order ID</th><th>UID</th><th>Plan</th><th>Method</th><th>Amount</th><th>UTR</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
+            <tbody>${payRows || '<tr><td colspan="9">No payment orders matched.</td></tr>'}</tbody>
           </table>
         </div>
       `;
 
+      const filterBtn = container.querySelector('#egdpay-adm-filter-btn');
+      if (filterBtn) {
+        filterBtn.onclick = () => {
+          const qVal = (container.querySelector('#egdpay-adm-q') || {}).value || '';
+          const stVal = (container.querySelector('#egdpay-adm-status') || {}).value || 'ALL';
+          renderAdminPanel(container, { q: qVal.trim(), status: stVal });
+        };
+      }
+      container.querySelectorAll('[data-ent-act]').forEach(btn => {
+        btn.onclick = async () => {
+          const action = btn.getAttribute('data-ent-act');
+          const targetUid = btn.getAttribute('data-ent-uid');
+          const reason = window.prompt(`Audit reason to ${action.toUpperCase()} Premium for ${targetUid} (min 8 chars):`, `Admin ${action} verified`);
+          if (!reason || reason.trim().length < 8) return;
+          btn.disabled = true;
+          const res = await apiCall('/api/admin/premium/entitlement', 'POST', { targetUid, action, plan: 'PYQ_ALL', expiryDays: 365, reason: reason.trim() });
+          window.alert((res.data && (res.data.message || res.data.error)) || 'Done.');
+          renderAdminPanel(container, filters);
+        };
+      });
+      container.querySelectorAll('[data-upi-approve]').forEach(btn => {
+        btn.onclick = async () => {
+          const oid = btn.getAttribute('data-upi-approve');
+          const reason = window.prompt('Confirm ₹10 received on 8160917302@upi (min 8 chars):', 'Verified Rs 10 in UPI app');
+          if (!reason || reason.trim().length < 8) return;
+          btn.disabled = true;
+          const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'approve', reason: reason.trim() });
+          window.alert((res.data && (res.data.message || res.data.error)) || 'Approved.');
+          renderAdminPanel(container, filters);
+        };
+      });
+      container.querySelectorAll('[data-upi-reject]').forEach(btn => {
+        btn.onclick = async () => {
+          const oid = btn.getAttribute('data-upi-reject');
+          const reason = window.prompt('Reason for rejecting this UTR (min 8 chars):', 'UTR not found in UPI statement');
+          if (!reason || reason.trim().length < 8) return;
+          btn.disabled = true;
+          const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'reject', reason: reason.trim() });
+          window.alert((res.data && (res.data.message || res.data.error)) || 'Rejected.');
+          renderAdminPanel(container, filters);
+        };
+      });
       container.querySelectorAll('[data-reconcile]').forEach(btn => {
         btn.onclick = async () => {
           const oid = btn.getAttribute('data-reconcile');
           const reason = window.prompt('Enter audit reason for gateway reconciliation (min 8 chars):');
           if (!reason || reason.trim().length < 8) return;
           btn.disabled = true;
-          btn.textContent = 'Checking...';
           const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, reason: reason.trim() });
           window.alert((res.data && (res.data.message || res.data.error)) || 'Reconciliation complete.');
-          renderAdminPanel(container);
+          renderAdminPanel(container, filters);
         };
       });
     } catch (err) {
