@@ -382,12 +382,12 @@
 
   async function ensureEntitlementsSynced() {
     const uid = currentUserUid();
-    if (!uid) return unlockedSet;
+    if (!uid) return ENTITLEMENT_SET;
     if (lastSyncedUid !== uid) {
       await syncEntitlements();
       lastSyncedUid = uid;
     }
-    return unlockedSet;
+    return ENTITLEMENT_SET;
   }
 
   function isPyqCategory(category) {

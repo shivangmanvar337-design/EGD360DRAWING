@@ -6,7 +6,9 @@ import {
   handleGetPaymentStatus,
   handleGetUserEntitlements,
   handleAdminListPayments,
-  handleAdminReconcilePayment
+  handleAdminReconcilePayment,
+  verifyPremiumContentAccess,
+  handleContentAccessCheck
 } from './payment-service.js';
 import { requireAuthenticatedUser } from './auth.js';
 import { isAuthorizedAdmin } from './admin-service.js';
@@ -251,9 +253,30 @@ export default {
         const folders = await listFolders(env, { isDeveloper: isDev, chapterId: ch });
         return new Response(JSON.stringify({ ok: true, isDeveloper: isDev, folders }), { status: 200, headers: hdrs });
       }
+      if (req.method === 'GET' && url.pathname === '/api/content/access-check') {
+        return handleContentAccessCheck(url, user, env, hdrs);
+      }
       if (req.method === 'GET' && url.pathname === '/api/folders/content') {
         const fid = url.searchParams.get('folderId') || '';
+        const ch = url.searchParams.get('chapterId') || '';
+        const cat = url.searchParams.get('category') || '';
+        const isPyqReq = /pyq|previous.?year/i.test(`${fid} ${cat}`);
+        if (isPyqReq) {
+          const gate = await verifyPremiumContentAccess(user, env, { folderId: fid, chapterId: ch, category: 'PYQ', contentType: 'PYQ' });
+          if (!gate.allowed) {
+            return new Response(JSON.stringify({ ok: false, allowed: false, contents: [], ...gate }), { status: gate.status || 403, headers: hdrs });
+          }
+        }
         const res = await getStudentFolderContents(env, fid);
+        if (res.allowed && Array.isArray(res.contents)) {
+          const folderMetaCat = String(res.folder?.category || res.folder?.name || cat || '');
+          if (/pyq|previous.?year/i.test(folderMetaCat)) {
+            const gate = await verifyPremiumContentAccess(user, env, { folderId: fid, chapterId: res.folder?.chapterId || ch, category: 'PYQ', contentType: 'PYQ' });
+            if (!gate.allowed) {
+              return new Response(JSON.stringify({ ok: false, allowed: false, contents: [], ...gate }), { status: gate.status || 403, headers: hdrs });
+            }
+          }
+        }
         return new Response(JSON.stringify({ ok: res.allowed, ...res }), { status: res.status || 200, headers: hdrs });
       }
       if (req.method === 'GET' && url.pathname === '/api/admin/folders/preview') {

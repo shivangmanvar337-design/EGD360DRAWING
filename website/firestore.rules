@@ -7,6 +7,18 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
     }
+    function hasActiveEntitlement(productId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)/entitlements/$(productId)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)/entitlements/$(productId)).data.active == true;
+    }
+    function isPremiumContentAllowed(chapterId, contentId) {
+      return isAdmin() ||
+        hasActiveEntitlement('PYQ_ALL') ||
+        hasActiveEntitlement('PYQ_CH' + chapterId) ||
+        hasActiveEntitlement('INTERACTIVE_SHEET_ALL') ||
+        hasActiveEntitlement('INTERACTIVE_SHEET_' + contentId);
+    }
     function isPublicFolderVisible(folderId) {
       let marker = get(/databases/$(database)/documents/public_folder_access/$(folderId));
       return marker != null && marker.data.visible == true;
@@ -101,7 +113,7 @@ service cloud.firestore {
 
     // Folder contents readable by Students ONLY when trusted sidecar proves ancestor-wide visibility
     match /chapters/{chapterId}/folders/{folderId}/contents/{contentId} {
-      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId) && resource.data.status == 'published' && resource.data.isActive == true);
+      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId) && resource.data.status == 'published' && resource.data.isActive == true && (resource.data.premiumOnly != true && resource.data.category != 'PYQ' || isPremiumContentAllowed(chapterId, contentId)));
       allow create, update, delete: if isAdmin();
     }
 

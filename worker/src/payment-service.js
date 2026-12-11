@@ -1014,3 +1014,102 @@ export async function handleAdminReconcilePayment(req, user, env, corsHeaders, f
   // Always reconciles against genuine live/test Razorpay gateway records — NEVER blindly marks paid
   return runGatewayVerification(order, env, store, cfg, corsHeaders, fetchImpl, Date.now());
 }
+
+
+export async function verifyPremiumContentAccess(user, env, { folderId = '', chapterId = '', category = '', questionId = '', contentType = '' } = {}) {
+  if (!user || !user.uid) {
+    return { allowed: false, status: 401, code: 'AUTH_REQUIRED', premiumRequired: false, message: 'Authentication required.' };
+  }
+  if (isAuthorizedAdmin(user, env)) {
+    return { allowed: true, status: 200, role: 'developer', bypass: true };
+  }
+
+  const catUpper = String(category || '').trim().toUpperCase();
+  const fidUpper = String(folderId || '').trim().toUpperCase();
+  const qidStr = String(questionId || '').trim();
+  const qidUpper = qidStr.toUpperCase();
+  const typeUpper = String(contentType || '').trim().toUpperCase();
+  const chStr = String(chapterId || '').trim();
+
+  // Basic Concepts / Syllabus outside chapters remain public
+  if (qidUpper.startsWith('BC-') || catUpper.includes('BASIC') || catUpper.includes('SYLLABUS')) {
+    return { allowed: true, status: 200, publicContent: true };
+  }
+
+  const isPyq = catUpper.includes('PYQ') || catUpper.includes('PREVIOUS YEAR') || fidUpper.includes('PYQ') || typeUpper === 'PYQ';
+  const isInteractiveSolution =
+    typeUpper === 'INTERACTIVE_SHEET' ||
+    typeUpper === 'SOLUTION' ||
+    typeUpper === 'DRAWING_SHEET' ||
+    catUpper.includes('INTERACTIVE') ||
+    catUpper.includes('SOLUTION');
+
+  // Public Sheet Questions & Assignment Questions lists remain free to all authenticated users
+  if (!isPyq && !isInteractiveSolution) {
+    return { allowed: true, status: 200, publicContent: true };
+  }
+
+  const store = getPaymentStore(env);
+  const now = Date.now();
+  const liveItems = await store.listCollection(`users/${user.uid}/entitlements`);
+  const activeIds = new Set(
+    liveItems
+      .filter(i => i && i.active === true && (!i.expiresAt || Date.parse(i.expiresAt) > now))
+      .map(i => String(i.productId || ''))
+  );
+
+  if (isPyq) {
+    const allowed =
+      activeIds.has('PYQ_ALL') ||
+      (chStr && activeIds.has(`PYQ_CH${chStr}`)) ||
+      (qidStr && activeIds.has(`PYQ_${qidStr}`)) ||
+      (folderId && activeIds.has(`PYQ_${folderId}`));
+    if (allowed) {
+      return { allowed: true, status: 200, entitlementVerified: true, productType: 'PYQ' };
+    }
+    return {
+      allowed: false,
+      status: 403,
+      premiumRequired: true,
+      code: 'PREMIUM_REQUIRED',
+      productType: 'PYQ',
+      productId: chStr ? `PYQ_CH${chStr}` : (qidStr ? `PYQ_${qidStr}` : 'PYQ_ALL'),
+      priceInr: 10,
+      message: 'Premium Membership Required to access PYQ questions, solutions, and interactive drawings.'
+    };
+  }
+
+  // Interactive Sheet / Solution on any Chapter Sheet or Assignment
+  const allowed =
+    activeIds.has('INTERACTIVE_SHEET_ALL') ||
+    (qidStr && (
+      activeIds.has(`INTERACTIVE_SHEET_${qidStr}`) ||
+      activeIds.has(`DRAWING_SHEET_${qidStr}`) ||
+      activeIds.has(`ASSIGNMENT_${qidStr}`) ||
+      activeIds.has(qidStr)
+    ));
+  if (allowed) {
+    return { allowed: true, status: 200, entitlementVerified: true, productType: 'INTERACTIVE_SHEET' };
+  }
+  return {
+    allowed: false,
+    status: 403,
+    premiumRequired: true,
+    code: 'PREMIUM_REQUIRED',
+    productType: 'INTERACTIVE_SHEET',
+    productId: qidStr ? `INTERACTIVE_SHEET_${qidStr}` : 'INTERACTIVE_SHEET_ALL',
+    priceInr: 10,
+    message: 'Premium Membership Required to access Interactive Sheet Solutions and drawing tools.'
+  };
+}
+
+export async function handleContentAccessCheck(url, user, env, corsHeaders) {
+  const result = await verifyPremiumContentAccess(user, env, {
+    folderId: url.searchParams.get('folderId') || '',
+    chapterId: url.searchParams.get('chapterId') || '',
+    category: url.searchParams.get('category') || '',
+    questionId: url.searchParams.get('questionId') || '',
+    contentType: url.searchParams.get('contentType') || ''
+  });
+  return jsonResp({ ok: result.allowed, ...result }, result.status || 200, corsHeaders);
+}

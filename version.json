@@ -6,9 +6,9 @@
   "latestVersionCode": 413,
   "minimumSupportedVersionCode": 396,
   "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.1.0 (413) \u2014 Premium PYQ & Interactive Sheet Gates, Atomic Auto-Update & Verified Payment Webhook.",
+  "updateMessage": "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.1.0 (413) \u2014 Premium PYQ & Interactive Sheet Gates, Atomic Auto-Update & Verified Payment Webhook."
+    "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
   ],
   "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
   "sha256": "",
@@ -20,13 +20,13 @@
     "forceUpdate": false,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Premium PYQ & Interactive Sheet Gates, Atomic Auto-Update & Verified Payment Webhook."
+    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
   },
   "website": {
     "latestVersion": "4.1.0",
     "buildTimestamp": "2026-12-11T02:35:00Z",
     "forceReload": false,
-    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Premium PYQ & Interactive Sheet Gates, Atomic Auto-Update & Verified Payment Webhook."
+    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
   },
   "versionName": "4.1.0",
   "versionCode": 413,

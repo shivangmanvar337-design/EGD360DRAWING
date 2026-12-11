@@ -6,6 +6,11 @@ service firebase.storage {
       return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
     }
     // Check trusted Worker-maintained public_folder_access sidecar in named Firestore DB
+    function hasActiveEntitlement(productId) {
+      return isSignedIn() &&
+        firestore.exists(/databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/users/$(request.auth.uid)/entitlements/$(productId)) &&
+        firestore.get(/databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/users/$(request.auth.uid)/entitlements/$(productId)).data.active == true;
+    }
     function isPublicFolderVisible(folderId) {
       let marker = firestore.get(
         /databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/public_folder_access/$(folderId)
@@ -14,7 +19,7 @@ service firebase.storage {
     }
 
     match /chapters/{chapterId}/{folderId}/{fileName} {
-      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId));
+      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId) && (!folderId.matches('.*([Pp][Yy][Qq]|[Pp]remium|[Ss]olution).*') || hasActiveEntitlement('PYQ_ALL') || hasActiveEntitlement('PYQ_CH' + chapterId) || hasActiveEntitlement('INTERACTIVE_SHEET_ALL')));
       allow create, update, delete: if isAdmin() && (request.resource == null || request.resource.size < 25 * 1024 * 1024);
     }
 
