@@ -1,0 +1,325 @@
+{
+  "courseCode": "BE01000061",
+  "sourcePdfs": [
+    {
+      "file": "BE01000061.pdf",
+      "session": "Summer 2026",
+      "examDate": "22/06/2026",
+      "questions": 25
+    },
+    {
+      "file": "BE01000061 (1).pdf",
+      "session": "Winter 2024",
+      "examDate": "07-01-2025",
+      "questions": 23
+    },
+    {
+      "file": "BE01000061 (2).pdf",
+      "session": "Winter 2025",
+      "examDate": "26-12-2025",
+      "questions": 25
+    },
+    {
+      "file": "BE01000061 (3).pdf",
+      "session": "Summer 2025",
+      "examDate": "10-06-2025",
+      "questions": 25
+    }
+  ],
+  "summary": {
+    "existingPyqCountBeforeUpdate": 314,
+    "rawPdfQuestionsAcross4Pdfs": 98,
+    "exactDuplicatesMergedAcross4Pdfs": 4,
+    "activeVerifiedPyqCountAfterUpdate": 94,
+    "matchedExistingRecordsUpdated": 9,
+    "newlyAddedFrom4Pdfs": 88,
+    "unsupportedExistingRecordsRemoved": 305,
+    "drawingBasedPyqsWithInteractiveSheet": 72,
+    "theoryOnlyPyqsWithoutInteractiveSheet": 22,
+    "unclassifiedQuestions": 0,
+    "chapterDistribution": {
+      "Chapter 1": {
+        "total": 11,
+        "drawingInteractiveSheet": 8,
+        "theoryOnly": 3
+      },
+      "Chapter 2": {
+        "total": 11,
+        "drawingInteractiveSheet": 7,
+        "theoryOnly": 4
+      },
+      "Chapter 3": {
+        "total": 15,
+        "drawingInteractiveSheet": 15,
+        "theoryOnly": 0
+      },
+      "Chapter 4": {
+        "total": 19,
+        "drawingInteractiveSheet": 19,
+        "theoryOnly": 0
+      },
+      "Chapter 5": {
+        "total": 20,
+        "drawingInteractiveSheet": 14,
+        "theoryOnly": 6
+      },
+      "Chapter 6": {
+        "total": 14,
+        "drawingInteractiveSheet": 9,
+        "theoryOnly": 5
+      },
+      "Chapter 7": {
+        "total": 4,
+        "drawingInteractiveSheet": 0,
+        "theoryOnly": 4
+      }
+    }
+  },
+  "mergedDuplicates": [
+    {
+      "id": "PYQ-CH3-Q001",
+      "unit": 3,
+      "sessions": [
+        "Summer 2026 • Q.2(a)",
+        "Winter 2025 • Q.2(a)"
+      ],
+      "text": "Draw projections of the following points along a same reference line keeping 25 mm distance between projectors: (i) A in the HP, 20 mm behind VP. (ii) B 40 mm above HP, 25 mm in front of VP. (iii) C in the VP, 40 mm above HP."
+    },
+    {
+      "id": "PYQ-CH5-Q001",
+      "unit": 5,
+      "sessions": [
+        "Summer 2026 • Q.4(a)",
+        "Winter 2025 • Q.4(a)"
+      ],
+      "text": "Classify 'solids' in detail."
+    },
+    {
+      "id": "PYQ-CH6-Q004",
+      "unit": 6,
+      "sessions": [
+        "Summer 2026 • Q.5(a) OR",
+        "Winter 2025 • Q.4(b) OR",
+        "Summer 2025 • Q.5(b) OR"
+      ],
+      "text": "Differentiate between First Angle and Third Angle projection methods."
+    }
+  ],
+  "matchedOldRecords": [
+    {
+      "oldId": "PYQ-U1-002",
+      "oldSession": "Summer 2025",
+      "oldUnit": 1,
+      "oldText": "Differentiate between Aligned and Unidirectional system of dimensioning.",
+      "matchedNewId": "PYQ-CH1-Q007",
+      "similarity": 1.0
+    },
+    {
+      "oldId": "PYQ-U1-009",
+      "oldSession": "Winter 2025",
+      "oldUnit": 1,
+      "oldText": "Differentiate between aligned system and unidirectional system of dimensioning.",
+      "matchedNewId": "PYQ-CH1-Q007",
+      "similarity": 1.0
+    },
+    {
+      "oldId": "PYQ-U1-027",
+      "oldSession": "Winter 2022",
+      "oldUnit": 1,
+      "oldText": "Construct a regular pentagon of 30 mm side and regular hexagon of 30 mm side by universal method.",
+      "matchedNewId": "PYQ-CH1-Q004",
+      "similarity": 0.8
+    },
+    {
+      "oldId": "PYQ-U1-035",
+      "oldSession": "Winter 2021",
+      "oldUnit": 1,
+      "oldText": "Construct a regular hexagon of 30 mm side by universal method.",
+      "matchedNewId": "PYQ-CH1-Q004",
+      "similarity": 0.7
+    },
+    {
+      "oldId": "PYQ-U1-047",
+      "oldSession": "Summer 2018",
+      "oldUnit": 1,
+      "oldText": "Draw a diagonal scale of R.F. = 1/2.5 showing centimeters and millimeters and long enough to measure up to 20 centimeters. Show a distance of 13.4 cm on it.",
+      "matchedNewId": "PYQ-CH1-Q003",
+      "similarity": 0.65
+    },
+    {
+      "oldId": "PYQ-U4-156",
+      "oldSession": "Winter 2020",
+      "oldUnit": 4,
+      "oldText": "A pentagonal plane of 30 mm side rests on H.P. on one of its edges such that the surface makes an angle of 30° with H.P. and the resting edge makes an angle of 45° with V.P. Draw its projections.",
+      "matchedNewId": "PYQ-CH4-Q013",
+      "similarity": 0.556
+    },
+    {
+      "oldId": "PYQ-U4-159",
+      "oldSession": "Summer 2019",
+      "oldUnit": 4,
+      "oldText": "A pentagonal lamina of 25 mm side has one of its corners in H.P. Its surface is inclined at 45° to H.P. and the edge opposite to the resting corner is inclined at 30° to V.P. Draw its projections.",
+      "matchedNewId": "PYQ-CH4-Q012",
+      "similarity": 0.684
+    },
+    {
+      "oldId": "PYQ-U6-241",
+      "oldSession": "Winter 2021",
+      "oldUnit": 6,
+      "oldText": "Distinguish between First Angle Projection and Third Angle Projection.",
+      "matchedNewId": "PYQ-CH6-Q004",
+      "similarity": 0.625
+    },
+    {
+      "oldId": "PYQ-U6-259",
+      "oldSession": "Summer 2018",
+      "oldUnit": 6,
+      "oldText": "Differentiate between first angle projection method and third angle projection method with their symbols.",
+      "matchedNewId": "PYQ-CH6-Q004",
+      "similarity": 0.6
+    }
+  ],
+  "removedUnsupportedRecordsCount": 305,
+  "removedUnsupportedSample": [
+    {
+      "oldId": "PYQ-U1-001",
+      "oldSession": "Summer 2026",
+      "oldUnit": 1,
+      "oldText": "Construct a plain scale of R.F. = 1:50 to read meters and decimeters and long enough to measure up to 6 meters. Show 4.3 meters on it.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-003",
+      "oldSession": "Summer 2025",
+      "oldUnit": 1,
+      "oldText": "Construct a regular hexagon of 35 mm side using universal method.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-004",
+      "oldSession": "Summer 2025",
+      "oldUnit": 1,
+      "oldText": "A room of 1728 m³ volume is shown by a cube of 216 cm³ volume. Find R.F. and construct a plain scale to measure up to 42 meters. Mark a distance of 28 meters on it.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-005",
+      "oldSession": "Winter 2025",
+      "oldUnit": 1,
+      "oldText": "Construct a plain scale of R.F. = 1:10 showing feet and inches to read up to 5 feet. Mark 4 feet 10 inches.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-006",
+      "oldSession": "Winter 2025",
+      "oldUnit": 1,
+      "oldText": "Construct a diagonal scale of R.F. = 1/50 showing meters, decimeters, and centimeters up to 5 meters. Show 3.68 meters on it.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-007",
+      "oldSession": "Winter 2025",
+      "oldUnit": 1,
+      "oldText": "Explain A.I.P. (Auxiliary Inclined Plane) and A.V.P. (Auxiliary Vertical Plane).",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-008",
+      "oldSession": "Winter 2025",
+      "oldUnit": 1,
+      "oldText": "Explain different types of lines with illustrations and applications.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-010",
+      "oldSession": "Summer 2024",
+      "oldUnit": 1,
+      "oldText": "Draw regular square, pentagon and hexagon by UNIVERSAL METHOD of 35 mm side.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-011",
+      "oldSession": "Summer 2024",
+      "oldUnit": 1,
+      "oldText": "Distance between Ahmedabad and Surat is 200 km, represented by 5 cm line. Find R.F. Draw diagonal scale to show single km up to 600 km. Mark 222 km and 569 km.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-012",
+      "oldSession": "Summer 2024",
+      "oldUnit": 1,
+      "oldText": "Define Representative Fraction (R.F.) and list different types of scales.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-013",
+      "oldSession": "Summer 2024",
+      "oldUnit": 1,
+      "oldText": "Regular pentagon 30mm side resting on HP on one side with surface 45° to HP. Side makes 30° with VP. Draw projections.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-014",
+      "oldSession": "Winter 2024",
+      "oldUnit": 1,
+      "oldText": "Explain reducing scale. Give two practical applications of it.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-015",
+      "oldSession": "Winter 2024",
+      "oldUnit": 1,
+      "oldText": "Draw symbols of: Cutting Plane line, Dimension line, Break line, Section line.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-016",
+      "oldSession": "Winter 2024",
+      "oldUnit": 1,
+      "oldText": "The distance between two trees on road is 876m. Show on scale 1:6250. Also show 653m distance.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-017",
+      "oldSession": "Winter 2024",
+      "oldUnit": 1,
+      "oldText": "Construct a plain scale of R.F. = 1/40 to measure up to 6 meters showing meters and decimeters. Mark 4.7 m on it.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-018",
+      "oldSession": "Winter 2024",
+      "oldUnit": 1,
+      "oldText": "A hexagonal plane of 25 mm side rests on one of its edges on HP with its surface inclined at 45° to HP. Draw projections.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-019",
+      "oldSession": "Summer 2023",
+      "oldUnit": 1,
+      "oldText": "Draw conventional representations of: (i) External threads (ii) Internal threads (iii) Spur gear.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-020",
+      "oldSession": "Summer 2023",
+      "oldUnit": 1,
+      "oldText": "Construct a plain scale of R.F. = 1/40 to read meters and decimeters up to 5 meters. Show 3.8 meters on it.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-021",
+      "oldSession": "Winter 2023",
+      "oldUnit": 1,
+      "oldText": "Construct a diagonal scale of R.F. = 1/5000 to show single meter and long enough to measure up to 500 meters. Mark a distance of 368 meters on it.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    },
+    {
+      "oldId": "PYQ-U1-022",
+      "oldSession": "Winter 2023",
+      "oldUnit": 1,
+      "oldText": "A pentagonal plane of 25 mm side rests on one of its corners on H.P. with its surface inclined at 45° to H.P. Draw its projections.",
+      "reason": "Not present in any of the four authoritative BE01000061 PDFs"
+    }
+  ]
+}
