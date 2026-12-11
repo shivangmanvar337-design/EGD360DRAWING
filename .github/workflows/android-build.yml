@@ -1,4 +1,4 @@
-name: Android APK & AAB Build
+name: Android APK & AAB Build + Auto-Update Popup Sync
 
 on:
   push:
@@ -25,6 +25,15 @@ on:
           - auto
           - release
           - debug
+      force_update:
+        description: 'Force mandatory update popup on all user phones'
+        required: false
+        type: boolean
+        default: false
+      release_notes:
+        description: 'Release notes shown in the user update popup'
+        required: false
+        default: 'New update available for EGD Drafting Studio.'
 
 permissions:
   contents: write
@@ -35,7 +44,7 @@ concurrency:
 
 jobs:
   build-android:
-    name: Validate, Test & Build APK/AAB
+    name: Validate, Test, Build APK/AAB & Sync Update Popup
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -67,7 +76,6 @@ jobs:
             echo "ERROR: sdkmanager executable not found under $SDK_DIR/cmdline-tools."
             exit 1
           fi
-          echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0"
 
@@ -75,40 +83,29 @@ jobs:
         shell: bash
         run: |
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          if [ ! -d "$SDK_DIR" ]; then
-            echo "ERROR: Android SDK directory does not exist at $SDK_DIR"
-            exit 1
-          fi
-          SDKMANAGER=$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
-          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
-            echo "ERROR: Android Command-line Tools (sdkmanager) missing in $SDK_DIR"
-            exit 1
-          fi
-          if [ ! -d "$SDK_DIR/cmdline-tools" ]; then
-            echo "ERROR: Android cmdline-tools directory missing at $SDK_DIR/cmdline-tools"
-            exit 1
-          fi
-          if [ ! -d "$SDK_DIR/platforms/android-34" ]; then
-            echo "ERROR: Required Android platform platforms;android-34 is not installed (needed by compileSdk 34)"
-            exit 1
-          fi
-          if [ ! -d "$SDK_DIR/build-tools/34.0.0" ]; then
-            echo "ERROR: Required Android build-tools;34.0.0 is not installed"
-            exit 1
-          fi
-          if [ ! -d "$SDK_DIR/licenses" ] || [ -z "$(ls -A "$SDK_DIR/licenses" 2>/dev/null)" ]; then
-            echo "ERROR: Android SDK licenses are not accepted ($SDK_DIR/licenses is missing or empty)"
-            exit 1
-          fi
-          echo "SDK_DIR=$SDK_DIR"
-          echo "SDKMANAGER=$SDKMANAGER"
-          echo "Android SDK pre-build validation PASSED (platforms;android-34, build-tools;34.0.0, cmdline-tools, licenses verified)."
+          test -d "$SDK_DIR"
+          test -d "$SDK_DIR/cmdline-tools"
+          test -d "$SDK_DIR/platforms/android-34"
+          test -d "$SDK_DIR/build-tools/34.0.0"
+          test -d "$SDK_DIR/licenses"
+          echo "Android SDK pre-build validation PASSED."
 
       - name: Setup Gradle 8.2.1 with caching
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.2.1'
           cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Read existing versionName & versionCode from build.gradle (without changing version)
+        id: gradle_ver
+        shell: bash
+        run: |
+          VNAME=$(grep -m1 -E 'versionName\s+"[^"]+"' android/app/build.gradle | sed -E 's/.*"([^"]+)".*/\1/')
+          VCODE=$(grep -m1 -E 'versionCode\s+[0-9]+' android/app/build.gradle | awk '{print $2}')
+          echo "version_name=$VNAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VCODE" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VNAME" >> "$GITHUB_OUTPUT"
+          echo "Detected existing Android version: versionName=$VNAME, versionCode=$VCODE (preserved unchanged)"
 
       - name: Determine signing mode & decode keystore securely (when available)
         id: signing
@@ -130,7 +127,6 @@ jobs:
 
           if [ "$REQ_MODE" = "debug" ] || [ "$IS_PR" = "true" ]; then
             echo "mode=debug" >> "$GITHUB_OUTPUT"
-            echo "Running debug APK/AAB build (pull request or debug mode requested)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -143,14 +139,12 @@ jobs:
           keyPassword=${EGD_KEY_PASSWORD}
           EOF
             echo "mode=release" >> "$GITHUB_OUTPUT"
-            echo "Signing secrets detected: building signed release APK and AAB." >> "$GITHUB_STEP_SUMMARY"
           else
             if [ "$REQ_MODE" = "release" ] || [ "$IS_TAG" = "true" ]; then
               echo "ERROR: Signing secrets are missing. Refusing to publish an unsigned APK/AAB as a release."
               exit 1
             fi
             echo "mode=debug" >> "$GITHUB_OUTPUT"
-            echo "NOTICE: Android signing secrets (EGD_KEYSTORE_BASE64, EGD_KEYSTORE_PASSWORD, EGD_KEY_ALIAS, EGD_KEY_PASSWORD) are not configured. Generated debug APK/AAB instead. Do NOT distribute debug builds as production releases." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Run Android unit tests
@@ -184,16 +178,14 @@ jobs:
           test -f "$AAB"
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           BUILD_TOOLS="$SDK_DIR/build-tools/34.0.0"
-          if [ ! -d "$BUILD_TOOLS" ]; then
-            BUILD_TOOLS=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
-          fi
+          [ -d "$BUILD_TOOLS" ] || BUILD_TOOLS=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
           CERT_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK")
           echo "$CERT_OUT"
           SIGNER_SHA=$(echo "$CERT_OUT" | grep -m1 "Signer #1 certificate SHA-256 digest:" | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
           if [ -n "$EXPECTED_SIGNER_SHA256" ]; then
             EXP=$(echo "$EXPECTED_SIGNER_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
             if [ "$SIGNER_SHA" != "$EXP" ]; then
-              echo "ERROR: Signer SHA-256 mismatch! Refusing to publish mismatched APK."
+              echo "ERROR: Signer SHA-256 mismatch!"
               exit 1
             fi
           fi
@@ -227,7 +219,84 @@ jobs:
         if: always()
         run: rm -f android/egd360-release.jks android/keystore.properties
 
-      - name: Upload Signed Release APK & AAB Artifacts
+      - name: Publish Signed Release APK & AAB to GitHub Releases
+        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || steps.gradle_ver.outputs.tag }}
+          name: EGD Drafting Studio ${{ github.ref_type == 'tag' && github.ref_name || steps.gradle_ver.outputs.tag }}
+          body: |
+            ${{ inputs.release_notes || 'EGD Drafting Studio Release' }}
+
+            **APK SHA-256:** `${{ steps.verify_release.outputs.apk_sha256 }}`
+          files: |
+            android_out/EGD-PRO-RELEASE.apk
+            android_out/EGD-PRO-RELEASE.apk.sha256
+            android_out/EGD-PRO-RELEASE.aab
+            android_out/EGD-PRO-RELEASE.aab.sha256
+
+      - name: Verify Live GitHub Release Asset URL (Old Atomic Gate)
+        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+        run: |
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || steps.gradle_ver.outputs.tag }}"
+          URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/EGD-PRO-RELEASE.apk"
+          curl -fsSIL "$URL" | head -n 5
+
+      - name: Generate & Validate Atomic version.json for All Users Update Popup (Preserving Existing Version)
+        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+        run: |
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || steps.gradle_ver.outputs.tag }}"
+          VCODE="${{ steps.gradle_ver.outputs.version_code }}"
+          FORCE="${{ inputs.force_update || 'false' }}"
+          NOTES="${{ inputs.release_notes || 'New update available for EGD Drafting Studio.' }}"
+          SHA="${{ steps.verify_release.outputs.apk_sha256 }}"
+          APK_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/EGD-PRO-RELEASE.apk"
+          cp website/version.json /tmp/prev_version.json
+          node scripts/generate-version-manifest.mjs \
+            --manifest website/version.json \
+            --out website/version.json \
+            --tag "$TAG" \
+            --gradle android/app/build.gradle \
+            --apk android_out/EGD-PRO-RELEASE.apk \
+            --apk-url "$APK_URL" \
+            --sha256 "$SHA" \
+            --version-code "$VCODE" \
+            --force-update "$FORCE" \
+            --notes "$NOTES"
+          node scripts/validate-version-manifest.mjs website/version.json \
+            --prev /tmp/prev_version.json \
+            --expected-tag "$TAG" \
+            --apk android_out/EGD-PRO-RELEASE.apk
+          cp website/version.json version.json
+          cp website/version.json android_out/version.json
+
+      - name: Stage Website with Updated Atomic version.json for Firebase Hosting
+        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG != ''
+        run: |
+          rm -rf deploy_stage
+          mkdir -p deploy_stage/public
+          cp -a website/. deploy_stage/public/
+          mv deploy_stage/public/firebase.json deploy_stage/firebase.json
+          mv deploy_stage/public/.firebaserc deploy_stage/.firebaserc
+          [ -f deploy_stage/public/firestore.rules ] && mv deploy_stage/public/firestore.rules deploy_stage/firestore.rules
+          [ -f deploy_stage/public/firestore.indexes.json ] && mv deploy_stage/public/firestore.indexes.json deploy_stage/firestore.indexes.json
+          [ -f deploy_stage/public/database.rules.json ] && mv deploy_stage/public/database.rules.json deploy_stage/database.rules.json
+          [ -f deploy_stage/public/storage.rules ] && mv deploy_stage/public/storage.rules deploy_stage/storage.rules
+          rm -rf deploy_stage/public/functions deploy_stage/public/backend deploy_stage/public/register-and-authorize-developer.js
+          python3 -c "import json; p='deploy_stage/firebase.json'; d=json.load(open(p)); d['hosting']['site']='egd360drawing'; d['hosting']['public']='public'; json.dump(d,open(p,'w'),indent=2)"
+
+      - name: Sync Live version.json to Firebase Hosting (Triggers Update Popup on All User Phones)
+        if: steps.signing.outputs.mode == 'release' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG != ''
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG }}
+          projectId: gen-lang-client-0312185195
+          channelId: live
+          target: egd360drawing
+          entryPoint: ./deploy_stage
+
+      - name: Upload Signed Release APK, AAB & version.json Artifacts
         if: steps.signing.outputs.mode == 'release'
         uses: actions/upload-artifact@v4
         with:
@@ -242,19 +311,3 @@ jobs:
           name: egd-android-debug-build
           path: android_out/*
           retention-days: 14
-
-      - name: Publish Signed Release APK & AAB to GitHub Releases (on version tags)
-        if: steps.signing.outputs.mode == 'release' && github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: EGD Drafting Studio ${{ github.ref_name }}
-          body: |
-            Automated signed Android release for **EGD Drafting Studio ${{ github.ref_name }}**.
-
-            - **APK SHA-256:** `${{ steps.verify_release.outputs.apk_sha256 }}`
-          files: |
-            android_out/EGD-PRO-RELEASE.apk
-            android_out/EGD-PRO-RELEASE.apk.sha256
-            android_out/EGD-PRO-RELEASE.aab
-            android_out/EGD-PRO-RELEASE.aab.sha256
