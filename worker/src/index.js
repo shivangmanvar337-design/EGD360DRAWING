@@ -10,6 +10,7 @@ import {
   handleAdminPremiumDashboard,
   handleAdminManageEntitlement,
   handleSyncUserProfile,
+  handleAdminMigrateExistingUsers,
   verifyPremiumContentAccess,
   handleContentAccessCheck
 } from './payment-service.js';
@@ -235,6 +236,9 @@ export default {
       }
       if (req.method === 'POST' && url.pathname === '/api/user/sync-profile') {
         return handleSyncUserProfile(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/users/migrate') {
+        return handleAdminMigrateExistingUsers(req, user, env, hdrs);
       }
 
       const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};

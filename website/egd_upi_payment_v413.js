@@ -487,6 +487,7 @@
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
           <input id="egdpay-adm-q" type="text" value="${esc(filters.q || '')}" placeholder="Search User Name, Email, UID, or UTR..." style="flex:1;min-width:170px;padding:7px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
           <button type="button" id="egdpay-adm-filter-btn" class="egdpay-btn egdpay-btn-primary" style="min-width:auto;padding:7px 12px;font-size:12px;">Search</button>
+          <button type="button" id="egdpay-adm-migrate-btn" class="egdpay-btn egdpay-btn-ghost" style="min-width:auto;padding:7px 10px;font-size:11.5px;">🔄 Sync Existing Users</button>
         </div>
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;">
           ${pillBtn('ALL', 'All Users')}
@@ -503,6 +504,16 @@
         </div>
       `;
 
+      const migrateBtn = container.querySelector('#egdpay-adm-migrate-btn');
+      if (migrateBtn) {
+        migrateBtn.onclick = async () => {
+          if (!window.confirm('Scan existing Firebase students, entitlements, and orders to backfill missing user profiles? (No data will be deleted.)')) return;
+          migrateBtn.disabled = true;
+          const res = await apiCall('/api/admin/users/migrate', 'POST', {});
+          window.alert((res.data && (res.data.message || res.data.error)) || 'User sync completed.');
+          renderAdminPanel(container, filters);
+        };
+      }
       const filterBtn = container.querySelector('#egdpay-adm-filter-btn');
       if (filterBtn) {
         filterBtn.onclick = () => {

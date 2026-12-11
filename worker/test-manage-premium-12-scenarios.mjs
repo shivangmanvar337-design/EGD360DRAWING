@@ -14,7 +14,8 @@ import {
   handleAdminReconcilePayment,
   handleAdminPremiumDashboard,
   handleAdminManageEntitlement,
-  verifyPremiumContentAccess
+  verifyPremiumContentAccess,
+  handleAdminMigrateExistingUsers
 } from './src/payment-service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -495,6 +496,29 @@ await runTest(12, 'Refresh / Logout / Login -> Persistent Premium state & Manage
   assert.ok(webJs.includes('/api/user/sync-profile'), 'User profile sync endpoint must be called');
   assert.ok(webJs.includes('/api/admin/premium/dashboard'), 'Admin Manage Premium dashboard endpoint must be wired');
   assert.ok(webJs.includes('PENDING_ADMIN_VERIFICATION') || webJs.includes('Pending Payment Requests'), 'Pending Payment Requests UI must exist');
+});
+
+
+// BONUS SECTION 9 CHECK: Existing legacy student profile migrated without data loss + non-admin blocked
+await runTest(13, 'Section 9 Migration -> Backfills legacy students/{uid} into users/{uid} without deleting data', async () => {
+  await store.setDoc('students/uid_legacy_student_006', {
+    uid: 'uid_legacy_student_006',
+    name: 'Priya Parmar',
+    email: 'priya.parmar@example.com',
+    platform: 'android',
+    createdAt: '2026-01-15T10:00:00.000Z'
+  });
+  const blocked = await handleAdminMigrateExistingUsers(makeJsonReq({}), webUser, env, cors);
+  assert.equal(blocked.status, 403, 'Non-admin must not run user migration');
+
+  const migRes = await handleAdminMigrateExistingUsers(makeJsonReq({}), adminUser, env, cors);
+  assert.equal(migRes.status, 200);
+  const mig = await migRes.json();
+  assert.equal(mig.ok, true);
+  assert.ok(mig.created >= 1, 'Legacy student must be created in users/{uid}');
+  const migrated = await store.getDoc('users/uid_legacy_student_006');
+  assert.equal(migrated.fullName, 'Priya Parmar');
+  assert.equal(migrated.registrationPlatform, 'android');
 });
 
 console.log(`\nManage Premium & Firebase User Sync Summary: ${passed}/${passed + failed} PASSED`);

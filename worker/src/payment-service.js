@@ -1792,3 +1792,127 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
     message: `Premium ${action} completed for ${targetUid}.`
   }, 200, corsHeaders);
 }
+
+export async function handleAdminMigrateExistingUsers(req, user, env, corsHeaders) {
+  if (!isAuthorizedAdmin(user, env)) {
+    return jsonResp({ ok: false, error: 'Developer authorization required.' }, 403, corsHeaders);
+  }
+  const store = getPaymentStore(env);
+  const nowIso = new Date().toISOString();
+  const [usersList, studentsList, entList, ordersList] = await Promise.all([
+    store.listCollection('users'),
+    store.listCollection('students'),
+    store.listCollection('premium_entitlements'),
+    store.listCollection('payment_orders')
+  ]);
+
+  const existingByUid = new Map();
+  for (const u of usersList) {
+    if (u && u.uid) existingByUid.set(u.uid, u);
+  }
+  const merged = new Map();
+  const upsert = (uid, patch) => {
+    if (!uid) return;
+    const prev = merged.get(uid) || { uid };
+    const candidateName = String(patch.fullName || patch.displayName || patch.name || '').trim();
+    const prevName = String(prev.fullName || prev.displayName || prev.name || '').trim();
+    const resolvedName = isValidDisplayName(prevName)
+      ? prevName
+      : (isValidDisplayName(candidateName) ? candidateName : (prevName || candidateName || ''));
+    merged.set(uid, {
+      ...prev,
+      ...patch,
+      uid,
+      fullName: resolvedName,
+      displayName: resolvedName,
+      name: resolvedName,
+      email: String(prev.email || patch.email || '').trim().toLowerCase(),
+      registrationPlatform: prev.registrationPlatform || patch.registrationPlatform || 'website',
+      createdAt: prev.createdAt || patch.createdAt || nowIso
+    });
+  };
+
+  for (const u of usersList) {
+    if (u && u.uid) upsert(u.uid, u);
+  }
+  for (const s of studentsList) {
+    const uid = s && (s.uid || s.id);
+    if (uid) {
+      upsert(uid, {
+        fullName: s.fullName || s.displayName || s.name || '',
+        email: s.email || '',
+        phoneNumber: s.phoneNumber || s.phone || '',
+        registrationPlatform: s.registrationPlatform || s.platform || 'android',
+        createdAt: s.createdAt || s.registeredAt || nowIso
+      });
+    }
+  }
+  for (const e of entList) {
+    if (e && e.uid) {
+      upsert(e.uid, {
+        premiumStatus: e.isPremium ? 'ACTIVE' : 'INACTIVE',
+        premiumSource: e.premiumSource || (e.isPremium ? 'VERIFIED_PAYMENT' : ''),
+        premiumExpiry: e.expiryDate || null,
+        premiumStartDate: e.startDate || null
+      });
+    }
+  }
+  for (const o of ordersList) {
+    if (o && o.uid) {
+      upsert(o.uid, {
+        fullName: o.userName || '',
+        email: o.userEmail || '',
+        registrationPlatform: o.platform || 'website',
+        createdAt: o.createdAt || nowIso
+      });
+    }
+  }
+
+  let created = 0;
+  let updated = 0;
+  let preserved = 0;
+  for (const [uid, profile] of merged.entries()) {
+    const had = existingByUid.get(uid);
+    const finalDoc = {
+      ...(had || {}),
+      ...profile,
+      uid,
+      premiumStatus: (had && had.premiumStatus) || profile.premiumStatus || 'INACTIVE',
+      premiumSource: (had && had.premiumSource) || profile.premiumSource || '',
+      premiumExpiry: (had && (had.premiumExpiry || had.premiumExpiryDate)) || profile.premiumExpiry || null,
+      isActive: had ? had.isActive !== false : true,
+      updatedAt: nowIso
+    };
+    if (!had) {
+      created++;
+      await store.setDoc(`users/${uid}`, finalDoc);
+    } else if (
+      finalDoc.fullName !== (had.fullName || '') ||
+      finalDoc.email !== (had.email || '') ||
+      !had.registrationPlatform
+    ) {
+      updated++;
+      await store.setDoc(`users/${uid}`, finalDoc);
+    } else {
+      preserved++;
+    }
+  }
+
+  await recordPaymentAudit(store, {
+    action: 'admin_users_migration_completed',
+    adminUid: user.uid,
+    scanned: merged.size,
+    created,
+    updated,
+    preserved
+  });
+
+  return jsonResp({
+    ok: true,
+    scanned: merged.size,
+    created,
+    updated,
+    preserved,
+    message: `Migration complete: ${created} created, ${updated} updated, ${preserved} preserved (0 deleted).`
+  }, 200, corsHeaders);
+}
