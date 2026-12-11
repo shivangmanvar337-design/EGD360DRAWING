@@ -2,37 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.0.12",
-  "latestVersionCode": 412,
+  "latestVersionName": "4.1.0",
+  "latestVersionCode": 413,
   "minimumSupportedVersionCode": 396,
   "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.0.12 \u2014 Synchronized v4.0.12 (412) Release, Atomic Firebase Auto-Update, Masked FCM Diagnostics, Native A2 Interactive Sheet & Hardened CI/CD.",
+  "updateMessage": "EGD Drafting Studio v4.1.0 (413) \u2014 Premium PYQ & Interactive Sheet Gates, Atomic Auto-Update & Verified Payment Webhook.",
   "releaseNotes": [
-    "Release v4.0.12 (versionCode 412) for Android APK/AAB, Website, and Cloudflare Worker.",
-    "Synchronized app version displays (Settings, About, Footer, Update Popup) to v4.0.12.",
-    "Hardened atomic GitHub Release -> Firebase version.json auto-update and masked FCM diagnostics."
+    "EGD Drafting Studio v4.1.0 (413) \u2014 Premium PYQ & Interactive Sheet Gates, Atomic Auto-Update & Verified Payment Webhook."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.12/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
   "sha256": "",
   "publishedAt": "2026-12-11T02:35:00Z",
   "android": {
-    "latestVersionCode": 412,
-    "latestVersionName": "4.0.12",
+    "latestVersionCode": 413,
+    "latestVersionName": "4.1.0",
     "minSupportedVersionCode": 396,
     "forceUpdate": false,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.12/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.0.12 \u2014 Synchronized v4.0.12 (412) Release, Atomic Firebase Auto-Update, Masked FCM Diagnostics, Native A2 Interactive Sheet & Hardened CI/CD."
+    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Premium PYQ & Interactive Sheet Gates, Atomic Auto-Update & Verified Payment Webhook."
   },
   "website": {
-    "latestVersion": "4.0.12",
+    "latestVersion": "4.1.0",
     "buildTimestamp": "2026-12-11T02:35:00Z",
     "forceReload": false,
-    "releaseNotes": "EGD Drafting Studio v4.0.12 \u2014 Synchronized v4.0.12 (412) Release, Atomic Firebase Auto-Update, Masked FCM Diagnostics, Native A2 Interactive Sheet & Hardened CI/CD."
+    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Premium PYQ & Interactive Sheet Gates, Atomic Auto-Update & Verified Payment Webhook."
   },
-  "versionName": "4.0.12",
-  "versionCode": 412,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.0.12/EGD-PRO-RELEASE.apk",
+  "versionName": "4.1.0",
+  "versionCode": 413,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
   "buildTimestamp": "2026-12-10T22:55:00+05:30",
   "updatedAt": "2026-12-11T02:35:00Z"
 }
