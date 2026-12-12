@@ -19477,20 +19477,23 @@ window.handleAndroidBackPress = function() {
 
     const isWorkerAuthCall =
       urlStr.includes('workers.dev/api/admin/') ||
+      urlStr.includes('workers.dev/api/payment/') ||
+      urlStr.includes('workers.dev/api/user/') ||
       urlStr.includes('workers.dev/api/devices/') ||
       urlStr.includes('workers.dev/api/auth/verify-role') ||
       urlStr.includes('workers.dev/api/ai/solve');
 
     if (!isWorkerAuthCall) return _baseFetch(input, init);
 
-    const tok = await refreshFirebaseIdTokenForFcm(false);
+    const refreshFn = typeof window.refreshFirebaseIdTokenForFcm === 'function' ? window.refreshFirebaseIdTokenForFcm : refreshFirebaseIdTokenForFcm;
+    const tok = await refreshFn(false);
     const opts = Object.assign({}, init || {});
     opts.headers = Object.assign({}, opts.headers || {});
     if (tok) opts.headers['Authorization'] = 'Bearer ' + tok;
 
     let resp = await _baseFetch(input, opts);
     if (resp.status === 401) {
-      let retryTok = await refreshFirebaseIdTokenForFcm(true);
+      let retryTok = await refreshFn(true);
       if (retryTok && retryTok !== tok) {
         opts.headers['Authorization'] = 'Bearer ' + retryTok;
         resp = await _baseFetch(input, opts);
@@ -19578,11 +19581,17 @@ window.handleAndroidBackPress = function() {
     }
   };
 
-  // Native silent FirebaseAuth ID token refresh for Google Sign-In users (zero 401 errors!)
-  let nativeTokResolve = null;
+  // Native silent FirebaseAuth ID token refresh for Google Sign-In users (coalesced — zero race/deadlock!)
+  let nativeTokWaiters = [];
+  let nativeTokInFlight = false;
+  let nativeTokTimer = null;
+  function flushNativeTokWaiters(tok) {
+    nativeTokInFlight = false;
+    if (nativeTokTimer) { clearTimeout(nativeTokTimer); nativeTokTimer = null; }
+    const list = nativeTokWaiters.splice(0, nativeTokWaiters.length);
+    list.forEach(fn => { try { fn(tok || ''); } catch (_) {} });
+  }
   window.onAndroidFirebaseTokenRefreshed = function(tok) {
-    const r = nativeTokResolve;
-    nativeTokResolve = null;
     if (tok) {
       if (window.STATE && STATE.user) STATE.user.idToken = tok;
       try {
@@ -19590,7 +19599,7 @@ window.handleAndroidBackPress = function() {
         localStorage.setItem('egd_fb_id_token', tok);
       } catch (_) {}
     }
-    if (r) r(tok || '');
+    flushNativeTokWaiters(tok || '');
   };
 
   function requestNativeFirebaseToken() {
@@ -19599,11 +19608,11 @@ window.handleAndroidBackPress = function() {
         resolve('');
         return;
       }
-      nativeTokResolve = resolve;
-      setTimeout(() => {
-        if (nativeTokResolve === resolve) { nativeTokResolve = null; resolve(''); }
-      }, 4500);
-      try { window.AndroidGoogleAuthBridge.refreshFirebaseIdToken(); } catch (_) { resolve(''); }
+      nativeTokWaiters.push(resolve);
+      if (nativeTokInFlight) return;
+      nativeTokInFlight = true;
+      nativeTokTimer = setTimeout(() => flushNativeTokWaiters(''), 2800);
+      try { window.AndroidGoogleAuthBridge.refreshFirebaseIdToken(); } catch (_) { flushNativeTokWaiters(''); }
     });
   }
 
@@ -20704,7 +20713,7 @@ window.handleAndroidBackPress = function() {
 
   function injectFolderPanelIntoAdmin() {
     if (!window.isVerifiedDeveloper || !window.isVerifiedDeveloper()) return;
-    if (!window.STATE || STATE.screen !== 'ADMIN') return;
+    if (!window.STATE || STATE.screen !== 'ADMIN' || STATE.devTab === 'PREMIUM') return;
     const body = document.querySelector('#appView .mob-body');
     if (!body || document.getElementById('egdDevFolderMgrPanel')) return;
     const panel = document.createElement('div');

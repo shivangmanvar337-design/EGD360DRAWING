@@ -1217,7 +1217,7 @@ export async function handleGetUserEntitlements(user, env, corsHeaders) {
   const centralActive = Boolean(central && central.isPremium === true && (!central.expiryDate || Date.parse(central.expiryDate) > now));
   if (centralActive) {
     if (central.plan) unlockedSet.add(central.plan);
-    if (central.plan === 'PYQ_ALL' || central.plan === 'EGD_PREMIUM') {
+    if (central.plan === 'PYQ_ALL' || central.plan === 'EGD_PREMIUM' || central.premiumSource === 'ADMIN_GRANTED') {
       unlockedSet.add('PYQ_ALL');
       unlockedSet.add('INTERACTIVE_SHEET_ALL');
     }
@@ -1348,10 +1348,27 @@ export async function handleAdminReconcilePayment(req, user, env, corsHeaders, f
         status: 'SUCCESS',
         verifiedAt: nowIso
       });
+      for (const fullProd of ['PYQ_ALL', 'INTERACTIVE_SHEET_ALL']) {
+        if (order.productId !== fullProd) {
+          await store.setDoc(`users/${order.uid}/entitlements/${fullProd}`, {
+            productId: fullProd,
+            productType: fullProd === 'PYQ_ALL' ? 'pyq' : 'interactive_sheet',
+            productTitle: 'EGD Centralized Premium (UTR Approved)',
+            orderId: order.orderId,
+            purchaseId: order.purchaseId,
+            verifiedUTR: order.verifiedUTR,
+            gateway: 'direct_upi',
+            merchantVpa: order.merchantVpa || cfg.merchantVpa,
+            active: true,
+            grantedAt: nowIso,
+            grantedByAdminUid: user.uid
+          });
+        }
+      }
       await syncCentralizedPremiumEntitlement(store, {
         uid: order.uid,
         isPremium: true,
-        plan: order.productId,
+        plan: 'PYQ_ALL',
         paymentId: order.purchaseId,
         startDate: nowIso,
         updatedBy: user.uid,
@@ -1824,15 +1841,17 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
       updatedBy: user.uid,
       premiumSource: 'ADMIN_GRANTED'
     });
-    await store.setDoc(`users/${targetUid}/entitlements/PYQ_ALL`, {
-      productId: 'PYQ_ALL',
-      productType: 'pyq',
-      productTitle: 'EGD Centralized Premium',
-      active: true,
-      expiresAt: expiryIso,
-      grantedAt: nowIso,
-      grantedByAdminUid: user.uid
-    });
+    for (const fullProd of ['PYQ_ALL', 'INTERACTIVE_SHEET_ALL']) {
+      await store.setDoc(`users/${targetUid}/entitlements/${fullProd}`, {
+        productId: fullProd,
+        productType: fullProd === 'PYQ_ALL' ? 'pyq' : 'interactive_sheet',
+        productTitle: 'EGD Centralized Premium',
+        active: true,
+        expiresAt: expiryIso,
+        grantedAt: nowIso,
+        grantedByAdminUid: user.uid
+      });
+    }
   }
 
   await recordPaymentAudit(store, {

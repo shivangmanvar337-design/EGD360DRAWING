@@ -8,6 +8,8 @@
   const WORKER_BASE = 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
   const ENTITLEMENT_SET = new Set();
   let livePaymentsEnabled = false;
+  let centralizedPremiumActive = false;
+  let lastEntitlementSyncMs = 0;
   let activeModal = null;
   let countdownTimer = null;
   let activeOrder = null;
@@ -95,18 +97,18 @@
     ]);
   }
 
-  async function getIdToken() {
-    // 1. Primary EGD token refresher (4s timeout so UI never hangs)
+  async function getIdToken(forceRefresh = false) {
+    // 1. Primary EGD token refresher (3.5s timeout so Android WebView never hangs)
     try {
       if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
-        const refreshed = await withTimeout(window.refreshFirebaseIdTokenForFcm(), 4000);
+        const refreshed = await withTimeout(window.refreshFirebaseIdTokenForFcm(Boolean(forceRefresh)), 3500);
         if (refreshed) return refreshed;
       }
     } catch (_) {}
     // 2. Firebase JS SDK currentUser
     try {
       if (window.firebase && window.firebase.auth && window.firebase.auth().currentUser) {
-        const sdkTok = await withTimeout(window.firebase.auth().currentUser.getIdToken(), 3000);
+        const sdkTok = await withTimeout(window.firebase.auth().currentUser.getIdToken(Boolean(forceRefresh)), 3000);
         if (sdkTok) return sdkTok;
       }
     } catch (_) {}
@@ -127,8 +129,8 @@
     return null;
   }
 
-  async function apiCall(path, method = 'GET', bodyObj = null) {
-    const token = await getIdToken();
+  async function apiCall(path, method = 'GET', bodyObj = null, _retried = false) {
+    const token = await getIdToken(_retried);
     if (!token) throw new Error('Please sign in with your account to continue.');
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const tid = controller ? setTimeout(() => { try { controller.abort(); } catch (_) {} }, 12000) : null;
@@ -142,6 +144,10 @@
         body: bodyObj ? JSON.stringify(bodyObj) : undefined,
         signal: controller ? controller.signal : undefined
       });
+      if (res.status === 401 && !_retried) {
+        if (tid) clearTimeout(tid);
+        return apiCall(path, method, bodyObj, true);
+      }
       const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
       return { status: res.status, data };
     } catch (err) {
@@ -160,7 +166,18 @@
       if (status === 200 && data && data.ok) {
         ENTITLEMENT_SET.clear();
         (data.unlockedProductIds || []).forEach(id => ENTITLEMENT_SET.add(String(id)));
+        const centralFlag = Boolean(data.isPremium || (data.centralizedEntitlement && data.centralizedEntitlement.isPremium === true));
+        centralizedPremiumActive = centralFlag;
+        if (centralizedPremiumActive) {
+          ENTITLEMENT_SET.add('PYQ_ALL');
+          ENTITLEMENT_SET.add('INTERACTIVE_SHEET_ALL');
+        }
         livePaymentsEnabled = Boolean(data.livePaymentsEnabled);
+        lastEntitlementSyncMs = Date.now();
+        if (window.STATE && window.STATE.user) {
+          window.STATE.user.isPremium = centralizedPremiumActive;
+          window.STATE.user.premiumStatus = centralizedPremiumActive ? 'ACTIVE' : 'NOT_ACTIVE';
+        }
         return data;
       }
     } catch (_) {}
@@ -430,7 +447,18 @@
 
   async function renderAdminPanel(container, filters = {}) {
     if (!container) return;
+    let settled = false;
     container.innerHTML = '<div style="padding:12px;font-size:12.5px;">Loading Manage Premium &amp; Pending UTR Requests...</div>';
+    const watchdogId = setTimeout(() => {
+      if (settled || !container || !container.isConnected) return;
+      settled = true;
+      container.innerHTML = `
+        <div class="egdpay-status err" style="margin-bottom:8px;">Manage Premium took too long to respond on this device. Please check internet connection or re-login and tap Retry.</div>
+        <button type="button" id="egdpay-adm-retry-btn" class="egdpay-btn egdpay-btn-primary" style="width:100%;padding:9px;font-size:12.5px;">🔄 Retry Loading Manage Premium</button>
+      `;
+      const retryBtn = container.querySelector('#egdpay-adm-retry-btn');
+      if (retryBtn) retryBtn.onclick = () => renderAdminPanel(container, filters);
+    }, 16000);
     try {
       const qs = new URLSearchParams();
       if (filters.q) qs.set('q', filters.q);
@@ -438,8 +466,15 @@
       if (filters.status && filters.status !== 'ALL') qs.set('status', filters.status);
       const endpoint = '/api/admin/premium/dashboard' + (qs.toString() ? '?' + qs.toString() : '');
       const { status, data } = await apiCall(endpoint, 'GET');
+      settled = true;
+      clearTimeout(watchdogId);
       if (status !== 200 || !data || !data.ok) {
-        container.innerHTML = `<div class="egdpay-status err">${esc((data && data.error) || 'Developer authorization required to access Manage Premium.')}</div>`;
+        container.innerHTML = `
+          <div class="egdpay-status err" style="margin-bottom:8px;">${esc((data && data.error) || 'Developer authorization required to access Manage Premium.')}</div>
+          <button type="button" id="egdpay-adm-retry-btn" class="egdpay-btn egdpay-btn-primary" style="width:100%;padding:9px;font-size:12.5px;">🔄 Retry Loading Manage Premium</button>
+        `;
+        const retryBtn = container.querySelector('#egdpay-adm-retry-btn');
+        if (retryBtn) retryBtn.onclick = () => renderAdminPanel(container, filters);
         return;
       }
       const sm = data.summary || {};
@@ -642,8 +677,13 @@
           const oid = btn.getAttribute('data-upi-approve');
           if (!window.confirm('Approve this UTR payment and ACTIVATE Premium for the user?')) return;
           btn.disabled = true;
-          const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'approve', reason: 'Verified Rs 10 received on 8160917302@upi' });
-          window.alert((res.data && (res.data.message || res.data.error)) || 'Approved.');
+          btn.textContent = 'Approving...';
+          try {
+            const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'approve', reason: 'Verified Rs 10 received on 8160917302@upi' });
+            window.alert((res.data && (res.data.message || res.data.error)) || 'Approved & Premium Activated.');
+          } catch (e) {
+            window.alert(e.message || 'Network error approving payment.');
+          }
           renderAdminPanel(container, filters);
         };
       });
@@ -652,12 +692,19 @@
           const oid = btn.getAttribute('data-upi-reject');
           if (!window.confirm('Reject this UTR payment? User Premium will remain NOT ACTIVE.')) return;
           btn.disabled = true;
-          const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'reject', reason: 'UTR not found in bank statement' });
-          window.alert((res.data && (res.data.message || res.data.error)) || 'Rejected.');
+          btn.textContent = 'Rejecting...';
+          try {
+            const res = await apiCall('/api/admin/payments/reconcile', 'POST', { orderId: oid, action: 'reject', reason: 'UTR not found in bank statement' });
+            window.alert((res.data && (res.data.message || res.data.error)) || 'Rejected.');
+          } catch (e) {
+            window.alert(e.message || 'Network error rejecting payment.');
+          }
           renderAdminPanel(container, filters);
         };
       });
     } catch (err) {
+      settled = true;
+      clearTimeout(watchdogId);
       container.innerHTML = `
         <div class="egdpay-status err" style="margin-bottom:8px;">${esc(err.message || 'Failed to load Manage Premium.')}</div>
         <button type="button" id="egdpay-adm-retry-btn" class="egdpay-btn egdpay-btn-primary" style="width:100%;padding:9px;font-size:12.5px;">🔄 Retry Loading Manage Premium</button>
@@ -693,10 +740,11 @@
     return String((window.STATE && window.STATE.user && window.STATE.user.uid) || '').trim();
   }
 
-  async function ensureEntitlementsSynced() {
+  async function ensureEntitlementsSynced(force = false) {
     const uid = currentUserUid();
     if (!uid) return ENTITLEMENT_SET;
-    if (lastSyncedUid !== uid) {
+    const staleForFreeUser = !centralizedPremiumActive && (Date.now() - lastEntitlementSyncMs > 2000);
+    if (force || lastSyncedUid !== uid || staleForFreeUser) {
       await syncEntitlements();
       lastSyncedUid = uid;
     }
@@ -732,6 +780,7 @@
 
   function hasPyqPremiumAccess(chId, questionId) {
     if (isDeveloperBypass()) return true;
+    if (centralizedPremiumActive) return true;
     if (isItemUnlocked('PYQ_ALL')) return true;
     if (chId != null && isItemUnlocked('PYQ_CH' + String(chId))) return true;
     if (questionId && isItemUnlocked('PYQ_' + String(questionId))) return true;
@@ -740,12 +789,14 @@
 
   function hasInteractiveSheetPremiumAccess(questionId, chId, category) {
     if (isDeveloperBypass()) return true;
+    if (centralizedPremiumActive) return true;
     if (isPyqCategory(category)) {
       return hasPyqPremiumAccess(chId, questionId);
     }
     const qid = String(questionId || '');
     return (
       isItemUnlocked('INTERACTIVE_SHEET_ALL') ||
+      isItemUnlocked('PYQ_ALL') ||
       isItemUnlocked('INTERACTIVE_SHEET_' + qid) ||
       isItemUnlocked('DRAWING_SHEET_' + qid) ||
       isItemUnlocked('ASSIGNMENT_' + qid) ||
@@ -881,8 +932,9 @@
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && window.__egdAwaitingUpiReturn) {
-      onReturnFromUpiApp();
+    if (document.visibilityState === 'visible') {
+      if (window.__egdAwaitingUpiReturn) onReturnFromUpiApp();
+      if (window.STATE && window.STATE.user && window.STATE.user.uid) syncEntitlements();
     }
   });
 

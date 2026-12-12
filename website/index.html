@@ -20618,20 +20618,23 @@ window.handleAndroidBackPress = function() {
 
     const isWorkerAuthCall =
       urlStr.includes('workers.dev/api/admin/') ||
+      urlStr.includes('workers.dev/api/payment/') ||
+      urlStr.includes('workers.dev/api/user/') ||
       urlStr.includes('workers.dev/api/devices/') ||
       urlStr.includes('workers.dev/api/auth/verify-role') ||
       urlStr.includes('workers.dev/api/ai/solve');
 
     if (!isWorkerAuthCall) return _baseFetch(input, init);
 
-    const tok = await refreshFirebaseIdTokenForFcm(false);
+    const refreshFn = typeof window.refreshFirebaseIdTokenForFcm === 'function' ? window.refreshFirebaseIdTokenForFcm : refreshFirebaseIdTokenForFcm;
+    const tok = await refreshFn(false);
     const opts = Object.assign({}, init || {});
     opts.headers = Object.assign({}, opts.headers || {});
     if (tok) opts.headers['Authorization'] = 'Bearer ' + tok;
 
     let resp = await _baseFetch(input, opts);
     if (resp.status === 401) {
-      let retryTok = await refreshFirebaseIdTokenForFcm(true);
+      let retryTok = await refreshFn(true);
       if (retryTok && retryTok !== tok) {
         opts.headers['Authorization'] = 'Bearer ' + retryTok;
         resp = await _baseFetch(input, opts);
@@ -21680,7 +21683,7 @@ window.handleAndroidBackPress = function() {
 
   function injectFolderPanelIntoAdmin() {
     if (!window.isVerifiedDeveloper || !window.isVerifiedDeveloper()) return;
-    if (!window.STATE || STATE.screen !== 'ADMIN') return;
+    if (!window.STATE || STATE.screen !== 'ADMIN' || STATE.devTab === 'PREMIUM') return;
     const body = document.querySelector('#appView .mob-body');
     if (!body || document.getElementById('egdDevFolderMgrPanel')) return;
     const panel = document.createElement('div');
