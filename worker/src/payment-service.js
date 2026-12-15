@@ -229,7 +229,7 @@ export function createMemoryPaymentStore() {
   };
 }
 
-function getPaymentStore(env) {
+export function getPaymentStore(env) {
   if (env && env.__paymentStore) return env.__paymentStore;
   return {
     async getDoc(docPath) {
@@ -1069,7 +1069,7 @@ export async function handlePaymentWebhook(req, env, corsHeaders) {
   }
 
   const store = getPaymentStore(env);
-  const now = Date.now();
+  const now = (env && typeof env.__now === 'function') ? env.__now() : Date.now();
   const dedupeKey = eventId || await sha256Hex(rawBody);
   const firstTime = await store.createDocIfAbsent(`payment_webhook_events/${dedupeKey}`, {
     eventId: dedupeKey,
@@ -1209,7 +1209,7 @@ export async function handleGetPaymentStatus(orderId, user, env, corsHeaders) {
 export async function handleGetUserEntitlements(user, env, corsHeaders) {
   const store = getPaymentStore(env);
   const cfg = getGatewayConfig(env);
-  const now = Date.now();
+  const now = (env && typeof env.__now === 'function') ? env.__now() : Date.now();
   const liveItems = await store.listCollection(`users/${user.uid}/entitlements`);
   const activeItems = liveItems.filter(i => i && i.active === true && (!i.expiresAt || Date.parse(i.expiresAt) > now));
   const unlockedSet = new Set(activeItems.map(i => i.productId));
@@ -1451,7 +1451,7 @@ export async function verifyPremiumContentAccess(user, env, { folderId = '', cha
   }
 
   const store = getPaymentStore(env);
-  const now = Date.now();
+  const now = (env && typeof env.__now === 'function') ? env.__now() : Date.now();
   const central = await store.getDoc(`premium_entitlements/${user.uid}`);
   const centralActive = Boolean(central && central.isPremium === true && (!central.expiryDate || Date.parse(central.expiryDate) > now));
   if (centralActive) {
@@ -1566,7 +1566,7 @@ export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
   }
   const store = getPaymentStore(env);
   const cfg = getGatewayConfig(env);
-  const now = Date.now();
+  const now = (env && typeof env.__now === 'function') ? env.__now() : Date.now();
   const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
   const statusFilter = String(url.searchParams.get('status') || '').trim().toUpperCase();
   const premiumFilter = String(url.searchParams.get('premium') || 'ALL').trim().toUpperCase();
@@ -1574,14 +1574,19 @@ export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
   const dateFrom = url.searchParams.get('dateFrom') ? Date.parse(url.searchParams.get('dateFrom')) : null;
   const dateTo = url.searchParams.get('dateTo') ? Date.parse(url.searchParams.get('dateTo')) : null;
 
-  const [rtdbUsersList, usersList, studentsList, entitlementsList, ordersList, auditLogs] = await Promise.all([
+  const [rtdbUsersList, usersList, studentsList, entitlementsList, ordersList, auditLogs, authSecDocs] = await Promise.all([
     fetchRtdbUsers(env),
     store.listCollection('users').catch(() => []),
     store.listCollection('students').catch(() => []),
     store.listCollection('premium_entitlements').catch(() => []),
     store.listCollection('payment_orders').catch(() => []),
-    store.listCollection('payment_audit_logs').catch(() => [])
+    store.listCollection('payment_audit_logs').catch(() => []),
+    store.listCollection('auth_security').catch(() => [])
   ]);
+  const authSecByUid = new Map();
+  for (const sec of (authSecDocs || [])) {
+    if (sec && sec.uid) authSecByUid.set(sec.uid, sec);
+  }
 
   const entByUid = new Map();
   for (const e of entitlementsList) {
@@ -1657,7 +1662,37 @@ export async function handleAdminPremiumDashboard(url, user, env, corsHeaders) {
       expiryDate: ent?.expiryDate || u.premiumExpiryDate || u.premiumExpiry || null,
       lastPaymentStatus: lastCanon,
       lastSubmittedUTR: lastOrd?.submittedUTR || '',
-      lastVerifiedPaymentId: ent?.paymentId || u.lastVerifiedPaymentId || ''
+      lastVerifiedPaymentId: ent?.paymentId || u.lastVerifiedPaymentId || '',
+      emailVerified: Boolean(u.emailVerified),
+      lastLoginAt: u.lastLoginAt || u.updatedAt || u.createdAt || null,
+      lastLoginPlatform: u.lastLoginPlatform || u.registrationPlatform || u.lastPlatform || 'website',
+      failedAttempts: (() => {
+        const sec = authSecByUid.get(uid);
+        if (!sec) return 0;
+        const expMs = Number(sec.lockedUntilMs || (sec.lockedUntil ? Date.parse(sec.lockedUntil) : 0) || 0);
+        if (sec.isLocked && expMs > 0 && expMs <= now) return 0;
+        return Number(sec.failedAttempts || 0);
+      })(),
+      isLocked: (() => {
+        const sec = authSecByUid.get(uid);
+        if (!sec || !sec.isLocked) return false;
+        const expMs = Number(sec.lockedUntilMs || (sec.lockedUntil ? Date.parse(sec.lockedUntil) : 0) || 0);
+        return expMs > now;
+      })(),
+      lockedUntil: (() => {
+        const sec = authSecByUid.get(uid);
+        if (!sec || !sec.isLocked) return null;
+        const expMs = Number(sec.lockedUntilMs || (sec.lockedUntil ? Date.parse(sec.lockedUntil) : 0) || 0);
+        return expMs > now ? new Date(expMs).toISOString() : null;
+      })(),
+      accountStatus: (() => {
+        const sec = authSecByUid.get(uid);
+        if (sec && sec.isLocked) {
+          const expMs = Number(sec.lockedUntilMs || (sec.lockedUntil ? Date.parse(sec.lockedUntil) : 0) || 0);
+          if (expMs > now) return 'BLOCKED';
+        }
+        return 'ACTIVE';
+      })()
     });
   }
   mergedUsers.sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
@@ -1786,7 +1821,7 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
   }
 
   const store = getPaymentStore(env);
-  const now = Date.now();
+  const now = (env && typeof env.__now === 'function') ? env.__now() : Date.now();
   const nowIso = new Date(now).toISOString();
   const existing = await store.getDoc(`premium_entitlements/${targetUid}`);
   if (targetUserName || targetUserEmail) {

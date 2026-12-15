@@ -545,6 +545,7 @@
         if (activePrem === 'INACTIVE' && u.isPremium) return false;
         if (activePrem === 'PENDING' && !(u.lastPaymentStatus === 'UNDER_REVIEW' || u.lastPaymentStatus === 'PENDING')) return false;
         if (activePrem === 'REJECTED' && u.lastPaymentStatus !== 'FAILED') return false;
+        if (activePrem === 'BLOCKED' && !(u.isLocked || u.accountStatus === 'BLOCKED')) return false;
         return true;
       });
 
@@ -555,16 +556,32 @@
       const userCards = allUsersList.map(u => {
         const displayName = u.fullName || u.displayName || u.email || u.uid;
         const isAct = Boolean(u.isPremium);
+        const isBlocked = Boolean(u.isLocked || u.accountStatus === 'BLOCKED');
+        const isEmailVer = Boolean(u.emailVerified);
+        const failedCnt = Number(u.failedAttempts || 0);
+        const lockedUntilStr = u.lockedUntil ? String(u.lockedUntil).slice(0, 19).replace('T', ' ') + ' UTC' : '';
+        const lastLoginStr = u.lastLoginAt ? String(u.lastLoginAt).slice(0, 16).replace('T', ' ') : '—';
+        const lastPlatStr = String(u.lastLoginPlatform || u.registrationPlatform || 'website').toUpperCase();
         return `
-        <div style="border:1.5px solid ${isAct ? '#10B981' : '#CBD5E1'};border-radius:12px;padding:10px 12px;margin-bottom:9px;background:${isAct ? '#F0FDF4' : '#F8FAFC'};font-size:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div style="border:1.5px solid ${isBlocked ? '#EF4444' : (isAct ? '#10B981' : '#CBD5E1')};border-radius:12px;padding:10px 12px;margin-bottom:9px;background:${isBlocked ? '#FEF2F2' : (isAct ? '#F0FDF4' : '#F8FAFC')};font-size:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
             <div style="font-weight:900;font-size:13.5px;color:#0F172A;">👤 ${esc(displayName)}</div>
-            <span style="display:inline-block;padding:3px 9px;border-radius:99px;font-size:10.5px;font-weight:800;${isAct ? 'background:#16A34A;color:#FFFFFF;' : 'background:#E2E8F0;color:#475569;'}">${isAct ? '🟢 PREMIUM ACTIVE' : '⚪ NOT ACTIVE'}</span>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+              <span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:10px;font-weight:800;${isBlocked ? 'background:#DC2626;color:#FFFFFF;' : 'background:#DBEAFE;color:#1E40AF;'}">${isBlocked ? '🔒 BLOCKED' : '✓ ACTIVE'}</span>
+              <span style="display:inline-block;padding:3px 9px;border-radius:99px;font-size:10.5px;font-weight:800;${isAct ? 'background:#16A34A;color:#FFFFFF;' : 'background:#E2E8F0;color:#475569;'}">${isAct ? '🟢 PREMIUM ACTIVE' : '⚪ NOT ACTIVE'}</span>
+            </div>
           </div>
-          <div style="color:#334155;margin-top:3px;">✉️ ${esc(u.email || '—')}</div>
+          <div style="color:#334155;margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span>✉️ ${esc(u.email || '—')}</span>
+            <span style="font-size:10px;padding:1px 6px;border-radius:99px;font-weight:700;${isEmailVer ? 'background:#DCFCE7;color:#166534;' : 'background:#FEF3C7;color:#92400E;'}">${isEmailVer ? '✓ Verified' : 'Not Verified'}</span>
+          </div>
           <div style="font-family:monospace;font-size:10.5px;color:#1E40AF;margin-top:2px;word-break:break-all;">🔑 UID: ${esc(u.uid)}</div>
           <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;color:#475569;font-size:11px;margin-top:4px;">
-            <span>📱 ${esc(String(u.registrationPlatform || 'website').toUpperCase())} • Joined: ${esc(u.createdAt ? String(u.createdAt).slice(0, 10) : '—')}</span>
+            <span>📱 Reg: ${esc(String(u.registrationPlatform || 'website').toUpperCase())} • Joined: ${esc(u.createdAt ? String(u.createdAt).slice(0, 10) : '—')}</span>
+            <span>🕒 Last Login: <b>${esc(lastLoginStr)}</b> (${esc(lastPlatStr)})</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;color:#475569;font-size:11px;margin-top:3px;">
+            <span>🛡️ Failed Attempts: <b style="color:${failedCnt > 0 ? '#DC2626' : '#0F172A'};">${failedCnt}/4</b>${isBlocked && lockedUntilStr ? ` • Unlocks: <b style="color:#DC2626;">${esc(lockedUntilStr)}</b>` : ''}</span>
             <span>${u.premiumSource ? `Source: <b>${esc(u.premiumSource)}</b>` : ''}${u.expiryDate ? ` • Exp: ${esc(String(u.expiryDate).slice(0, 10))}` : ''}</span>
           </div>
           ${u.lastSubmittedUTR ? `<div style="font-size:11px;color:#92400E;margin-top:3px;">UTR: <code>${esc(u.lastSubmittedUTR)}</code> • Payment: <b>${esc(u.lastPaymentStatus || 'NONE')}</b></div>` : ''}
@@ -602,6 +619,7 @@
           ${pillBtn('INACTIVE', 'Not Active')}
           ${pillBtn('PENDING', 'Pending UTR')}
           ${pillBtn('REJECTED', 'Rejected')}
+          ${pillBtn('BLOCKED', '🔒 Blocked')}
         </div>
         <div>${userCards || '<div style="padding:12px;text-align:center;color:#64748B;font-size:12px;">No registered users matched.</div>'}</div>
       `;

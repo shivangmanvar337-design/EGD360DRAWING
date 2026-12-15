@@ -887,6 +887,31 @@ export async function handleSecureAuthRoute(req, env, url, baseHdrs) {
       if (tx.otpAttempts >= MAX_OTP_ATTEMPTS) tx.otpLocked = true;
       await kvPut(env, `tx:${tx.txId}`, tx, 900);
       await recordAudit(env, { action: 'verify_otp', uid: tx.uid, email: tx.email, ip, success: false, reason: `wrong_otp_attempt_${tx.otpAttempts}` });
+      // Share failed OTP attempts with the centralized 4-attempt / 15-min account lock when configured
+      if (env && (env.PAYMENT_STORE || env.FIREBASE_PRIVATE_KEY)) {
+        try {
+          const { recordFailedAuthAttempt, BLOCK_PRIMARY_MESSAGE, BLOCK_SECONDARY_MESSAGE } = await import('./unified-auth-security.js');
+          const shared = await recordFailedAuthAttempt(env, { uid: tx.uid, email: tx.email, source: 'otp' });
+          if (shared && shared.isLocked) {
+            tx.otpLocked = true;
+            await kvPut(env, `tx:${tx.txId}`, tx, 900);
+            return jsonResp({
+              ok: false,
+              code: 'ACCOUNT_LOCKED',
+              locked: true,
+              isLocked: true,
+              failedAttempts: shared.failedAttempts,
+              remainingSec: shared.remainingSec,
+              lockedUntil: shared.lockedUntil,
+              lockedUntilMs: shared.lockedUntilMs,
+              serverNowMs: shared.serverNowMs,
+              blockMessage: BLOCK_PRIMARY_MESSAGE,
+              blockSubMessage: BLOCK_SECONDARY_MESSAGE,
+              error: `${BLOCK_PRIMARY_MESSAGE} ${BLOCK_SECONDARY_MESSAGE}`
+            }, 423, baseHdrs);
+          }
+        } catch (_) {}
+      }
       return jsonResp({
         ok: false,
         locked: tx.otpLocked,

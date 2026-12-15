@@ -67,8 +67,8 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid) && !request.resource.data.keys().hasAny(['role','admin','subscriptionStatus','premiumStatus','premiumPlan','premiumStartDate','premiumExpiryDate','lastVerifiedPaymentId','isPremium']);
-      allow update: if (isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','admin','subscriptionStatus','premiumStatus','premiumPlan','premiumStartDate','premiumExpiryDate','lastVerifiedPaymentId','isPremium'])) || isAdmin();
+      allow create: if isOwner(uid) && !request.resource.data.keys().hasAny(['role','admin','subscriptionStatus','premiumStatus','premiumPlan','premiumStartDate','premiumExpiryDate','lastVerifiedPaymentId','isPremium','emailVerified','accountStatus','isLocked','failedAttempts','lockedUntil']);
+      allow update: if (isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','admin','subscriptionStatus','premiumStatus','premiumPlan','premiumStartDate','premiumExpiryDate','lastVerifiedPaymentId','isPremium','emailVerified','accountStatus','isLocked','failedAttempts','lockedUntil'])) || isAdmin();
       allow delete: if isAdmin();
 
       match /progress/{activityId} {
@@ -81,6 +81,11 @@ service cloud.firestore {
       }
       match /devices/{deviceId} {
         allow read, write: if isOwner(uid) || isAdmin();
+      }
+      // Server-controlled trusted devices registry for new-device security alerts (clients cannot modify)
+      match /trustedDevices/{deviceId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
       }
       match /files/{fileId} {
         allow read, create, update, delete: if isOwner(uid) || isAdmin();
@@ -157,6 +162,15 @@ service cloud.firestore {
     match /payments/{paymentId} {
       allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow write: if false;
+    }
+    // Server-controlled centralized account lockout records (4 wrong attempts -> 15 min block)
+    // Clients can NEVER modify or clear their own lock status; only authorized admins may read auth_security/{uid}.
+    match /auth_security/{uid} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /auth_security_email/{emailHash} {
+      allow read, write: if false;
     }
   }
 }

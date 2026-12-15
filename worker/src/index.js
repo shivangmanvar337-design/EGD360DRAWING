@@ -21,9 +21,16 @@ import { dispatchNotifications } from './notification-service.js';
 import { validateDevicePayload, validateNotificationPayload } from './validation.js';
 import { checkRateLimit, isDuplicateBroadcast } from './rate-limit.js';
 import { handleSecureAuthRoute } from './secure-auth.js';
+import { handleUnifiedAuthRoute, checkAndNormalizeAccountLock, trackTrustedDeviceAndAlert, BLOCK_PRIMARY_MESSAGE, BLOCK_SECONDARY_MESSAGE } from './unified-auth-security.js';
 import { getUpdateManifest, publishUpdateManifest, evaluateClientUpdate } from './auto-update.js';
 import { handleAiSolve, handleAiSolveStream } from './ai-service.js';
 import { listFolders, upsertFolder, renameFolder, copyFolder, setFolderPublishState, setFolderLockState, getFolderPreview, getStudentFolderContents, deleteFolderCascade } from './folder-service.js';
+
+const UNIFIED_AUTH_PATHS = new Set([
+  '/api/auth/unified-signup',
+  '/api/auth/unified-login',
+  '/api/auth/lock-status'
+]);
 
 const SECURE_AUTH_PATHS = new Set([
   '/api/auth/login',
@@ -179,6 +186,11 @@ export default {
       return new Response(JSON.stringify({ ok: true, ...manifest }), { status: 200, headers: hdrs });
     }
 
+    // Unified Website + Android Auth APIs (Optional Email Verification + 4-Attempt 15-Min Lockout + New Device Alert)
+    if (UNIFIED_AUTH_PATHS.has(url.pathname)) {
+      return handleUnifiedAuthRoute(req, env, url, hdrs);
+    }
+
     // Secure 3-Step Authentication APIs (Credentials + reCAPTCHA + Registered Email OTP)
     if (SECURE_AUTH_PATHS.has(url.pathname)) {
       return handleSecureAuthRoute(req, env, url, hdrs);
@@ -205,6 +217,35 @@ export default {
     try {
       const user = await requireAuthenticatedUser(req, env);
       if (!checkRateLimit(user.uid).allowed) return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), { status: 429, headers: hdrs });
+      // Enforce centralized 15-minute account lock across ALL protected EGD endpoints (prevents direct client SDK bypass)
+      if (!url.pathname.startsWith('/api/admin/')) {
+        const acctLock = await checkAndNormalizeAccountLock(env, { uid: user.uid, email: user.email || '' }).catch(() => ({ isLocked: false }));
+        if (acctLock && acctLock.isLocked) {
+          return new Response(JSON.stringify({
+            ok: false,
+            code: 'ACCOUNT_LOCKED',
+            isLocked: true,
+            remainingSec: acctLock.remainingSec,
+            lockedUntil: acctLock.lockedUntil,
+            lockedUntilMs: acctLock.lockedUntilMs,
+            serverNowMs: acctLock.serverNowMs,
+            blockMessage: BLOCK_PRIMARY_MESSAGE,
+            blockSubMessage: BLOCK_SECONDARY_MESSAGE,
+            error: `${BLOCK_PRIMARY_MESSAGE} ${BLOCK_SECONDARY_MESSAGE}`
+          }), { status: 423, headers: hdrs });
+        }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/auth/device-login') {
+        const devBody = await req.json().catch(() => ({}));
+        const deviceInfo = await trackTrustedDeviceAndAlert(env, {
+          uid: user.uid,
+          email: user.email || devBody.email || '',
+          deviceId: devBody.deviceId || '',
+          platform: devBody.platform || 'website',
+          deviceLabel: devBody.deviceLabel || ''
+        });
+        return new Response(JSON.stringify({ ok: true, uid: user.uid, device: deviceInfo }), { status: 200, headers: hdrs });
+      }
       // Authenticated UPI QR Payment & UTR Verification routes
       if (req.method === 'POST' && url.pathname === '/api/payment/create-order') {
         return handleCreateOrder(req, user, env, hdrs);
