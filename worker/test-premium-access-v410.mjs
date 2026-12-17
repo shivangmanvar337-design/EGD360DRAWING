@@ -159,7 +159,7 @@ await test(6, 'Test D: Expired entitlement is rejected (403) and Developer UID r
 // TEST E — VERSION 4.2.0 (414) CONSISTENCY ACROSS ALL FILES
 await test(7, 'Test E: Version 4.2.0 (versionCode 414) is consistent across Android, Website, version.json & Worker', () => {
   const gradle = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'build.gradle'), 'utf8');
-  assert.match(gradle, /versionName\s+"4\.1\.0"/);
+  assert.match(gradle, /versionName\s+"4\.2\.0"/);
   assert.match(gradle, /versionCode\s+414/);
   const vj = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'website', 'version.json'), 'utf8'));
   assert.equal(vj.versionName, '4.2.0');
