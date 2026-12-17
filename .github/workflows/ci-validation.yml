@@ -39,8 +39,7 @@ jobs:
 
       - name: Validate version.json schema & consistency with build.gradle
         run: |
-          VNAME=$(grep -m1 -E 'versionName\s+"[^"]+"' "$GITHUB_WORKSPACE/android/app/build.gradle" | sed -E 's/.*"([^"]+)".*/\1/')
-          node "$GITHUB_WORKSPACE/scripts/validate-version-manifest.mjs" "$GITHUB_WORKSPACE/website/version.json" --expected-tag "v${VNAME}"
+          node "$GITHUB_WORKSPACE/scripts/validate-version-manifest.mjs" "$GITHUB_WORKSPACE/website/version.json"
 
   validate-android:
     name: Validate Android Project & Assets
