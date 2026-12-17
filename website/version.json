@@ -24,7 +24,7 @@
   },
   "website": {
     "latestVersion": "4.1.0",
-    "buildTimestamp": "2026-12-11T02:35:00Z",
+    "buildTimestamp": "2026-12-17T05:03:56Z",
     "forceReload": false,
     "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
   },
@@ -32,5 +32,5 @@
   "versionCode": 413,
   "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
   "buildTimestamp": "2026-12-10T22:55:00+05:30",
-  "updatedAt": "2026-12-11T02:35:00Z"
+  "updatedAt": "2026-12-17T05:03:56Z"
 }
