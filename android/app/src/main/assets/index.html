@@ -22195,6 +22195,10 @@ window.handleAndroidBackPress = function() {
       const chapterTitle = chapter ? chapter.title : `Chapter ${chapterId}`;
       window.STATE.customFolderId = id;
       window.STATE.customFolderChapterId = chapterId;
+      window.STATE.customFolderName = String(folder.name || '');
+      window.STATE.customFolderCategory = String(folder.category || folder.contentCategory || window.STATE.selectedCategory || 'Sheet Questions');
+      window.STATE.selectedChapterId = chapterId;
+      window.STATE.selectedCategory = window.STATE.customFolderCategory;
       window.STATE.screen = 'CUSTOM_FOLDER';
       if (typeof window.setBreadcrumbs === 'function') window.setBreadcrumbs([
         { label: '🏠 Home', action: 'navigateHome()' },
@@ -22205,7 +22209,7 @@ window.handleAndroidBackPress = function() {
       const appView = document.getElementById('appView');
       appView.innerHTML = `
         <div class="mob-frame">
-          <div class="mob-appbar"><button class="mob-appbar-btn" type="button" onclick="openChapterDetail(${Number(chapterId) || 1})">←</button><div style="font-size:17px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe(folder.name)}</div><button class="mob-appbar-btn" type="button" onclick="navigateHome()">🏠</button></div>
+          <div class="mob-appbar"><button class="mob-appbar-btn" type="button" onclick="openChapterDetail(${Number(chapterId) || 1})" aria-label="Back to chapter">←</button><div style="font-size:17px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe(folder.name)}</div></div>
           <div class="mob-body" style="padding:14px;background:#F5F9FF;">
             <div style="background:linear-gradient(120deg,#0645B7,#168CE5);color:#FFFFFF;border-radius:18px;padding:16px;margin-bottom:14px;"><div style="font-size:18px;font-weight:900;">📁 ${safe(folder.name)}</div><div style="font-size:12px;margin-top:4px;opacity:.9;">${safe(chapterTitle)} • Published study folder</div></div>
             ${subfolders.length ? `<div style="font-weight:900;color:#0F296B;margin:10px 2px;">SUBFOLDERS</div><div id="egdV421Subfolders" style="display:grid;gap:9px;margin-bottom:14px;"></div>` : ''}
@@ -22453,7 +22457,7 @@ window.handleAndroidBackPress = function() {
   }
 
   // ------------------------- Canonical header -------------------------
-  const ALLOWED = new Set(['ALL_CHAPTERS', 'CHAPTER_DETAIL', 'QUESTION_LIST', 'CHAPTER_THEORY']);
+  const ALLOWED = new Set(['ALL_CHAPTERS', 'CHAPTER_DETAIL', 'QUESTION_LIST', 'CHAPTER_THEORY', 'CUSTOM_FOLDER']);
   let headerWorkQueued = false;
   function removeFloatingPlus() {
     document.querySelectorAll('#devPlusFab, #developerPlusFab, .dev-only-fab, .dev-plus-fab, [data-egd-v421-plus="1"], [data-egd-legacy-plus="1"]')
@@ -22511,29 +22515,39 @@ window.handleAndroidBackPress = function() {
       plus.className = header.classList.contains('photo-top-bar') ? 'photo-top-icon-btn' : 'mob-appbar-btn';
     }
     plus.type = 'button';
-    plus.title = (screen === 'ALL_CHAPTERS' || screen === 'CHAPTER_DETAIL') ? 'Add Folder' : 'Add Content';
+    plus.title = (screen === 'ALL_CHAPTERS' || screen === 'CHAPTER_DETAIL') ? 'Add Folder' : (screen === 'CUSTOM_FOLDER' ? 'Add Content to this Folder' : 'Add Content');
     plus.setAttribute('aria-label', plus.title);
     plus.textContent = '+';
     plus.style.cssText = 'width:44px;height:44px;min-width:44px;flex:0 0 44px;border:1.5px solid rgba(255,255,255,.38);border-radius:13px;background:linear-gradient(135deg,#0B65D8,#0645B7);color:#FFFFFF;font-size:29px;line-height:1;font-weight:900;box-shadow:0 4px 12px rgba(0,40,120,.22);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:auto;';
-    plus.onclick = () => {
+    plus.onclick = async () => {
       if (!isDev()) { plus.remove(); toast('Access denied. Verified Developer only.'); return; }
-      const activeScreen = String((window.STATE && STATE.screen) || '');
-      const chapterId = String((window.STATE && STATE.selectedChapterId) || '');
+      const currentState = window.STATE || {};
+      const activeScreen = String(currentState.screen || '');
+      const chapterId = String(currentState.selectedChapterId || currentState.customFolderChapterId || '');
       if (activeScreen === 'ALL_CHAPTERS' || activeScreen === 'CHAPTER_DETAIL') {
         if (typeof window.openEgdV421CreateFolderDialog === 'function') window.openEgdV421CreateFolderDialog(activeScreen === 'CHAPTER_DETAIL' ? chapterId : '');
         else toast('Folder form is not available. Reload the app.');
         return;
       }
-      const category = activeScreen === 'CHAPTER_THEORY' ? 'Theory' : String((window.STATE && STATE.selectedCategory) || 'Sheet Questions');
+      const category = activeScreen === 'CHAPTER_THEORY' ? 'Theory' : String(currentState.customFolderCategory || currentState.selectedCategory || 'Sheet Questions');
+      const destinationFolderId = activeScreen === 'CUSTOM_FOLDER' ? String(currentState.customFolderId || '') : '';
       if (typeof window.openAdminPanel === 'function') {
         window.openAdminPanel(Number(chapterId || 1), category, 'CONTENT');
-        setTimeout(() => {
+        setTimeout(async () => {
           const ch = document.getElementById('adminCh');
           const cat = document.getElementById('adminFolder');
           if (ch && chapterId) ch.value = chapterId;
           if (cat) cat.value = category;
-          if (typeof window.refreshEgdV421CustomFolderSelector === 'function') window.refreshEgdV421CustomFolderSelector(chapterId || '1').catch(() => {});
-        }, 100);
+          if (typeof window.refreshEgdV421CustomFolderSelector === 'function') {
+            try { await window.refreshEgdV421CustomFolderSelector(chapterId || '1'); } catch (_) {}
+          }
+          const destination = document.getElementById('adminCustomFolderId');
+          if (destination && destinationFolderId) {
+            destination.value = destinationFolderId;
+            destination.dispatchEvent(new Event('change', { bubbles: true }));
+            if (destination.value !== destinationFolderId) toast('Selected folder could not be preselected. Choose it in the destination field.');
+          }
+        }, 120);
       }
     };
     if (!plus.isConnected || !header.contains(plus)) header.appendChild(plus);
