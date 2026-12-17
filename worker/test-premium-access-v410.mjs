@@ -169,8 +169,8 @@ await test(7, 'Test E: Version 4.2.0 (versionCode 414) is consistent across Andr
   assert.equal(vj.website.latestVersion, '4.2.0');
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'worker', 'package.json'), 'utf8'));
   assert.equal(pkg.version, '4.2.0');
-  const webPay = fs.readFileSync(path.join(REPO_ROOT, 'website', 'egd_upi_payment_v414.js'), 'utf8');
-  const andPay = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'src', 'main', 'assets', 'egd_upi_payment_v414.js'), 'utf8');
+  const webPay = fs.readFileSync(path.join(REPO_ROOT, 'website', 'egd_upi_payment_v413.js'), 'utf8');
+  const andPay = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'src', 'main', 'assets', 'egd_upi_payment_v413.js'), 'utf8');
   assert.equal(webPay, andPay, 'Website and Android APK payment gate JS must be byte-identical');
   assert.ok(webPay.includes("version: '4.2.0'"));
 });
