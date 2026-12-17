@@ -1,14 +1,14 @@
 {
   "appName": "EGD Drafting Studio",
-  "packageId": "com.egd360.app",
+  "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
   "latestVersionName": "4.1.0",
   "latestVersionCode": 413,
   "minimumSupportedVersionCode": 396,
   "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook.",
+  "updateMessage": "EGD Drafting Studio v4.1.0 (413) — Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
+    "EGD Drafting Studio v4.1.0 (413) — Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
   ],
   "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
   "sha256": "",
@@ -20,13 +20,13 @@
     "forceUpdate": false,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
+    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) — Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
   },
   "website": {
-    "latestVersion": "4.1.0",
-    "buildTimestamp": "2026-12-11T02:35:00Z",
+    "latestVersion": "4.2.2",
+    "buildTimestamp": "2026-12-17T17:11:00+05:30",
     "forceReload": false,
-    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
+    "releaseNotes": "EGD Drafting Studio Website v4.2.2 — mobile layout and chapter navigation fixes; single Developer-only PLUS controller; role-check retry throttling. Android v4.2.2 source target is prepared; release APK will be advertised after signing and publishing."
   },
   "versionName": "4.1.0",
   "versionCode": 413,

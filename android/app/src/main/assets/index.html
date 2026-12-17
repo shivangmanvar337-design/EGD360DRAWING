@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-<title>EGD Drafting Studio v2.4.0 – EGD Study Hub Learning Platform</title>
+<title>EGD Drafting Studio v4.2.2 – EGD Study Hub Learning Platform</title>
 <style>
 :root {
   --bg: #F4F7FB;
@@ -1046,6 +1046,84 @@ body.android-native-webview .main-container {
   .egds-chip { padding:3px 8px; border-radius:6px; font-size:10px; font-weight:700; cursor:pointer; border:1px solid #334155; background:#1e293b; color:#94a3b8; }
   .egds-chip-on { background:rgba(245,158,11,0.18); color:#fcd34d; border-color:rgba(245,158,11,0.5); }
 </style>
+
+
+<style id="egd-v422-video-mobile-layout-fix">
+  /* Detect mobile/touch browsers even when Samsung Browser requests Desktop site. */
+  html.egd-touch-mobile, html.egd-touch-mobile body {
+    width:100% !important; min-width:0 !important; max-width:100% !important;
+    min-height:100svh !important; overflow-x:hidden !important;
+  }
+  html.egd-touch-mobile body { display:flex; flex-direction:column; }
+  html.egd-touch-mobile #appView {
+    width:100% !important; max-width:none !important; min-width:0 !important;
+    min-height:calc(100svh - env(safe-area-inset-top, 0px)) !important;
+    flex:1 1 auto; margin:0 !important; padding:0 !important;
+  }
+  html.egd-touch-mobile .main-container { width:100% !important; max-width:none !important; padding:8px !important; }
+  html.egd-touch-mobile .photo-app-shell {
+    width:100% !important; max-width:620px !important; min-width:0 !important;
+    min-height:calc(100svh - 12px) !important; margin:0 auto 12px !important;
+    border-radius:20px !important; display:flex !important; flex-direction:column !important;
+  }
+  html.egd-touch-mobile .photo-top-bar { width:100%; flex:0 0 auto; gap:8px !important; padding:10px 12px !important; }
+  html.egd-touch-mobile .photo-top-bar > div:not(button) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  html.egd-touch-mobile .photo-app-shell .photo-wave-banner-2 { margin-left:10px !important; margin-right:10px !important; }
+  html.egd-touch-mobile .photo-app-shell .photo-folder-row-card { margin-left:10px !important; margin-right:10px !important; }
+  html.egd-touch-mobile .mob-frame {
+    width:100% !important; max-width:620px !important; min-width:0 !important;
+    min-height:calc(100svh - 12px) !important; margin:0 auto !important;
+    border-radius:20px !important; display:flex !important; flex-direction:column !important;
+  }
+  html.egd-touch-mobile .mob-appbar { width:100%; flex:0 0 auto; gap:8px !important; padding:10px 12px !important; }
+  html.egd-touch-mobile .mob-body { width:100%; min-width:0; flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  html.egd-touch-mobile .mob-bottom-nav { position:sticky; bottom:0; flex:0 0 auto; padding-bottom:max(env(safe-area-inset-bottom), 8px) !important; }
+  html.egd-touch-mobile .egdw-shell { width:100% !important; min-height:100svh !important; overflow-x:hidden !important; }
+  html.egd-touch-mobile .egdw-sidebar {
+    position:fixed !important; left:0 !important; top:0 !important; bottom:0 !important;
+    width:min(82vw,290px) !important; max-width:290px !important; height:100dvh !important;
+    z-index:10050 !important; transform:translateX(-105%) !important; overflow-y:auto !important;
+  }
+  html.egd-touch-mobile .egdw-sidebar.open { transform:translateX(0) !important; }
+  html.egd-touch-mobile .egdw-backdrop { position:fixed !important; inset:0 !important; z-index:10040 !important; }
+  html.egd-touch-mobile .egdw-main { width:100% !important; min-width:0 !important; max-width:100% !important; }
+  html.egd-touch-mobile .egdw-topbar { position:sticky; top:0; width:100%; min-width:0; padding:9px 10px !important; gap:8px !important; flex-wrap:nowrap !important; }
+  html.egd-touch-mobile .egdw-topbar > div { min-width:0; }
+  html.egd-touch-mobile .egdw-menu-btn { display:inline-flex !important; flex:0 0 38px; }
+  html.egd-touch-mobile .egdw-pill-bar { display:none !important; }
+  html.egd-touch-mobile .egdw-content { width:100% !important; max-width:none !important; min-width:0 !important; margin:0 !important; padding:10px !important; }
+  html.egd-touch-mobile .egdw-banner { padding:17px 14px !important; border-radius:17px !important; margin-bottom:12px !important; }
+  html.egd-touch-mobile .egdw-banner > div:first-child { font-size:23px !important; }
+  html.egd-touch-mobile .egdw-cards-5 { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:9px !important; }
+  html.egd-touch-mobile .egdw-grad-card { min-width:0 !important; padding:14px 8px !important; border-radius:14px !important; }
+  html.egd-touch-mobile .egdw-ch-grid { grid-template-columns:minmax(0,1fr) !important; gap:10px !important; }
+  html.egd-touch-mobile .egdw-ch-card { min-width:0 !important; padding:13px !important; }
+  html.egd-touch-mobile .egdw-bottom-3 { grid-template-columns:minmax(0,1fr) !important; gap:10px !important; }
+  html.egd-touch-mobile .egdw-panel { min-width:0 !important; padding:13px !important; }
+  html.egd-touch-mobile .egdw-content * { max-width:100%; }
+  html.egd-touch-mobile img, html.egd-touch-mobile canvas, html.egd-touch-mobile svg { max-width:100%; }
+  @media (pointer:coarse) and (max-width:1100px) {
+    html:not(.egd-touch-mobile) .egdw-sidebar { position:fixed !important; left:0 !important; top:0 !important; bottom:0 !important; width:min(82vw,290px) !important; transform:translateX(-105%) !important; z-index:10050 !important; }
+    html:not(.egd-touch-mobile) .egdw-sidebar.open { transform:translateX(0) !important; }
+    html:not(.egd-touch-mobile) .egdw-pill-bar { display:none !important; }
+    html:not(.egd-touch-mobile) .egdw-menu-btn { display:inline-flex !important; }
+    html:not(.egd-touch-mobile) .egdw-ch-grid { grid-template-columns:minmax(0,1fr) !important; }
+  }
+</style>
+<script id="egd-v422-detect-real-mobile-viewport">
+(function(){
+  try {
+    const touch = Number(navigator.maxTouchPoints || 0) > 0 || ('ontouchstart' in window) || (window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
+    const sw = Number((window.screen && window.screen.width) || window.innerWidth || 0);
+    const sh = Number((window.screen && window.screen.height) || window.innerHeight || 0);
+    if (touch && Math.min(sw, sh) <= 1100) {
+      document.documentElement.classList.add('egd-touch-mobile');
+      const viewport = document.querySelector('meta[name="viewport"]');
+      if (viewport) viewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover');
+    }
+  } catch (_) {}
+})();
+</script>
 
 </head>
 <body>
@@ -2445,7 +2523,7 @@ function renderStudyHub() {
       <div class="photo-top-bar">
         <button class="photo-top-icon-btn" onclick="navigateHome()" title="Back to Home">←</button>
         <div style="font-size:20px;font-weight:900;">EGD Study Hub</div>
-        <button class="photo-top-icon-btn" onclick="navigateHome()" title="Home">🏠</button>
+        
       </div>
 
       <div class="photo-wave-banner-2">
@@ -2577,7 +2655,7 @@ function renderAllChapters() {
       <div class="mob-appbar">
         <button class="mob-appbar-btn" onclick="navigateHome()">←</button>
         <div style="font-size:18px;font-weight:900;">Chapters</div>
-        <button class="mob-appbar-btn" onclick="document.getElementById('globalSearchInput').focus()">🔍</button>
+        
       </div>
       <div class="mob-body">
         ${EGD_DATA.chapters.map(ch => `
@@ -22195,10 +22273,6 @@ window.handleAndroidBackPress = function() {
       const chapterTitle = chapter ? chapter.title : `Chapter ${chapterId}`;
       window.STATE.customFolderId = id;
       window.STATE.customFolderChapterId = chapterId;
-      window.STATE.customFolderName = String(folder.name || '');
-      window.STATE.customFolderCategory = String(folder.category || folder.contentCategory || window.STATE.selectedCategory || 'Sheet Questions');
-      window.STATE.selectedChapterId = chapterId;
-      window.STATE.selectedCategory = window.STATE.customFolderCategory;
       window.STATE.screen = 'CUSTOM_FOLDER';
       if (typeof window.setBreadcrumbs === 'function') window.setBreadcrumbs([
         { label: '🏠 Home', action: 'navigateHome()' },
@@ -22457,11 +22531,15 @@ window.handleAndroidBackPress = function() {
   }
 
   // ------------------------- Canonical header -------------------------
-  const ALLOWED = new Set(['ALL_CHAPTERS', 'CHAPTER_DETAIL', 'QUESTION_LIST', 'CHAPTER_THEORY', 'CUSTOM_FOLDER']);
+  const ALLOWED = new Set(['ALL_CHAPTERS', 'CHAPTER_DETAIL', 'CUSTOM_FOLDER', 'QUESTION_LIST', 'CHAPTER_THEORY']);
   let headerWorkQueued = false;
   function removeFloatingPlus() {
-    document.querySelectorAll('#devPlusFab, #developerPlusFab, .dev-only-fab, .dev-plus-fab, [data-egd-v421-plus="1"], [data-egd-legacy-plus="1"]')
+    // Remove every legacy/FAB/header button implementation. The only surviving
+    // PLUS is #egdCanonicalHeaderPlus, created once inside the active screen header.
+    document.querySelectorAll('#devPlusFab, #developerPlusFab, #devPlusAddBtn, .dev-only-fab, .dev-plus-fab, .devPlusFab, [data-egd-v421-plus="1"], [data-egd-legacy-plus="1"], [data-egd-v422-plus="1"]')
       .forEach(el => el.remove());
+    const canonical = Array.from(document.querySelectorAll('#egdCanonicalHeaderPlus'));
+    canonical.slice(1).forEach(el => el.remove());
   }
   function getScreenHeader(screen) {
     const root = document.getElementById('appView');
@@ -22481,7 +22559,7 @@ window.handleAndroidBackPress = function() {
     const root = document.getElementById('appView');
     if (!root) return;
     if (!ALLOWED.has(screen)) {
-      root.querySelectorAll('#devPlusAddBtn, [data-egd-v422-plus="1"]').forEach(el => el.remove());
+      root.querySelectorAll('#egdCanonicalHeaderPlus, #devPlusAddBtn, [data-egd-v422-plus="1"]').forEach(el => el.remove());
       if (screen === 'ADMIN') root.querySelectorAll('#egdDevFolderMgrPanel').forEach(el => el.remove());
       return;
     }
@@ -22490,65 +22568,65 @@ window.handleAndroidBackPress = function() {
     const developer = isDev();
     const buttons = Array.from(header.querySelectorAll('button'));
     const backButton = buttons[0] || null;
-    if (screen === 'QUESTION_LIST' && !header.matches('.photo-top-bar, .mob-appbar') && backButton) {
-      header.insertBefore(backButton, header.firstChild); // keep Back on the left on the category list header
-    }
-    const existing = header.querySelector('#devPlusAddBtn, [data-egd-v422-plus="1"]');
+    const existing = header.querySelector('#egdCanonicalHeaderPlus');
+
+    // Keep only the first (Back) button and the one canonical PLUS for this header.
     buttons.forEach(button => {
-      if (button === backButton || (developer && button === existing)) return;
-      button.remove(); // remove duplicate plus, Home and Search actions
+      if (button === backButton || button === existing) return;
+      button.remove();
     });
-    root.querySelectorAll('#devPlusAddBtn, [data-egd-v422-plus="1"]').forEach(el => {
+    root.querySelectorAll('#egdCanonicalHeaderPlus, #devPlusAddBtn, [data-egd-v422-plus="1"]').forEach(el => {
       if (!header.contains(el)) el.remove();
     });
+
     if (!developer) {
       if (existing) existing.remove();
       root.querySelectorAll('.dev-only, .developer-only, [data-dev-only], [data-role="developer"], #settingsDeveloperDashboardRow, #settingsDevSendNotifRow, #egdDevFolderMgrPanel').forEach(el => el.remove());
       return;
     }
+
     let plus = existing;
     if (!plus) {
       plus = document.createElement('button');
-      plus.id = 'devPlusAddBtn';
-      plus.dataset.egdV422Plus = '1';
+      plus.id = 'egdCanonicalHeaderPlus';
+      plus.dataset.egdCanonicalPlus = '1';
       plus.type = 'button';
       plus.className = header.classList.contains('photo-top-bar') ? 'photo-top-icon-btn' : 'mob-appbar-btn';
     }
     plus.type = 'button';
-    plus.title = (screen === 'ALL_CHAPTERS' || screen === 'CHAPTER_DETAIL') ? 'Add Folder' : (screen === 'CUSTOM_FOLDER' ? 'Add Content to this Folder' : 'Add Content');
+    plus.title = (screen === 'ALL_CHAPTERS' || screen === 'CHAPTER_DETAIL') ? 'Add Folder' : 'Add Content';
     plus.setAttribute('aria-label', plus.title);
     plus.textContent = '+';
     plus.style.cssText = 'width:44px;height:44px;min-width:44px;flex:0 0 44px;border:1.5px solid rgba(255,255,255,.38);border-radius:13px;background:linear-gradient(135deg,#0B65D8,#0645B7);color:#FFFFFF;font-size:29px;line-height:1;font-weight:900;box-shadow:0 4px 12px rgba(0,40,120,.22);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:auto;';
     plus.onclick = async () => {
       if (!isDev()) { plus.remove(); toast('Access denied. Verified Developer only.'); return; }
-      const currentState = window.STATE || {};
-      const activeScreen = String(currentState.screen || '');
-      const chapterId = String(currentState.selectedChapterId || currentState.customFolderChapterId || '');
+      const activeScreen = String((window.STATE && STATE.screen) || '');
+      const chapterId = String((window.STATE && (STATE.customFolderChapterId || STATE.selectedChapterId)) || '');
       if (activeScreen === 'ALL_CHAPTERS' || activeScreen === 'CHAPTER_DETAIL') {
         if (typeof window.openEgdV421CreateFolderDialog === 'function') window.openEgdV421CreateFolderDialog(activeScreen === 'CHAPTER_DETAIL' ? chapterId : '');
         else toast('Folder form is not available. Reload the app.');
         return;
       }
-      const category = activeScreen === 'CHAPTER_THEORY' ? 'Theory' : String(currentState.customFolderCategory || currentState.selectedCategory || 'Sheet Questions');
-      const destinationFolderId = activeScreen === 'CUSTOM_FOLDER' ? String(currentState.customFolderId || '') : '';
-      if (typeof window.openAdminPanel === 'function') {
-        window.openAdminPanel(Number(chapterId || 1), category, 'CONTENT');
-        setTimeout(async () => {
-          const ch = document.getElementById('adminCh');
-          const cat = document.getElementById('adminFolder');
-          if (ch && chapterId) ch.value = chapterId;
-          if (cat) cat.value = category;
-          if (typeof window.refreshEgdV421CustomFolderSelector === 'function') {
-            try { await window.refreshEgdV421CustomFolderSelector(chapterId || '1'); } catch (_) {}
+      const category = activeScreen === 'CHAPTER_THEORY' ? 'Theory' : String((window.STATE && STATE.selectedCategory) || 'Sheet Questions');
+      if (typeof window.openAdminPanel !== 'function') { toast('Developer content form is unavailable. Reload the app.'); return; }
+      window.openAdminPanel(Number(chapterId || 1), category, 'CONTENT');
+      setTimeout(async () => {
+        const ch = document.getElementById('adminCh');
+        const cat = document.getElementById('adminFolder');
+        if (ch && chapterId) ch.value = chapterId;
+        if (cat) cat.value = category;
+        if (typeof window.refreshEgdV421CustomFolderSelector === 'function') {
+          await window.refreshEgdV421CustomFolderSelector(chapterId || '1').catch(() => {});
+        }
+        if (activeScreen === 'CUSTOM_FOLDER') {
+          const folderSelect = document.getElementById('adminCustomFolderId');
+          const activeFolderId = String((window.STATE && STATE.customFolderId) || '');
+          if (folderSelect && activeFolderId) {
+            folderSelect.value = activeFolderId;
+            folderSelect.dispatchEvent(new Event('change', { bubbles: true }));
           }
-          const destination = document.getElementById('adminCustomFolderId');
-          if (destination && destinationFolderId) {
-            destination.value = destinationFolderId;
-            destination.dispatchEvent(new Event('change', { bubbles: true }));
-            if (destination.value !== destinationFolderId) toast('Selected folder could not be preselected. Choose it in the destination field.');
-          }
-        }, 120);
-      }
+        }
+      }, 180);
     };
     if (!plus.isConnected || !header.contains(plus)) header.appendChild(plus);
     if (backButton && backButton !== plus) backButton.style.flex = '0 0 auto';
@@ -22732,6 +22810,28 @@ window.handleAndroidBackPress = function() {
     }
   };
 
+  // Route all Chapter-wise navigation through the native, app-matching Chapter list.
+  // This prevents the legacy EGDWeb sidebar/grid from replacing the mobile EGD interface.
+  window.openAllChapters = function() {
+    try { if (typeof window.stopStepAnimation === 'function') window.stopStepAnimation(); } catch (_) {}
+    if (window.STATE) STATE.screen = 'ALL_CHAPTERS';
+    document.body.classList.remove('egd-web-active');
+    if (typeof window.setBreadcrumbs === 'function') {
+      window.setBreadcrumbs([{ label: '🏠 Home', action: 'navigateHome()' }, { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' }]);
+    }
+    if (typeof window.renderAllChapters === 'function') window.renderAllChapters();
+    setTimeout(normalizeHeader, 60);
+  };
+  if (window.EGDWeb && typeof window.EGDWeb.navigate === 'function' && !window.EGDWeb.navigate.__egdV422NativeChapters) {
+    const legacyNavigate = window.EGDWeb.navigate.bind(window.EGDWeb);
+    const nativeNavigate = function(page) {
+      if (page === 'CHAPTERS' || page === 'STUDY_HUB') return window.openAllChapters();
+      return legacyNavigate(page);
+    };
+    nativeNavigate.__egdV422NativeChapters = true;
+    window.EGDWeb.navigate = nativeNavigate;
+  }
+
   // The Developer Dashboard keeps its content publishing, Users and Premium screens.
   // Folder management is intentionally removed from the dashboard; actions are adjacent to cards.
   function removeLegacyDashboardFolderPanel() {
@@ -22783,9 +22883,90 @@ window.handleAndroidBackPress = function() {
   const target = document.getElementById('appView');
   if (target) observer.observe(target, { childList: true, subtree: true });
   const oldRoleVerifier = window.verifyDeveloperRoleWithBackend;
-  if (typeof oldRoleVerifier === 'function' && !oldRoleVerifier.__egdV422Wrapped) {
-    const wrapped = async function(...args) { const result = await oldRoleVerifier.apply(this, args); setTimeout(reconcile, 90); return result; };
-    wrapped.__egdV422Wrapped = true;
+  if (typeof oldRoleVerifier === 'function' && !oldRoleVerifier.__egdV422Cached) {
+    let roleInFlight = null;
+    let roleInFlightUid = '';
+    let lastVerifiedUid = '';
+    let lastVerifiedAt = 0;
+    let lastAttemptUid = '';
+    let lastAttemptAt = 0;
+    let lastFailureUid = '';
+    let lastFailureAt = 0;
+    const ROLE_SUCCESS_TTL_MS = 4 * 60 * 1000;
+    const ROLE_FAILURE_BACKOFF_MS = 8000;
+    const cachedDeveloperIsValid = uid => {
+      const st = window.STATE || {};
+      const user = st.user || {};
+      return !!(st.isAuthenticated && uid && uid === DEV_UID && String(user.uid || '') === uid &&
+        user.backendAdminVerified === true && String(user.backendAdminUid || '') === uid &&
+        lastVerifiedUid === uid && Date.now() - lastVerifiedAt < ROLE_SUCCESS_TTL_MS);
+    };
+    const wrapped = async function(options = {}) {
+      const st = window.STATE || {};
+      const user = st.user || {};
+      const uid = String(user.uid || '').trim();
+      const force = !!(options && options.forceRefresh);
+      if (!st.isAuthenticated || !uid) {
+        lastVerifiedUid = ''; lastVerifiedAt = 0; lastAttemptUid = ''; lastFailureUid = '';
+        return false;
+      }
+      if (!force && cachedDeveloperIsValid(uid)) return true;
+      if (roleInFlight && roleInFlightUid === uid) return roleInFlight;
+      const now = Date.now();
+      const previouslyVerified = uid === DEV_UID && user.backendAdminVerified === true && String(user.backendAdminUid || '') === uid &&
+        lastVerifiedUid === uid && now - lastVerifiedAt < ROLE_SUCCESS_TTL_MS;
+      if (!force && lastFailureUid === uid && now - lastFailureAt < ROLE_FAILURE_BACKOFF_MS) return previouslyVerified;
+      if (!force && lastAttemptUid === uid && now - lastAttemptAt < 900) return previouslyVerified;
+      lastAttemptUid = uid; lastAttemptAt = now;
+      roleInFlightUid = uid;
+      roleInFlight = (async () => {
+        try {
+          const ok = await oldRoleVerifier.apply(this, arguments);
+          const diag = window.__egdLastRoleVerifyDiag || {};
+          const status = Number(diag.httpStatus || diag.status || 0);
+          const transient = status === 0 || status === 429 || status >= 500;
+          if (ok && st.isAuthenticated && String((st.user || {}).uid || '') === uid &&
+              (uid !== DEV_UID || ((st.user || {}).backendAdminVerified === true && String((st.user || {}).backendAdminUid || '') === uid))) {
+            if (uid === DEV_UID) {
+              lastVerifiedUid = uid;
+              lastVerifiedAt = Date.now();
+              st.user.backendAdminVerifiedAt = lastVerifiedAt;
+            }
+            lastFailureUid = ''; lastFailureAt = 0;
+            return true;
+          }
+          if (transient && previouslyVerified && Date.now() - lastVerifiedAt < ROLE_SUCCESS_TTL_MS) {
+            // Preserve only a recent successful server verification during a transient 429/network outage.
+            st.user.backendAdminVerified = true;
+            st.user.backendAdminUid = uid;
+            st.user.backendAdminVerifiedAt = lastVerifiedAt;
+            lastFailureUid = uid; lastFailureAt = Date.now();
+            return true;
+          }
+          if (uid === DEV_UID) { st.user.backendAdminVerified = false; st.user.backendAdminUid = ''; }
+          lastFailureUid = uid; lastFailureAt = Date.now();
+          return false;
+        } catch (_) {
+          const diag = window.__egdLastRoleVerifyDiag || {};
+          const status = Number(diag.httpStatus || diag.status || 0);
+          const transient = status === 0 || status === 429 || status >= 500;
+          if (transient && previouslyVerified && Date.now() - lastVerifiedAt < ROLE_SUCCESS_TTL_MS) {
+            st.user.backendAdminVerified = true;
+            st.user.backendAdminUid = uid;
+            return true;
+          }
+          if (uid === DEV_UID) { st.user.backendAdminVerified = false; st.user.backendAdminUid = ''; }
+          lastFailureUid = uid; lastFailureAt = Date.now();
+          return false;
+        } finally {
+          roleInFlight = null;
+          roleInFlightUid = '';
+          setTimeout(reconcile, 90);
+        }
+      })();
+      return roleInFlight;
+    };
+    wrapped.__egdV422Cached = true;
     window.verifyDeveloperRoleWithBackend = wrapped;
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reconcile(); });

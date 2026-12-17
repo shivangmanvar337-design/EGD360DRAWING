@@ -16,7 +16,13 @@ const production = fs.readFileSync(path.join(here, 'src/production-v417.js'), 'u
 for (const [label, html] of [['Android', android], ['Website', website]]) {
   assert.equal((html.match(/id="egd-v422-professional-single-plus-inline-folder-admin-actions"/g) || []).length, 1, `${label}: exactly one final v4.2.2 role/header script`);
   assert.ok(html.includes("buttons.forEach(button =>"), `${label}: canonical header removes Home/Search and all duplicate action buttons`);
-  assert.ok(html.includes("if (button === backButton || (developer && button === existing)) return"), `${label}: exactly one developer PLUS retained; student PLUS removed`);
+  assert.ok(html.includes('if (button === backButton || button === existing) return'), `${label}: only Back and one canonical header PLUS can survive normalization`);
+  assert.ok(html.includes("const ALLOWED = new Set(['ALL_CHAPTERS', 'CHAPTER_DETAIL', 'CUSTOM_FOLDER', 'QUESTION_LIST', 'CHAPTER_THEORY'])"), `${label}: custom folder is an allowed developer Add Content screen`);
+  assert.ok(html.includes('egdCanonicalHeaderPlus'), `${label}: stable single PLUS ID is used instead of legacy PLUS IDs`);
+  assert.ok(html.includes("activeScreen === 'CUSTOM_FOLDER'"), `${label}: folder screen PLUS opens Add Content for the active folder`);
+  assert.ok(html.includes('ROLE_SUCCESS_TTL_MS') && html.includes('ROLE_FAILURE_BACKOFF_MS'), `${label}: role checks are cached/coalesced with transient retry backoff`);
+  assert.ok(html.includes('egd-touch-mobile') && html.includes('egd-v422-video-mobile-layout-fix'), `${label}: touch/desktop-site mobile viewport layout fix exists`);
+  assert.ok(html.includes('window.openAllChapters = function()') && html.includes('egdV422NativeChapters'), `${label}: chapter navigation bypasses the legacy desktop sidebar shell`);
   assert.ok(html.includes("const isDev = () =>"), `${label}: PLUS/menu UI uses server-verified UID and role flag`);
   assert.ok(html.includes("window.loadEgdV421CustomFolders = async function(chapterId, force = false)"), `${label}: chapter loads the server folder API`);
   assert.ok(html.includes("developer ? folder.published === true : true"), `${label}: student public projections are treated as already published`);

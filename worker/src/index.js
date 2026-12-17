@@ -220,7 +220,21 @@ export default {
     // Authenticated User / AI / Admin / FCM / Auto-Update Publish routes
     try {
       const user = await requireAuthenticatedUser(req, env);
-      if (!checkRateLimit(user.uid).allowed) return new Response(JSON.stringify({ error: 'Rate limit exceeded' }), { status: 429, headers: hdrs });
+      // Role verification is called during login, app resume and screen transitions.
+      // Give it a dedicated per-user bucket so normal UI refreshes cannot exhaust
+      // the general authenticated API quota and lock the Developer UI with HTTP 429.
+      const isRoleVerificationRequest = (req.method === 'GET' || req.method === 'POST') && url.pathname === '/api/auth/verify-role';
+      const roleRate = isRoleVerificationRequest
+        ? checkRateLimit(`role-verify:${user.uid}`, 60, 60000)
+        : checkRateLimit(user.uid);
+      if (!roleRate.allowed) {
+        const roleLimited = isRoleVerificationRequest;
+        return new Response(JSON.stringify({
+          error: roleLimited ? 'Developer role verification is temporarily rate limited. Retry shortly.' : 'Rate limit exceeded',
+          code: roleLimited ? 'ROLE_VERIFY_RATE_LIMITED' : 'RATE_LIMITED',
+          retryAfterSec: 2
+        }), { status: 429, headers: { ...hdrs, 'Retry-After': '2' } });
+      }
       // Enforce centralized 15-minute account lock across ALL protected EGD endpoints (prevents direct client SDK bypass)
       if (!url.pathname.startsWith('/api/admin/')) {
         const acctLock = await checkAndNormalizeAccountLock(env, { uid: user.uid, email: user.email || '' }).catch(() => ({ isLocked: false }));

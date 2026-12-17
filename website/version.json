@@ -6,9 +6,9 @@
   "latestVersionCode": 414,
   "minimumSupportedVersionCode": 396,
   "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.2.0 (414) \u2014 Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release.",
+  "updateMessage": "EGD Drafting Studio v4.2.0 (414) — Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.2.0 (414) \u2014 Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release."
+    "EGD Drafting Studio v4.2.0 (414) — Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release."
   ],
   "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.0/EGD-PRO-RELEASE.apk",
   "sha256": "",
@@ -20,13 +20,13 @@
     "forceUpdate": false,
     "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.0/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.2.0 (414) \u2014 Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release."
+    "releaseNotes": "EGD Drafting Studio v4.2.0 (414) — Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release."
   },
   "website": {
-    "latestVersion": "4.2.0",
-    "buildTimestamp": "2026-12-17T07:52:59Z",
+    "latestVersion": "4.2.2",
+    "buildTimestamp": "2026-12-17T17:11:00+05:30",
     "forceReload": false,
-    "releaseNotes": "EGD Drafting Studio v4.2.0 (414) \u2014 Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release."
+    "releaseNotes": "EGD Drafting Studio Website v4.2.2 — mobile layout and chapter navigation fixes; single Developer-only PLUS controller; role-check retry throttling. Android v4.2.2 source target is prepared; release APK will be advertised after signing and publishing."
   },
   "versionName": "4.2.0",
   "versionCode": 414,
