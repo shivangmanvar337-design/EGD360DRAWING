@@ -50,10 +50,10 @@ if (!fs.existsSync(appGradlePath)) {
   fail('Missing android/app/build.gradle');
 } else {
   const gradle = fs.readFileSync(appGradlePath, 'utf8');
-  if (!/applicationId\s+["']com\.egd360\.app["']/.test(gradle)) {
-    fail('android/app/build.gradle does not preserve applicationId "com.egd360.app"');
+  if (!/applicationId\s+["']com\.egd\.app["']/.test(gradle)) {
+    fail('android/app/build.gradle does not preserve applicationId "com.egd.app"');
   } else {
-    pass('Verified applicationId "com.egd360.app"');
+    pass('Verified applicationId "com.egd.app"');
   }
 
   const vcMatch = gradle.match(/versionCode\s+(\d+)/);

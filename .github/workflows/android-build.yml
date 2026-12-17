@@ -231,7 +231,7 @@ jobs:
           echo "Verified APK & AAB original signer SHA-256: $SIGNER_SHA"
           BADGING=$("$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1)
           echo "$BADGING"
-          echo "$BADGING" | grep -q "name='com.egd360.app'"
+          echo "$BADGING" | grep -q "name='com.egd.app'"
           echo "$BADGING" | grep -q "versionCode='${{ steps.gradle_ver.outputs.version_code }}'"
           echo "$BADGING" | grep -q "versionName='${{ steps.gradle_ver.outputs.version_name }}'"
           mkdir -p "$GITHUB_WORKSPACE/android_out"

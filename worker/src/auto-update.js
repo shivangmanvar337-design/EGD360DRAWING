@@ -5,7 +5,7 @@ const LIVE_VERSION_JSON_URL = 'https://egd360drawing.web.app/version.json';
 
 const DEFAULT_MANIFEST = {
   appName: 'EGD Drafting Studio',
-  packageId: 'com.egd360.app',
+  packageId: 'com.egd.app',
   websiteUrl: 'https://egd360drawing.web.app',
   latestVersionCode: 413,
   latestVersionName: '4.1.0',

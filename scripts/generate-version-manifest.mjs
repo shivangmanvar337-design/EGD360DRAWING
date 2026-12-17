@@ -114,7 +114,7 @@ export function generateVersionManifest({
   const next = {
     ...existing,
     appName: existing.appName || 'EGD Drafting Studio',
-    packageId: existing.packageId || 'com.egd360.app',
+    packageId: existing.packageId || 'com.egd.app',
     websiteUrl: existing.websiteUrl || 'https://egd360drawing.web.app',
     versionName: parsed.versionName,
     versionCode,

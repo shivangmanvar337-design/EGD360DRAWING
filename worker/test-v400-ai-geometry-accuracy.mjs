@@ -589,9 +589,9 @@ await runTest('D', '08', 'Save & Reopen JSON round-trip preserves exact geometry
 // =========================================================================
 // CATEGORY E — EXISTING FEATURE REGRESSION & PRESERVATION
 // =========================================================================
-await runTest('E', '01', 'Android build.gradle preserves com.egd360.app, versionName 4.1.0, versionCode 413, fail-closed signing', () => {
+await runTest('E', '01', 'Android build.gradle preserves com.egd.app, versionName 4.1.0, versionCode 413, fail-closed signing', () => {
   const gradle = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'build.gradle'), 'utf-8');
-  assert.match(gradle, /applicationId\s+"com\.egd360\.app"/);
+  assert.match(gradle, /applicationId\s+"com\.egd\.app"/);
   assert.match(gradle, /versionCode\s+413/);
   assert.match(gradle, /versionName\s+"4\.1\.0"/);
   assert.match(gradle, /GradleException/);

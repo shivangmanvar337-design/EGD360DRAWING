@@ -1,4 +1,4 @@
-package com.egd360.app
+package com.egd.app
 
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage

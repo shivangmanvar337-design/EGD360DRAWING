@@ -18,11 +18,11 @@ if (isReleaseTask && !keystorePropsFile.exists()) {
 }
 
 android {
-    namespace 'com.egd360.app'
+    namespace 'com.egd.app'
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.egd360.app"
+        applicationId "com.egd.app"
         minSdk 24
         targetSdk 34
         versionCode 413

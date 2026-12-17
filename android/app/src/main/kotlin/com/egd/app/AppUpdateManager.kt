@@ -1,4 +1,4 @@
-package com.egd360.app
+package com.egd.app
 
 import android.app.AlertDialog
 import android.content.Intent

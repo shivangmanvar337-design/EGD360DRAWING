@@ -1,4 +1,4 @@
-package com.egd360.app
+package com.egd.app
 
 import android.content.Context
 import android.os.Build
