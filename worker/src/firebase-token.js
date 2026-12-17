@@ -46,13 +46,16 @@ export function resetGoogleOAuthTokenCacheForTests() {
   tokenCache.clear();
 }
 
-export async function getGoogleOAuthToken(env) {
+export async function getGoogleOAuthToken(env, requestedScopes = null) {
   const clientEmail = String(env?.FIREBASE_CLIENT_EMAIL || '').trim();
   const projectId = String(env?.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195').trim();
   if (!clientEmail) throw new Error('FIREBASE_CLIENT_EMAIL is not configured.');
   if (!env?.FIREBASE_PRIVATE_KEY) throw new Error('FIREBASE_PRIVATE_KEY is not configured.');
 
-  const cacheKey = `${projectId}|${clientEmail}|${GOOGLE_OAUTH_SCOPES}`;
+  const scopeString = (Array.isArray(requestedScopes) ? requestedScopes.join(' ') : (typeof requestedScopes === 'string' ? requestedScopes : GOOGLE_OAUTH_SCOPES))
+    .trim().split(/\s+/).filter(Boolean).sort().join(' ');
+  if (!scopeString) throw new Error('At least one Google OAuth scope is required.');
+  const cacheKey = `${projectId}|${clientEmail}|${scopeString}`;
   const cached = tokenCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt - 60_000) return cached.accessToken;
 
@@ -60,7 +63,7 @@ export async function getGoogleOAuthToken(env) {
   const header = b64u(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claims = b64u(JSON.stringify({
     iss: clientEmail,
-    scope: GOOGLE_OAUTH_SCOPES,
+    scope: scopeString,
     aud: 'https://oauth2.googleapis.com/token',
     iat: now,
     exp: now + 3600

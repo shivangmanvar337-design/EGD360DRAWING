@@ -133,7 +133,9 @@ export function computeHealthStatus(env = {}) {
 
   return {
     status: secureAuthEnabled && folderBackendReady ? 'ok' : 'degraded',
-    version: '4.0.6',
+    version: '4.2.2',
+    workerBuild: '4.2.2-professional-role-folder-auth',
+    authUsersScopesStrategy: ['identitytoolkit', 'firebase', 'cloud-platform'],
     sparkPlanCompatible: true,
     secureAuthEnabled,
     firebaseAuthReady,

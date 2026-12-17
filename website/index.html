@@ -1054,71 +1054,302 @@ body.android-native-webview .main-container {
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
 
-<style id="egd-web-studio-v4-css">
-  :root { --egd-navy:#001B54; --egd-blue:#0047B3; --egd-bright:#1D4ED8; --egd-gold:#FACC15; --egd-bg:#F1F5F9; }
-  body { margin:0; background:var(--egd-bg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; overflow-x:hidden; }
-  /* Hide legacy top header / breadcrumb bar when our modern Web Shell is active */
-  body.egd-web-active > header, body.egd-web-active > .breadcrumb-bar, body.egd-web-active .bottom-nav { display:none !important; }
-  body.egd-web-active #appView { max-width:none !important; width:100% !important; padding:0 !important; margin:0 !important; }
-
-  /* AUTH SPLIT SCREEN (Ref Image 1) */
-  .egdw-auth-wrap { min-height:100vh; display:grid; grid-template-columns:1fr; background:linear-gradient(135deg,#00123D 0%,#002E8A 55%,#004AC6 100%); position:relative; overflow-x:hidden; }
-  @media (min-width:920px) { .egdw-auth-wrap { grid-template-columns:1.15fr 0.85fr; align-items:center; padding:32px 52px; gap:40px; } }
-  .egdw-auth-hero { color:#fff; padding:28px 22px; background-image:radial-gradient(rgba(255,255,255,0.09) 1px,transparent 1px); background-size:22px 22px; }
-  .egdw-auth-card { background:#FFFFFF; color:#0F172A; border-radius:24px; padding:24px; margin:16px; max-width:440px; width:calc(100% - 32px); justify-self:center; box-shadow:0 24px 60px rgba(0,14,48,0.45); }
-  .egdw-auth-tabs { display:grid; grid-template-columns:1fr 1fr; background:#E2E8F0; padding:4px; border-radius:14px; margin-bottom:18px; }
-  .egdw-auth-tab { border:none; border-radius:11px; padding:10px; font-size:14px; font-weight:800; cursor:pointer; background:transparent; color:#334155; }
-  .egdw-auth-tab.active { background:linear-gradient(135deg,#0038A8,#1D4ED8); color:#fff; box-shadow:0 4px 12px rgba(29,78,216,0.3); }
-  .egdw-input-wrap { display:flex; align-items:center; gap:10px; border:1.5px solid #CBD5E1; border-radius:12px; padding:10px 12px; margin-bottom:12px; background:#F8FAFC; }
-  .egdw-input-wrap input, .egdw-input-wrap select { border:none; outline:none; background:transparent; flex:1; font-size:14px; color:#0F172A; width:100%; }
-  .egdw-btn-primary { width:100%; border:none; border-radius:12px; padding:12px; font-size:14.5px; font-weight:800; color:#fff; background:linear-gradient(135deg,#0038A8,#2563EB); cursor:pointer; box-shadow:0 6px 16px rgba(37,99,235,0.3); }
-  .egdw-btn-outline { width:100%; border:1.5px solid #CBD5E1; border-radius:12px; padding:10px 12px; font-size:13.5px; font-weight:700; color:#0F172A; background:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:10px; }
-  .egdw-btn-outline:hover { background:#F8FAFC; border-color:#93C5FD; }
-
-  /* APP SHELL (Ref Images 2–7) */
-  .egdw-shell { display:flex; min-height:100vh; width:100%; background:#EFF6FF; }
-  .egdw-sidebar { width:240px; flex-shrink:0; background:linear-gradient(180deg,#00174A 0%,#002875 65%,#001B54 100%); color:#fff; display:flex; flex-direction:column; padding:18px 14px; position:sticky; top:0; height:100vh; z-index:40; transition:transform 0.22s ease; }
-  @media (max-width:900px) {
-    .egdw-sidebar { position:fixed; left:0; top:0; bottom:0; transform:translateX(-105%); box-shadow:12px 0 32px rgba(0,0,0,0.4); }
-    .egdw-sidebar.open { transform:translateX(0); }
+<style id="egd-modern-android-web-v422-css">
+  :root {
+    --egd-navy: #002366;
+    --egd-blue: #0052CC;
+    --egd-bright: #1D4ED8;
+    --egd-sky: #DBEAFE;
+    --egd-gold: #FACC15;
+    --egd-bg: #EFF6FF;
+    --egd-cat-sheet: #1D4ED8;
+    --egd-cat-assign: #059669;
+    --egd-cat-pyq: #D97706;
+    --egd-cat-theory: #7C3AED;
+    --egd-cat-ai: #0284C7;
   }
-  .egdw-nav-item { width:100%; display:flex; align-items:center; gap:10px; padding:11px 14px; border:none; border-radius:12px; background:transparent; color:#DBEAFE; font-size:14px; font-weight:700; cursor:pointer; text-align:left; margin-bottom:4px; }
-  .egdw-nav-item:hover { background:rgba(255,255,255,0.1); color:#fff; }
-  .egdw-nav-item.active { background:linear-gradient(90deg,#0284C7,#2563EB); color:#fff; box-shadow:0 4px 14px rgba(37,99,235,0.4); }
-  .egdw-main { flex:1; min-width:0; display:flex; flex-direction:column; }
-  .egdw-topbar { background:#FFFFFF; border-bottom:1px solid #E2E8F0; padding:10px 18px; display:flex; align-items:center; justify-content:space-between; gap:12px; position:sticky; top:0; z-index:30; }
-  .egdw-content { padding:18px; max-width:1280px; width:100%; margin:0 auto; }
-  @media (max-width:640px) { .egdw-content { padding:12px; } }
-  .egdw-banner { background:linear-gradient(135deg,#001D5E 0%,#0047B3 60%,#0284C7 100%); color:#fff; border-radius:20px; padding:24px 26px; margin-bottom:18px; position:relative; overflow:hidden; box-shadow:0 10px 28px rgba(0,45,130,0.22); }
-  .egdw-cards-5 { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:14px; margin-bottom:18px; }
-  .egdw-grad-card { border:none; border-radius:18px; padding:18px 14px; color:#fff; cursor:pointer; text-align:center; display:flex; flex-direction:column; align-items:center; gap:6px; box-shadow:0 8px 20px rgba(15,23,42,0.14); transition:transform 0.15s; }
-  .egdw-grad-card:hover { transform:translateY(-3px); }
-  .egdw-ch-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:16px; }
-  .egdw-ch-card { background:#fff; border:1.5px solid #DBEAFE; border-radius:18px; padding:16px; cursor:pointer; transition:all 0.15s; box-shadow:0 6px 16px rgba(0,45,130,0.06); display:flex; flex-direction:column; gap:10px; }
-  .egdw-ch-card:hover { border-color:#2563EB; transform:translateY(-2px); }
-  .egdw-bottom-3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
-  .egdw-panel { background:#fff; border:1.5px solid #E2E8F0; border-radius:18px; padding:18px; box-shadow:0 6px 18px rgba(15,23,42,0.05); }
-  .egdw-pill-bar { display:none; align-items:center; gap:4px; background:#F1F5F9; padding:4px; border-radius:99px; border:1px solid #CBD5E1; }
-  @media (min-width:1040px) { .egdw-pill-bar { display:flex; } }
-  .egdw-pill { border:none; background:transparent; padding:6px 12px; border-radius:99px; font-size:12.5px; font-weight:700; color:#1E3A8A; cursor:pointer; }
-  .egdw-pill.active { background:#1D4ED8; color:#fff; }
-  .egdw-menu-btn { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:10px; border:1.5px solid #CBD5E1; background:#F8FAFC; color:#0F296B; font-size:18px; font-weight:900; cursor:pointer; }
-  @media (min-width:901px) { .egdw-menu-btn { display:none; } }
-  .egdw-backdrop { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:35; }
-  .egdw-backdrop.open { display:block; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--egd-bg);
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    overflow-x: hidden;
+    color: #0F172A;
+  }
+  body > header, body > .breadcrumb-bar, .bottom-nav, .photo-bottom-nav, #floatingAddBtn {
+    display: none !important;
+  }
+  #appView {
+    max-width: none !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 100vh;
+    background: linear-gradient(180deg, #E8F1FF 0%, #F8FAFC 42%, #EFF6FF 100%);
+  }
+
+  /* SECURE AUTH SPLIT SCREEN (Preserved for egdSecureAuthV320) */
+  .egdw-auth-wrap {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: 1fr;
+    background: linear-gradient(135deg, #001B54 0%, #003A9B 55%, #1D4ED8 100%);
+    position: relative;
+    overflow-x: hidden;
+  }
+  @media (min-width: 920px) {
+    .egdw-auth-wrap {
+      grid-template-columns: 1.15fr 0.85fr;
+      align-items: center;
+      padding: 32px 52px;
+      gap: 40px;
+    }
+  }
+  .egdw-auth-hero {
+    color: #fff;
+    padding: 28px 22px;
+    background-image: radial-gradient(rgba(255,255,255,0.09) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .egdw-auth-card {
+    background: #FFFFFF;
+    color: #0F172A;
+    border-radius: 24px;
+    padding: 24px;
+    margin: 16px;
+    max-width: 440px;
+    width: calc(100% - 32px);
+    justify-self: center;
+    box-shadow: 0 24px 60px rgba(0, 14, 48, 0.38);
+  }
+
+  /* UNIFIED ANDROID-MATCHING MODERN RESPONSIVE SHELL (Mobile + Tablet + Desktop) */
+  .photo-app-shell {
+    width: 100%;
+    max-width: 100%;
+    margin: 0 auto;
+    min-height: 100vh;
+    background: #F4F8FF;
+    padding-bottom: 88px;
+    box-sizing: border-box;
+    position: relative;
+  }
+  .photo-top-bar {
+    background: linear-gradient(135deg, #00328F 0%, #0052CC 58%, #1D4ED8 100%) !important;
+    color: #FFFFFF !important;
+    padding: 14px 16px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    box-shadow: 0 6px 20px rgba(0, 46, 122, 0.22);
+  }
+  .photo-top-icon-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    border: 1.5px solid rgba(255,255,255,0.28);
+    background: rgba(255,255,255,0.16);
+    color: #FFFFFF;
+    font-size: 18px;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s, transform 0.12s;
+  }
+  .photo-top-icon-btn:hover {
+    background: rgba(255,255,255,0.28);
+    transform: translateY(-1px);
+  }
+  .egd-v422-header-spacer {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+  }
+  .photo-wave-banner-2 {
+    margin: 14px 16px 16px;
+    padding: 18px 20px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #003A9B 0%, #0052CC 60%, #0284C7 100%);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    box-shadow: 0 10px 26px rgba(0, 62, 165, 0.22);
+  }
+  .photo-folder-row-card {
+    margin: 0 16px 12px;
+    padding: 15px 16px;
+    border-radius: 18px;
+    background: #FFFFFF;
+    border: 1.5px solid #DBEAFE;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+  }
+  .photo-folder-row-card:hover {
+    transform: translateY(-2px);
+    border-color: #2563EB;
+    box-shadow: 0 10px 24px rgba(29, 78, 216, 0.13);
+  }
+
+  /* Responsive 2-column grid for Chapters, Folders, and Questions on Tablet & Desktop */
+  .egd-v422-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 0 16px;
+    margin-bottom: 16px;
+  }
+  .egd-v422-grid-2 .photo-folder-row-card {
+    margin: 0 !important;
+    height: 100%;
+    box-sizing: border-box;
+  }
+  .egd-v422-cat-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .egd-v422-pill {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 99px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .egd-v422-pill-blue   { background: #DBEAFE; color: #1E40AF; }
+  .egd-v422-pill-green  { background: #D1FAE5; color: #065F46; }
+  .egd-v422-pill-orange { background: #FEF3C7; color: #92400E; }
+  .egd-v422-pill-purple { background: #EDE9FE; color: #5B21B6; }
+  .egd-v422-pill-cyan   { background: #E0F2FE; color: #0369A1; }
+
+  .egd-v422-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    padding: 0 16px;
+    margin-bottom: 16px;
+  }
+  .egd-v422-quick-card {
+    border: none;
+    border-radius: 18px;
+    padding: 18px 14px;
+    color: #FFFFFF;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);
+    transition: transform 0.15s ease;
+  }
+  .egd-v422-quick-card:hover { transform: translateY(-2px); }
+
+  /* Mobile-first Fixed Bottom Nav (Adapts to centered dock on Desktop) */
+  .mob-bottom-nav {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(12px);
+    border-top: 1.5px solid #DBEAFE;
+    padding: 7px 6px 9px;
+    box-shadow: 0 -6px 22px rgba(0, 46, 122, 0.10);
+  }
+  .mob-nav-item {
+    border: none;
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #475569;
+    cursor: pointer;
+    padding: 4px 2px;
+    border-radius: 12px;
+    transition: background 0.14s, color 0.14s;
+  }
+  .mob-nav-item.active {
+    color: #0052CC;
+    background: #EFF6FF;
+  }
+
+  /* Tablet & Desktop Adaptive Layout (Centered professional frame, never stretched) */
+  @media (min-width: 768px) {
+    .egd-v422-grid-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      padding: 0 24px;
+    }
+    .egd-v422-quick-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      padding: 0 24px;
+    }
+    .photo-wave-banner-2 {
+      margin: 18px 24px 18px;
+      padding: 22px 26px;
+    }
+    .photo-folder-row-card {
+      margin: 0 24px 12px;
+    }
+    .photo-4-green-syllabus-card {
+      margin: 0 24px 16px !important;
+    }
+  }
+  @media (min-width: 1024px) {
+    #appView {
+      padding: 18px 24px 96px !important;
+      box-sizing: border-box;
+    }
+    .photo-app-shell {
+      max-width: 1120px;
+      min-height: calc(100vh - 114px);
+      border-radius: 24px;
+      border: 1.5px solid #BFDBFE;
+      box-shadow: 0 20px 54px rgba(0, 46, 122, 0.12);
+      overflow: hidden;
+      padding-bottom: 32px;
+    }
+    .photo-top-bar {
+      padding: 16px 24px !important;
+    }
+    .mob-bottom-nav {
+      left: 50%;
+      right: auto;
+      transform: translateX(-50%);
+      bottom: 16px;
+      width: min(560px, calc(100vw - 48px));
+      border-radius: 20px;
+      border: 1.5px solid #BFDBFE;
+      padding: 8px 12px;
+      box-shadow: 0 12px 34px rgba(0, 46, 122, 0.16);
+    }
+  }
 </style>
-
-
-<style id="egd-hide-old-design-css">
-  body > header, body > .breadcrumb-bar, .bottom-nav, .photo-bottom-nav, #floatingAddBtn { display:none !important; }
-  #appView { max-width:none !important; width:100% !important; padding:0 !important; margin:0 !important; }
-  .egdw-q-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:16px; }
-  @media (max-width:640px) { .egdw-q-grid { grid-template-columns:1fr; } }
-</style>
-
 
 <style id="egdSecureAuthStyles">
-.top-header, .breadcrumb-bar, .mob-bottom-nav, .legacy-header, .legacy-nav { display: none !important; }
+.top-header, .breadcrumb-bar, .legacy-header, .legacy-nav { display: none !important; }
 
 .egdw-tab-bar { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#E2E8F0; padding:5px; border-radius:14px; margin-bottom:14px; }
 .egdw-tab { border:none; background:transparent; color:#1E293B; font-weight:800; font-size:15px; padding:11px 14px; border-radius:11px; cursor:pointer; transition:all .18s ease; display:flex; align-items:center; justify-content:center; gap:7px; }
@@ -4329,53 +4560,63 @@ function renderAllChapters() {
   }).join('');
 
   document.getElementById('appView').innerHTML = `
-
-    <!-- PHOTO 3 (RED 3): All Chapters Screen (Opens when clicking All Chapters on Photo 2) -->
-    <div class="photo-app-shell" style="margin-bottom:24px;padding-bottom:16px;">
+    <div class="photo-app-shell" data-screen="ALL_CHAPTERS">
       <div class="photo-top-bar">
-        <button class="photo-top-icon-btn" onclick="openStudyHub()" title="Back to EGD Study Hub">←</button>
-        <div style="font-size:20px;font-weight:900;">All Chapters</div>
-        <button class="photo-top-icon-btn" onclick="navigateHome()" title="Home">🏠</button>
+        <button class="photo-top-icon-btn" onclick="openStudyHub()" title="Back to EGD Study Hub" aria-label="Back">←</button>
+        <div style="font-size:19px;font-weight:900;letter-spacing:-0.2px;">All Chapters</div>
+        <div class="egd-v422-header-spacer" aria-hidden="true"></div>
       </div>
 
-      <div style="margin:14px 16px;padding:14px 18px;border-radius:20px;background:rgba(255,255,255,0.75);border:1.5px solid #BFDBFE;display:flex;align-items:center;gap:14px;">
-        <div style="width:54px;height:54px;border-radius:16px;background:linear-gradient(180deg,#2563EB,#1D4ED8);display:flex;align-items:center;justify-content:center;font-size:30px;">📁</div>
+      <div class="photo-wave-banner-2">
+        <div style="width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;">📚</div>
         <div>
-          <div style="font-size:21px;font-weight:900;color:#0F296B;">All Chapters</div>
-          <div style="font-size:13px;color:#1E3A8A;font-weight:600;">Select a Chapter to Explore</div>
+          <div style="font-size:20px;font-weight:900;">All Chapters (1 – 7)</div>
+          <div style="font-size:12.5px;color:#DBEAFE;font-weight:600;">Sheet Questions • Assignment Questions • PYQ • Theory • Question-Specific Steps</div>
         </div>
       </div>
 
-      ${EGD_DATA.chapters.map(ch => `
-        <div class="photo-folder-row-card" onclick="openChapterDetail(${ch.id})">
-          <div style="display:flex;align-items:center;gap:14px;">
-            <div style="font-size:34px;line-height:1;">📁</div>
-            <div style="font-size:16.5px;font-weight:900;color:#0F296B;">${ch.title}</div>
-          </div>
-          <div class="photo-chevron-circle" style="background:#0052CC;width:32px;height:32px;font-size:17px;">›</div>
-        </div>
-      `).join('')}
+      <div class="egd-v422-grid-2">
+        ${EGD_DATA.chapters.map(ch => {
+          const chQs = getAllQuestions().filter(q => q.chapterId === ch.id);
+          const shCnt = chQs.filter(q => q.category === 'Sheet Questions').length;
+          const asCnt = chQs.filter(q => q.category === 'Assignment Questions').length;
+          const pyqBankCnt = (window.GTU_PYQ_BANK_2018_2026 || []).filter(p => Number(p.unit) === Number(ch.id)).length;
+          const pyqCnt = Math.max(pyqBankCnt, chQs.filter(q => q.category === 'PYQ').length);
+          const thCnt = ((ch.theory && ch.theory.formulas) || []).length;
+          return `
+            <div class="photo-folder-row-card" onclick="openChapterDetail(${ch.id})">
+              <div style="display:flex;align-items:flex-start;gap:13px;min-width:0;flex:1;">
+                <div style="width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#1D4ED8,#0284C7);color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:900;flex-shrink:0;">CH ${ch.id}</div>
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:15.5px;font-weight:900;color:#0F296B;line-height:1.25;">${ch.title}</div>
+                  <div class="egd-v422-cat-pills">
+                    <span class="egd-v422-pill egd-v422-pill-blue">📐 Sheet ${shCnt}</span>
+                    <span class="egd-v422-pill egd-v422-pill-green">📝 Assign ${asCnt}</span>
+                    <span class="egd-v422-pill egd-v422-pill-orange">🏛️ PYQ ${pyqCnt}</span>
+                    <span class="egd-v422-pill egd-v422-pill-purple">📘 Theory ${thCnt}</span>
+                  </div>
+                  <div style="font-size:11.5px;color:#475569;font-weight:600;margin-top:5px;">Question-Specific Steps &amp; Interactive CAD</div>
+                </div>
+              </div>
+              <div class="photo-chevron-circle" style="background:#0052CC;width:32px;height:32px;font-size:17px;flex-shrink:0;">›</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
 
+      <div style="padding:4px 24px 8px;font-size:11.5px;font-weight:900;color:#0F766E;letter-spacing:0.6px;text-transform:uppercase;">Official GTU Syllabus (Outside Chapters)</div>
       <div class="photo-4-green-syllabus-card" onclick="openSyllabusFolder()">
         <div style="display:flex;align-items:center;gap:14px;">
           <div style="font-size:36px;line-height:1;">📗</div>
           <div>
-            <div style="font-size:18px;font-weight:900;color:#0F296B;">Syllabus</div>
-            <div style="font-size:13px;color:#14532D;font-weight:700;">Complete Syllabus PDF</div>
+            <div style="font-size:17.5px;font-weight:900;color:#0F296B;">GTU BE01R00061 Syllabus</div>
+            <div style="font-size:12.5px;color:#14532D;font-weight:700;">Complete Official Syllabus &amp; Basic Concepts Reference</div>
           </div>
         </div>
         <div class="photo-chevron-circle" style="background:#15803D;width:34px;height:34px;font-size:18px;">›</div>
       </div>
+      ${typeof renderBottomNav === 'function' ? renderBottomNav('PRACTICE') : ''}
     </div>
-
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
-      <div>
-        <h2 style="font-size:22px;font-weight:800;">📘 FOLDER 1: ALL CHAPTERS (Chapters 1 – 7)</h2>
-        <p style="font-size:13px;color:var(--text-muted);">Every chapter contains 3 structured folders: Sheet Questions, Assignment Questions, and PYQ.</p>
-      </div>
-      <button class="btn btn-outline" onclick="openStudyHub()">← Back to EGD STUDY HUB</button>
-    </div>
-    <div class="folder-grid">${cardsHtml}</div>
   `;
 }
 
@@ -4412,9 +4653,9 @@ function renderChapterTheory(ch) {
   document.getElementById('appView').innerHTML = `
     <div class="photo-app-shell" style="margin-bottom:24px;padding-bottom:18px;">
       <div class="photo-top-bar">
-        <button class="photo-top-icon-btn" onclick="openChapterDetail(${ch.id})" title="Back to Chapter">←</button>
-        <div style="font-size:17px;font-weight:900;">${ch.shortTitle} • THEORY</div>
-        <button class="photo-top-icon-btn" onclick="navigateHome()" title="Home">🏠</button>
+        <button class="photo-top-icon-btn" onclick="openChapterDetail(${ch.id})" title="Back to Chapter" aria-label="Back">←</button>
+        <div style="font-size:17px;font-weight:900;">${ch.shortTitle || ch.title} • THEORY</div>
+        <div class="egd-v422-header-spacer" aria-hidden="true"></div>
       </div>
 
       <div class="photo-wave-banner-2" style="background:linear-gradient(135deg,#4C1D95 0%,#6D28D9 60%,#8B5CF6 100%);">
@@ -4468,159 +4709,89 @@ function renderChapterDetail(ch) {
   const chQs = getAllQuestions().filter(q => q.chapterId === ch.id);
   const sheetQs = chQs.filter(q => q.category === 'Sheet Questions');
   const assignQs = chQs.filter(q => q.category === 'Assignment Questions');
-  const pyqQs = chQs.filter(q => q.category === 'PYQ');
+  const pyqBankCnt = (window.GTU_PYQ_BANK_2018_2026 || []).filter(p => Number(p.unit) === Number(ch.id)).length;
+  const pyqCnt = Math.max(pyqBankCnt, chQs.filter(q => q.category === 'PYQ').length);
   const th = ch.theory || {};
 
   document.getElementById('appView').innerHTML = `
-    <!-- Mobile Photo-Style 4-Folder View for Chapter ${ch.id} -->
-    <div class="photo-app-shell" style="margin-bottom:24px;padding-bottom:16px;">
+    <div class="photo-app-shell" data-screen="CHAPTER_DETAIL" data-chapter-id="${ch.id}">
       <div class="photo-top-bar">
-        <button class="photo-top-icon-btn" onclick="openAllChapters()" title="Back to All Chapters">←</button>
-        <div style="font-size:17px;font-weight:900;">${ch.title}</div>
-        <button class="photo-top-icon-btn" onclick="navigateHome()" title="Home">🏠</button>
+        <button class="photo-top-icon-btn" onclick="openAllChapters()" title="Back to All Chapters" aria-label="Back">←</button>
+        <div style="font-size:17px;font-weight:900;text-align:center;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ch.title}</div>
+        <div class="egd-v422-header-spacer" aria-hidden="true"></div>
       </div>
 
       <div class="photo-wave-banner-2">
-        <div style="font-size:40px;line-height:1;">📂</div>
-        <div>
+        <div style="width:50px;height:50px;border-radius:15px;background:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;font-size:26px;flex-shrink:0;">📂</div>
+        <div style="min-width:0;">
           <div style="font-size:19px;font-weight:900;">${ch.title}</div>
-          <div style="font-size:12.5px;color:#BAE6FD;font-weight:600;">4 Folders: Sheet Questions • Assignment Questions • PYQ • Theory (30-Step Solutions)</div>
+          <div style="font-size:12.5px;color:#DBEAFE;font-weight:600;">Sheet Questions • Assignment Questions • PYQ • Theory • AI Solved Questions</div>
         </div>
       </div>
 
-      <!-- 1. SHEET QUESTIONS FOLDER -->
-      <div class="photo-folder-row-card" onclick="openQuestionList(${ch.id}, 'Sheet Questions')">
-        <div style="display:flex;align-items:center;gap:14px;">
-          <div style="font-size:36px;line-height:1;">📁</div>
-          <div>
-            <div style="font-size:17px;font-weight:900;color:#0F296B;">SHEET QUESTIONS</div>
-            <div style="font-size:12.5px;color:#1D4ED8;font-weight:700;">${sheetQs.length} Questions • 30-Step Interactive Drawing (${sheetQs.map(q => q.questionId).join(', ')})</div>
+      <div class="egd-v422-grid-2" id="egdChapterFoldersContainer">
+        <!-- 1. SHEET QUESTIONS FOLDER (Blue) -->
+        <div class="photo-folder-row-card" style="border-left:4px solid #1D4ED8;" onclick="openQuestionList(${ch.id}, 'Sheet Questions')">
+          <div style="display:flex;align-items:center;gap:13px;min-width:0;">
+            <div style="width:44px;height:44px;border-radius:13px;background:#DBEAFE;color:#1D4ED8;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">📐</div>
+            <div style="min-width:0;">
+              <div style="font-size:16px;font-weight:900;color:#0F296B;">Sheet Questions</div>
+              <div style="font-size:12px;color:#1D4ED8;font-weight:700;">${sheetQs.length} Questions • Step-by-Step &amp; Interactive CAD</div>
+            </div>
           </div>
+          <div class="photo-chevron-circle" style="background:#1D4ED8;width:32px;height:32px;font-size:17px;flex-shrink:0;">›</div>
         </div>
-        <div class="photo-chevron-circle" style="background:#1D4ED8;width:34px;height:34px;font-size:18px;">›</div>
-      </div>
 
-      <!-- 2. ASSIGNMENT QUESTIONS FOLDER -->
-      <div class="photo-folder-row-card" onclick="openQuestionList(${ch.id}, 'Assignment Questions')">
-        <div style="display:flex;align-items:center;gap:14px;">
-          <div style="font-size:36px;line-height:1;">📁</div>
-          <div>
-            <div style="font-size:17px;font-weight:900;color:#0F296B;">ASSIGNMENT QUESTIONS</div>
-            <div style="font-size:12.5px;color:#059669;font-weight:700;">${assignQs.length} Questions • 30-Step Interactive Drawing (${assignQs.map(q => q.questionId).join(', ')})</div>
+        <!-- 2. ASSIGNMENT QUESTIONS FOLDER (Green) -->
+        <div class="photo-folder-row-card" style="border-left:4px solid #059669;" onclick="openQuestionList(${ch.id}, 'Assignment Questions')">
+          <div style="display:flex;align-items:center;gap:13px;min-width:0;">
+            <div style="width:44px;height:44px;border-radius:13px;background:#D1FAE5;color:#059669;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">📝</div>
+            <div style="min-width:0;">
+              <div style="font-size:16px;font-weight:900;color:#0F296B;">Assignment Questions</div>
+              <div style="font-size:12px;color:#059669;font-weight:700;">${assignQs.length} Questions • Construction Steps &amp; Solutions</div>
+            </div>
           </div>
+          <div class="photo-chevron-circle" style="background:#059669;width:32px;height:32px;font-size:17px;flex-shrink:0;">›</div>
         </div>
-        <div class="photo-chevron-circle" style="background:#059669;width:34px;height:34px;font-size:18px;">›</div>
-      </div>
 
-      <!-- 3. PYQ FOLDER -->
-      <div class="photo-folder-row-card" onclick="openQuestionList(${ch.id}, 'PYQ')">
-        <div style="display:flex;align-items:center;gap:14px;">
-          <div style="font-size:36px;line-height:1;">📁</div>
-          <div>
-            <div style="font-size:17px;font-weight:900;color:#0F296B;">PYQ</div>
-            <div style="font-size:12.5px;color:#D97706;font-weight:700;">${pyqQs.length} Verified PYQs • Previous Year Questions Archive</div>
+        <!-- 3. PYQ FOLDER (Orange) -->
+        <div class="photo-folder-row-card" style="border-left:4px solid #D97706;" onclick="openQuestionList(${ch.id}, 'PYQ')">
+          <div style="display:flex;align-items:center;gap:13px;min-width:0;">
+            <div style="width:44px;height:44px;border-radius:13px;background:#FEF3C7;color:#D97706;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">🏛️</div>
+            <div style="min-width:0;">
+              <div style="font-size:16px;font-weight:900;color:#0F296B;">PYQ</div>
+              <div style="font-size:12px;color:#D97706;font-weight:700;">${pyqCnt} Verified GTU PYQs • Year &amp; Session Archive</div>
+            </div>
           </div>
+          <div class="photo-chevron-circle" style="background:#D97706;width:32px;height:32px;font-size:17px;flex-shrink:0;">›</div>
         </div>
-        <div class="photo-chevron-circle" style="background:#D97706;width:34px;height:34px;font-size:18px;">›</div>
-      </div>
 
-      <!-- 4. THEORY FOLDER -->
-      <div class="photo-folder-row-card" onclick="openChapterTheory(${ch.id})">
-        <div style="display:flex;align-items:center;gap:14px;">
-          <div style="font-size:36px;line-height:1;">📁</div>
-          <div>
-            <div style="font-size:17px;font-weight:900;color:#0F296B;">THEORY</div>
-            <div style="font-size:12.5px;color:#7C3AED;font-weight:700;">${(th.formulas || []).length} Formulas • Definitions, BIS SP 46:2003 Rules &amp; 30-Step Demo</div>
+        <!-- 4. THEORY FOLDER (Purple) -->
+        <div class="photo-folder-row-card" style="border-left:4px solid #7C3AED;" onclick="openChapterTheory(${ch.id})">
+          <div style="display:flex;align-items:center;gap:13px;min-width:0;">
+            <div style="width:44px;height:44px;border-radius:13px;background:#EDE9FE;color:#7C3AED;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">📘</div>
+            <div style="min-width:0;">
+              <div style="font-size:16px;font-weight:900;color:#0F296B;">Theory</div>
+              <div style="font-size:12px;color:#7C3AED;font-weight:700;">${(th.formulas || []).length} Formulas • English + ગુજરાતી Notes &amp; PDF</div>
+            </div>
           </div>
+          <div class="photo-chevron-circle" style="background:#7C3AED;width:32px;height:32px;font-size:17px;flex-shrink:0;">›</div>
         </div>
-        <div class="photo-chevron-circle" style="background:#7C3AED;width:34px;height:34px;font-size:18px;">›</div>
-      </div>
-    </div>
 
-    <div class="hero-card" style="padding:20px 24px;">
-      <div>
-        <div style="font-size:12px;font-weight:700;color:#BAE6FD;">PDF PAGES ${ch.pdfPages.join(', ')} • MANUAL PAGES ${ch.manualPages}</div>
-        <h2 class="hero-title" style="font-size:22px;">${ch.title}</h2>
-        <p class="hero-sub">PDF Header Rule: <strong>${ch.classificationRule}</strong></p>
-      </div>
-      <div style="display:flex;gap:8px;">
-        <button class="pill-btn" onclick="openPdfViewer(${ch.pdfPages[0]})">📄 View PDF Page ${ch.pdfPages[0]}</button>
-        <button class="pill-btn" onclick="openAllChapters()">← All Chapters</button>
-      </div>
-    </div>
-
-    <div class="folder-grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));">
-      <!-- Folder A: SHEET QUESTIONS -->
-      <div class="folder-card" style="--card-accent:#1D4ED8; --card-bg:#DBEAFE;" onclick="openQuestionList(${ch.id}, 'Sheet Questions')">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon">📐</div>
-            <span class="folder-badge">${sheetQs.length} Questions (30 Steps)</span>
+        <!-- 5. AI SOLVED QUESTIONS FOLDER (Cyan) -->
+        <div class="photo-folder-row-card" style="border-left:4px solid #0284C7;" onclick="typeof openAiTutorModal==='function' ? openAiTutorModal(${ch.id}) : (typeof window.openEgdAiAssistant==='function' ? window.openEgdAiAssistant(${ch.id}) : showToast('Opening AI Tutor for Chapter ${ch.id}...'))">
+          <div style="display:flex;align-items:center;gap:13px;min-width:0;">
+            <div style="width:44px;height:44px;border-radius:13px;background:#E0F2FE;color:#0284C7;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">🤖</div>
+            <div style="min-width:0;">
+              <div style="font-size:16px;font-weight:900;color:#0F296B;">AI Solved Questions</div>
+              <div style="font-size:12px;color:#0284C7;font-weight:700;">Deterministic Step-by-Step Solver &amp; Drawing Assistant</div>
+            </div>
           </div>
-          <div class="folder-title">SHEET QUESTIONS</div>
-          <div class="folder-desc">
-            Official sketchbook/drawing sheet problems designated in the GTU lab manual header (${ch.classificationRule}). Includes full 30-step interactive CAD drawing constructions.
-          </div>
-        </div>
-        <div class="folder-footer">
-          <span>IDs: ${sheetQs.map(q => q.questionId).join(', ')}</span>
-          <span>Open Sheet Questions →</span>
+          <div class="photo-chevron-circle" style="background:#0284C7;width:32px;height:32px;font-size:17px;flex-shrink:0;">›</div>
         </div>
       </div>
 
-      <!-- Folder B: ASSIGNMENT QUESTIONS -->
-      <div class="folder-card" style="--card-accent:#059669; --card-bg:#D1FAE5;" onclick="openQuestionList(${ch.id}, 'Assignment Questions')">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon">📝</div>
-            <span class="folder-badge">${assignQs.length} Questions (30 Steps)</span>
-          </div>
-          <div class="folder-title">ASSIGNMENT QUESTIONS</div>
-          <div class="folder-desc">
-            Official assignment problems from ${ch.title} with exact dimensions, angles, and interactive 30-step CAD drawing solutions.
-          </div>
-        </div>
-        <div class="folder-footer">
-          <span>IDs: ${assignQs.map(q => q.questionId).join(', ')}</span>
-          <span>Open Assignment Questions →</span>
-        </div>
-      </div>
-
-      <!-- Folder C: PYQ – PREVIOUS YEAR QUESTIONS -->
-      <div class="folder-card" style="--card-accent:#D97706; --card-bg:#FEF3C7;" onclick="openQuestionList(${ch.id}, 'PYQ')">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon">🏛️</div>
-            <span class="folder-badge">${pyqQs.length} Verified PYQs</span>
-          </div>
-          <div class="folder-title">PYQ – PREVIOUS YEAR QUESTIONS</div>
-          <div class="folder-desc">
-            Strictly reserved for verified GTU previous-year examination papers. Zero fabricated questions; ready for faculty uploads via the Professor Panel.
-          </div>
-        </div>
-        <div class="folder-footer">
-          <span>Verified Exam Archive</span>
-          <span>Open PYQ Folder →</span>
-        </div>
-      </div>
-
-      <!-- Folder D: THEORY -->
-      <div class="folder-card" style="--card-accent:#7C3AED; --card-bg:#EDE9FE;" onclick="openChapterTheory(${ch.id})">
-        <div>
-          <div class="folder-icon-row">
-            <div class="folder-icon">📚</div>
-            <span class="folder-badge">${(th.formulas || []).length} Formulas &amp; Notes</span>
-          </div>
-          <div class="folder-title">THEORY</div>
-          <div class="folder-desc">
-            Complete Engineering Graphics &amp; Design theory, definitions, mathematical formulas, BIS SP 46:2003 line conventions, and 30-step interactive demonstration for ${ch.title}.
-          </div>
-        </div>
-        <div class="folder-footer">
-          <span>Bilingual (EN + ગુજરાતી)</span>
-          <span>Open Theory Folder →</span>
-        </div>
-      </div>
+      ${typeof renderBottomNav === 'function' ? renderBottomNav('PRACTICE') : ''}
     </div>
   `;
 }
@@ -4630,32 +4801,49 @@ function renderChapterDetail(ch) {
 // ============================================================================
 function renderQuestionList(ch, category) {
   const qs = getAllQuestions().filter(q => q.chapterId === ch.id && q.category === category);
+  const isDev = Boolean(window.isVerifiedDeveloper && window.isVerifiedDeveloper());
+  const accentMap = {
+    'Sheet Questions': { grad: 'linear-gradient(135deg,#003A9B 0%,#1D4ED8 100%)', icon: '📐' },
+    'Assignment Questions': { grad: 'linear-gradient(135deg,#065F46 0%,#059669 100%)', icon: '📝' },
+    'PYQ': { grad: 'linear-gradient(135deg,#92400E 0%,#D97706 100%)', icon: '🏛️' }
+  };
+  const theme = accentMap[category] || accentMap['Sheet Questions'];
 
   let listHtml = '';
   if (qs.length === 0) {
     listHtml = `
-      <div class="panel-card" style="text-align:center;padding:36px;">
-        <div style="font-size:36px;margin-bottom:8px;">🏛️</div>
-        <h3 style="font-size:18px;font-weight:800;margin-bottom:6px;">No Fabricated PYQ Questions (Strict PDF Integrity)</h3>
-        <p style="font-size:13.5px;color:var(--text-muted);max-width:620px;margin:0 auto 16px;">
-          The uploaded 22-page GTU Lab Manual (<code>IMG_20261117_164557-compressed.pdf</code>) contains Sheet Questions and Assignment Questions for <strong>${ch.title}</strong>, and does not include separate past exam papers. Per strict academic integrity rules, 0 fake PYQs were invented.
+      <div style="margin:0 16px;padding:30px 20px;border-radius:18px;background:#FFFFFF;border:1.5px solid #DBEAFE;text-align:center;">
+        <div style="font-size:36px;margin-bottom:8px;">${theme.icon}</div>
+        <h3 style="font-size:17px;font-weight:900;color:#0F296B;margin-bottom:6px;">No ${category} Yet</h3>
+        <p style="font-size:13px;color:#475569;max-width:560px;margin:0 auto 14px;">
+          Verified ${category} for <strong>${ch.title}</strong> will appear here automatically once published.
         </p>
-        <button class="btn btn-primary" onclick="openAdminPanel()">+ Upload Verified GTU PYQ in Professor Panel</button>
+        ${isDev ? `<button class="btn btn-primary" onclick="openAdminPanel(${ch.id}, '${category}', 'CONTENT')">+ Add ${category} (Developer)</button>` : ''}
       </div>
     `;
   } else {
-    listHtml = `<div class="question-list">` + qs.map(q => renderQuestionCardHTML(q)).join('') + `</div>`;
+    listHtml = `<div class="question-list" style="padding:0 16px;">` + qs.map(q => renderQuestionCardHTML(q)).join('') + `</div>`;
   }
 
   document.getElementById('appView').innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
-      <div>
-        <h2 style="font-size:20px;font-weight:800;">${ch.title} — ${category} (${qs.length})</h2>
-        <p style="font-size:12.5px;color:var(--text-muted);">Click "Start Step-by-Step Solution" or "Open Interactive Drawing Board" on any question.</p>
+    <div class="photo-app-shell" data-screen="QUESTION_LIST" data-chapter-id="${ch.id}">
+      <div class="photo-top-bar">
+        <button class="photo-top-icon-btn" onclick="openChapterDetail(${ch.id})" title="Back to ${ch.title}" aria-label="Back">←</button>
+        <div style="font-size:16.5px;font-weight:900;text-align:center;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ch.shortTitle || ch.title} • ${category}</div>
+        <div class="egd-v422-header-spacer" aria-hidden="true"></div>
       </div>
-      <button class="btn btn-outline" onclick="openChapterDetail(${ch.id})">← Back to ${ch.title}</button>
+
+      <div class="photo-wave-banner-2" style="background:${theme.grad};">
+        <div style="font-size:34px;line-height:1;">${theme.icon}</div>
+        <div>
+          <div style="font-size:18px;font-weight:900;">${ch.title} — ${category}</div>
+          <div style="font-size:12.5px;color:rgba(255,255,255,0.88);font-weight:600;">${qs.length} Verified Items • Step-by-Step Solutions &amp; Interactive CAD</div>
+        </div>
+      </div>
+
+      ${listHtml}
+      ${typeof renderBottomNav === 'function' ? renderBottomNav('PRACTICE') : ''}
     </div>
-    ${listHtml}
   `;
 }
 
@@ -11109,7 +11297,7 @@ function renderAdminPanel() {
           ` : tab === 'NOTIF' ? `
             <button class="btn btn-outline" style="justify-content:center;flex:1;font-size:12px;" onclick="switchDevTab('CONTENT')">← Back to Developer Dashboard</button>
           ` : `
-            <button class="btn btn-outline" style="justify-content:center;flex:1;font-size:12px;" onclick="switchDevTab('USERS')">👥 Users Management (${(STATE.authUsersStats && STATE.authUsersStats.totalUsers) ?? (STATE.registeredUsers || []).length})</button>
+            <button class="btn btn-outline" style="justify-content:center;flex:1;font-size:12px;" onclick="switchDevTab('USERS')">👥 Users Management (${STATE.authUsersLoaded === true ? Number((STATE.authUsersStats && STATE.authUsersStats.totalUsers) || 0) : (STATE.authUsersError ? 'Unavailable' : 'Loading…')})</button>
           `}
         </div>
 
@@ -11184,17 +11372,17 @@ function renderAdminPanel() {
         ` : `
           <div style="background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:16px;padding:14px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-              <div style="font-size:14px;font-weight:900;color:#0047B3;">👥 All Registered Firebase Auth Users (${(STATE.authUsersStats && STATE.authUsersStats.totalUsers) ?? 0})</div>
+              <div style="font-size:14px;font-weight:900;color:#0047B3;">👥 All Registered Firebase Auth Users (${STATE.authUsersLoaded === true ? Number((STATE.authUsersStats && STATE.authUsersStats.totalUsers) || 0) : (STATE.authUsersError ? 'Unavailable' : 'Loading…')})</div>
               <button class="btn btn-outline" style="padding:4px 10px;font-size:11.5px;" onclick="syncUsersFromFirebaseRtdb()">↻ Refresh Auth Users</button>
             </div>
             ${(() => { const st = STATE.authUsersStats || {}; return `
               <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px;font-size:11px;">
-                <div style="background:#EFF6FF;border-radius:9px;padding:7px;">Students: <b>${st.totalStudents ?? 0}</b></div>
-                <div style="background:#EFF6FF;border-radius:9px;padding:7px;">Developers: <b>${st.totalDevelopers ?? 0}</b></div>
-                <div style="background:#F0FDF4;border-radius:9px;padding:7px;">Active: <b>${st.activeAccounts ?? 0}</b></div>
-                <div style="background:#FEF2F2;border-radius:9px;padding:7px;">Disabled: <b>${st.disabledAccounts ?? 0}</b></div>
-                <div style="background:#F0FDF4;border-radius:9px;padding:7px;">Verified: <b>${st.verifiedAccounts ?? 0}</b></div>
-                <div style="background:#FFFBEB;border-radius:9px;padding:7px;">Unverified: <b>${st.unverifiedAccounts ?? 0}</b></div>
+                <div style="background:#EFF6FF;border-radius:9px;padding:7px;">Students: <b>${STATE.authUsersLoaded === true ? (st.totalStudents ?? 0) : '—'}</b></div>
+                <div style="background:#EFF6FF;border-radius:9px;padding:7px;">Developers: <b>${STATE.authUsersLoaded === true ? (st.totalDevelopers ?? 0) : '—'}</b></div>
+                <div style="background:#F0FDF4;border-radius:9px;padding:7px;">Active: <b>${STATE.authUsersLoaded === true ? (st.activeAccounts ?? 0) : '—'}</b></div>
+                <div style="background:#FEF2F2;border-radius:9px;padding:7px;">Disabled: <b>${STATE.authUsersLoaded === true ? (st.disabledAccounts ?? 0) : '—'}</b></div>
+                <div style="background:#F0FDF4;border-radius:9px;padding:7px;">Verified: <b>${STATE.authUsersLoaded === true ? (st.verifiedAccounts ?? 0) : '—'}</b></div>
+                <div style="background:#FFFBEB;border-radius:9px;padding:7px;">Unverified: <b>${STATE.authUsersLoaded === true ? (st.unverifiedAccounts ?? 0) : '—'}</b></div>
               </div>`; })()}
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:8px;">
               <select class="search-input" style="width:100%;" value="${STATE.userRoleFilter || 'ALL'}" onchange="STATE.userRoleFilter=this.value;STATE.authUsersPage=1;syncUsersFromFirebaseRtdb();">
@@ -11225,7 +11413,9 @@ function renderAdminPanel() {
                   <span>Created: ${u.createdAt || 'Not Available'}</span><span>Last sign-in: ${u.lastSignInAt || 'Not Available'}</span>
                 </div>
               </div>
-            `).join('') : '<div style="padding:18px;text-align:center;color:#64748B;font-size:12px;">No users on this page. Tap Refresh Auth Users to load Firebase Authentication accounts.</div>'}
+            `).join('') : (STATE.authUsersLoaded === true
+              ? '<div style="padding:18px;text-align:center;color:#64748B;font-size:12px;">No Firebase Authentication accounts match the current search and filters.</div>'
+              : `<div style="padding:16px;border:1px solid ${STATE.authUsersError ? '#FECACA' : '#BFDBFE'};border-radius:12px;background:${STATE.authUsersError ? '#FEF2F2' : '#EFF6FF'};color:${STATE.authUsersError ? '#991B1B' : '#1E40AF'};font-size:12px;line-height:1.55;">${STATE.authUsersError ? `<b>Firebase Auth users are unavailable.</b><br>${String(STATE.authUsersError).replace(/</g,'&lt;').replace(/>/g,'&gt;')}<br><br>Deploy Worker build 4.2.2 and grant the Worker service account the Firebase Authentication Viewer permission before refreshing.` : 'Loading Firebase Authentication accounts…'}</div>`)}
             ${(() => { const pg = STATE.authUsersPagination || {}; return `
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:11px;color:#475569;">
                 <button class="btn btn-outline" style="padding:6px 10px;" ${Number(pg.page || 1) <= 1 ? 'disabled' : ''} onclick="STATE.authUsersPage=Math.max(1,Number(STATE.authUsersPage||1)-1);syncUsersFromFirebaseRtdb();">← Previous</button>
@@ -17458,17 +17648,13 @@ window.handleAndroidBackPress = function() {
 
 
 // ============================================================================
-// EGD DRAFTING STUDIO — COMPLETE WEBSITE UI & REAL FIREBASE AUTH (ALL 7 REFS)
+// EGD DRAFTING STUDIO — MODERN ANDROID-MATCHING RESPONSIVE WEBSITE SHELL (v4.2.2)
+// Removes old dark-sidebar EGDWeb shell; preserves 100% of Firebase Auth,
+// Firestore/RTDB/Storage, Cloudflare Worker API, Payments, AI Tutor & v4.2.1 Sync.
 // ============================================================================
-(function initEgdWebsiteV4() {
-  window.EGD_WEBSITE_EDITION = '4.0.10-WEB';
+(function initEgdModernWebsiteV422() {
+  window.EGD_WEBSITE_EDITION = '4.2.2-MODERN-WEB';
   const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-
-  const INDIAN_STATES = [
-    'Gujarat','Maharashtra','Rajasthan','Madhya Pradesh','Karnataka','Tamil Nadu','Delhi','Uttar Pradesh',
-    'West Bengal','Telangana','Andhra Pradesh','Kerala','Punjab','Haryana','Bihar','Odisha','Assam','Jharkhand',
-    'Chhattisgarh','Uttarakhand','Himachal Pradesh','Goa','Jammu & Kashmir'
-  ];
 
   // ---- INITIALIZE REAL FIREBASE WEB APP (Preserving existing project gen-lang-client-0312185195) ----
   let fbAuth = null, fbDb = null;
@@ -17504,7 +17690,6 @@ window.handleAndroidBackPress = function() {
             loggedIn: true
           });
           safeSet('egd_fb_id_token', idToken);
-          // Persist profile to Firestore & RTDB without overwriting existing role/admin
           if (fbDb) {
             try {
               await fbDb.collection('users').doc(user.uid).set({
@@ -17518,856 +17703,163 @@ window.handleAndroidBackPress = function() {
             } catch (e) {}
           }
           if (typeof window.syncCurrentUserToCloudRegistry === 'function') window.syncCurrentUserToCloudRegistry();
-          if ((STATE.screen === 'LOGIN' || STATE.screen === 'WEB_AUTH') && window.EGDWeb && window.EGDWeb.isAuthenticated()) window.EGDWeb.navigate('HOME');
+          if ((STATE.screen === 'LOGIN' || STATE.screen === 'WEB_AUTH') && window.EGDWeb && window.EGDWeb.isAuthenticated()) {
+            window.EGDWeb.navigate('HOME');
+          }
         }
       });
     } catch (e) {}
   }
 
-  // ---- CRISP SVG THUMBNAILS FOR ALL 7 CHAPTERS (Matching Ref Images 3 & 4) ----
-  const CHAPTER_META = [
-    { id:1, title:'Chapter 1 - Scales', short:'Scales', pyqs:50, svg:`<svg viewBox="0 0 180 76" style="width:100%;height:76px;"><g transform="rotate(-24 90 38)"><rect x="20" y="20" width="120" height="16" rx="2" fill="#EFF6FF" stroke="#0F296B" stroke-width="2"/><path d="M32 20v6M44 20v4M56 20v6M68 20v4M80 20v6M92 20v4M104 20v6M116 20v4M128 20v6" stroke="#1D4ED8" stroke-width="1.5"/><rect x="44" y="42" width="110" height="15" rx="2" fill="#FEF08A" stroke="#92400E" stroke-width="2"/><path d="M56 42v5M68 42v4M80 42v5M92 42v4M104 42v5M116 42v4M128 42v5M140 42v4" stroke="#92400E" stroke-width="1.5"/></g></svg>` },
-    { id:2, title:'Chapter 2 - Curves', short:'Curves', pyqs:41, svg:`<svg viewBox="0 0 180 76" style="width:100%;height:76px;"><polygon points="40,10 18,66 62,66" fill="none" stroke="#0F296B" stroke-width="1.8"/><ellipse cx="40" cy="66" rx="22" ry="6" fill="none" stroke="#1D4ED8" stroke-width="1.5"/><path d="M98 38 a6 6 0 1 1 6 6 a12 12 0 1 1 -12 -12 a18 18 0 1 1 18 18" fill="none" stroke="#0284C7" stroke-width="2"/><path d="M132 62 Q152 12 172 62" fill="none" stroke="#059669" stroke-width="2.2"/></svg>` },
-    { id:3, title:'Chapter 3 - Projection of Straight Lines', short:'Straight Lines', pyqs:41, svg:`<svg viewBox="0 0 180 76" style="width:100%;height:76px;"><line x1="16" y1="40" x2="164" y2="40" stroke="#0F296B" stroke-width="2"/><line x1="42" y1="28" x2="132" y2="14" stroke="#DC2626" stroke-width="2.4"/><line x1="42" y1="52" x2="132" y2="66" stroke="#1D4ED8" stroke-width="2.4"/><line x1="42" y1="28" x2="42" y2="52" stroke="#64748B" stroke-dasharray="3,2"/><line x1="132" y1="14" x2="132" y2="66" stroke="#64748B" stroke-dasharray="3,2"/></svg>` },
-    { id:4, title:'Chapter 4 - Projection of Planes', short:'Planes', pyqs:37, svg:`<svg viewBox="0 0 180 76" style="width:100%;height:76px;"><polygon points="34,16 66,8 66,56 34,64" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.6"/><polygon points="20,42 78,42 66,54 12,54" fill="#FCA5A5" stroke="#DC2626" stroke-width="1.5"/><polygon points="116,16 148,8 148,56 116,64" fill="#DCFCE7" stroke="#15803D" stroke-width="1.6"/><polygon points="104,42 162,42 150,54 96,54" fill="#DDD6FE" stroke="#6D28D9" stroke-width="1.5"/></svg>` },
-    { id:5, title:'Chapter 5 - Projection of Solids', short:'Solids', pyqs:26, svg:`<svg viewBox="0 0 180 76" style="width:100%;height:76px;"><polygon points="44,12 20,60 44,68 68,60" fill="#FEF08A" stroke="#92400E" stroke-width="1.8"/><line x1="44" y1="12" x2="44" y2="68" stroke="#92400E" stroke-width="1.5"/><polygon points="96,18 76,64 116,64" fill="#93C5FD" stroke="#1D4ED8" stroke-width="1.8"/><polygon points="146,16 128,28 128,62 146,68 164,62 164,28" fill="#86EFAC" stroke="#15803D" stroke-width="1.8"/></svg>` },
-    { id:6, title:'Chapter 6 - Orthographic Projection', short:'Orthographic', pyqs:72, svg:`<svg viewBox="0 0 180 76" style="width:100%;height:76px;"><line x1="16" y1="38" x2="164" y2="38" stroke="#94A3B8" stroke-width="1.2"/><line x1="94" y1="8" x2="94" y2="68" stroke="#94A3B8" stroke-width="1.2"/><rect x="30" y="14" width="48" height="18" fill="none" stroke="#0F296B" stroke-width="2"/><rect x="30" y="44" width="48" height="20" fill="none" stroke="#0F296B" stroke-width="2"/><circle cx="54" cy="54" r="6" fill="none" stroke="#1D4ED8" stroke-width="1.5"/><rect x="110" y="14" width="38" height="18" fill="none" stroke="#0F296B" stroke-width="2"/><line x1="94" y1="38" x2="124" y2="68" stroke="#0284C7" stroke-dasharray="3,2"/></svg>` },
-    { id:7, title:'Chapter 7 - AutoCAD', short:'AutoCAD', pyqs:12, svg:`<svg viewBox="0 0 180 76" style="width:100%;height:76px;"><polygon points="48,10 24,66 38,66 48,40 58,66 72,66" fill="#DC2626"/><rect x="86" y="14" width="76" height="50" rx="6" fill="#0F172A" stroke="#334155" stroke-width="2"/><text x="124" y="44" text-anchor="middle" fill="#38BDF8" font-size="13" font-weight="800" font-family="monospace">AutoCAD</text></svg>` }
-  ];
+  function toggleFavItem(id, rerenderFn) {
+    STATE.favorites = STATE.favorites || {};
+    if (STATE.favorites[id]) delete STATE.favorites[id];
+    else STATE.favorites[id] = true;
+    safeSet('egd_favorites_v2', JSON.stringify(STATE.favorites));
+    if (typeof rerenderFn === 'function') rerenderFn();
+  }
+  window.egdwToggleFav = toggleFavItem;
 
-  const EGD_LOGO_SVG = `<svg width="42" height="38" viewBox="0 0 60 52" fill="none"><polygon points="30,3 56,48 4,48" fill="#0038A8" stroke="#FACC15" stroke-width="3.5"/><text x="30" y="40" text-anchor="middle" fill="#FACC15" font-size="16" font-weight="900" font-family="system-ui">EGD</text></svg>`;
+  // Canonical BE01000061 PYQ Interactive CAD drawing filter helper (shared with PYQ views)
+  function getChapterPyqs(unitId) {
+    return (window.GTU_PYQ_BANK_2018_2026 || []).filter(p => Number(p.unit) === Number(unitId));
+  }
+  window.getEgdChapterDrawItems = function(id, isPyq) {
+    const pyqDrawItems = getChapterPyqs(id).filter(p => p.requiresDrawing && p.ans && p.ans.cadId);
+    return isPyq ? getChapterPyqs(id).filter(p => p.requiresDrawing && p.ans && p.ans.cadId) : pyqDrawItems;
+  };
+
+  function renderModernHome() {
+    document.body.classList.remove('egd-web-active');
+    STATE.screen = 'HOME';
+    const u = (STATE && STATE.user) || {};
+    const dispName = u.name || (u.email ? u.email.split('@')[0] : 'Student');
+    const isDev = Boolean(window.isVerifiedDeveloper && window.isVerifiedDeveloper());
+    const completed = typeof window.getEgdCompletedCount === 'function'
+      ? window.getEgdCompletedCount()
+      : Object.keys((STATE && STATE.completed) || {}).length;
+    const totalReq = typeof window.getEgdTotalActivities === 'function' ? window.getEgdTotalActivities() : 50;
+    const pct = Math.min(100, Math.round((completed / Math.max(1, totalReq)) * 100));
+    const notifCount = ((STATE && STATE.notifications) || []).filter(n => !n.read).length;
+
+    document.getElementById('appView').innerHTML = `
+      <div class="photo-app-shell" data-screen="HOME">
+        <div class="photo-top-bar">
+          <button class="photo-top-icon-btn" onclick="openStudyHub()" title="Study Hub" aria-label="Menu">☰</button>
+          <div style="text-align:center;flex:1;min-width:0;">
+            <div style="font-size:18px;font-weight:900;letter-spacing:-0.2px;">EGD Drafting Studio</div>
+            <div style="font-size:11px;color:#DBEAFE;font-weight:600;">Engineering Graphics &amp; Design</div>
+          </div>
+          <button class="photo-top-icon-btn" style="position:relative;" onclick="(window.isVerifiedDeveloper&&window.isVerifiedDeveloper()&&window.openDeveloperNotificationCenter)?window.openDeveloperNotificationCenter():(typeof openNotificationsScreen==='function'?openNotificationsScreen():showToast('No notifications available'))" title="Notifications" aria-label="Notifications">
+            🔔${notifCount ? `<span style="position:absolute;top:-3px;right:-3px;background:#EF4444;color:#fff;font-size:9.5px;font-weight:900;min-width:17px;height:17px;border-radius:99px;display:flex;align-items:center;justify-content:center;padding:0 4px;">${notifCount}</span>` : ''}
+          </button>
+        </div>
+
+        <div class="photo-wave-banner-2" style="justify-content:space-between;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:14px;">
+            <div style="width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,0.18);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;">📐</div>
+            <div>
+              <div style="font-size:19px;font-weight:900;">Welcome, ${esc(dispName)}</div>
+              <div style="font-size:12.5px;color:#DBEAFE;font-weight:600;">GTU BE01R00061 • ${completed}/${totalReq} Completed (${pct}%)</div>
+            </div>
+          </div>
+          ${isDev ? `<button class="photo-top-icon-btn" style="width:auto;padding:0 14px;font-size:12.5px;background:#FACC15;color:#0F296B;border:none;" onclick="openAdminPanel(1,'Sheet Questions','CONTENT')">🛠️ Developer</button>` : ''}
+        </div>
+
+        <div class="egd-v422-quick-grid">
+          <button class="egd-v422-quick-card" style="background:linear-gradient(135deg,#0047B3,#2563EB);" onclick="openAllChapters()">
+            <span style="font-size:26px;">📚</span>
+            <span style="font-size:15px;font-weight:900;">All Chapters</span>
+            <span style="font-size:11.5px;color:#DBEAFE;font-weight:600;">Chapters 1 – 7</span>
+          </button>
+          <button class="egd-v422-quick-card" style="background:linear-gradient(135deg,#B45309,#D97706);" onclick="openChapterPyqBank(1)">
+            <span style="font-size:26px;">🏛️</span>
+            <span style="font-size:15px;font-weight:900;">GTU PYQ Bank</span>
+            <span style="font-size:11.5px;color:#FEF3C7;font-weight:600;">Verified Exam Papers</span>
+          </button>
+          <button class="egd-v422-quick-card" style="background:linear-gradient(135deg,#047857,#10B981);" onclick="openSyllabusFolder()">
+            <span style="font-size:26px;">📗</span>
+            <span style="font-size:15px;font-weight:900;">GTU Syllabus</span>
+            <span style="font-size:11.5px;color:#D1FAE5;font-weight:600;">Official Course Guide</span>
+          </button>
+          <button class="egd-v422-quick-card" style="background:linear-gradient(135deg,#6D28D9,#8B5CF6);" onclick="typeof openAiTutorModal==='function'?openAiTutorModal(1):openStudyHub()">
+            <span style="font-size:26px;">🤖</span>
+            <span style="font-size:15px;font-weight:900;">AI EGD Tutor</span>
+            <span style="font-size:11.5px;color:#EDE9FE;font-weight:600;">Step-by-Step Solver</span>
+          </button>
+        </div>
+
+        <div style="padding:2px 24px 10px;font-size:12px;font-weight:900;color:#1E3A8A;letter-spacing:0.5px;text-transform:uppercase;">Explore Chapters</div>
+        <div class="egd-v422-grid-2">
+          ${(window.EGD_DATA && EGD_DATA.chapters || []).map(ch => `
+            <div class="photo-folder-row-card" onclick="openChapterDetail(${ch.id})">
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                <div style="width:40px;height:40px;border-radius:12px;background:#DBEAFE;color:#1D4ED8;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;flex-shrink:0;">CH ${ch.id}</div>
+                <div style="min-width:0;">
+                  <div style="font-size:15px;font-weight:900;color:#0F296B;">${ch.title}</div>
+                  <div style="font-size:11.5px;color:#475569;font-weight:600;">Sheet • Assignment • PYQ • Theory</div>
+                </div>
+              </div>
+              <div class="photo-chevron-circle" style="background:#0052CC;width:30px;height:30px;font-size:16px;flex-shrink:0;">›</div>
+            </div>
+          `).join('')}
+        </div>
+
+        ${typeof renderBottomNav === 'function' ? renderBottomNav('HOME') : ''}
+      </div>
+    `;
+  }
 
   const web = {
     activePage: 'HOME',
-    authTab: 'LOGIN',
-    authMode: 'EMAIL', // EMAIL | MOBILE
-    otpSent: false,
-    otpTimer: null,
-    otpSeconds: 0,
-    confirmationResult: null,
-    favTab: 'ALL',
-    favSearch: '',
-
+    currentPage: 'HOME',
     isAuthenticated() {
       return !!(STATE && STATE.user && (STATE.user.loggedIn || (STATE.user.uid && !String(STATE.user.uid).startsWith('guest'))));
     },
-
-    // ---- SHELL WRAPPER (Sidebar + Topbar matching Ref Images 2–7) ----
-    renderShell(activeKey, innerHtml) {
-      document.body.classList.add('egd-web-active');
-      const u = (STATE && STATE.user) || {};
-      const dispName = u.name || (u.email ? u.email.split('@')[0] : 'Student');
-      const notifCount = ((STATE && STATE.notifications) || []).filter(n => !n.read).length;
-
-      const navItems = [
-        ['HOME', '🏠', 'Home'],
-        ['STUDY_HUB', '🎓', 'Study Hub'],
-        ['CHAPTERS', '📚', 'All Chapters'],
-        ['PYQ', '📄', 'PYQ'],
-        ['SYLLABUS', '📜', 'Syllabus'],
-        ['FAVOURITES', '❤️', 'Favourite'],
-        ['SETTINGS', '⚙️', 'Settings']
-      ];
-
-      document.getElementById('appView').innerHTML = `
-        <div class="egdw-backdrop" id="egdwBackdrop" onclick="EGDWeb.toggleSidebar(false)"></div>
-        <div class="egdw-shell" id="egdwShell">
-          <aside class="egdw-sidebar" id="egdwSidebar">
-            <div style="display:flex;align-items:center;gap:10px;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,0.12);margin-bottom:14px;">
-              ${EGD_LOGO_SVG}
-              <div>
-                <div style="font-size:14.5px;font-weight:900;color:#fff;">EGD <span style="color:#FACC15;">Drafting Studio</span></div>
-                <div style="font-size:10px;color:#93C5FD;">Engineering Graphics &amp; Design</div>
-              </div>
-            </div>
-            <nav style="flex:1;">
-              ${navItems.map(([k, ic, lbl]) => `
-                <button class="egdw-nav-item ${activeKey === k ? 'active' : ''}" onclick="EGDWeb.toggleSidebar(false); EGDWeb.navigate('${k}')">
-                  <span>${ic}</span><span>${lbl}</span>
-                </button>
-              `).join('')}
-            </nav>
-            <div style="padding-top:14px;border-top:1px solid rgba(255,255,255,0.12);text-align:center;">
-              <div style="font-size:13px;font-weight:900;color:#FACC15;font-style:italic;">Learn • Practice • Excel</div>
-              <div style="font-size:10px;color:#93C5FD;margin-top:3px;">GTU BE01R00061 • Web Studio</div>
-            </div>
-          </aside>
-
-          <div class="egdw-main">
-            <header class="egdw-topbar">
-              <div style="display:flex;align-items:center;gap:10px;">
-                <button class="egdw-menu-btn" onclick="EGDWeb.toggleSidebar()" aria-label="Menu">☰</button>
-                <div>
-                  <div style="font-size:16px;font-weight:900;color:#002875;line-height:1.1;">EGD Drafting Studio</div>
-                  <div style="font-size:11px;color:#475569;">Engineering Graphics &amp; Design Learning</div>
-                </div>
-              </div>
-              <div class="egdw-pill-bar">
-                <button class="egdw-pill ${activeKey==='HOME'?'active':''}" onclick="EGDWeb.navigate('HOME')">🏠 Home</button>
-                <button class="egdw-pill ${activeKey==='STUDY_HUB'?'active':''}" onclick="EGDWeb.navigate('STUDY_HUB')">🎓 Study Hub</button>
-                <button class="egdw-pill ${activeKey==='CHAPTERS'?'active':''}" onclick="EGDWeb.navigate('CHAPTERS')">📚 All Chapters</button>
-                <button class="egdw-pill ${activeKey==='FAVOURITES'?'active':''}" onclick="EGDWeb.navigate('FAVOURITES')">❤️ Favourites</button>
-                <button class="egdw-pill ${activeKey==='SETTINGS'?'active':''}" onclick="EGDWeb.navigate('SETTINGS')">⚙️ Settings</button>
-                ${(window.isVerifiedDeveloper && window.isVerifiedDeveloper()) ? `<button class="egdw-pill" style="background:#0F296B;color:#FACC15;font-weight:900;" onclick="openAdminPanel(1,'Sheet Questions','CONTENT')">🛠️ Developer</button>` : ''}
-              </div>
-              <div style="display:flex;align-items:center;gap:10px;">
-                <button onclick="(window.isVerifiedDeveloper&&window.isVerifiedDeveloper()&&window.openDeveloperNotificationCenter)?window.openDeveloperNotificationCenter():(typeof openNotificationsScreen==='function'?openNotificationsScreen():showToast('No notifications available'))" style="position:relative;border:none;background:#EFF6FF;width:38px;height:38px;border-radius:50%;cursor:pointer;font-size:16px;">
-                  🔔${notifCount ? `<span style="position:absolute;top:2px;right:2px;background:#EF4444;color:#fff;font-size:9.5px;font-weight:900;width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;">${notifCount}</span>` : ''}
-                </button>
-                <button onclick="EGDWeb.navigate('SETTINGS')" style="display:flex;align-items:center;gap:7px;border:1.5px solid #BFDBFE;background:#EFF6FF;border-radius:99px;padding:5px 12px 5px 6px;cursor:pointer;font-size:13px;font-weight:800;color:#0F296B;">
-                  <span style="width:26px;height:26px;border-radius:50%;background:#1D4ED8;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;">${esc(dispName.charAt(0).toUpperCase())}</span>
-                  <span>${esc(dispName)} ▾</span>
-                </button>
-              </div>
-            </header>
-            <div class="egdw-content" id="egdwPageBody">${innerHtml}</div>
-          </div>
-        </div>
-      `;
-    },
-
-    toggleSidebar(force) {
-      const sb = document.getElementById('egdwSidebar'), bd = document.getElementById('egdwBackdrop');
-      if (!sb || !bd) return;
-      const open = typeof force === 'boolean' ? force : !sb.classList.contains('open');
-      sb.classList.toggle('open', open);
-      bd.classList.toggle('open', open);
-    },
-
-    // ---- 1. LOGIN & SIGNUP PAGE (Ref Image 1 — Real Google + Real +91 Phone OTP) ----
     renderAuthPage() {
-      document.body.classList.add('egd-web-active');
-      STATE.screen = 'WEB_AUTH';
-      const isSignUp = this.authTab === 'SIGNUP';
-      const isMob = this.authMode === 'MOBILE';
-
-      document.getElementById('appView').innerHTML = `
-        <div class="egdw-auth-wrap" id="egdwAuthPage">
-          <div class="egdw-auth-hero">
-            <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px;">
-              ${EGD_LOGO_SVG}
-              <div>
-                <div style="font-size:24px;font-weight:900;">EGD Drafting <span style="color:#FACC15;">Studio</span></div>
-                <div style="font-size:13px;color:#BFDBFE;">Engineering Graphics &amp; Design Learning</div>
-              </div>
-            </div>
-            <div style="font-size:34px;font-weight:900;font-style:italic;margin-bottom:12px;line-height:1.15;">
-              Learn • Practice • <span style="color:#FACC15;text-decoration:underline;">Excel</span>
-            </div>
-            <p style="font-size:16px;color:#E0F2FE;max-width:460px;line-height:1.55;margin-bottom:22px;">
-              Master Engineering Drawing with 30+ Step-by-Step Interactive Solutions, 314 GTU PYQs &amp; Complete Syllabus Coverage.
-            </p>
-            <div style="display:flex;flex-direction:column;gap:10px;font-size:15px;font-weight:700;margin-bottom:28px;">
-              <div>✅ All Chapters (1 to 7)</div>
-              <div>✅ 30+ Step-by-Step Interactive Drawings</div>
-              <div>✅ Complete GTU BE01R00061 Syllabus &amp; 314 PYQs</div>
-              <div>✅ Practice &amp; Track Progress</div>
-            </div>
-            <div style="font-size:22px;font-weight:900;font-style:italic;color:#FACC15;">Your Success, Our Mission...</div>
-          </div>
-
-          <div class="egdw-auth-card">
-            <div class="egdw-auth-tabs">
-              <button class="egdw-auth-tab ${!isSignUp ? 'active' : ''}" onclick="EGDWeb.authTab='LOGIN'; EGDWeb.authMode='EMAIL'; EGDWeb.renderAuthPage()">👤 Login</button>
-              <button class="egdw-auth-tab ${isSignUp ? 'active' : ''}" onclick="EGDWeb.authTab='SIGNUP'; EGDWeb.authMode='EMAIL'; EGDWeb.renderAuthPage()">👤+ Sign Up</button>
-            </div>
-
-            <div style="text-align:center;margin-bottom:16px;">
-              <h2 style="margin:0;font-size:24px;font-weight:900;color:#002875;">${isMob ? 'Mobile OTP Login' : (isSignUp ? 'Create Account' : 'Welcome Back!')}</h2>
-              <p style="margin:4px 0 0;font-size:13px;color:#475569;">${isMob ? 'Enter your Indian mobile number (+91) for Firebase OTP' : (isSignUp ? 'Join EGD Drafting Studio to save progress & favourites' : 'Login to continue your learning journey')}</p>
-            </div>
-
-            <div id="egdwAuthError" style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;border-radius:10px;padding:9px 12px;font-size:12.5px;font-weight:700;margin-bottom:12px;"></div>
-            <div id="egdwAuthSuccess" style="display:none;background:#F0FDF4;border:1px solid #BBF7D0;color:#15803D;border-radius:10px;padding:9px 12px;font-size:12.5px;font-weight:700;margin-bottom:12px;"></div>
-
-            ${!isMob ? `
-              ${isSignUp ? `<div class="egdw-input-wrap"><span>👤</span><input id="egdwName" type="text" placeholder="Full Name" autocomplete="name"/></div>` : ''}
-              <div class="egdw-input-wrap"><span>✉️</span><input id="egdwEmail" type="email" placeholder="Email Address" autocomplete="email"/></div>
-              <div class="egdw-input-wrap">
-                <span>🔒</span>
-                <input id="egdwPass" type="password" placeholder="Password" autocomplete="${isSignUp?'new-password':'current-password'}"/>
-                <button type="button" onclick="const i=document.getElementById('egdwPass');i.type=i.type==='password'?'text':'password';" style="border:none;background:transparent;cursor:pointer;font-size:15px;">👁️</button>
-              </div>
-              <div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;margin-bottom:14px;">
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:#334155;font-weight:600;">
-                  <input id="egdwRemember" type="checkbox" checked/> Remember Me
-                </label>
-                ${!isSignUp ? `<button type="button" onclick="EGDWeb.handleForgotPassword()" style="border:none;background:transparent;color:#1D4ED8;font-weight:800;cursor:pointer;">Forgot Password?</button>` : ''}
-              </div>
-              <button class="egdw-btn-primary" onclick="EGDWeb.handleEmailAuth()">${isSignUp ? '👤+ Create Account' : '→ Login'}</button>
-            ` : `
-              <div class="egdw-input-wrap">
-                <span style="font-weight:900;color:#0F296B;white-space:nowrap;">🇮🇳 +91</span>
-                <input id="egdwPhone" type="tel" maxlength="10" placeholder="10-digit Mobile Number" inputmode="numeric"/>
-              </div>
-              <div id="egd-recaptcha-container" style="margin-bottom:10px;"></div>
-              ${this.otpSent ? `
-                <div class="egdw-input-wrap"><span>🔑</span><input id="egdwOtp" type="text" maxlength="6" placeholder="Enter 6-digit Firebase OTP" inputmode="numeric"/></div>
-                <button class="egdw-btn-primary" style="margin-bottom:8px;" onclick="EGDWeb.verifyMobileOtp()">✅ Verify OTP &amp; Login</button>
-                <button id="egdwResendBtn" class="egdw-btn-outline" onclick="EGDWeb.sendMobileOtp()" ${this.otpSeconds > 0 ? 'disabled' : ''}>${this.otpSeconds > 0 ? `Resend OTP in ${this.otpSeconds}s` : '🔄 Resend OTP'}</button>
-              ` : `
-                <button class="egdw-btn-primary" style="margin-bottom:8px;" onclick="EGDWeb.sendMobileOtp()">📲 Send Real Firebase OTP</button>
-              `}
-              <button class="egdw-btn-outline" onclick="EGDWeb.authMode='EMAIL'; EGDWeb.otpSent=false; EGDWeb.renderAuthPage()">← Back to Email Login</button>
-            `}
-
-            <div style="display:flex;align-items:center;gap:10px;margin:14px 0;color:#94A3B8;font-size:12px;font-weight:700;">
-              <span style="flex:1;height:1px;background:#E2E8F0;"></span>OR<span style="flex:1;height:1px;background:#E2E8F0;"></span>
-            </div>
-
-            <button class="egdw-btn-outline" id="egdwGoogleBtn" onclick="EGDWeb.handleGoogleSignIn()">
-              <strong style="color:#EA4335;font-size:16px;">G</strong> Continue with Google
-            </button>
-            <button class="egdw-btn-outline" id="egdwMobileBtn" onclick="EGDWeb.authMode='MOBILE'; EGDWeb.renderAuthPage()">
-              <span>📞</span> Continue with Mobile (+91)
-            </button>
-
-            <div style="text-align:center;font-size:13px;color:#475569;margin-top:10px;">
-              ${isSignUp
-                ? `Already have an account? <button onclick="EGDWeb.authTab='LOGIN';EGDWeb.authMode='EMAIL';EGDWeb.renderAuthPage()" style="border:none;background:transparent;color:#1D4ED8;font-weight:800;cursor:pointer;">Login ›</button>`
-                : `Don't have an account? <button onclick="EGDWeb.authTab='SIGNUP';EGDWeb.authMode='EMAIL';EGDWeb.renderAuthPage()" style="border:none;background:transparent;color:#1D4ED8;font-weight:800;cursor:pointer;">Sign Up ›</button>`}
-            </div>
-          </div>
-        </div>
-      `;
+      if (typeof renderAuthScreen === 'function') renderAuthScreen();
     },
-
-    showAuthMsg(msg, isErr = true) {
-      const e = document.getElementById('egdwAuthError'), s = document.getElementById('egdwAuthSuccess');
-      if (e) { e.style.display = isErr ? 'block' : 'none'; if (isErr) e.textContent = msg; }
-      if (s) { s.style.display = !isErr ? 'block' : 'none'; if (!isErr) s.textContent = msg; }
-    },
-
-    async handleEmailAuth() {
-      const email = (document.getElementById('egdwEmail')?.value || '').trim();
-      const pass = (document.getElementById('egdwPass')?.value || '');
-      const name = (document.getElementById('egdwName')?.value || '').trim();
-      const remember = !!document.getElementById('egdwRemember')?.checked;
-      if (!email || !pass) return this.showAuthMsg('Please enter both Email Address and Password.');
-      if (!fbAuth) return this.showAuthMsg('Firebase Auth SDK could not load. Check internet connection.');
-      try {
-        await fbAuth.setPersistence(remember ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION);
-        if (this.authTab === 'SIGNUP') {
-          const cred = await fbAuth.createUserWithEmailAndPassword(email, pass);
-          if (name && cred.user) await cred.user.updateProfile({ displayName: name });
-        } else {
-          await fbAuth.signInWithEmailAndPassword(email, pass);
-        }
-      } catch (err) {
-        this.showAuthMsg(err.message || 'Authentication failed.');
-      }
-    },
-
-    async handleForgotPassword() {
-      const email = (document.getElementById('egdwEmail')?.value || '').trim();
-      if (!email) return this.showAuthMsg('Enter your registered email address first, then click Forgot Password.');
-      if (!fbAuth) return this.showAuthMsg('Firebase Auth unavailable offline.');
-      try {
-        await fbAuth.sendPasswordResetEmail(email);
-        this.showAuthMsg('Password reset link sent to ' + email, false);
-      } catch (err) {
-        this.showAuthMsg(err.message || 'Could not send reset email.');
-      }
-    },
-
-    async handleGoogleSignIn() {
-      if (!fbAuth) return this.showAuthMsg('Firebase Google Auth requires an active internet connection.');
-      try {
-        const provider = new firebase.auth.GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
-        await fbAuth.signInWithPopup(provider);
-      } catch (err) {
-        if (err && err.code === 'auth/popup-blocked') {
-          await fbAuth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
-        } else {
-          this.showAuthMsg(err.message || 'Google Sign-In failed. Ensure Google provider & domain are enabled in Firebase Console.');
-        }
-      }
-    },
-
-    async sendMobileOtp() {
-      const raw = (document.getElementById('egdwPhone')?.value || '').replace(/\D/g, '');
-      if (!/^[6-9]\d{9}$/.test(raw)) return this.showAuthMsg('Please enter a valid 10-digit Indian mobile number.');
-      if (!fbAuth) return this.showAuthMsg('Firebase Phone Auth requires an active internet connection.');
-      try {
-        if (!window.egdRecaptchaVerifier) {
-          window.egdRecaptchaVerifier = new firebase.auth.RecaptchaVerifier('egd-recaptcha-container', { size: 'normal' });
-        }
-        this.confirmationResult = await fbAuth.signInWithPhoneNumber('+91' + raw, window.egdRecaptchaVerifier);
-        this.otpSent = true;
-        this.otpSeconds = 60;
-        this.renderAuthPage();
-        this.showAuthMsg('Real OTP sent via Firebase to +91 ' + raw, false);
-        if (this.otpTimer) clearInterval(this.otpTimer);
-        this.otpTimer = setInterval(() => {
-          this.otpSeconds--;
-          const btn = document.getElementById('egdwResendBtn');
-          if (this.otpSeconds <= 0) {
-            clearInterval(this.otpTimer);
-            if (btn) { btn.disabled = false; btn.textContent = '🔄 Resend OTP'; }
-          } else if (btn) {
-            btn.disabled = true; btn.textContent = `Resend OTP in ${this.otpSeconds}s`;
-          }
-        }, 1000);
-      } catch (err) {
-        this.showAuthMsg(err.message || 'Failed to send OTP. Ensure Phone Auth is enabled in Firebase Console.');
-      }
-    },
-
-    async verifyMobileOtp() {
-      const otp = (document.getElementById('egdwOtp')?.value || '').trim();
-      if (!/^\d{6}$/.test(otp)) return this.showAuthMsg('Enter the 6-digit OTP received on your phone.');
-      if (!this.confirmationResult) return this.showAuthMsg('Request an OTP first.');
-      try {
-        await this.confirmationResult.confirm(otp);
-      } catch (err) {
-        this.showAuthMsg(err.message || 'Invalid OTP. Please check and try again.');
-      }
-    },
-
-    // ---- 2. DASHBOARD (Ref Image 2) ----
     renderHome() {
-      const completed = (typeof window.getEgdCompletedCount === 'function')
-        ? window.getEgdCompletedCount()
-        : Object.keys((STATE && STATE.completed) || {}).filter(k => STATE.completed[k] === true).length;
-      const totalReq = (typeof window.getEgdTotalActivities === 'function') ? window.getEgdTotalActivities() : 50;
-      const pct = totalReq > 0 ? Math.min(100, Math.round((completed / totalReq) * 100)) : 0;
-      const circ = 2 * Math.PI * 44;
-      const offset = circ - (pct / 100) * circ;
-
-      this.renderShell('HOME', `
-        <div class="egdw-banner">
-          <div style="max-width:580px;">
-            <div style="font-size:28px;font-weight:900;line-height:1.15;">Welcome to <span style="color:#FACC15;">EGD Drafting Studio</span></div>
-            <p style="margin:8px 0 18px;font-size:14.5px;color:#E0F2FE;">Master Engineering Drawing with 30+ Step-by-Step Interactive Solutions, 314 GTU PYQs &amp; Live Practice</p>
-            <button onclick="EGDWeb.navigate('CHAPTERS')" style="background:#FACC15;color:#0F172A;border:none;border-radius:99px;padding:11px 24px;font-size:14.5px;font-weight:900;cursor:pointer;box-shadow:0 6px 18px rgba(250,204,21,0.35);">Start Learning →</button>
-          </div>
-        </div>
-
-        <div class="egdw-cards-5">
-          <button class="egdw-grad-card" style="background:linear-gradient(135deg,#0284C7,#1D4ED8);" onclick="EGDWeb.navigate('PYQ')">
-            <span style="font-size:28px;">📖</span>
-            <strong style="font-size:17px;">PYQ</strong>
-            <span style="font-size:11.5px;opacity:0.9;">314 GTU Q&amp;A →</span>
-          </button>
-          <button class="egdw-grad-card" style="background:linear-gradient(135deg,#16A34A,#15803D);" onclick="EGDWeb.navigate('CHAPTERS')">
-            <span style="font-size:28px;">🎓</span>
-            <strong style="font-size:17px;">All Chapters</strong>
-            <span style="font-size:11.5px;opacity:0.9;">1 to 7 Chapters →</span>
-          </button>
-          <button class="egdw-grad-card" style="background:linear-gradient(135deg,#9333EA,#6D28D9);" onclick="EGDWeb.navigate('SYLLABUS')">
-            <span style="font-size:28px;">📚</span>
-            <strong style="font-size:17px;">Syllabus</strong>
-            <span style="font-size:11.5px;opacity:0.9;">GTU BE01R00061 →</span>
-          </button>
-          <button class="egdw-grad-card" style="background:linear-gradient(135deg,#F59E0B,#EA580C);" onclick="EGDWeb.navigate('FAVOURITES')">
-            <span style="font-size:28px;">⭐</span>
-            <strong style="font-size:17px;">Favourite</strong>
-            <span style="font-size:11.5px;opacity:0.9;">Saved Important Qs →</span>
-          </button>
-          <button class="egdw-grad-card" style="background:linear-gradient(135deg,#334155,#0F172A);" onclick="EGDWeb.navigate('SETTINGS')">
-            <span style="font-size:28px;">⚙️</span>
-            <strong style="font-size:17px;">Settings</strong>
-            <span style="font-size:11.5px;opacity:0.9;">Account &amp; Security →</span>
-          </button>
-        </div>
-
-        <div class="egdw-bottom-3">
-          <div class="egdw-panel">
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-              <strong style="color:#002875;font-size:15px;">🏆 Your Learning Overview</strong>
-              <button onclick="EGDWeb.navigate('CHAPTERS')" style="border:none;background:transparent;color:#1D4ED8;font-size:12px;font-weight:800;cursor:pointer;">View Details →</button>
-            </div>
-            <div style="display:flex;align-items:center;gap:18px;">
-              <svg width="104" height="104" viewBox="0 0 104 104">
-                <circle cx="52" cy="52" r="44" fill="none" stroke="#E2E8F0" stroke-width="10"/>
-                <circle cx="52" cy="52" r="44" fill="none" stroke="#16A34A" stroke-width="10" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 52 52)"/>
-                <text x="52" y="50" text-anchor="middle" font-size="18" font-weight="900" fill="#0F172A">${pct}%</text>
-                <text x="52" y="64" text-anchor="middle" font-size="9.5" fill="#64748B">Progress</text>
-              </svg>
-              <div style="font-size:13px;color:#334155;display:flex;flex-direction:column;gap:8px;flex:1;">
-                <div style="display:flex;justify-content:space-between;"><span>✅ Chapters Ready</span><strong>7 / 7</strong></div>
-                <div style="display:flex;justify-content:space-between;"><span>✅ Solved Questions</span><strong>${completed} / 50</strong></div>
-                <div style="display:flex;justify-content:space-between;"><span>📄 GTU PYQ Bank</span><strong>314 Q&amp;A</strong></div>
-              </div>
-            </div>
-          </div>
-
-          <div class="egdw-panel">
-            <strong style="color:#002875;font-size:15px;display:block;margin-bottom:12px;">⚡ Top Features</strong>
-            <div style="display:flex;flex-direction:column;gap:9px;font-size:13.5px;font-weight:600;color:#1E293B;">
-              <div>🔵 30+ Step-by-Step Cumulative Drawings</div>
-              <div>🔵 Interactive Zoom, Pan &amp; Layer Toggles</div>
-              <div>🔵 Complete GTU BE01R00061 Syllabus</div>
-              <div>🔵 314 Verified PYQs (2018–2026) with Answers</div>
-            </div>
-          </div>
-
-          <div class="egdw-panel" style="background:linear-gradient(135deg,#EFF6FF,#DBEAFE);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;">
-            <div style="font-size:24px;font-weight:900;font-style:italic;color:#002875;line-height:1.3;">
-              “Dream it...<br/>Learn it...<br/><span style="color:#D97706;">Achieve it...</span>”
-            </div>
-          </div>
-        </div>
-      `);
+      this.activePage = 'HOME';
+      this.currentPage = 'HOME';
+      renderModernHome();
     },
-
-    // ---- 3. PYQ HUB PAGE (Ref Image 3) ----
-    renderPyqHub() {
-      this.renderShell('PYQ', `
-        <div class="egdw-banner" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-          <div>
-            <div style="font-size:26px;font-weight:900;"><span style="color:#FACC15;">PYQ</span> – Previous Year Questions</div>
-            <div style="font-size:13.5px;color:#E0F2FE;margin-top:4px;">Chapter-wise Official GTU BE01000061 Previous Year Questions &amp; Interactive Solutions (Winter 2024 – Summer 2026)</div>
-          </div>
-          <span style="background:#FACC15;color:#0F172A;border-radius:12px;padding:10px 16px;font-size:13px;font-weight:900;">94 Verified PYQs • 72 Interactive Sheets</span>
-        </div>
-
-        <div class="egdw-ch-grid">
-          ${CHAPTER_META.map(c => `
-            <div class="egdw-ch-card" onclick="openChapterPyqBank(${c.id})">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span style="background:#0038A8;color:#fff;width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;">${c.id}</span>
-                <strong style="font-size:14.5px;color:#0F172A;flex:1;">${esc(c.title)}</strong>
-              </div>
-              <div>${c.svg}</div>
-              <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#1D4ED8;font-weight:800;">
-                <span>📂 ${(window.GTU_PYQ_BANK_2018_2026 || []).filter(p => Number(p.unit) === Number(c.id)).length} Verified PYQs</span>
-                <span>Open →</span>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      `);
-    },
-
-    // ---- 4. ALL CHAPTERS PAGE (Ref Image 4) ----
-    renderAllChapters() {
-      this.renderShell('CHAPTERS', `
-        <div class="egdw-banner">
-          <div style="font-size:28px;font-weight:900;"><span style="color:#FACC15;">All</span> Chapters</div>
-          <div style="font-size:13.5px;color:#E0F2FE;margin-top:4px;">Explore All 7 Chapters with Sheet Questions, Assignments, Solutions &amp; 30+ Step Interactive Drawings</div>
-        </div>
-
-        <div class="egdw-ch-grid">
-          ${CHAPTER_META.map(c => `
-            <div class="egdw-ch-card" onclick="openChapterDetail(${c.id})">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span style="background:#1D4ED8;color:#fff;width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;">${c.id}</span>
-                <strong style="font-size:14.5px;color:#0F172A;flex:1;">${esc(c.title)}</strong>
-              </div>
-              <div>${c.svg}</div>
-              <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#15803D;font-weight:800;">
-                <span>✅ Unlocked • 30+ Steps</span>
-                <span>Study →</span>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      `);
-    },
-
-    // ---- 5. SYLLABUS PAGE (Ref Image 5) ----
-    renderSyllabus() {
-      const sylItems = (window.PUBLISHED_CONTENTS || []).filter(c => c && (String(c.chapterId).toUpperCase() === 'SYLLABUS' || /syllabus/i.test(String(c.folderName || ''))));
-      this.renderShell('SYLLABUS', `
-        <div class="egdw-banner" style="text-align:center;">
-          <div style="font-size:30px;font-weight:900;">Syllabus</div>
-          <div style="font-size:14px;color:#FACC15;font-weight:700;">Engineering Graphics &amp; Design (GTU BE01R00061)</div>
-        </div>
-
-        ${sylItems.length ? `
-          <div class="egdw-panel" style="margin-bottom:16px;border-color:#2563EB;">
-            <strong style="color:#1D4ED8;font-size:14px;display:block;margin-bottom:10px;">📂 Published Syllabus PDFs (${sylItems.length})</strong>
-            ${sylItems.map(it => `
-              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:8px;">
-                <div><strong>📄 ${esc(it.title)}</strong><div style="font-size:11.5px;color:#64748B;">${esc(it.fileName || '')}</div></div>
-                <div style="display:flex;gap:8px;">
-                  <button onclick="triggerContentFileAction('${esc(it.contentId)}', true)" style="background:#1D4ED8;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:800;cursor:pointer;">👁️ View PDF</button>
-                  <button onclick="triggerContentFileAction('${esc(it.contentId)}', false)" style="background:#F1F5F9;color:#0F172A;border:1px solid #CBD5E1;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:800;cursor:pointer;">⬇️ Download</button>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        ` : `
-          <div class="egdw-panel" style="margin-bottom:16px;text-align:center;border-color:#CBD5E1;">
-            <div style="font-size:13.5px;font-weight:800;color:#475569;">📘 No additional Syllabus PDFs published yet.</div>
-          </div>
-        `}
-
-        <div class="egdw-panel">
-          <strong style="color:#002875;font-size:15px;display:block;margin-bottom:12px;">📋 Chapter-Wise GTU BE01R00061 Units</strong>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">
-            ${CHAPTER_META.map(c => `
-              <div onclick="openChapterDetail(${c.id})" style="padding:12px;border:1px solid #DBEAFE;border-radius:12px;background:#F8FAFC;cursor:pointer;">
-                <strong style="color:#0F296B;font-size:13.5px;">Unit ${c.id}: ${esc(c.short)}</strong>
-                <div style="font-size:12px;color:#475569;margin-top:4px;">Includes Sheet Questions, Assignment Questions, ${c.pyqs} GTU PYQs &amp; 30+ Step Drawings.</div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      `);
-    },
-
-    // ---- 6. SETTINGS PAGE (Ref Image 6) ----
-    renderSettings() {
-      const u = (STATE && STATE.user) || {};
-      const curState = u.state || safeGet('egd_user_state', 'Gujarat');
-      const isDev = String(u.uid || '') === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' && u.backendAdminVerified === true && String(u.backendAdminUid || '') === String(u.uid || '');
-      const students = isDev && typeof window.getAllRegisteredStudentsOnly === 'function' ? window.getAllRegisteredStudentsOnly() : [];
-
-      this.renderShell('SETTINGS', `
-        <div class="egdw-banner">
-          <div style="font-size:28px;font-weight:900;"><span style="color:#FACC15;">Set</span>tings</div>
-          <div style="font-size:13.5px;color:#E0F2FE;">Manage Your Account Preferences &amp; Security</div>
-        </div>
-
-        <div class="egdw-panel" style="margin-bottom:16px;">
-          <h3 style="margin:0 0 16px;font-size:18px;font-weight:900;color:#0F172A;">Account Information</h3>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;">
-            <div style="display:flex;align-items:center;gap:12px;">
-              <span style="width:42px;height:42px;border-radius:12px;background:#DBEAFE;display:flex;align-items:center;justify-content:center;font-size:18px;">✉️</span>
-              <div>
-                <div style="font-size:12px;color:#64748B;font-weight:700;">Account Email ID</div>
-                <div style="font-size:14.5px;font-weight:800;color:#0F172A;">${esc(u.email || 'Not signed in')}</div>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-              <div style="display:flex;align-items:center;gap:12px;">
-                <span style="width:42px;height:42px;border-radius:12px;background:#DBEAFE;display:flex;align-items:center;justify-content:center;font-size:18px;">🔒</span>
-                <div>
-                  <div style="font-size:12px;color:#64748B;font-weight:700;">Account Password</div>
-                  <span style="background:#1D4ED8;color:#fff;padding:2px 10px;border-radius:99px;font-size:11px;letter-spacing:2px;">••••••••</span>
-                </div>
-              </div>
-              <button onclick="EGDWeb.handleChangePassword()" style="background:#1D4ED8;color:#fff;border:none;border-radius:10px;padding:9px 14px;font-size:12.5px;font-weight:800;cursor:pointer;">Change Password</button>
-            </div>
-            <div style="display:flex;align-items:center;gap:12px;">
-              <span style="width:42px;height:42px;border-radius:12px;background:#DBEAFE;display:flex;align-items:center;justify-content:center;font-size:18px;">🎓</span>
-              <div>
-                <div style="font-size:12px;color:#64748B;font-weight:700;">Account Type <span style="background:#1D4ED8;color:#fff;padding:2px 8px;border-radius:6px;font-size:10.5px;">${isDev ? 'Developer' : 'Student'}</span></div>
-                <div style="font-size:14.5px;font-weight:800;color:#0F172A;">${isDev ? 'Developer Admin' : 'Student'}</div>
-              </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:12px;">
-              <span style="width:42px;height:42px;border-radius:12px;background:#DBEAFE;display:flex;align-items:center;justify-content:center;font-size:18px;">📍</span>
-              <div style="flex:1;">
-                <div style="font-size:12px;color:#64748B;font-weight:700;margin-bottom:4px;">State</div>
-                <select id="egdwStateSelect" onchange="EGDWeb.saveUserState(this.value)" style="width:100%;padding:8px 10px;border-radius:10px;border:1.5px solid #CBD5E1;font-size:13.5px;font-weight:700;color:#0F172A;">
-                  ${INDIAN_STATES.map(st => `<option value="${st}" ${curState === st ? 'selected' : ''}>${st}</option>`).join('')}
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="egdw-panel" style="margin-bottom:16px;">
-          <h3 style="margin:0 0 14px;font-size:18px;font-weight:900;color:#0F172A;">Account Actions</h3>
-          <div style="display:flex;gap:12px;flex-wrap:wrap;">
-            <button onclick="EGDWeb.handleLogout()" style="border:2px solid #1D4ED8;background:#fff;color:#1D4ED8;border-radius:12px;padding:10px 22px;font-size:14px;font-weight:800;cursor:pointer;">→ Log Out</button>
-            <button onclick="EGDWeb.handleDeleteAccount()" style="border:2px solid #DC2626;background:#fff;color:#DC2626;border-radius:12px;padding:10px 22px;font-size:14px;font-weight:800;cursor:pointer;">🗑️ Delete Account</button>
-          </div>
-        </div>
-
-        ${isDev ? `
-          <div class="egdw-panel" style="border-color:#1D4ED8;">
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
-              <button onclick="openAdminPanel(1,'Sheet Questions','CONTENT')" style="background:#0F296B;color:#FACC15;border:none;border-radius:12px;padding:11px 18px;font-size:13.5px;font-weight:900;cursor:pointer;">🛠️ Open Developer Dashboard (Folders • Publish • Lock)</button>
-              <button onclick="openAdminPanel(1,'Sheet Questions','FCM')" style="background:#1D4ED8;color:#fff;border:none;border-radius:12px;padding:11px 18px;font-size:13.5px;font-weight:900;cursor:pointer;">📣 Send Push Notification (FCM)</button>
-            </div>
-            <h3 style="margin:0 0 10px;font-size:16px;font-weight:900;color:#002875;">👥 All Registered Students (${students.length}) — Developer Only</h3>
-            ${students.length === 0 ? '<div style="font-size:13px;color:#64748B;">No student records synced yet.</div>' : students.map((s, i) => `
-              <div style="border-bottom:1px solid #E2E8F0;padding:8px 0;font-size:12.5px;">
-                <strong>${i+1}. ${esc(s.name)}</strong> (${esc(s.email)}) — <code>${esc(s.uid)}</code>
-              </div>
-            `).join('')}
-          </div>
-        ` : ''}
-      `);
-    },
-
-    saveUserState(val) {
-      if (STATE && STATE.user) STATE.user.state = val;
-      safeSet('egd_user_state', val);
-      if (fbDb && STATE?.user?.uid) {
-        fbDb.collection('users').doc(STATE.user.uid).set({ state: val }, { merge: true }).catch(() => {});
+    logout() {
+      try { if (fbAuth) fbAuth.signOut(); } catch (e) {}
+      if (STATE && STATE.user) {
+        STATE.user.loggedIn = false;
+        STATE.user.uid = '';
+        STATE.user.backendAdminVerified = false;
+        STATE.user.backendAdminUid = '';
       }
-      if (typeof showToast === 'function') showToast('State updated to ' + val);
-    },
-
-    async handleChangePassword() {
-      const email = STATE?.user?.email;
-      if (!email) return typeof showToast === 'function' && showToast('Sign in with an email account to change password.');
-      if (fbAuth) {
-        try {
-          await fbAuth.sendPasswordResetEmail(email);
-          if (typeof showToast === 'function') showToast('Password reset email sent to ' + email);
-        } catch (e) {
-          if (typeof showToast === 'function') showToast(e.message || 'Could not send reset email.');
-        }
-      }
-    },
-
-    async handleLogout() {
-      try { if (fbAuth) await fbAuth.signOut(); } catch (e) {}
-      if (STATE) STATE.user = { uid: '', email: '', name: '', role: 'student', loggedIn: false };
-      safeSet('egd_fb_id_token', '');
+      STATE.isAuthenticated = false;
       this.renderAuthPage();
     },
-
-    async handleDeleteAccount() {
-      if (!confirm('Are you sure you want to permanently delete your account?')) return;
-      try {
-        if (fbAuth && fbAuth.currentUser) {
-          await fbAuth.currentUser.delete();
-        }
-        await this.handleLogout();
-      } catch (e) {
-        if (typeof showToast === 'function') showToast(e.message || 'Please re-login before deleting account.');
-      }
-    },
-
-    // ---- 7. FAVOURITES PAGE (Ref Image 7) ----
-    renderFavourites() {
-      const favIds = (STATE && Array.isArray(STATE.favorites)) ? STATE.favorites : [];
-      const allQs = typeof getAllQuestions === 'function' ? getAllQuestions() : [];
-      const pyqBank = window.GTU_PYQ_BANK_2018_2026 || [];
-      const kw = (this.favSearch || '').trim().toLowerCase();
-
-      const items = favIds.map(fid => {
-        const q = allQs.find(x => x.questionId === fid);
-        if (q) return { id: fid, kind: 'DRAWINGS', title: q.title, sub: `Chapter ${q.chapterId} • ${q.category}`, openFn: `openWorkspace('${fid}', 1)` };
-        const p = pyqBank.find(x => x.id === fid);
-        if (p) return { id: fid, kind: 'PYQS', title: p.text, sub: `${p.session} • ${p.qCode} (${p.marks}M)`, openFn: `openPyqAnswerScreen('${fid}')` };
-        return null;
-      }).filter(Boolean).filter(it => {
-        const tabOk = this.favTab === 'ALL' || this.favTab === it.kind || (this.favTab === 'CHAPTERS' && it.kind === 'DRAWINGS');
-        const kwOk = !kw || it.title.toLowerCase().includes(kw) || it.sub.toLowerCase().includes(kw);
-        return tabOk && kwOk;
-      });
-
-      const tabs = [['ALL','All Saved'],['CHAPTERS','Chapters'],['DRAWINGS','Drawings'],['PYQS','PYQs']];
-      this.renderShell('FAVOURITES', `
-        <div class="egdw-banner">
-          <div style="font-size:28px;font-weight:900;"><span style="color:#FACC15;">Fav</span>ourites</div>
-          <div style="font-size:13.5px;color:#E0F2FE;">Your Saved Chapters, Step-by-Step Drawings &amp; PYQs</div>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${tabs.map(([k, lbl]) => `
-              <button onclick="EGDWeb.favTab='${k}'; EGDWeb.renderFavourites()" style="padding:8px 16px;border-radius:99px;border:1.5px solid ${this.favTab===k?'#1D4ED8':'#CBD5E1'};background:${this.favTab===k?'#1D4ED8':'#fff'};color:${this.favTab===k?'#fff':'#0F172A'};font-size:13px;font-weight:800;cursor:pointer;">${lbl}</button>
-            `).join('')}
-          </div>
-          <input type="text" value="${esc(this.favSearch)}" placeholder="🔍 Search favourites..." oninput="EGDWeb.favSearch=this.value; EGDWeb.renderFavourites()" style="padding:9px 14px;border-radius:12px;border:1.5px solid #CBD5E1;background:#fff;font-size:13px;min-width:220px;"/>
-        </div>
-
-        ${items.length === 0 ? `
-          <div class="egdw-panel" style="text-align:center;padding:38px 18px;color:#64748B;">
-            <div style="font-size:36px;margin-bottom:8px;">❤️</div>
-            <strong style="color:#0F172A;">No saved favourites in this category yet.</strong>
-            <div style="font-size:13px;margin-top:6px;">Bookmark any drawing question or PYQ to access it here quickly.</div>
-          </div>
-        ` : `
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;">
-            ${items.map(it => `
-              <div class="egdw-panel" style="display:flex;flex-direction:column;gap:8px;">
-                <div style="font-size:11.5px;font-weight:800;color:#1D4ED8;">${esc(it.sub)}</div>
-                <div style="font-size:14px;font-weight:800;color:#0F172A;">${esc(it.title)}</div>
-                <div style="display:flex;gap:8px;margin-top:auto;">
-                  <button onclick="${it.openFn}" style="flex:1;background:#1D4ED8;color:#fff;border:none;border-radius:10px;padding:8px;font-size:12.5px;font-weight:800;cursor:pointer;">Open →</button>
-                  <button onclick="EGDWeb.removeFav('${esc(it.id)}')" style="background:#FEF2F2;color:#DC2626;border:1px solid #FECACA;border-radius:10px;padding:8px 12px;font-size:12.5px;font-weight:800;cursor:pointer;">Remove</button>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        `}
-      `);
-    },
-
-    removeFav(id) {
-      if (STATE && Array.isArray(STATE.favorites)) {
-        STATE.favorites = STATE.favorites.filter(x => x !== id);
-        if (typeof saveState === 'function') saveState();
-      }
-      this.renderFavourites();
-    },
-
     navigate(page) {
-      this.activePage = page;
-      if (page === 'AUTH') return this.renderAuthPage();
-      if (page === 'HOME') return this.renderHome();
-      if (page === 'PYQ') return this.renderPyqHub();
-      if (page === 'CHAPTERS' || page === 'STUDY_HUB') return this.renderAllChapters();
-      if (page === 'SYLLABUS') return this.renderSyllabus();
-      if (page === 'SETTINGS') return this.renderSettings();
-      if (page === 'FAVOURITES') return this.renderFavourites();
+      const target = String(page || 'HOME').toUpperCase();
+      this.activePage = target;
+      this.currentPage = target;
+      document.body.classList.remove('egd-web-active');
+      if (target === 'AUTH') return this.renderAuthPage();
+      if (target === 'HOME') return this.renderHome();
+      if (target === 'STUDY_HUB') return typeof openStudyHub === 'function' ? openStudyHub() : this.renderHome();
+      if (target === 'CHAPTERS') return typeof openAllChapters === 'function' ? openAllChapters() : this.renderHome();
+      if (target === 'PYQ') return typeof openChapterPyqBank === 'function' ? openChapterPyqBank(1) : openAllChapters();
+      if (target === 'SYLLABUS') return typeof openSyllabusFolder === 'function' ? openSyllabusFolder() : this.renderHome();
+      if (target === 'FAVOURITES') return typeof openFavoritesScreen === 'function' ? openFavoritesScreen() : this.renderHome();
+      if (target === 'SETTINGS') return typeof openSettingsScreen === 'function' ? openSettingsScreen() : openProfileSettings();
       return this.renderHome();
     }
   };
 
   window.EGDWeb = web;
-
-  // Hook existing navigation functions so every link uses the updated Website Shell cleanly!
+  window.navigateHome = () => web.navigate('HOME');
   window.openHome = () => web.navigate('HOME');
-  window.openAllChapters = () => web.navigate('CHAPTERS');
-  window.openSyllabusFolder = () => web.navigate('SYLLABUS');
-  window.openFavoritesScreen = () => web.navigate('FAVOURITES');
-  window.openProfileSettings = () => web.navigate('SETTINGS');
 
   window.addEventListener('DOMContentLoaded', () => {
     initFirebaseRealSdk();
-    // Show Login page if unauthenticated, else Dashboard
-    setTimeout(() => {
-      if (web.isAuthenticated()) web.navigate('HOME');
-      else web.renderAuthPage();
-    }, 120);
   });
 })();
-
-
-
-
-// ============================================================================
-// REMOVE OLD DESIGN COMPLETELY — NEW EGD DRAFTING STUDIO DESIGN ON ALL SCREENS
-// ============================================================================
-(function enforceNewWebDesignEverywhere() {
-  const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const CH_TITLES = {
-    1: 'Chapter 1 - Scales', 2: 'Chapter 2 - Curves', 3: 'Chapter 3 - Projection of Straight Lines',
-    4: 'Chapter 4 - Projection of Planes', 5: 'Chapter 5 - Projection of Solids',
-    6: 'Chapter 6 - Orthographic Projection', 7: 'Chapter 7 - AutoCAD'
-  };
-
-  function toggleFavItem(id, rerenderFn) {
-    if (!Array.isArray(STATE.favorites)) STATE.favorites = Array.from(STATE.favorites || []);
-    const i = STATE.favorites.indexOf(id);
-    if (i >= 0) STATE.favorites.splice(i, 1);
-    else STATE.favorites.push(id);
-    if (typeof saveState === 'function') saveState();
-    if (typeof rerenderFn === 'function') rerenderFn();
-  }
-  window.egdwToggleFav = toggleFavItem;
-
-  // 1. NEW CHAPTER DETAIL PAGE (Inside New Sidebar + Topbar Shell)
-  window.openChapterDetail = function(chId) {
-    const id = parseInt(chId || 1, 10) || 1;
-    STATE.selectedChapterId = id;
-    const allQs = typeof getAllQuestions === 'function' ? getAllQuestions() : [];
-    const sheetCnt = allQs.filter(q => q.chapterId == id && q.category === 'Sheet Questions').length;
-    const asgCnt = allQs.filter(q => q.chapterId == id && q.category === 'Assignment Questions').length;
-    const pyqCnt = (window.GTU_PYQ_BANK_2018_2026 || []).filter(p => p.unit == id).length;
-
-    EGDWeb.renderShell('CHAPTERS', `
-      <div class="egdw-banner" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-        <div>
-          <button onclick="EGDWeb.navigate('CHAPTERS')" style="background:rgba(255,255,255,0.18);color:#fff;border:none;border-radius:8px;padding:5px 12px;font-size:12px;font-weight:800;cursor:pointer;margin-bottom:8px;">← Back to All Chapters</button>
-          <div style="font-size:26px;font-weight:900;">${esc(CH_TITLES[id] || ('Chapter ' + id))}</div>
-          <div style="font-size:13.5px;color:#E0F2FE;margin-top:4px;">Select Sheet Questions, Assignment Questions, or GTU PYQs</div>
-        </div>
-      </div>
-
-      <div class="egdw-cards-5" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));">
-        <button class="egdw-grad-card" style="background:linear-gradient(135deg,#0284C7,#1D4ED8);" onclick="openQuestionList(${id}, 'Sheet Questions')">
-          <span style="font-size:30px;">📐</span>
-          <strong style="font-size:18px;">Sheet Questions</strong>
-          <span style="font-size:12.5px;opacity:0.92;">${sheetCnt} Questions • 30+ Step CAD →</span>
-        </button>
-        <button class="egdw-grad-card" style="background:linear-gradient(135deg,#16A34A,#15803D);" onclick="openQuestionList(${id}, 'Assignment Questions')">
-          <span style="font-size:30px;">📝</span>
-          <strong style="font-size:18px;">Assignment Questions</strong>
-          <span style="font-size:12.5px;opacity:0.92;">${asgCnt} Questions • 30+ Step CAD →</span>
-        </button>
-        <button class="egdw-grad-card" style="background:linear-gradient(135deg,#9333EA,#6D28D9);" onclick="openChapterPyqBank(${id})">
-          <span style="font-size:30px;">📄</span>
-          <strong style="font-size:18px;">GTU PYQ Bank</strong>
-          <span style="font-size:12.5px;opacity:0.92;">${pyqCnt} Verified PYQs (2018–2026) →</span>
-        </button>
-      </div>
-    `);
-  };
-
-  // 2. NEW QUESTION LIST PAGE (Sheet & Assignment — Inside New Web Shell)
-  window.openQuestionList = function(chId, cat) {
-    if (/pyq/i.test(String(cat || ''))) return openChapterPyqBank(chId || 1);
-    const id = parseInt(chId || 1, 10) || 1;
-    const category = cat || 'Sheet Questions';
-    STATE.selectedChapterId = id;
-    STATE.selectedCategory = category;
-
-    const allQs = typeof getAllQuestions === 'function' ? getAllQuestions() : [];
-    const qs = allQs.filter(q => q.chapterId == id && q.category === category);
-    const favs = Array.isArray(STATE?.favorites) ? STATE.favorites : Array.from(STATE?.favorites || []);
-
-    EGDWeb.renderShell('CHAPTERS', `
-      <div class="egdw-banner" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-        <div>
-          <button onclick="openChapterDetail(${id})" style="background:rgba(255,255,255,0.18);color:#fff;border:none;border-radius:8px;padding:5px 12px;font-size:12px;font-weight:800;cursor:pointer;margin-bottom:8px;">← Back to Chapter ${id}</button>
-          <div style="font-size:24px;font-weight:900;">${esc(CH_TITLES[id] || ('Chapter ' + id))} — <span style="color:#FACC15;">${esc(category)}</span></div>
-          <div style="font-size:13px;color:#E0F2FE;margin-top:3px;">${qs.length} Verified Questions with Normal Solution &amp; 30+ Step Interactive CAD</div>
-        </div>
-      </div>
-
-      <div class="egdw-q-grid">
-        ${qs.map((q, idx) => {
-          const isFav = favs.includes(q.questionId);
-          return `
-            <div class="egdw-panel" style="display:flex;flex-direction:column;gap:10px;border-color:#BFDBFE;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                <span style="background:#0038A8;color:#fff;padding:4px 12px;border-radius:99px;font-size:12.5px;font-weight:900;">Q-${idx+1} • ${esc(q.questionId)}</span>
-                <button onclick="egdwToggleFav('${esc(q.questionId)}', () => openQuestionList(${id}, '${esc(category)}'))" style="border:none;background:${isFav?'#FEF2F2':'#F1F5F9'};color:${isFav?'#DC2626':'#64748B'};border-radius:99px;padding:4px 10px;font-size:12px;font-weight:800;cursor:pointer;">${isFav ? '❤️ Saved' : '🤍 Save'}</button>
-              </div>
-              <div style="font-size:14px;font-weight:800;color:#0F296B;">${esc(q.title)}</div>
-              <div style="background:#EFF6FF;border-left:3.5px solid #2563EB;border-radius:0 10px 10px 0;padding:10px;font-size:13px;color:#0F172A;line-height:1.5;flex:1;">
-                ${esc(q.questionText || q.title)}
-              </div>
-              <div style="display:flex;gap:8px;margin-top:4px;">
-                <button onclick="openSolutionTextOnly('${esc(q.questionId)}')" style="flex:1;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#fff;border:none;border-radius:11px;padding:10px;font-size:13px;font-weight:800;cursor:pointer;">💡 Solution</button>
-                <button onclick="openWorkspace('${esc(q.questionId)}', 1)" style="flex:1.2;background:linear-gradient(135deg,#15803D,#22C55E);color:#fff;border:none;border-radius:11px;padding:10px;font-size:13px;font-weight:800;cursor:pointer;">☰ Step-by-Step CAD</button>
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `);
-  };
-
-  // 3. WRAP NORMAL SOLUTION INSIDE NEW WEB SHELL (Still strictly Solution-Only, zero interactive controls!)
-  const _origSolText = window.openSolutionTextOnly;
-  window.openSolutionTextOnly = function(qid) {
-    if (typeof _origSolText === 'function') _origSolText(qid);
-    const oldCard = document.getElementById('photo3SolutionCard');
-    if (!oldCard) return;
-    const inner = oldCard.innerHTML;
-    EGDWeb.renderShell('CHAPTERS', `<div id="photo3SolutionCard" style="max-width:860px;margin:0 auto;">${inner}</div>`);
-  };
-
-  // 4. WRAP CHAPTER PYQ BANK & PYQ ANSWER INSIDE NEW WEB SHELL!
-  const _origPyqBank = window.openChapterPyqBank;
-  window.openChapterPyqBank = function(unitId) {
-    if (typeof _origPyqBank === 'function') _origPyqBank(unitId);
-    const scr = document.getElementById('gtuPyqBankScreen');
-    if (!scr) return;
-    const inner = scr.innerHTML;
-    EGDWeb.renderShell('PYQ', `<div id="gtuPyqBankScreen" style="max-width:1040px;margin:0 auto;">${inner}</div>`);
-  };
-
-  const _origPyqAns = window.openPyqAnswerScreen;
-  window.openPyqAnswerScreen = function(pyqId) {
-    if (typeof _origPyqAns === 'function') _origPyqAns(pyqId);
-    const scr = document.getElementById('pyqAnswerScreen');
-    if (!scr) return;
-    const inner = scr.innerHTML;
-    EGDWeb.renderShell('PYQ', `<div id="pyqAnswerScreen" style="max-width:900px;margin:0 auto;">${inner}</div>`);
-  };
-
-  // Immediately render New Web Design on load (no legacy screen flash!)
-  if (document.readyState !== 'loading') {
-    if (window.EGDWeb.isAuthenticated()) window.EGDWeb.navigate('HOME');
-    else window.EGDWeb.renderAuthPage();
-  }
-})();
-
 
 // ============================================================================
 // SPARK FREE PLAN AUTH FIX: REMOVE PAID PHONE OTP + HARDEN LOGIN/SIGNUP/GOOGLE
@@ -19088,288 +18580,7 @@ window.handleAndroidBackPress = function() {
 </script>
 
 
-<script id="egdThreeFoldersV341">
-(function initChapterThreeFoldersV341() {
-  const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const CH_TITLES = {
-    1: 'Chapter 1 - Scales',
-    2: 'Chapter 2 - Curves',
-    3: 'Chapter 3 - Projection of Straight Lines',
-    4: 'Chapter 4 - Projection of Planes',
-    5: 'Chapter 5 - Projection of Solids',
-    6: 'Chapter 6 - Orthographic Projection',
-    7: 'Chapter 7 - AutoCAD',
-    8: 'Historical GTU PYQs (2018–2026)'
-  };
-
-  window.__egdFolderCtx = { chId: 1, source: 'CHAPTERS', folder: null };
-
-  function getChapterQuestions(chId) {
-    const all = typeof getAllQuestions === 'function' ? getAllQuestions() : (window.EGD_DATA?.questions || []);
-    const id = parseInt(chId, 10) || 1;
-    const direct = all.filter(q => parseInt(q.chapterId, 10) === id);
-    return direct.length ? direct : all.filter(q => parseInt(q.chapterId, 10) === 1);
-  }
-
-  function getChapterPyqs(chId) {
-    const id = parseInt(chId, 10) || 1;
-    return (window.GTU_PYQ_BANK_2018_2026 || []).filter(p => parseInt(p.unit, 10) === id);
-  }
-
-  function formatPyqSolutionHtml(p) {
-    const a = p.ans || {};
-    if (typeof a === 'string') return `<div style="white-space:pre-line;font-size:13px;line-height:1.6;color:#1E293B;">${esc(a)}</div>`;
-    const parts = [];
-    if (a.type) parts.push(`<div style="font-size:12px;font-weight:800;color:#1D4ED8;margin-bottom:4px;">Topic: ${esc(a.type)}</div>`);
-    if (a.given) parts.push(`<div style="margin-bottom:6px;"><strong>Given:</strong> ${esc(a.given)}</div>`);
-    if (a.formula) parts.push(`<div style="background:#EFF6FF;border-left:3px solid #2563EB;padding:8px 10px;border-radius:0 8px 8px 0;margin-bottom:8px;font-family:'JetBrains Mono',monospace;font-size:12.5px;"><strong>Formula / Key Concept:</strong> ${esc(a.formula)}</div>`);
-    if (Array.isArray(a.steps) && a.steps.length) {
-      parts.push(`<ol style="margin:6px 0 8px 18px;padding:0;display:grid;gap:5px;">${a.steps.map(st => `<li>${esc(typeof st === 'string' ? st : (st.h || st.title || st.text || JSON.stringify(st)))}</li>`).join('')}</ol>`);
-    } else if (a.solution || a.answer || a.explanation) {
-      parts.push(`<div style="white-space:pre-line;margin-bottom:6px;">${esc(a.solution || a.answer || a.explanation)}</div>`);
-    }
-    if (a.result || a.finalAnswer) {
-      parts.push(`<div style="background:#DCFCE7;color:#166534;padding:8px 10px;border-radius:8px;font-weight:800;font-size:12.5px;margin-top:6px;">Result: ${esc(a.result || a.finalAnswer)}</div>`);
-    }
-    if (!parts.length) {
-      parts.push(`<div style="color:#475569;">Text solution prepared per GTU BE01R00061 marking scheme for ${esc(p.session || '')} ${esc(p.qCode || '')}.</div>`);
-    }
-    return `<div style="font-size:13px;line-height:1.55;color:#1E293B;">${parts.join('')}</div>`;
-  }
-
-  function formatChapterTextSolutionHtml(q) {
-    const parts = [];
-    if (q.givenData) {
-      const gd = Array.isArray(q.givenData) ? q.givenData.join(' • ') : (typeof q.givenData === 'object' ? Object.entries(q.givenData).map(([k,v]) => `${k}: ${v}`).join(' • ') : q.givenData);
-      parts.push(`<div style="margin-bottom:6px;"><strong>Given Data:</strong> ${esc(gd)}</div>`);
-    }
-    if (q.requiredConstruction) {
-      parts.push(`<div style="background:#EFF6FF;border-left:3px solid #2563EB;padding:8px 10px;border-radius:0 8px 8px 0;margin-bottom:8px;"><strong>Required:</strong> ${esc(q.requiredConstruction)}</div>`);
-    }
-    if (Array.isArray(q.steps) && q.steps.length) {
-      parts.push(`<ol style="margin:6px 0 0 18px;padding:0;display:grid;gap:5px;">${q.steps.map(st => {
-        if (typeof st === 'string') return `<li>${esc(st)}</li>`;
-        const h = st.h || st.title || st.heading || '';
-        const e = st.e || st.desc || st.explanation || st.text || '';
-        return `<li>${h ? `<strong>${esc(h)}:</strong> ` : ''}${esc(e)}</li>`;
-      }).join('')}</ol>`);
-    }
-    return `<div style="font-size:13px;line-height:1.55;color:#1E293B;">${parts.join('')}</div>`;
-  }
-
-  // MAIN 3-FOLDER VIEW FOR ANY CHAPTER (WORKS FOR BOTH PYQ AND ALL CHAPTERS)
-  window.openChapterThreeFolders = function(chId, source) {
-    const id = parseInt(chId || 1, 10) || 1;
-    const src = (source === 'PYQ') ? 'PYQ' : 'CHAPTERS';
-    window.__egdFolderCtx = { chId: id, source: src, folder: null };
-    if (window.STATE) STATE.selectedChapterId = id;
-
-    const isPyq = src === 'PYQ';
-    const qItems = isPyq ? getChapterPyqs(id) : getChapterQuestions(id);
-    const drawItems = isPyq ? getChapterPyqs(id).filter(p => p.requiresDrawing && p.ans && p.ans.cadId) : getChapterQuestions(id === 8 ? 1 : id);
-    const backAction = isPyq ? "EGDWeb.navigate('PYQ')" : "EGDWeb.navigate('CHAPTERS')";
-    const backLabel = isPyq ? '← Back to PYQ Chapters' : '← Back to All Chapters';
-    const titlePrefix = isPyq ? 'PYQ — ' : '';
-
-    EGDWeb.renderShell(src, `
-      <div class="egdw-banner" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-        <div>
-          <button onclick="${backAction}" style="background:rgba(255,255,255,0.2);color:#fff;border:none;border-radius:9px;padding:6px 13px;font-size:12.5px;font-weight:800;cursor:pointer;margin-bottom:8px;">${backLabel}</button>
-          <div style="font-size:25px;font-weight:900;">${titlePrefix}${esc(CH_TITLES[id] || ('Chapter ' + id))}</div>
-          <div style="font-size:13.5px;color:#E0F2FE;margin-top:4px;">Select a folder: Questions Only, Text Solution Only, or Interactive Step-by-Step Sheet Drawing</div>
-        </div>
-      </div>
-
-      <div class="egdw-cards-5" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
-        <button class="egdw-grad-card" style="background:linear-gradient(135deg,#0284C7,#1D4ED8);" onclick="openChapterSubFolder(${id}, '${src}', 'QUESTIONS')">
-          <span style="font-size:32px;">📋</span>
-          <strong style="font-size:18px;">1. QUESTIONS</strong>
-          <span style="font-size:12.5px;opacity:0.94;">Only Questions (${qItems.length}) &rarr;</span>
-        </button>
-
-        <button class="egdw-grad-card" style="background:linear-gradient(135deg,#16A34A,#15803D);" onclick="openChapterSubFolder(${id}, '${src}', 'SOLUTION')">
-          <span style="font-size:32px;">📝</span>
-          <strong style="font-size:18px;">2. SOLUTION</strong>
-          <span style="font-size:12.5px;opacity:0.94;">Only Text Solution (${qItems.length}) &rarr;</span>
-        </button>
-
-        <button class="egdw-grad-card" style="background:linear-gradient(135deg,#9333EA,#6D28D9);" onclick="openChapterSubFolder(${id}, '${src}', 'STEP_BY_STEP')">
-          <span style="font-size:32px;">📐</span>
-          <strong style="font-size:18px;">3. STEP BY STEP SOLUTION</strong>
-          <span style="font-size:12.5px;opacity:0.94;">Interactive Sheet Drawing Only (${drawItems.length}) &rarr;</span>
-        </button>
-      </div>
-    `);
-  };
-
-  // RENDER ONE OF THE 3 STRICT FOLDERS (QUESTIONS ONLY | TEXT SOLUTION ONLY | INTERACTIVE SHEET DRAWING ONLY)
-  window.openChapterSubFolder = function(chId, source, folderType, filterQuery) {
-    const id = parseInt(chId || 1, 10) || 1;
-    const src = (source === 'PYQ') ? 'PYQ' : 'CHAPTERS';
-    const isPyq = src === 'PYQ';
-    window.__egdFolderCtx = { chId: id, source: src, folder: folderType };
-
-    const qSearch = String(filterQuery || '').trim().toLowerCase();
-    const favs = Array.isArray(STATE?.favorites) ? STATE.favorites : Array.from(STATE?.favorites || []);
-    const chTitle = CH_TITLES[id] || ('Chapter ' + id);
-
-    const folderLabels = {
-      QUESTIONS: '1. QUESTIONS (Only Questions)',
-      SOLUTION: '2. SOLUTION (Only Text Solution)',
-      STEP_BY_STEP: '3. STEP BY STEP SOLUTION (Interactive Sheet Drawing)'
-    };
-
-    let bodyHtml = '';
-
-    // FOLDER 1: QUESTIONS ONLY (ZERO SOLUTIONS, ZERO DRAWING CANVAS)
-    if (folderType === 'QUESTIONS') {
-      const items = (isPyq ? getChapterPyqs(id) : getChapterQuestions(id)).filter(item => {
-        if (!qSearch) return true;
-        const txt = isPyq ? `${item.session} ${item.qCode} ${item.text}` : `${item.questionId} ${item.title} ${item.questionText}`;
-        return txt.toLowerCase().includes(qSearch);
-      });
-      bodyHtml = `
-        <div style="margin-bottom:14px;">
-          <input type="text" value="${esc(filterQuery || '')}" placeholder="Search questions in ${esc(chTitle)}..." oninput="openChapterSubFolder(${id}, '${src}', 'QUESTIONS', this.value)" style="width:100%;max-width:460px;padding:10px 14px;border:1.5px solid #CBD5E1;border-radius:11px;font-size:13.5px;outline:none;background:#fff;" />
-        </div>
-        <div class="egdw-q-grid">
-          ${items.map((item, idx) => {
-            const itemId = isPyq ? item.id : item.questionId;
-            const isFav = favs.includes(itemId);
-            const badge = isPyq ? `${esc(item.session || '')} • ${esc(item.qCode || ('Q-' + (idx+1)))} (${esc(item.marks || '7')}M)` : `Q-${idx+1} • ${esc(item.questionId)} • ${esc(item.category || '')}`;
-            const qText = isPyq ? item.text : (item.questionText || item.title);
-            return `
-              <div class="egdw-panel" style="display:flex;flex-direction:column;gap:9px;border-color:#BFDBFE;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                  <span style="background:#0038A8;color:#fff;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:800;">${badge}</span>
-                  <button onclick="egdwToggleFav('${esc(itemId)}', () => openChapterSubFolder(${id}, '${src}', 'QUESTIONS', '${esc(filterQuery || '')}'))" style="border:none;background:${isFav?'#FEF2F2':'#F1F5F9'};color:${isFav?'#DC2626':'#64748B'};border-radius:99px;padding:4px 10px;font-size:12px;font-weight:800;cursor:pointer;">${isFav ? '❤️ Saved' : '🤍 Save'}</button>
-                </div>
-                ${!isPyq && item.title ? `<div style="font-size:14px;font-weight:800;color:#0F296B;">${esc(item.title)}</div>` : ''}
-                <div style="background:#EFF6FF;border-left:3.5px solid #2563EB;border-radius:0 10px 10px 0;padding:11px;font-size:13.5px;color:#0F172A;line-height:1.55;">
-                  ${esc(qText)}
-                </div>
-              </div>
-            `;
-          }).join('') || '<div class="egdw-panel">No matching questions found.</div>'}
-        </div>
-      `;
-    }
-
-    // FOLDER 2: SOLUTION ONLY (TEXT SOLUTION ONLY — NO INTERACTIVE DRAWING SHEET)
-    else if (folderType === 'SOLUTION') {
-      const items = (isPyq ? getChapterPyqs(id) : getChapterQuestions(id)).filter(item => {
-        if (!qSearch) return true;
-        const txt = isPyq ? `${item.session} ${item.qCode} ${item.text}` : `${item.questionId} ${item.title} ${item.questionText}`;
-        return txt.toLowerCase().includes(qSearch);
-      });
-      bodyHtml = `
-        <div style="margin-bottom:14px;">
-          <input type="text" value="${esc(filterQuery || '')}" placeholder="Search solutions in ${esc(chTitle)}..." oninput="openChapterSubFolder(${id}, '${src}', 'SOLUTION', this.value)" style="width:100%;max-width:460px;padding:10px 14px;border:1.5px solid #CBD5E1;border-radius:11px;font-size:13.5px;outline:none;background:#fff;" />
-        </div>
-        <div style="display:grid;gap:14px;">
-          ${items.map((item, idx) => {
-            const badge = isPyq ? `${esc(item.session || '')} • ${esc(item.qCode || ('Q-' + (idx+1)))} (${esc(item.marks || '7')}M)` : `Q-${idx+1} • ${esc(item.questionId)} — ${esc(item.title || '')}`;
-            const solHtml = isPyq ? formatPyqSolutionHtml(item) : formatChapterTextSolutionHtml(item);
-            return `
-              <div class="egdw-panel" style="border-color:#BBF7D0;">
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
-                  <span style="background:#15803D;color:#fff;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:800;">${badge}</span>
-                  <span style="font-size:11.5px;font-weight:800;color:#15803D;">Text Solution Only</span>
-                </div>
-                <div style="font-size:13px;font-weight:700;color:#334155;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #E2E8F0;">
-                  ${esc(isPyq ? item.text : (item.questionText || item.title))}
-                </div>
-                ${solHtml}
-              </div>
-            `;
-          }).join('') || '<div class="egdw-panel">No matching text solutions found.</div>'}
-        </div>
-      `;
-    }
-
-    // FOLDER 3: STEP BY STEP SOLUTION (INTERACTIVE SHEET DRAWING ONLY)
-    else {
-      if (isPyq) {
-        const pyqDrawItems = getChapterPyqs(id).filter(p => p.requiresDrawing && p.ans && p.ans.cadId);
-        bodyHtml = pyqDrawItems.length ? `
-          <div class="egdw-q-grid">
-            ${pyqDrawItems.map((p, idx) => `
-              <div class="egdw-panel" style="display:flex;flex-direction:column;gap:10px;border-color:#DDD6FE;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                  <span style="background:#7C3AED;color:#fff;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:800;">${esc(p.session)} • ${esc(p.qCode)} (${esc(p.marks)}M)</span>
-                  <span style="font-size:11.5px;font-weight:800;color:#6D28D9;">${esc(p.ans.cadId)}</span>
-                </div>
-                <div style="font-size:13.5px;font-weight:800;color:#0F296B;">${esc((p.ans && p.ans.type) || 'Interactive PYQ Sheet')}</div>
-                <div style="background:#F5F3FF;border-left:3px solid #7C3AED;border-radius:0 8px 8px 0;padding:8px 10px;font-size:12.5px;color:#1E293B;line-height:1.45;">${esc(p.text)}</div>
-                <button onclick="openInteractiveDrawingOnly('${esc(p.ans.cadId)}', ${id}, 'PYQ')" style="margin-top:auto;background:linear-gradient(135deg,#7C3AED,#5B21B6);color:#fff;border:none;border-radius:11px;padding:11px 14px;font-size:13.5px;font-weight:800;cursor:pointer;">📐 Open Interactive Sheet Drawing &rarr;</button>
-              </div>
-            `).join('')}
-          </div>
-        ` : `
-          <div class="egdw-panel" style="text-align:center;padding:28px 18px;border-color:#DDD6FE;">
-            <div style="font-size:28px;margin-bottom:8px;">📝</div>
-            <strong style="color:#0F296B;font-size:15px;">Theory-Only PYQ Chapter (No Sheet Construction Required)</strong>
-            <div style="font-size:13px;color:#475569;margin-top:6px;">All verified BE01000061 PYQs in this chapter are theory/command questions. Open <strong>1. QUESTIONS</strong> or <strong>2. SOLUTION</strong> for complete GTU marking-scheme answers.</div>
-          </div>
-        `;
-      } else {
-        const drawItems = getChapterQuestions(id === 8 ? 1 : id);
-        bodyHtml = `
-          <div class="egdw-q-grid">
-            ${drawItems.map((q, idx) => `
-              <div class="egdw-panel" style="display:flex;flex-direction:column;gap:10px;border-color:#DDD6FE;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                  <span style="background:#7C3AED;color:#fff;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:800;">Sheet ${idx+1} • ${esc(q.questionId)}</span>
-                  <span style="font-size:11.5px;font-weight:800;color:#6D28D9;">${esc(q.totalSteps || (q.steps ? q.steps.length : 30))}+ Interactive Steps</span>
-                </div>
-                <div style="font-size:14px;font-weight:800;color:#0F296B;">${esc(q.title)}</div>
-                <button onclick="openInteractiveDrawingOnly('${esc(q.questionId)}', ${id}, '${src}')" style="margin-top:auto;background:linear-gradient(135deg,#7C3AED,#5B21B6);color:#fff;border:none;border-radius:11px;padding:11px 14px;font-size:13.5px;font-weight:800;cursor:pointer;">📐 Open Interactive Sheet Drawing &rarr;</button>
-              </div>
-            `).join('')}
-          </div>
-        `;
-      }
-    }
-
-    EGDWeb.renderShell(src, `
-      <div class="egdw-banner" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-        <div>
-          <button onclick="openChapterThreeFolders(${id}, '${src}')" style="background:rgba(255,255,255,0.2);color:#fff;border:none;border-radius:9px;padding:6px 13px;font-size:12.5px;font-weight:800;cursor:pointer;margin-bottom:8px;">← Back to ${esc(chTitle)} Folders</button>
-          <div style="font-size:23px;font-weight:900;">${esc(chTitle)} — <span style="color:#FACC15;">${folderLabels[folderType] || ''}</span></div>
-        </div>
-      </div>
-      ${bodyHtml}
-    `);
-  };
-
-  // OPEN INTERACTIVE SHEET DRAWING ONLY WITH EXACT BACK RETURN TO CALLER FOLDER (PYQ OR ALL CHAPTERS)
-  window.openInteractiveDrawingOnly = function(qid, chId, source) {
-    window.__egdFolderCtx = { chId: parseInt(chId || 1, 10) || 1, source: source === 'PYQ' ? 'PYQ' : 'CHAPTERS', folder: 'STEP_BY_STEP' };
-    if (typeof window.openWorkspace === 'function') {
-      window.openWorkspace(qid, 1);
-      // Add a clean Back bar at the top of the interactive sheet that returns to the exact caller folder
-      setTimeout(() => {
-        const appEl = document.getElementById('appView');
-        if (!appEl || document.getElementById('egdwSheetBackBar')) return;
-        const bar = document.createElement('div');
-        bar.id = 'egdwSheetBackBar';
-        bar.style.cssText = 'background:#1E3A8A;color:#fff;padding:8px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:10px;margin-bottom:8px;';
-        bar.innerHTML = `<button onclick="openChapterSubFolder(${window.__egdFolderCtx.chId}, '${window.__egdFolderCtx.source}', 'STEP_BY_STEP')" style="background:rgba(255,255,255,0.2);color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12.5px;font-weight:800;cursor:pointer;">← Back to Step-by-Step Folder</button><span style="font-size:12.5px;font-weight:800;color:#FACC15;">Interactive Sheet Drawing Only</span>`;
-        appEl.prepend(bar);
-      }, 60);
-    }
-  };
-
-  // OVERRIDE BOTH All Chapters (openChapterDetail) AND PYQ (openChapterPyqBank) TO OPEN THE 3 FOLDERS!
-  window.openChapterDetail = function(chId) {
-    window.openChapterThreeFolders(chId, 'CHAPTERS');
-  };
-  window.openChapterPyqBank = function(unitId) {
-    window.openChapterThreeFolders(unitId, 'PYQ');
-  };
-})();
-</script>
-
+<!-- Legacy egdThreeFoldersV341 removed in v4.2.2 Website Modernization -->
 
 <script id="egdV360CrossPlatformFixes">
 (function initEgdV360CrossPlatformFixes() {
@@ -21610,7 +20821,7 @@ window.handleAndroidBackPress = function() {
       const operationId = 'DASH_CREATE_' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2,8)}`);
       const result = await apiCall('/api/admin/folders/create', 'POST', { operationId, name, chapterId, published, locked: false });
       if (result.partialFailure || result.syncStatus !== 'synced') {
-        if (typeof showToast === 'function') showToast('⚠️ Folder saved, but Firebase student mirrors did not fully sync. Use Sync and retry verification.');
+        if (typeof showToast === 'function') showToast('⚠️ Folder saved, but Firebase student mirrors did not fully sync. Open this Chapter again and use the folder-row Refresh action after the backend mirror is repaired.');
       } else {
         if (nameInp) nameInp.value = '';
         if (typeof showToast === 'function') showToast(published ? `✅ Folder "${name}" created, published and synced for students.` : `✅ Folder "${name}" created as a draft. Publish it to show students.`);
@@ -21747,6 +20958,11 @@ window.handleAndroidBackPress = function() {
   }
 
   function injectFolderPanelIntoAdmin() {
+    // v4.2.2: folder actions are displayed beside their Chapter folder cards,
+    // never as a separate management panel in Developer Dashboard.
+    const legacyFolderPanel = document.getElementById('egdDevFolderMgrPanel');
+    if (legacyFolderPanel) legacyFolderPanel.remove();
+    return;
     if (!window.isVerifiedDeveloper || !window.isVerifiedDeveloper()) return;
     if (!window.STATE || STATE.screen !== 'ADMIN' || STATE.devTab === 'PREMIUM') return;
     const body = document.querySelector('#appView .mob-body');
@@ -22157,6 +21373,11 @@ window.handleAndroidBackPress = function() {
       if (typeof window.showToast === 'function') window.showToast('🔒 Firebase Auth user listing is restricted to the verified Developer.');
       return false;
     }
+    STATE.authUsersLoaded = false;
+    STATE.authUsersError = '';
+    STATE.registeredUsers = [];
+    STATE.authUsersStats = null;
+    if (typeof window.renderAdminPanel === 'function' && STATE.screen === 'ADMIN') window.renderAdminPanel();
     try {
       const token = (typeof window.refreshFirebaseIdTokenForFcm === 'function')
         ? await window.refreshFirebaseIdTokenForFcm(true)
@@ -22213,6 +21434,9 @@ window.handleAndroidBackPress = function() {
       const message = String(error && error.message || 'Could not load Firebase Authentication users.');
       STATE.authUsersError = message;
       STATE.authUsersLoaded = false;
+      STATE.registeredUsers = [];
+      STATE.authUsersStats = null;
+      STATE.authUsersPagination = { page: 1, pageSize: 100, totalPages: 1, totalFiltered: 0, complete: false };
       if (typeof window.showToast === 'function') window.showToast('❌ ' + message);
       if (typeof window.renderAdminPanel === 'function' && STATE.screen === 'ADMIN') window.renderAdminPanel();
       return false;
@@ -23054,7 +22278,7 @@ window.handleAndroidBackPress = function() {
         const operationId = 'CREATE_' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2, 9)}`);
         const result = await api('/api/admin/folders/create', 'POST', { operationId, name, chapterId, published: publish, locked: false });
         if (result.partialFailure || result.syncStatus !== 'synced') {
-          status.textContent = 'Folder record saved, but one or more student mirrors did not sync. Do not announce it yet. Check Developer Dashboard → Folder Management → Sync.';
+          status.textContent = 'Folder record saved, but one or more student mirrors did not sync. Do not announce it yet. Return to the Chapter folder list and use Refresh after the backend mirror is repaired.';
           toast('⚠️ Folder saved with incomplete sync. Students may not see it until sync is repaired.');
           if (typeof window.egdDevLoadFolders === 'function') await window.egdDevLoadFolders();
           return;
@@ -23369,6 +22593,374 @@ window.handleAndroidBackPress = function() {
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reconcileRoleUi(); });
   setTimeout(reconcileRoleUi, 250);
+})();
+</script>
+
+<script id="egd-v422-professional-single-plus-inline-folder-admin-actions">
+(function installEgdV422ProfessionalUI() {
+  if (window.__egdV422ProfessionalUI) return;
+  window.__egdV422ProfessionalUI = true;
+
+  const DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+  const WORKER = () => String(window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev').replace(/\/$/, '');
+  const safe = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const toast = message => { if (typeof window.showToast === 'function') window.showToast(message); };
+  const isDev = () => {
+    const st = window.STATE || {};
+    const u = st.user || {};
+    return !!(st.isAuthenticated && String(u.uid || '') === DEV_UID && u.backendAdminVerified === true && String(u.backendAdminUid || '') === DEV_UID);
+  };
+  async function token() {
+    if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+      const t = await window.refreshFirebaseIdTokenForFcm(false);
+      if (t) return String(t);
+    }
+    return String((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || localStorage.getItem('egd_fb_id_token') || '');
+  }
+  async function api(path, method = 'GET', body = null) {
+    const t = await token();
+    if (!t) throw new Error('Sign in again. Firebase ID token is missing.');
+    const response = await fetch(WORKER() + path, {
+      method,
+      headers: { Authorization: 'Bearer ' + t, Accept: 'application/json', 'Content-Type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      cache: 'no-store'
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.ok === false) throw new Error(data.error || `Request failed (HTTP ${response.status}).`);
+    return data;
+  }
+
+  // ------------------------- Canonical header -------------------------
+  const ALLOWED = new Set(['ALL_CHAPTERS', 'CHAPTER_DETAIL', 'QUESTION_LIST', 'CHAPTER_THEORY']);
+  let headerWorkQueued = false;
+  function removeFloatingPlus() {
+    document.querySelectorAll('#devPlusFab, #developerPlusFab, .dev-only-fab, .dev-plus-fab, [data-egd-v421-plus="1"], [data-egd-legacy-plus="1"]')
+      .forEach(el => el.remove());
+  }
+  function getScreenHeader(screen) {
+    const root = document.getElementById('appView');
+    if (!root) return null;
+    const bar = root.querySelector('.photo-top-bar, .mob-appbar');
+    if (bar) return bar;
+    if (screen === 'QUESTION_LIST') {
+      const first = root.firstElementChild;
+      if (first && first.querySelector('button')) return first;
+    }
+    return null;
+  }
+  function normalizeHeader() {
+    removeFloatingPlus();
+    const st = window.STATE || {};
+    const screen = String(st.screen || '');
+    const root = document.getElementById('appView');
+    if (!root) return;
+    if (!ALLOWED.has(screen)) {
+      root.querySelectorAll('#devPlusAddBtn, [data-egd-v422-plus="1"]').forEach(el => el.remove());
+      if (screen === 'ADMIN') root.querySelectorAll('#egdDevFolderMgrPanel').forEach(el => el.remove());
+      return;
+    }
+    const header = getScreenHeader(screen);
+    if (!header) return;
+    const developer = isDev();
+    const buttons = Array.from(header.querySelectorAll('button'));
+    const backButton = buttons[0] || null;
+    if (screen === 'QUESTION_LIST' && !header.matches('.photo-top-bar, .mob-appbar') && backButton) {
+      header.insertBefore(backButton, header.firstChild); // keep Back on the left on the category list header
+    }
+    const existing = header.querySelector('#devPlusAddBtn, [data-egd-v422-plus="1"]');
+    buttons.forEach(button => {
+      if (button === backButton || (developer && button === existing)) return;
+      button.remove(); // remove duplicate plus, Home and Search actions
+    });
+    root.querySelectorAll('#devPlusAddBtn, [data-egd-v422-plus="1"]').forEach(el => {
+      if (!header.contains(el)) el.remove();
+    });
+    if (!developer) {
+      if (existing) existing.remove();
+      root.querySelectorAll('.dev-only, .developer-only, [data-dev-only], [data-role="developer"], #settingsDeveloperDashboardRow, #settingsDevSendNotifRow, #egdDevFolderMgrPanel').forEach(el => el.remove());
+      return;
+    }
+    let plus = existing;
+    if (!plus) {
+      plus = document.createElement('button');
+      plus.id = 'devPlusAddBtn';
+      plus.dataset.egdV422Plus = '1';
+      plus.type = 'button';
+      plus.className = header.classList.contains('photo-top-bar') ? 'photo-top-icon-btn' : 'mob-appbar-btn';
+    }
+    plus.type = 'button';
+    plus.title = (screen === 'ALL_CHAPTERS' || screen === 'CHAPTER_DETAIL') ? 'Add Folder' : 'Add Content';
+    plus.setAttribute('aria-label', plus.title);
+    plus.textContent = '+';
+    plus.style.cssText = 'width:44px;height:44px;min-width:44px;flex:0 0 44px;border:1.5px solid rgba(255,255,255,.38);border-radius:13px;background:linear-gradient(135deg,#0B65D8,#0645B7);color:#FFFFFF;font-size:29px;line-height:1;font-weight:900;box-shadow:0 4px 12px rgba(0,40,120,.22);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:auto;';
+    plus.onclick = () => {
+      if (!isDev()) { plus.remove(); toast('Access denied. Verified Developer only.'); return; }
+      const activeScreen = String((window.STATE && STATE.screen) || '');
+      const chapterId = String((window.STATE && STATE.selectedChapterId) || '');
+      if (activeScreen === 'ALL_CHAPTERS' || activeScreen === 'CHAPTER_DETAIL') {
+        if (typeof window.openEgdV421CreateFolderDialog === 'function') window.openEgdV421CreateFolderDialog(activeScreen === 'CHAPTER_DETAIL' ? chapterId : '');
+        else toast('Folder form is not available. Reload the app.');
+        return;
+      }
+      const category = activeScreen === 'CHAPTER_THEORY' ? 'Theory' : String((window.STATE && STATE.selectedCategory) || 'Sheet Questions');
+      if (typeof window.openAdminPanel === 'function') {
+        window.openAdminPanel(Number(chapterId || 1), category, 'CONTENT');
+        setTimeout(() => {
+          const ch = document.getElementById('adminCh');
+          const cat = document.getElementById('adminFolder');
+          if (ch && chapterId) ch.value = chapterId;
+          if (cat) cat.value = category;
+          if (typeof window.refreshEgdV421CustomFolderSelector === 'function') window.refreshEgdV421CustomFolderSelector(chapterId || '1').catch(() => {});
+        }, 100);
+      }
+    };
+    if (!plus.isConnected || !header.contains(plus)) header.appendChild(plus);
+    if (backButton && backButton !== plus) backButton.style.flex = '0 0 auto';
+    header.style.display = 'flex';
+    header.style.alignItems = 'center';
+    header.style.gap = '10px';
+    const title = Array.from(header.children).find(el => el !== backButton && el !== plus && !el.matches('button'));
+    if (title) { title.style.flex = '1 1 auto'; title.style.minWidth = '0'; }
+  }
+  function queueHeaderNormalize() {
+    if (headerWorkQueued) return;
+    headerWorkQueued = true;
+    setTimeout(() => { headerWorkQueued = false; normalizeHeader(); }, 70);
+  }
+  window.injectDeveloperPlusFab = function() { normalizeHeader(); return isDev(); };
+
+  // ------------------------- Custom folder cards -------------------------
+  function ensureFolderHost(chapterId) {
+    const root = document.getElementById('appView');
+    const shell = root && root.querySelector('.photo-app-shell');
+    if (!shell) return null;
+    let host = document.getElementById('egdV422CustomFolderCards');
+    if (!host) {
+      host = document.createElement('section');
+      host.id = 'egdV422CustomFolderCards';
+      host.style.cssText = 'margin:10px 14px 18px;display:grid;gap:10px;';
+      const rows = Array.from(shell.querySelectorAll('.photo-folder-row-card'));
+      const last = rows[rows.length - 1];
+      if (last) last.insertAdjacentElement('afterend', host);
+      else shell.appendChild(host);
+    }
+    host.dataset.chapterId = String(chapterId);
+    return host;
+  }
+  function statusPill(text, bg, color) {
+    return `<span style="display:inline-flex;align-items:center;padding:3px 8px;border-radius:999px;background:${bg};color:${color};font-size:10.5px;font-weight:900;">${text}</span>`;
+  }
+  function openFolderPreview(data) {
+    const old = document.getElementById('egdV422FolderPreview');
+    if (old) old.remove();
+    const folder = data.folder || {};
+    const descendants = Array.isArray(data.descendants) ? data.descendants : [];
+    const overlay = document.createElement('div');
+    overlay.id = 'egdV422FolderPreview';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:11020;background:rgba(15,23,42,.68);display:flex;align-items:center;justify-content:center;padding:16px;';
+    overlay.innerHTML = `<div style="width:100%;max-width:460px;max-height:82vh;overflow:auto;background:#fff;border-radius:19px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.25);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;"><div style="font-size:17px;font-weight:900;color:#0F296B;">👁 Folder Preview</div><button type="button" data-close-preview="1" style="width:34px;height:34px;border:0;border-radius:50%;background:#EFF6FF;color:#1D4ED8;font-size:22px;font-weight:900;">×</button></div>
+      <div style="font-size:14px;font-weight:900;color:#0F172A;">📁 ${safe(folder.name || 'Folder')}</div><div style="font-size:12px;color:#64748B;margin:4px 0 10px;">Chapter ${safe(folder.chapterId || '—')} • ${safe(folder.folderId || '')}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">${statusPill(published ? 'Published' : 'Draft', published ? '#DCFCE7' : '#FEF3C7', published ? '#166534' : '#92400E')}${statusPill(locked ? 'Locked' : 'Unlocked', locked ? '#FEE2E2' : '#E0F2FE', locked ? '#991B1B' : '#075985')}${statusPill(data.studentAccessible ? 'Student visible' : 'Not student visible', data.studentAccessible ? '#DCFCE7' : '#F1F5F9', data.studentAccessible ? '#166534' : '#475569')}</div>
+      <div style="font-weight:900;color:#0F296B;margin-bottom:6px;">Subfolders (${descendants.length})</div>
+      ${descendants.length ? descendants.map(x => `<div style="padding:8px 10px;border:1px solid #E2E8F0;border-radius:10px;margin:5px 0;font-size:12px;">📁 ${safe(x.name)} <span style="color:#64748B;">${x.published ? '• Published' : '• Draft'}${x.locked ? ' • Locked' : ''}</span></div>`).join('') : '<div style="padding:10px;border:1px dashed #CBD5E1;border-radius:10px;color:#64748B;font-size:12px;">No nested folders.</div>'}
+      <div style="font-size:11px;color:#64748B;margin-top:10px;">Read-only preview. No Firebase data was changed.</div>
+    </div>`;
+    overlay.querySelector('[data-close-preview]').onclick = () => overlay.remove();
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+    document.body.appendChild(overlay);
+  }
+  async function doFolderAction(action, folder) {
+    if (!isDev()) { toast('Access denied. Verified Developer only.'); return; }
+    const id = String(folder.folderId || '');
+    if (!id) return;
+    if (action === 'PREVIEW') {
+      try { openFolderPreview(await api('/api/admin/folders/preview?folderId=' + encodeURIComponent(id))); }
+      catch (e) { toast('Preview failed: ' + e.message); }
+      return;
+    }
+    if (action === 'DELETE') {
+      if (!confirm(`Delete folder “${folder.name}” and its nested folders? This cannot be undone.`)) return;
+    }
+    const body = action === 'PUBLISH' ? { folderId: id, published: !folder.published }
+      : action === 'LOCK' ? { folderId: id, locked: !folder.locked }
+      : action === 'COPY' ? { folderId: id }
+      : { folderId: id, confirmed: true };
+    const endpoint = action === 'PUBLISH' ? '/api/admin/folders/publish'
+      : action === 'LOCK' ? '/api/admin/folders/lock'
+      : action === 'COPY' ? '/api/admin/folders/copy'
+      : '/api/admin/folders/delete';
+    try {
+      const result = await api(endpoint, 'POST', body);
+      if (result.partialFailure || result.syncStatus && result.syncStatus !== 'synced') {
+        toast('⚠️ Action saved, but one or more Firebase mirrors did not sync. Tap Refresh and verify student access.');
+      } else if (action === 'PUBLISH') toast(folder.published ? `Unpublished “${folder.name}”.` : `Published “${folder.name}” for eligible students.`);
+      else if (action === 'LOCK') toast(folder.locked ? `Unlocked “${folder.name}”.` : `Locked “${folder.name}”.`);
+      else if (action === 'COPY') toast(`Copied folder as “${result.copiedFolder?.name || 'New draft'}”.`);
+      else toast(`Deleted “${folder.name}”.`);
+      await window.loadEgdV421CustomFolders(folder.chapterId || STATE.selectedChapterId, true);
+    } catch (e) { toast('Folder action failed: ' + e.message); }
+  }
+  function renderFolderCard(host, folder, developer) {
+    const card = document.createElement('div');
+    card.dataset.egdManagedFolder = String(folder.folderId || '');
+    card.style.cssText = 'position:relative;display:flex;align-items:stretch;gap:8px;width:100%;box-sizing:border-box;background:linear-gradient(135deg,#FFFFFF,#F8FBFF);border:1.5px solid #BFDBFE;border-radius:17px;padding:10px;box-shadow:0 5px 15px rgba(15,65,130,.055);';
+    // Student API returns only safe public projections, so omitted status fields mean Published + Unlocked.
+    const published = developer ? folder.published === true : true;
+    const locked = developer ? folder.locked === true : false;
+    const visible = developer ? (folder.effectiveStudentVisible === true || (published && !locked && folder.deleting !== true)) : true;
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.style.cssText = 'display:flex;align-items:center;gap:12px;min-width:0;flex:1;text-align:left;border:0;background:transparent;padding:5px;cursor:pointer;';
+    open.innerHTML = `<span style="font-size:32px;line-height:1;">📁</span><span style="display:block;min-width:0;flex:1;"><span style="display:block;font-size:15px;font-weight:900;color:#0F296B;overflow-wrap:anywhere;">${safe(folder.name || 'Untitled Folder')}</span><span style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">${statusPill(published ? 'Published' : 'Draft', published ? '#DCFCE7' : '#FEF3C7', published ? '#166534' : '#92400E')}${statusPill(locked ? 'Locked' : 'Unlocked', locked ? '#FEE2E2' : '#E0F2FE', locked ? '#991B1B' : '#075985')}${developer ? statusPill(visible ? 'Visible to students' : 'Hidden from students', visible ? '#DCFCE7' : '#F1F5F9', visible ? '#166534' : '#475569') : ''}</span></span><span style="font-size:22px;font-weight:900;color:#1D4ED8;">›</span>`;
+    open.onclick = () => {
+      // Non-developer list is already filtered by the Worker to student-visible folders.
+      if (developer && !visible) { toast('This folder is a draft or locked. Publish and unlock it before testing student access.'); return; }
+      if (typeof window.openCustomFirebaseFolder === 'function') window.openCustomFirebaseFolder(folder.folderId);
+      else toast('Folder viewer is not available. Please reload.');
+    };
+    card.appendChild(open);
+    if (developer) {
+      const actions = document.createElement('div');
+      actions.style.cssText = 'position:relative;display:flex;align-items:center;flex:0 0 auto;';
+      const menuButton = document.createElement('button');
+      menuButton.type = 'button';
+      menuButton.textContent = '⋮';
+      menuButton.title = 'Manage this folder';
+      menuButton.setAttribute('aria-label', 'Manage ' + String(folder.name || 'folder'));
+      menuButton.style.cssText = 'width:40px;height:42px;border:1px solid #BFDBFE;border-radius:12px;background:#EFF6FF;color:#1D4ED8;font-size:27px;font-weight:900;cursor:pointer;';
+      const menu = document.createElement('div');
+      menu.style.cssText = 'display:none;position:absolute;right:0;top:45px;z-index:10020;min-width:185px;padding:6px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:13px;box-shadow:0 14px 32px rgba(15,23,42,.2);';
+      const actionsList = [
+        ['PUBLISH', folder.published ? '📢 Unpublish' : '📢 Publish', '#047857'],
+        ['LOCK', folder.locked ? '🔓 Unlock' : '🔒 Lock', '#B45309'],
+        ['COPY', '📋 Copy', '#334155'],
+        ['PREVIEW', '👁 Preview', '#1D4ED8'],
+        ['DELETE', '🗑 Delete', '#DC2626']
+      ];
+      actionsList.forEach(([action, label, color]) => {
+        const item = document.createElement('button');
+        item.type = 'button'; item.textContent = label;
+        item.style.cssText = `display:block;width:100%;padding:10px;text-align:left;border:0;border-radius:8px;background:#FFFFFF;color:${color};font-size:12.5px;font-weight:900;cursor:pointer;`;
+        item.onclick = async e => { e.stopPropagation(); menu.style.display = 'none'; await doFolderAction(action, folder); };
+        menu.appendChild(item);
+      });
+      menuButton.onclick = e => {
+        e.stopPropagation();
+        document.querySelectorAll('[data-egd-v422-folder-menu="open"]').forEach(other => { if (other !== menu) { other.style.display = 'none'; other.dataset.egdV422FolderMenu = 'closed'; } });
+        const showing = menu.style.display === 'block';
+        menu.style.display = showing ? 'none' : 'block';
+        menu.dataset.egdV422FolderMenu = showing ? 'closed' : 'open';
+      };
+      actions.append(menuButton, menu);
+      card.appendChild(actions);
+    }
+    host.appendChild(card);
+  }
+
+  window.loadEgdV421CustomFolders = async function(chapterId, force = false) {
+    const id = String(chapterId || (window.STATE && STATE.selectedChapterId) || '').trim();
+    if (!id || !window.STATE || String(STATE.screen || '') !== 'CHAPTER_DETAIL') return [];
+    const host = ensureFolderHost(id);
+    if (!host) return [];
+    const developer = isDev();
+    host.innerHTML = '<div style="padding:13px;border:1px solid #DBEAFE;border-radius:13px;background:#EFF6FF;color:#1E40AF;font-size:12.5px;font-weight:800;">Loading Firebase folders…</div>';
+    try {
+      const data = await api('/api/folders?chapterId=' + encodeURIComponent(id));
+      if (!Array.isArray(data.folders)) throw new Error('The folder service returned an invalid list.');
+      if (String((window.STATE && STATE.screen) || '') !== 'CHAPTER_DETAIL' || String(STATE.selectedChapterId || '') !== id) return [];
+      // Worker filters the student response. Developer receives drafts and published folders.
+      const folders = data.folders.filter(f => f && f.deleting !== true);
+      host.innerHTML = '';
+      const heading = document.createElement('div');
+      heading.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 2px;';
+      heading.innerHTML = `<div style="font-size:12px;font-weight:900;letter-spacing:.35px;color:#0F296B;">📁 ${developer ? 'MANAGED CUSTOM FOLDERS' : 'ADDITIONAL STUDY FOLDERS'}</div>`;
+      if (developer) {
+        const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = '↻ Refresh';
+        refresh.style.cssText = 'padding:7px 10px;border:1px solid #BFDBFE;border-radius:9px;background:#EFF6FF;color:#1D4ED8;font-size:11px;font-weight:900;';
+        refresh.onclick = () => window.loadEgdV421CustomFolders(id, true);
+        heading.appendChild(refresh);
+      }
+      host.appendChild(heading);
+      if (!folders.length) {
+        if (!developer) { host.remove(); return []; }
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:13px;border:1px dashed #93C5FD;border-radius:13px;background:#F8FBFF;color:#64748B;font-size:12px;';
+        empty.textContent = 'No custom folders in this chapter yet. Tap the single + button in the header to create and publish a folder.';
+        host.appendChild(empty);
+      } else folders.forEach(folder => renderFolderCard(host, folder, developer));
+      return folders;
+    } catch (error) {
+      host.innerHTML = `<div style="padding:12px;border:1px solid #FECACA;border-radius:13px;background:#FEF2F2;color:#991B1B;font-size:12px;">Could not load Firebase folders: ${safe(error.message || 'Network error')}</div>`;
+      return [];
+    }
+  };
+
+  // The Developer Dashboard keeps its content publishing, Users and Premium screens.
+  // Folder management is intentionally removed from the dashboard; actions are adjacent to cards.
+  function removeLegacyDashboardFolderPanel() {
+    document.querySelectorAll('#egdDevFolderMgrPanel').forEach(el => el.remove());
+  }
+
+  // Students cannot see Developer settings, plus controls, folder menu controls or admin panel.
+  function enforceStudentOnlyUI() {
+    if (isDev()) return;
+    removeFloatingPlus();
+    document.querySelectorAll('#devPlusAddBtn, [data-egd-v422-plus="1"], #egdDevFolderMgrPanel, [data-egd-v422-folder-menu]').forEach(el => el.remove());
+    document.querySelectorAll('.dev-only, .developer-only, [data-dev-only], [data-role="developer"], #settingsDeveloperDashboardRow, #settingsDevSendNotifRow').forEach(el => el.remove());
+    const selectors = '#sideDrawer .mob-list-row, #sideDrawer .egd-drawer-item, #appView .settings-row, #appView button, #appView a';
+    document.querySelectorAll(selectors).forEach(el => {
+      if (!el.isConnected) return;
+      const text = String(el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (/developer dashboard|developer settings|folder management|users management|send notification|notification management|push fcm|upload & publish chapter content/.test(text)) el.remove();
+    });
+    const host = document.getElementById('egdV422CustomFolderCards');
+    if (host) host.querySelectorAll('button[title="Manage this folder"],button[aria-label^="Manage "]').forEach(el => el.remove());
+  }
+
+  // Legacy Dashboard injection observer used to add a separate folder manager. Remove it.
+  const adminObserver = new MutationObserver(() => {
+    if (String((window.STATE && STATE.screen) || '') === 'ADMIN') removeLegacyDashboardFolderPanel();
+  });
+  const appRoot = document.getElementById('appView');
+  if (appRoot) adminObserver.observe(appRoot, { childList: true, subtree: true });
+
+  let lastRoleState = null;
+  function reconcile() {
+    const dev = isDev();
+    if (!dev) enforceStudentOnlyUI();
+    else removeLegacyDashboardFolderPanel();
+    const screen = String((window.STATE && STATE.screen) || '');
+    if (ALLOWED.has(screen)) normalizeHeader();
+    else removeFloatingPlus();
+    if (screen === 'CHAPTER_DETAIL' && STATE && STATE.isAuthenticated) {
+      window.loadEgdV421CustomFolders(STATE.selectedChapterId, true).catch(() => {});
+    }
+    lastRoleState = dev;
+  }
+  let pending = false;
+  const observer = new MutationObserver(() => {
+    if (pending) return;
+    pending = true;
+    setTimeout(() => { pending = false; normalizeHeader(); removeLegacyDashboardFolderPanel(); if (!isDev()) enforceStudentOnlyUI(); }, 90);
+  });
+  const target = document.getElementById('appView');
+  if (target) observer.observe(target, { childList: true, subtree: true });
+  const oldRoleVerifier = window.verifyDeveloperRoleWithBackend;
+  if (typeof oldRoleVerifier === 'function' && !oldRoleVerifier.__egdV422Wrapped) {
+    const wrapped = async function(...args) { const result = await oldRoleVerifier.apply(this, args); setTimeout(reconcile, 90); return result; };
+    wrapped.__egdV422Wrapped = true;
+    window.verifyDeveloperRoleWithBackend = wrapped;
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reconcile(); });
+  window.addEventListener('focus', reconcile);
+  setInterval(() => {
+    if (document.visibilityState !== 'hidden' && STATE && STATE.screen === 'CHAPTER_DETAIL' && STATE.isAuthenticated) {
+      window.loadEgdV421CustomFolders(STATE.selectedChapterId, true).catch(() => {});
+    }
+  }, 30000);
+  setTimeout(reconcile, 250);
 })();
 </script>
 

@@ -22,38 +22,109 @@ export async function handleAdminListAllAuthUsers(url, user, env, hdrs) {
     return json({ ok: false, error: 'Forbidden: Developer authorization required.' }, 403, hdrs);
   }
   const projectId = env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195';
-  const token = await getGoogleOAuthToken(env);
-
-  const allAuthUsers = [];
-  let nextPageToken = '';
-  let guard = 0;
-  do {
+  const firstPageUrl = () => {
     const qs = new URLSearchParams({ maxResults: '1000' });
-    if (nextPageToken) qs.set('nextPageToken', nextPageToken);
-    const r = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/accounts:batchGet?${qs.toString()}`,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
+    return `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/accounts:batchGet?${qs.toString()}`;
+  };
+  const acceptedScopes = [
+    'https://www.googleapis.com/auth/identitytoolkit',
+    'https://www.googleapis.com/auth/firebase',
+    'https://www.googleapis.com/auth/cloud-platform'
+  ];
+  let token = '';
+  let firstResponse = null;
+  let firstPageData = null;
+  let selectedScope = '';
+  let lastScopeFailure = null;
+
+  // Identity Toolkit accepts any one of these scopes. Requesting a focused token
+  // per attempt avoids a token with an unrelated/mixed scope set being rejected.
+  for (const scope of acceptedScopes) {
+    try {
+      token = await getGoogleOAuthToken(env, [scope]);
+    } catch (error) {
+      return json({
+        ok: false,
+        code: 'FIREBASE_AUTH_OAUTH_TOKEN_FAILED',
+        error: String(error?.message || 'Could not obtain a Google OAuth token.'),
+        requiredIamPermission: 'firebaseauth.users.get'
+      }, 502, hdrs);
+    }
+    firstResponse = await fetch(firstPageUrl(), {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (firstResponse.ok) {
+      firstPageData = await firstResponse.json().catch(() => null);
+      selectedScope = scope;
+      break;
+    }
+    const raw = await firstResponse.text().catch(() => '');
+    let upstream = {};
+    try { upstream = JSON.parse(raw); } catch (_) {}
+    const upstreamMessage = String(
+      upstream?.error?.message || upstream?.error_description || raw || 'Unknown Firebase Authentication error'
+    ).replace(/[\r\n]+/g, ' ').slice(0, 500);
+    const scopeDenied = firstResponse.status === 403 && /insufficient authentication scopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient.*scope/i.test(upstreamMessage);
+    if (scopeDenied) {
+      lastScopeFailure = { status: firstResponse.status, message: upstreamMessage, scope };
+      firstResponse = null;
+      continue;
+    }
+    const iamDenied = firstResponse.status === 403 && /permission|not authorized|forbidden|access denied/i.test(upstreamMessage);
+    return json({
+      ok: false,
+      code: iamDenied ? 'FIREBASE_AUTH_IAM_PERMISSION_DENIED' : 'FIREBASE_AUTH_LIST_USERS_FAILED',
+      error: iamDenied
+        ? 'Firebase Authentication rejected the service account. Grant roles/firebaseauth.viewer (firebaseauth.users.get) to the Worker service account on this Firebase project.'
+        : `Firebase Auth listUsers failed (HTTP ${firstResponse.status}).`,
+      upstreamStatus: firstResponse.status,
+      upstreamMessage,
+      requiredIamPermission: 'firebaseauth.users.get',
+      workerServiceAccount: String(env.FIREBASE_CLIENT_EMAIL || '')
+    }, iamDenied ? 403 : 502, hdrs);
+  }
+
+  if (!firstResponse || !firstResponse.ok) {
+    return json({
+      ok: false,
+      code: 'FIREBASE_AUTH_OAUTH_SCOPE_INSUFFICIENT',
+      error: 'All accepted Identity Toolkit OAuth scopes were rejected. Deploy the latest Worker build and verify that FIREBASE_CLIENT_EMAIL is the intended service account.',
+      upstreamStatus: lastScopeFailure?.status || 403,
+      upstreamMessage: lastScopeFailure?.message || 'OAuth scope rejected',
+      attemptedScopes: acceptedScopes,
+      workerServiceAccount: String(env.FIREBASE_CLIENT_EMAIL || '')
+    }, 502, hdrs);
+  }
+
+  if (!firstPageData || !Array.isArray(firstPageData.users)) {
+    return json({ ok: false, code: 'FIREBASE_AUTH_INVALID_LIST_RESPONSE', error: 'Firebase Authentication returned an invalid users response.' }, 502, hdrs);
+  }
+
+  const allAuthUsers = [...firstPageData.users];
+  let nextPageToken = String(firstPageData.nextPageToken || '');
+  let guard = 1;
+  while (nextPageToken) {
+    const qs = new URLSearchParams({ maxResults: '1000', nextPageToken });
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/accounts:batchGet?${qs.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
     if (!r.ok) {
       const raw = await r.text().catch(() => '');
       let upstream = {};
       try { upstream = JSON.parse(raw); } catch (_) {}
-      const upstreamMessage = String(
-        upstream?.error?.message || upstream?.error_description || raw || 'Unknown Firebase Authentication error'
-      ).replace(/[\r\n]+/g, ' ').slice(0, 500);
-      const scopeDenied = r.status === 403 && /insufficient authentication scopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(upstreamMessage);
+      const upstreamMessage = String(upstream?.error?.message || raw || 'Unknown Firebase Authentication error').replace(/[\r\n]+/g, ' ').slice(0, 500);
+      const iamDenied = r.status === 403 && /permission|not authorized|forbidden|access denied/i.test(upstreamMessage);
       return json({
         ok: false,
-        code: scopeDenied ? 'FIREBASE_AUTH_OAUTH_SCOPE_INSUFFICIENT' : (r.status === 403 ? 'FIREBASE_AUTH_IAM_PERMISSION_DENIED' : 'FIREBASE_AUTH_LIST_USERS_FAILED'),
-        error: scopeDenied
-          ? 'Firebase Authentication user listing was denied because the service-account access token lacks a required OAuth scope. Redeploy the updated Worker, then retry.'
-          : (r.status === 403
-              ? 'Firebase Authentication user listing was denied. Grant the Worker service account the firebaseauth.users.get IAM permission (Identity Platform Admin role or equivalent).'
-              : `Firebase Auth listUsers failed (HTTP ${r.status}).`),
+        code: iamDenied ? 'FIREBASE_AUTH_IAM_PERMISSION_DENIED' : 'FIREBASE_AUTH_LIST_USERS_FAILED',
+        error: iamDenied
+          ? 'Firebase Authentication user pagination was denied. Grant roles/firebaseauth.viewer (firebaseauth.users.get) to the Worker service account.'
+          : `Firebase Auth listUsers failed while fetching page ${guard + 1} (HTTP ${r.status}).`,
         upstreamStatus: r.status,
         upstreamMessage,
+        page: guard + 1,
         requiredIamPermission: 'firebaseauth.users.get'
-      }, 502, hdrs);
+      }, iamDenied ? 403 : 502, hdrs);
     }
     const data = await r.json().catch(() => ({}));
     if (!Array.isArray(data.users)) {
@@ -65,7 +136,7 @@ export async function handleAdminListAllAuthUsers(url, user, env, hdrs) {
     if (nextPageToken && guard >= 1000) {
       return json({ ok: false, code: 'FIREBASE_AUTH_PAGINATION_LIMIT', error: 'The Firebase Auth user-list pagination limit was reached. No partial user list was returned.', pagesFetched: guard }, 502, hdrs);
     }
-  } while (nextPageToken);
+  }
 
   const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
   const roleFilter = String(url.searchParams.get('role') || 'ALL').toUpperCase();
@@ -145,7 +216,8 @@ export async function handleAdminListAllAuthUsers(url, user, env, hdrs) {
     totalPages: Math.max(1, Math.ceil(filtered.length / pageSize)),
     users: paged,
     complete: true,
-    authPagesFetched: guard
+    authPagesFetched: guard,
+    oauthScopeUsed: selectedScope
   }, 200, hdrs);
 }
 
