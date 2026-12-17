@@ -11,15 +11,27 @@ service firebase.storage {
         firestore.exists(/databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/users/$(request.auth.uid)/entitlements/$(productId)) &&
         firestore.get(/databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/users/$(request.auth.uid)/entitlements/$(productId)).data.active == true;
     }
-    function isPublicFolderVisible(folderId) {
-      let marker = firestore.get(
+    function folderMarker(folderId) {
+      return firestore.get(
         /databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/public_folder_access/$(folderId)
       );
+    }
+    function isPublicFolderVisible(folderId) {
+      let marker = folderMarker(folderId);
       return marker != null && marker.data.visible == true;
+    }
+    function canReadPremiumFolder(folderId, chapterId) {
+      let marker = folderMarker(folderId);
+      let category = marker.data.get('category', '');
+      let contentId = marker.data.get('contentId', '');
+      let premiumOnly = marker.data.get('premiumOnly', false) == true;
+      return category == 'PYQ'
+        ? (hasActiveEntitlement('PYQ_ALL') || hasActiveEntitlement('PYQ_CH' + chapterId))
+        : (!premiumOnly || hasActiveEntitlement('INTERACTIVE_SHEET_ALL') || hasActiveEntitlement('INTERACTIVE_SHEET_' + contentId));
     }
 
     match /chapters/{chapterId}/{folderId}/{fileName} {
-      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId) && (!folderId.matches('.*([Pp][Yy][Qq]|[Pp]remium|[Ss]olution).*') || hasActiveEntitlement('PYQ_ALL') || hasActiveEntitlement('PYQ_CH' + chapterId) || hasActiveEntitlement('INTERACTIVE_SHEET_ALL')));
+      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId) && canReadPremiumFolder(folderId, chapterId));
       allow create, update, delete: if isAdmin() && (request.resource == null || request.resource.size < 25 * 1024 * 1024);
     }
 

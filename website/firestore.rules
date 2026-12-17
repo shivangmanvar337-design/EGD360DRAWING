@@ -137,12 +137,16 @@ service cloud.firestore {
 
     // Folder contents readable by Students ONLY when trusted sidecar proves ancestor-wide visibility
     match /chapters/{chapterId}/folders/{folderId}/contents/{contentId} {
-      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId) && resource.data.status == 'published' && resource.data.isActive == true && (resource.data.premiumOnly != true && resource.data.category != 'PYQ' || isPremiumContentAllowed(chapterId, contentId)));
+      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId) && resource.data.status == 'published' && resource.data.isActive == true && resource.data.get('isLocked', false) != true && (resource.data.premiumOnly != true && resource.data.category != 'PYQ' || isPremiumContentAllowed(chapterId, contentId)));
       allow create, update, delete: if isAdmin();
     }
 
     match /published_content/{contentId} {
-      allow read: if (isSignedIn() && (resource.data.published == true || resource.data.status == 'published')) || isAdmin();
+      allow read: if isAdmin() || (isSignedIn() &&
+        (resource.data.published == true || resource.data.isPublished == true || resource.data.status == 'published') &&
+        resource.data.get('isLocked', false) != true &&
+        (resource.data.get('premiumOnly', false) != true && resource.data.get('category', '') != 'PYQ' ||
+          isPremiumContentAllowed(resource.data.get('chapterId', ''), contentId)));
       allow create, update, delete: if isAdmin();
     }
 

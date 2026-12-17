@@ -11064,13 +11064,23 @@ function handleNotificationClick(notifId, chapterId) {
 // PHASES 8, 9, 10, 11: DEVELOPER DASHBOARD (CONTENT, PUSH FCM, USERS)
 // ============================================================================
 function switchDevTab(tabName) {
-  STATE.devTab = tabName;
+  const nextTab = (tabName === 'FCM' || tabName === 'PUSH') ? 'NOTIF' : tabName;
+  STATE.devTab = nextTab;
   renderAdminPanel();
+  if (nextTab === 'USERS' && typeof window.syncUsersFromFirebaseRtdb === 'function') {
+    STATE.authUsersPage = 1;
+    window.syncUsersFromFirebaseRtdb();
+  }
 }
 
 function renderAdminPanel() {
+  if (typeof window.isVerifiedDeveloper !== 'function' || !window.isVerifiedDeveloper()) {
+    if (typeof showToast === 'function') showToast('🔒 Developer access required.');
+    if (typeof navigateHome === 'function') navigateHome();
+    return;
+  }
   const isDev = isUserDeveloper();
-  const tab = STATE.devTab || 'CONTENT';
+  const tab = (STATE.devTab === 'FCM' || STATE.devTab === 'PUSH') ? 'NOTIF' : (STATE.devTab || 'CONTENT');
   const pubList = (STATE.publishedContent || []).filter(c => {
     const q = (STATE.contentSearchQuery || '').toLowerCase();
     return !q || c.title.toLowerCase().includes(q) || c.folder.toLowerCase().includes(q);
@@ -11093,10 +11103,14 @@ function renderAdminPanel() {
           <strong>Status:</strong> ${isDev ? '<span style="color:#059669;font-weight:800;">✓ Verified Developer Session</span>' : '<span style="color:#D97706;font-weight:800;">Read-Only Preview (Developer access is verified securely)</span>'}
         </div>
 
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px;">
-          <button class="btn ${tab==='CONTENT'?'btn-primary':'btn-outline'}" style="justify-content:center;font-size:12px;" onclick="switchDevTab('CONTENT')">📂 1. Content (${(STATE.publishedContent||[]).length})</button>
-          <button class="btn ${tab==='NOTIF'?'btn-primary':'btn-outline'}" style="justify-content:center;font-size:12px;" onclick="switchDevTab('NOTIF')">🔔 2. Push FCM (${(STATE.notifications||[]).length})</button>
-          <button class="btn ${tab==='USERS'?'btn-primary':'btn-outline'}" style="justify-content:center;font-size:12px;" onclick="switchDevTab('USERS')">👥 3. Users (${(STATE.registeredUsers||[]).length})</button>
+        <div style="display:flex;gap:8px;margin-bottom:14px;">
+          ${tab === 'USERS' ? `
+            <button class="btn btn-outline" style="justify-content:center;flex:1;font-size:12px;" onclick="switchDevTab('CONTENT')">← Back to Upload &amp; Publish Content</button>
+          ` : tab === 'NOTIF' ? `
+            <button class="btn btn-outline" style="justify-content:center;flex:1;font-size:12px;" onclick="switchDevTab('CONTENT')">← Back to Developer Dashboard</button>
+          ` : `
+            <button class="btn btn-outline" style="justify-content:center;flex:1;font-size:12px;" onclick="switchDevTab('USERS')">👥 Users Management (${(STATE.authUsersStats && STATE.authUsersStats.totalUsers) ?? (STATE.registeredUsers || []).length})</button>
+          `}
         </div>
 
         ${tab === 'CONTENT' ? `
@@ -11169,25 +11183,55 @@ function renderAdminPanel() {
           </div>
         ` : `
           <div style="background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:16px;padding:14px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-              <div style="font-size:14px;font-weight:900;color:#0047B3;">👥 Registered Users (${usersList.length})</div>
-              <button class="btn btn-outline" style="padding:4px 10px;font-size:11.5px;" onclick="syncUsersFromFirebaseRtdb()">🔄 Sync Firebase</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+              <div style="font-size:14px;font-weight:900;color:#0047B3;">👥 All Registered Firebase Auth Users (${(STATE.authUsersStats && STATE.authUsersStats.totalUsers) ?? 0})</div>
+              <button class="btn btn-outline" style="padding:4px 10px;font-size:11.5px;" onclick="syncUsersFromFirebaseRtdb()">↻ Refresh Auth Users</button>
             </div>
-            <input class="search-input" style="width:100%;margin-bottom:10px;" placeholder="🔍 Search by Name, Email, or Firebase UID..." value="${STATE.userSearchQuery||''}" oninput="STATE.userSearchQuery=this.value;renderAdminPanel();" />
-            ${usersList.map(u => `
+            ${(() => { const st = STATE.authUsersStats || {}; return `
+              <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px;font-size:11px;">
+                <div style="background:#EFF6FF;border-radius:9px;padding:7px;">Students: <b>${st.totalStudents ?? 0}</b></div>
+                <div style="background:#EFF6FF;border-radius:9px;padding:7px;">Developers: <b>${st.totalDevelopers ?? 0}</b></div>
+                <div style="background:#F0FDF4;border-radius:9px;padding:7px;">Active: <b>${st.activeAccounts ?? 0}</b></div>
+                <div style="background:#FEF2F2;border-radius:9px;padding:7px;">Disabled: <b>${st.disabledAccounts ?? 0}</b></div>
+                <div style="background:#F0FDF4;border-radius:9px;padding:7px;">Verified: <b>${st.verifiedAccounts ?? 0}</b></div>
+                <div style="background:#FFFBEB;border-radius:9px;padding:7px;">Unverified: <b>${st.unverifiedAccounts ?? 0}</b></div>
+              </div>`; })()}
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:8px;">
+              <select class="search-input" style="width:100%;" value="${STATE.userRoleFilter || 'ALL'}" onchange="STATE.userRoleFilter=this.value;STATE.authUsersPage=1;syncUsersFromFirebaseRtdb();">
+                <option value="ALL">All Roles</option><option value="STUDENT">Students</option><option value="DEVELOPER">Developers</option>
+              </select>
+              <select class="search-input" style="width:100%;" value="${STATE.userProviderFilter || 'all'}" onchange="STATE.userProviderFilter=this.value;STATE.authUsersPage=1;syncUsersFromFirebaseRtdb();">
+                <option value="all">All Providers</option><option value="google">Google</option><option value="email">Email/Password</option><option value="phone">Phone</option>
+              </select>
+              <select class="search-input" style="width:100%;grid-column:1 / -1;" value="${STATE.userStatusFilter || 'ALL'}" onchange="STATE.userStatusFilter=this.value;STATE.authUsersPage=1;syncUsersFromFirebaseRtdb();">
+                <option value="ALL">All Account Statuses</option><option value="ACTIVE">Active</option><option value="DISABLED">Disabled</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:7px;margin-bottom:10px;">
+              <input id="authUserSearchInput" class="search-input" style="flex:1;min-width:0;" placeholder="Search name, email, or Firebase UID..." value="${STATE.userSearchQuery || ''}" onkeydown="if(event.key==='Enter'){STATE.userSearchQuery=this.value;STATE.authUsersPage=1;syncUsersFromFirebaseRtdb();}" />
+              <button class="btn btn-primary" style="padding:6px 11px;" onclick="STATE.userSearchQuery=document.getElementById('authUserSearchInput').value;STATE.authUsersPage=1;syncUsersFromFirebaseRtdb();">Search</button>
+            </div>
+            ${usersList.length ? usersList.map(u => `
               <div style="border:1px solid #E2E8F0;border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#F8FAFC;font-size:12px;">
-                <div style="display:flex;justify-content:space-between;font-weight:900;color:#0F172A;">
-                  <span>👤 ${u.name || 'Student'}</span>
+                <div style="display:flex;justify-content:space-between;gap:8px;font-weight:900;color:#0F172A;">
+                  <span>👤 ${u.name || 'Not Available'}</span>
                   <span style="color:${u.emailVerified ? '#059669' : '#D97706'};">${u.emailVerified ? '✓ Verified' : 'Unverified'}</span>
                 </div>
-                <div style="color:#334155;margin-top:2px;">✉️ ${u.email}</div>
-                <div style="font-family:monospace;font-size:11px;color:#1E40AF;margin-top:3px;word-break:break-all;">🔑 UID: ${u.uid}</div>
-                <div style="display:flex;justify-content:space-between;color:#64748B;font-size:11px;margin-top:4px;">
-                  <span>Provider: <strong>${u.provider || 'Email/Password'}</strong></span>
-                  <span>Created: ${u.createdAt || '2026'} • ${u.status || 'Active'}</span>
+                <div style="color:#334155;margin-top:3px;word-break:break-all;">✉️ ${u.email || 'Not Available'}</div>
+                <div style="font-family:monospace;font-size:10.5px;color:#1E40AF;margin-top:3px;word-break:break-all;">UID: ${u.uid || 'Not Available'}</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:3px;color:#64748B;font-size:10.5px;margin-top:6px;">
+                  <span>Role: <b>${u.role || 'STUDENT'}</b></span><span>Provider: <b>${u.provider || 'Not Available'}</b></span>
+                  <span>Status: <b>${u.status || 'Not Available'}</b></span><span>Phone: <b>${u.phoneNumber || 'Not Available'}</b></span>
+                  <span>Created: ${u.createdAt || 'Not Available'}</span><span>Last sign-in: ${u.lastSignInAt || 'Not Available'}</span>
                 </div>
               </div>
-            `).join('')}
+            `).join('') : '<div style="padding:18px;text-align:center;color:#64748B;font-size:12px;">No users on this page. Tap Refresh Auth Users to load Firebase Authentication accounts.</div>'}
+            ${(() => { const pg = STATE.authUsersPagination || {}; return `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:11px;color:#475569;">
+                <button class="btn btn-outline" style="padding:6px 10px;" ${Number(pg.page || 1) <= 1 ? 'disabled' : ''} onclick="STATE.authUsersPage=Math.max(1,Number(STATE.authUsersPage||1)-1);syncUsersFromFirebaseRtdb();">← Previous</button>
+                <span>Page ${pg.page || 1} / ${pg.totalPages || 1} • ${pg.totalFiltered ?? 0} matching users</span>
+                <button class="btn btn-outline" style="padding:6px 10px;" ${Number(pg.page || 1) >= Number(pg.totalPages || 1) ? 'disabled' : ''} onclick="STATE.authUsersPage=Number(STATE.authUsersPage||1)+1;syncUsersFromFirebaseRtdb();">Next →</button>
+              </div>`; })()}
           </div>
         `}
       </div>
@@ -17567,7 +17611,7 @@ window.handleAndroidBackPress = function() {
                 ${(window.isVerifiedDeveloper && window.isVerifiedDeveloper()) ? `<button class="egdw-pill" style="background:#0F296B;color:#FACC15;font-weight:900;" onclick="openAdminPanel(1,'Sheet Questions','CONTENT')">🛠️ Developer</button>` : ''}
               </div>
               <div style="display:flex;align-items:center;gap:10px;">
-                <button onclick="typeof openNotificationsModal==='function'?openNotificationsModal():showToast('No new notifications')" style="position:relative;border:none;background:#EFF6FF;width:38px;height:38px;border-radius:50%;cursor:pointer;font-size:16px;">
+                <button onclick="(window.isVerifiedDeveloper&&window.isVerifiedDeveloper()&&window.openDeveloperNotificationCenter)?window.openDeveloperNotificationCenter():(typeof openNotificationsScreen==='function'?openNotificationsScreen():showToast('No notifications available'))" style="position:relative;border:none;background:#EFF6FF;width:38px;height:38px;border-radius:50%;cursor:pointer;font-size:16px;">
                   🔔${notifCount ? `<span style="position:absolute;top:2px;right:2px;background:#EF4444;color:#fff;font-size:9.5px;font-weight:900;width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;">${notifCount}</span>` : ''}
                 </button>
                 <button onclick="EGDWeb.navigate('SETTINGS')" style="display:flex;align-items:center;gap:7px;border:1.5px solid #BFDBFE;background:#EFF6FF;border-radius:99px;padding:5px 12px 5px 6px;cursor:pointer;font-size:13px;font-weight:800;color:#0F296B;">
@@ -21570,6 +21614,16 @@ window.handleAndroidBackPress = function() {
     } finally { folderBusy = false; }
   };
 
+  window.egdToggleFolderMenu = function(folderId) {
+    if (!window.isVerifiedDeveloper || !window.isVerifiedDeveloper()) return;
+    const target = document.getElementById('egdFolderMenu-' + String(folderId));
+    if (!target) return;
+    document.querySelectorAll('[id^="egdFolderMenu-"]').forEach((el) => {
+      if (el !== target) el.style.display = 'none';
+    });
+    target.style.display = target.style.display === 'block' ? 'none' : 'block';
+  };
+
   window.egdDevFolderAction = async function(action, folderId) {
     if (folderBusy || !window.isVerifiedDeveloper()) return;
     const folder = foldersCache.find(f => f.folderId === folderId);
@@ -21594,7 +21648,7 @@ window.handleAndroidBackPress = function() {
     folderBusy = true;
     try {
       if (action === 'DELETE') {
-        const res = await apiCall('/api/admin/folders/delete', 'POST', { folderId });
+        const res = await apiCall('/api/admin/folders/delete', 'POST', { folderId, confirmed: true });
         if (typeof showToast === 'function') showToast(`Deleted "${folder.name}" (${res.deletedCount} item(s)) from Firebase.`);
       } else if (action === 'COPY') {
         const res = await apiCall('/api/admin/folders/copy', 'POST', { folderId });
@@ -21669,13 +21723,16 @@ window.handleAndroidBackPress = function() {
             <span style="padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:800;background:${f.locked ? '#FEE2E2' : '#E0F2FE'};color:${f.locked ? '#991B1B' : '#075985'};">${f.locked ? 'Locked' : 'Unlocked'}</span>
           </div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <button type="button" onclick="egdDevFolderAction('PREVIEW','${esc(f.folderId)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #93C5FD;background:#EFF6FF;color:#1D4ED8;font-size:11.5px;font-weight:800;cursor:pointer;">👁️ Preview</button>
-          <button type="button" onclick="egdDevFolderAction('PUBLISH','${esc(f.folderId)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #86EFAC;background:#ECFDF5;color:#047857;font-size:11.5px;font-weight:800;cursor:pointer;">${f.published ? '⬇️ Unpublish' : '🚀 Publish'}</button>
-          <button type="button" onclick="egdDevFolderAction('LOCK','${esc(f.folderId)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #FCD34D;background:#FFFBEB;color:#B45309;font-size:11.5px;font-weight:800;cursor:pointer;">${f.locked ? '🔓 Unlock' : '🔒 Lock'}</button>
-          <button type="button" onclick="egdDevFolderAction('COPY','${esc(f.folderId)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #CBD5E1;background:#FFFFFF;color:#334155;font-size:11.5px;font-weight:800;cursor:pointer;">📋 Copy</button>
-          <button type="button" onclick="egdDevRenameFolder('${esc(f.folderId)}','${esc(f.name)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #C4B5FD;background:#F5F3FF;color:#6D28D9;font-size:11.5px;font-weight:800;cursor:pointer;">✏️ Rename</button>
-          <button type="button" onclick="egdDevFolderAction('DELETE','${esc(f.folderId)}')" style="padding:5px 9px;border-radius:8px;border:1px solid #FCA5A5;background:#FEF2F2;color:#DC2626;font-size:11.5px;font-weight:800;cursor:pointer;">🗑️ Delete</button>
+        <div style="position:relative;display:flex;justify-content:flex-end;">
+          <button type="button" aria-label="Folder management menu" title="Folder actions" onclick="egdToggleFolderMenu('${esc(f.folderId)}')" style="width:36px;height:36px;border:1px solid #BFDBFE;background:#EFF6FF;color:#1D4ED8;border-radius:10px;font-size:24px;font-weight:900;line-height:1;cursor:pointer;">⋮</button>
+          <div id="egdFolderMenu-${esc(f.folderId)}" style="display:none;position:absolute;right:0;top:40px;z-index:40;min-width:185px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:12px;padding:6px;box-shadow:0 12px 28px rgba(15,23,42,.18);">
+            <button type="button" onclick="egdDevFolderAction('PUBLISH','${esc(f.folderId)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#047857;font-size:12px;font-weight:800;cursor:pointer;">${f.published ? '📢 Unpublish' : '📢 Publish'}</button>
+            <button type="button" onclick="egdDevFolderAction('LOCK','${esc(f.folderId)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#B45309;font-size:12px;font-weight:800;cursor:pointer;">${f.locked ? '🔓 Unlock' : '🔒 Lock'}</button>
+            <button type="button" onclick="egdDevFolderAction('COPY','${esc(f.folderId)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#334155;font-size:12px;font-weight:800;cursor:pointer;">📋 Copy</button>
+            <button type="button" onclick="egdDevFolderAction('PREVIEW','${esc(f.folderId)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#1D4ED8;font-size:12px;font-weight:800;cursor:pointer;">👁 Preview</button>
+            <button type="button" onclick="egdDevRenameFolder('${esc(f.folderId)}','${esc(f.name)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#6D28D9;font-size:12px;font-weight:800;cursor:pointer;">✏️ Rename</button>
+            <button type="button" onclick="egdDevFolderAction('DELETE','${esc(f.folderId)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#DC2626;font-size:12px;font-weight:800;cursor:pointer;">🗑 Delete</button>
+          </div>
         </div>
       </div>
     `).join('');
@@ -22076,6 +22133,703 @@ window.handleAndroidBackPress = function() {
       runRoleVerification(false);
     }
   }, 350);
+})();
+</script>
+
+
+<script id="egd-v420-auth-users-and-role-aware-bell">
+(function installEgdV420AdminUsersAndBell() {
+  if (window.__egdV420AdminUsersAndBell) return;
+  window.__egdV420AdminUsersAndBell = true;
+  const workerBase = () => String(window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev').replace(/\/$/, '');
+
+  window.syncUsersFromFirebaseRtdb = async function() {
+    if (typeof window.isVerifiedDeveloper !== 'function' || !window.isVerifiedDeveloper()) {
+      if (typeof window.showToast === 'function') window.showToast('🔒 Firebase Auth user listing is restricted to the verified Developer.');
+      return false;
+    }
+    try {
+      const token = (typeof window.refreshFirebaseIdTokenForFcm === 'function')
+        ? await window.refreshFirebaseIdTokenForFcm(true)
+        : String((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
+      if (!token) throw new Error('Firebase ID token is missing. Sign in again and retry.');
+      const params = new URLSearchParams({
+        page: String(Math.max(1, Number(STATE.authUsersPage || 1))),
+        pageSize: '100',
+        q: String(STATE.userSearchQuery || '').trim(),
+        role: String(STATE.userRoleFilter || 'ALL'),
+        provider: String(STATE.userProviderFilter || 'all'),
+        status: String(STATE.userStatusFilter || 'ALL')
+      });
+      if (typeof window.showToast === 'function') window.showToast('Loading Firebase Authentication users...');
+      const response = await fetch(`${workerBase()}/api/admin/auth-users?${params.toString()}`, {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok || !Array.isArray(data.users)) {
+        const detail = data.error || data.message || `Firebase Auth request failed (HTTP ${response.status}).`;
+        throw new Error(detail);
+      }
+      STATE.registeredUsers = data.users.map((u) => ({
+        uid: u.uid || 'Not Available',
+        name: u.displayName || 'Not Available',
+        email: u.email || 'Not Available',
+        phoneNumber: u.phoneNumber || 'Not Available',
+        provider: u.provider || 'Not Available',
+        providers: Array.isArray(u.providers) ? u.providers : [],
+        createdAt: u.createdAt || 'Not Available',
+        lastSignInAt: u.lastSignInAt || 'Not Available',
+        emailVerified: Boolean(u.emailVerified),
+        disabled: Boolean(u.disabled),
+        status: u.status || (u.disabled ? 'DISABLED' : 'ACTIVE'),
+        role: u.role || 'STUDENT'
+      }));
+      STATE.authUsersStats = data.stats || {};
+      STATE.authUsersPagination = {
+        page: Number(data.page || 1),
+        pageSize: Number(data.pageSize || 100),
+        totalPages: Number(data.totalPages || 1),
+        totalFiltered: Number(data.totalFiltered || 0),
+        complete: data.complete === true
+      };
+      STATE.authUsersPage = Number(data.page || 1);
+      if (typeof window.renderAdminPanel === 'function' && STATE.screen === 'ADMIN') window.renderAdminPanel();
+      if (typeof window.showToast === 'function') window.showToast(`Loaded ${STATE.registeredUsers.length} Firebase Auth users on this page.`);
+      return true;
+    } catch (error) {
+      const message = String(error && error.message || 'Could not load Firebase Authentication users.');
+      STATE.authUsersError = message;
+      if (typeof window.showToast === 'function') window.showToast('❌ ' + message);
+      if (typeof window.renderAdminPanel === 'function' && STATE.screen === 'ADMIN') window.renderAdminPanel();
+      return false;
+    }
+  };
+  window.syncUsersFromFirebaseAuth = window.syncUsersFromFirebaseRtdb;
+
+  // Place the developer-only Add (+) action in the current screen header.
+  // The old floating bottom-right FAB is removed to avoid overlapping AI Tutor/navigation.
+  const previousInjectDeveloperPlusFab = window.injectDeveloperPlusFab;
+  window.injectDeveloperPlusFab = function(chapterId, folderName) {
+    const old = document.getElementById('devPlusAddBtn');
+    if (old) old.remove();
+    if (typeof window.isVerifiedDeveloper !== 'function' || !window.isVerifiedDeveloper()) return;
+    const appView = document.getElementById('appView');
+    if (!appView) return;
+    const btn = document.createElement('button');
+    btn.id = 'devPlusAddBtn';
+    btn.type = 'button';
+    btn.className = 'photo-top-icon-btn';
+    btn.title = 'Add content to ' + String(folderName || 'this chapter');
+    btn.setAttribute('aria-label', 'Add content');
+    btn.textContent = '+';
+    btn.style.cssText = 'width:40px;height:40px;min-width:40px;flex:0 0 40px;border:1.5px solid rgba(255,255,255,.28);border-radius:12px;background:linear-gradient(135deg,#0B65D8,#0645B7);color:#FFFFFF;font-size:27px;line-height:1;font-weight:900;box-shadow:0 4px 12px rgba(0,40,120,.22);cursor:pointer;';
+    btn.onclick = function() {
+      if (typeof window.openAdminPanel === 'function') window.openAdminPanel(chapterId || STATE.selectedChapterId || 1, folderName || STATE.selectedCategory || 'Sheet Questions', 'CONTENT');
+    };
+    const header = appView.querySelector('.photo-top-bar, .mob-appbar');
+    if (header) {
+      const finalButton = Array.from(header.children).reverse().find(el => el.tagName === 'BUTTON');
+      if (finalButton && finalButton !== header.firstElementChild) header.insertBefore(btn, finalButton);
+      else header.appendChild(btn);
+      return;
+    }
+    const heading = appView.querySelector('h1, h2');
+    const row = heading && heading.parentElement && heading.parentElement.parentElement;
+    if (row && getComputedStyle(row).display.includes('flex')) {
+      const finalButton = Array.from(row.children).reverse().find(el => el.tagName === 'BUTTON');
+      if (finalButton) row.insertBefore(btn, finalButton);
+      else row.appendChild(btn);
+    } else {
+      btn.style.margin = '8px 14px 0 auto';
+      btn.style.display = 'flex';
+      appView.insertBefore(btn, appView.firstChild);
+    }
+  };
+
+  // Theory uses its own screen instead of openQuestionList, so bind the same header action there.
+  const previousOpenChapterTheory = window.openChapterTheory;
+  if (typeof previousOpenChapterTheory === 'function') {
+    window.openChapterTheory = function(chapterId, ...args) {
+      const result = previousOpenChapterTheory.call(this, chapterId, ...args);
+      window.injectDeveloperPlusFab(chapterId, 'Theory');
+      return result;
+    };
+  }
+
+  // The common bell opens the Developer notification manager for the verified UID;
+  // students keep the permanent, read-only notification inbox.
+  const previousOpenNotifications = window.openNotificationsScreen;
+  window.openNotificationsScreen = function(...args) {
+    if (typeof window.isVerifiedDeveloper === 'function' && window.isVerifiedDeveloper() && typeof window.openDeveloperNotificationCenter === 'function') {
+      return window.openDeveloperNotificationCenter();
+    }
+    if (typeof previousOpenNotifications === 'function') return previousOpenNotifications.apply(this, args);
+    if (typeof window.showToast === 'function') window.showToast('No notifications available.');
+  };
+})();
+</script>
+
+
+<script id="egd-v420-notification-deeplink-exact">
+(function installV420ExactNotificationNavigation() {
+  if (window.__egdV420ExactNotificationNavigation) return;
+  window.__egdV420ExactNotificationNavigation = true;
+  const workerBase = () => String(window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev').replace(/\/$/, '');
+  const esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const getToken = async () => {
+    if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+      const token = await window.refreshFirebaseIdTokenForFcm(false);
+      if (token) return token;
+    }
+    return String((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
+  };
+
+  window.openCentralizedContentNotificationDetail = function(item) {
+    if (!item || !item.contentId) return false;
+    const existing = document.getElementById('egdNotificationContentDetail');
+    if (existing) existing.remove();
+    const attachment = item.attachmentUrl
+      ? `<a href="${esc(item.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;margin-top:10px;padding:9px 12px;border-radius:9px;background:#0B55C8;color:#FFFFFF;text-decoration:none;font-weight:800;">Open attached PDF / Image</a>`
+      : '';
+    const formulaList = String(item.formulas || '').split(/\r?\n/).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('');
+    const ov = document.createElement('div');
+    ov.id = 'egdNotificationContentDetail';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:10020;background:rgba(15,23,42,.76);display:flex;align-items:center;justify-content:center;padding:14px;';
+    ov.innerHTML = `
+      <div style="background:#FFFFFF;width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:18px;padding:18px;box-shadow:0 18px 44px rgba(0,0,0,.25);">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+          <div><div style="font-size:11px;font-weight:900;color:#1D4ED8;">CHAPTER ${esc(item.chapterId)} • ${esc(item.category)}</div><div style="font-size:18px;font-weight:900;color:#0F172A;margin-top:4px;">${esc(item.title)}</div></div>
+          <button type="button" aria-label="Close" onclick="document.getElementById('egdNotificationContentDetail').remove()" style="border:0;border-radius:50%;width:34px;height:34px;background:#EFF6FF;color:#1E3A8A;font-size:20px;font-weight:900;">×</button>
+        </div>
+        ${item.statement ? `<div style="margin-top:14px;padding:12px;border-left:4px solid #1D4ED8;background:#EFF6FF;border-radius:10px;white-space:pre-wrap;line-height:1.55;">${esc(item.statement)}</div>` : ''}
+        ${item.englishOverview ? `<h3 style="font-size:13px;margin:14px 0 5px;color:#1E3A8A;">Concept Overview</h3><div style="white-space:pre-wrap;line-height:1.5;">${esc(item.englishOverview)}</div>` : ''}
+        ${item.gujaratiOverview ? `<h3 style="font-size:13px;margin:14px 0 5px;color:#0F766E;">ગુજરાતી સમજૂતી</h3><div style="white-space:pre-wrap;line-height:1.5;">${esc(item.gujaratiOverview)}</div>` : ''}
+        ${item.solutionText ? `<h3 style="font-size:13px;margin:14px 0 5px;color:#047857;">Solution / Answer</h3><div style="white-space:pre-wrap;line-height:1.5;">${esc(item.solutionText)}</div>` : ''}
+        ${item.stepsText ? `<h3 style="font-size:13px;margin:14px 0 5px;color:#047857;">Step-by-Step Notes</h3><div style="white-space:pre-wrap;line-height:1.5;">${esc(item.stepsText)}</div>` : ''}
+        ${formulaList ? `<h3 style="font-size:13px;margin:14px 0 5px;color:#1E3A8A;">Formulas</h3><ul>${formulaList}</ul>` : ''}
+        ${attachment}
+        <div style="margin-top:12px;font-size:10px;color:#64748B;">Content ID: ${esc(item.contentId)}</div>
+      </div>`;
+    document.body.appendChild(ov);
+    return true;
+  };
+
+  window.handleDeepLinkNotification = async function(chapterId, folderName, contentId, type, category, notificationId, destination, folderId) {
+    const params = new URLSearchParams(window.location.search || '');
+    const ch = String(chapterId || params.get('chapter') || '1').trim();
+    const cid = String(contentId || params.get('contentId') || '').trim();
+    const notifId = String(notificationId || params.get('notificationId') || '').trim();
+    const notificationType = String(type || params.get('type') || '').trim().toUpperCase();
+    const categoryValue = String(category || params.get('category') || notificationType || '').trim().toUpperCase();
+    const folderValue = String(folderName || params.get('folder') || '').trim();
+    const folderIdentifier = String(folderId || params.get('folderId') || '').trim();
+    const isSyllabus = ch.toUpperCase() === 'SYLLABUS' || ch === '8' || /syllabus/i.test(folderValue);
+    const categoryFolder = ({ SHEET_QUESTION: 'Sheet Questions', ASSIGNMENT_QUESTION: 'Assignment Questions', PYQ: 'PYQ', THEORY: 'Theory' })[categoryValue] || folderValue || 'Sheet Questions';
+
+    // A notification may be opened while signed out. Persist only the stable
+    // destination identifiers and replay it after the existing login flow returns Home.
+    const signedInToken = await getToken();
+    if (!signedInToken) {
+      const pending = { chapterId: ch, folderName: folderValue, contentId: cid, type: notificationType, category: categoryValue, notificationId: notifId, destination: String(destination || params.get('destination') || params.get('deepLink') || ''), folderId: folderIdentifier };
+      try { localStorage.setItem('egd_pending_notification_destination', JSON.stringify(pending)); } catch (_) {}
+      if (typeof window.showToast === 'function') window.showToast('Sign in to open the notification destination. It will reopen after login.');
+      return false;
+    }
+
+    if (isSyllabus) {
+      if (typeof window.openSyllabusFolder === 'function') window.openSyllabusFolder();
+    } else if (categoryValue === 'THEORY' && typeof window.openChapterTheory === 'function') {
+      window.openChapterTheory(Number(ch) || 1);
+    } else if (notificationType === 'FOLDER') {
+      if (typeof window.openChapterDetail === 'function') window.openChapterDetail(Number(ch) || 1);
+      if (typeof window.showToast === 'function') window.showToast('Opened Chapter ' + ch + ' — Folder: ' + (folderValue || folderIdentifier));
+    } else if (typeof window.openQuestionList === 'function') {
+      window.openQuestionList(Number(ch) || 1, categoryFolder);
+    } else if (typeof window.openChapterDetail === 'function') {
+      window.openChapterDetail(Number(ch) || 1);
+    }
+
+    // Mark the exact inbox record as read when this was opened from a notification.
+    if (notifId) {
+      try {
+        const token = await getToken();
+        if (token) await fetch(workerBase() + '/api/notifications/read', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ notificationId: notifId })
+        });
+      } catch (_) {}
+    }
+
+    if (!cid) return true;
+
+    // Exact local drawing question IDs open the existing step-by-step workspace.
+    try {
+      const questions = typeof window.getAllQuestions === 'function' ? window.getAllQuestions() : [];
+      const question = questions.find(q => String(q.questionId || q.id || q.contentId || '') === cid);
+      if (question && typeof window.openWorkspace === 'function') {
+        window.openWorkspace(question.questionId, 1);
+        return true;
+      }
+    } catch (_) {}
+
+    // Older uploaded PDFs/images are resolved by their stable contentId.
+    try {
+      if (typeof window.syncPublishedContentsFromCloud === 'function') await window.syncPublishedContentsFromCloud();
+      const uploaded = (window.PUBLISHED_CONTENTS || []).find(x => String(x.contentId || x.id || '') === cid);
+      if (uploaded && typeof window.openUploadedContentItem === 'function') {
+        window.openUploadedContentItem(cid);
+        return true;
+      }
+    } catch (_) {}
+
+    // Centralized Firestore content lookup. This endpoint returns only published,
+    // unlocked records. PYQ access is separately checked against premium entitlement.
+    try {
+      const token = await getToken();
+      if (token) {
+        const qs = new URLSearchParams({ chapterId: ch, category: categoryValue || 'SHEET_QUESTION' });
+        const response = await fetch(workerBase() + '/api/content/list?' + qs.toString(), {
+          headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store'
+        });
+        const data = await response.json().catch(() => ({}));
+        const item = (data.items || []).find(x => String(x.contentId || '') === cid);
+        if (item) {
+          if (String(item.category || '').toUpperCase() === 'PYQ') {
+            const accessQ = new URLSearchParams({ chapterId: ch, category: 'PYQ', contentType: 'PYQ', questionId: cid, folderId: folderIdentifier });
+            const accessRes = await fetch(workerBase() + '/api/content/access-check?' + accessQ.toString(), { headers: { Authorization: 'Bearer ' + token } });
+            const access = await accessRes.json().catch(() => ({}));
+            if (!accessRes.ok || access.allowed !== true) {
+              if (typeof window.showToast === 'function') window.showToast(access.message || 'Premium access is required to open this PYQ.');
+              return false;
+            }
+          }
+          return window.openCentralizedContentNotificationDetail(item);
+        }
+      }
+    } catch (_) {}
+
+    if (typeof window.showToast === 'function') window.showToast('The requested content is not synced or is no longer available. Check your connection and reopen the notification.');
+    return false;
+  };
+})();
+</script>
+
+<script id="egd-v420-central-content-publish-and-student-sync">
+(function installV420CentralContentPublishingAndSync() {
+  if (window.__egdV420CentralContentPublishSync) return;
+  window.__egdV420CentralContentPublishSync = true;
+
+  const WORKER = () => String(window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev').replace(/\/$/, '');
+  const CATEGORY = {
+    'Sheet Questions': 'SHEET_QUESTION',
+    'Assignment Questions': 'ASSIGNMENT_QUESTION',
+    'PYQ': 'PYQ',
+    'Theory': 'THEORY'
+  };
+  const LABEL = Object.fromEntries(Object.entries(CATEGORY).map(([label, key]) => [key, label]));
+  const centralCache = new Map();
+
+  async function getIdToken() {
+    if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+      const fresh = await window.refreshFirebaseIdTokenForFcm(true);
+      if (fresh) return fresh;
+    }
+    return String((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || localStorage.getItem('egd_fb_id_token') || '');
+  }
+
+  function optionalValue(id) {
+    const el = document.getElementById(id);
+    return el ? String(el.value || '').trim() : '';
+  }
+
+  function optionalChecked(id) {
+    const el = document.getElementById(id);
+    return !!(el && el.checked);
+  }
+
+  function dataUrlToBlob(dataUrl, fallbackType) {
+    const raw = String(dataUrl || '');
+    const comma = raw.indexOf(',');
+    if (comma < 0) throw new Error('The selected attachment is not a valid Data URL.');
+    const header = raw.slice(0, comma);
+    const mime = (header.match(/^data:([^;,]+)/i) || [])[1] || fallbackType || 'application/octet-stream';
+    const bytes = atob(raw.slice(comma + 1));
+    const out = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) out[i] = bytes.charCodeAt(i);
+    return { blob: new Blob([out], { type: mime }), mime };
+  }
+
+  async function uploadSelectedAttachment(att, token, chapterId, folderId, contentId) {
+    if (!att || !att.dataUrl) return '';
+    const { blob, mime } = dataUrlToBlob(att.dataUrl, att.mimeType);
+    const safeName = String(att.fileName || 'attachment').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120);
+    const objectName = `chapters/${chapterId}/${folderId}/${contentId}_${safeName}`;
+    const bucket = 'gen-lang-client-0312185195.firebasestorage.app';
+    const tokenId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+      ? window.crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const boundary = `egd_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const metadata = {
+      name: objectName,
+      contentType: mime,
+      metadata: { firebaseStorageDownloadTokens: tokenId }
+    };
+    const multipart = new Blob([
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+      `--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`,
+      blob,
+      `\r\n--${boundary}--`
+    ], { type: `multipart/related; boundary=${boundary}` });
+    const response = await fetch(`https://firebasestorage.googleapis.com/v0/b/${bucket}/o?uploadType=multipart`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body: multipart
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(`Firebase Storage upload failed (HTTP ${response.status}): ${data.error?.message || 'check Storage Rules and bucket access'}`);
+    return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(objectName)}?alt=media&token=${encodeURIComponent(tokenId)}`;
+  }
+
+  function addExtraContentFields() {
+    if (document.getElementById('egdCentralContentFields')) return;
+    const anchor = document.getElementById('adminDims');
+    if (!anchor || !anchor.parentElement) return;
+    const box = document.createElement('div');
+    box.id = 'egdCentralContentFields';
+    box.style.cssText = 'margin:8px 0 10px;padding:10px;border:1px solid #BFDBFE;border-radius:12px;background:#F8FBFF;display:grid;grid-template-columns:1fr 1fr;gap:7px;';
+    box.innerHTML = `
+      <div style="grid-column:1/-1;font-size:12px;font-weight:900;color:#1E40AF;">Optional category-specific details (saved centrally)</div>
+      <input id="adminQuestionNumber" class="search-input" placeholder="Question number (e.g. Q.1(c))" />
+      <input id="adminAssignmentNumber" class="search-input" placeholder="Assignment number" />
+      <input id="adminExamYear" class="search-input" placeholder="GTU year (e.g. 2026)" />
+      <input id="adminExamSession" class="search-input" placeholder="Exam session (Summer / Winter)" />
+      <input id="adminMarks" class="search-input" placeholder="Marks" />
+      <input id="adminSolutionText" class="search-input" placeholder="Answer / solution summary" />
+      <textarea id="adminStepsText" class="search-input" style="grid-column:1/-1;min-height:52px;" placeholder="Step-by-step construction notes"></textarea>
+      <textarea id="adminEnglishOverview" class="search-input" style="grid-column:1/-1;min-height:48px;" placeholder="Theory: English explanation / concept overview"></textarea>
+      <textarea id="adminGujaratiOverview" class="search-input" style="grid-column:1/-1;min-height:48px;" placeholder="Theory: Gujarati explanation / summary"></textarea>
+      <textarea id="adminFormulas" class="search-input" style="grid-column:1/-1;min-height:48px;" placeholder="Theory: formulas (one per line)"></textarea>
+      <textarea id="adminExamples" class="search-input" style="grid-column:1/-1;min-height:48px;" placeholder="Examples / key notes"></textarea>
+      <label style="font-size:12px;display:flex;align-items:center;gap:6px;"><input id="adminVerifiedPyq" type="checkbox" /> Mark PYQ verified</label>
+      <label style="font-size:12px;display:flex;align-items:center;gap:6px;"><input id="adminPremiumOnly" type="checkbox" /> Premium-only content</label>
+    `;
+    anchor.parentElement.insertAdjacentElement('afterend', box);
+  }
+
+  const baseRenderAdmin = window.renderAdminPanel;
+  if (typeof baseRenderAdmin === 'function') {
+    window.renderAdminPanel = function(...args) {
+      const result = baseRenderAdmin.apply(this, args);
+      addExtraContentFields();
+      return result;
+    };
+  }
+
+  window.addCustomPyqQuestion = async function(publishImmediate = true) {
+    if (typeof window.isVerifiedDeveloper !== 'function' || !window.isVerifiedDeveloper()) {
+      if (typeof window.showToast === 'function') window.showToast('Only the server-verified Developer account can publish content.');
+      return;
+    }
+    const chapterId = String(optionalValue('adminCh') || '1');
+    const folder = optionalValue('adminFolder') || 'Sheet Questions';
+    const category = CATEGORY[folder] || 'SHEET_QUESTION';
+    const title = optionalValue('adminTitle');
+    const statement = optionalValue('adminText');
+    if (!title || !statement) {
+      if (typeof window.showToast === 'function') window.showToast('Please enter both the title and the complete question / theory statement.');
+      return;
+    }
+    const token = await getIdToken();
+    if (!token) {
+      if (typeof window.showToast === 'function') window.showToast('A fresh Firebase login token is required. Please sign in again.');
+      return;
+    }
+
+    const contentId = `CNT_${category}_${chapterId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const folderId = `CONTENT_${contentId}`;
+    const pendingAttachment = window._pendingDevUpload || null;
+    let attachmentUrl = '';
+    try {
+      if (pendingAttachment) {
+        if (typeof window.showToast === 'function') window.showToast('Uploading attachment to Firebase Storage…');
+        attachmentUrl = await uploadSelectedAttachment(pendingAttachment, token, chapterId, folderId, contentId);
+      }
+
+      const payload = {
+        contentId,
+        chapterId,
+        folderId,
+        category,
+        title,
+        statement,
+        dimensions: optionalValue('adminDims'),
+        angles: optionalValue('adminAngles'),
+        questionNumber: optionalValue('adminQuestionNumber'),
+        assignmentNumber: optionalValue('adminAssignmentNumber'),
+        examYear: optionalValue('adminExamYear'),
+        examSession: optionalValue('adminExamSession'),
+        marks: optionalValue('adminMarks'),
+        solutionText: optionalValue('adminSolutionText'),
+        stepsText: optionalValue('adminStepsText'),
+        englishOverview: optionalValue('adminEnglishOverview') || (category === 'THEORY' ? statement : ''),
+        gujaratiOverview: optionalValue('adminGujaratiOverview'),
+        formulas: optionalValue('adminFormulas'),
+        examples: optionalValue('adminExamples'),
+        verifiedPyq: category === 'PYQ' && optionalChecked('adminVerifiedPyq'),
+        premiumOnly: optionalChecked('adminPremiumOnly'),
+        attachmentUrl,
+        status: publishImmediate ? 'published' : 'draft',
+        isPublished: !!publishImmediate,
+        isLocked: false,
+        notifyStudents: !!publishImmediate
+      };
+
+      const response = await fetch(WORKER() + '/api/admin/content/upsert', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.ok !== true) throw new Error(result.error || `Central content save failed (HTTP ${response.status}).`);
+
+      const chapter = (typeof EGD_DATA !== 'undefined' && EGD_DATA.chapters || []).find(c => String(c.id) === chapterId) || {};
+      const record = {
+        id: result.contentId || contentId,
+        questionId: result.contentId || contentId,
+        contentId: result.contentId || contentId,
+        chapterId: Number(chapterId),
+        chapterName: chapter.title || `Chapter ${chapterId}`,
+        folder,
+        category: folder,
+        originalNumber: optionalValue('adminQuestionNumber') || result.contentId || contentId,
+        title,
+        description: statement,
+        questionText: statement,
+        givenData: { dimensions: [optionalValue('adminDims')], angles: [optionalValue('adminAngles')] },
+        solutionText: payload.solutionText,
+        stepsText: payload.stepsText,
+        examYear: payload.examYear,
+        examSession: payload.examSession,
+        marks: payload.marks,
+        verifiedPyq: payload.verifiedPyq,
+        premiumOnly: payload.premiumOnly,
+        attachmentName: pendingAttachment?.fileName || '',
+        attachmentType: pendingAttachment?.mimeType || '',
+        attachmentUrl,
+        attachmentDataUrl: attachmentUrl,
+        published: !!publishImmediate,
+        centralized: true,
+        steps: (typeof EGD_DATA !== 'undefined' && EGD_DATA.questions?.[0]?.steps) || []
+      };
+
+      if (!Array.isArray(STATE.publishedContent)) STATE.publishedContent = [];
+      STATE.publishedContent = STATE.publishedContent.filter(x => String(x.id || x.contentId) !== String(record.id));
+      STATE.publishedContent.unshift(record);
+      if (publishImmediate && folder !== 'Theory') {
+        if (!Array.isArray(STATE.customPyq)) STATE.customPyq = [];
+        STATE.customPyq = STATE.customPyq.filter(x => String(x.id || x.contentId) !== String(record.id));
+        STATE.customPyq.unshift(record);
+      }
+      if (typeof saveEcosystemState === 'function') saveEcosystemState();
+      window._pendingDevUpload = null;
+
+      // Compatibility mirror for existing student views. The same stable ID is used;
+      // the Firestore document above remains the central source for the new API.
+      let mirrorOk = true;
+      if (publishImmediate && typeof FB_RTDB_URL !== 'undefined') {
+        try {
+          const mirrorUrl = `${FB_RTDB_URL}/published_content/${encodeURIComponent(record.id)}.json?auth=${encodeURIComponent(token)}`;
+          const mirror = await fetch(mirrorUrl, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record) });
+          mirrorOk = mirror.ok;
+        } catch (_) { mirrorOk = false; }
+      }
+
+      if (typeof window.showToast === 'function') {
+        const status = publishImmediate ? 'Published for all eligible students' : 'Saved as a central draft';
+        window.showToast(mirrorOk ? `${status}: ${title}` : `${status} in Firestore. Legacy mirror sync failed; central content remains saved.`);
+      }
+      if (typeof window.renderAdminPanel === 'function') window.renderAdminPanel();
+    } catch (error) {
+      if (typeof window.showToast === 'function') window.showToast(`Content was not confirmed as published: ${error.message}`);
+    }
+  };
+
+  // Legacy PDF/image buttons use attachmentDataUrl. Central records use a Storage URL.
+  const oldOpenAttachment = window.openUploadedAttachment;
+  window.openUploadedAttachment = function(itemId) {
+    const item = (STATE.publishedContent || []).find(x => String(x.id || x.contentId) === String(itemId));
+    const url = item && (item.attachmentUrl || (typeof item.attachmentDataUrl === 'string' && item.attachmentDataUrl.startsWith('http') ? item.attachmentDataUrl : ''));
+    if (url) {
+      window.open(url, '_blank', 'noopener');
+      return;
+    }
+    if (typeof oldOpenAttachment === 'function') return oldOpenAttachment.call(this, itemId);
+  };
+
+  async function loadCentralQuestionContent(chapter, folderLabel) {
+    const category = CATEGORY[folderLabel];
+    if (!category || !chapter || !chapter.id) return;
+    const key = `${chapter.id}:${category}`;
+    const last = centralCache.get(key);
+    if (last && Date.now() - last.time < 30000) return;
+    if (last && last.promise) return last.promise;
+    const promise = (async () => {
+      const token = await getIdToken();
+      if (!token) return;
+      const qs = new URLSearchParams({ chapterId: String(chapter.id), category });
+      const response = await fetch(WORKER() + '/api/content/list?' + qs.toString(), {
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store'
+      });
+      if (!response.ok) return;
+      const data = await response.json().catch(() => ({}));
+      const items = Array.isArray(data.items) ? data.items : [];
+      const mapped = items.map(item => ({
+        id: item.contentId,
+        questionId: item.contentId,
+        contentId: item.contentId,
+        chapterId: Number(item.chapterId),
+        chapterName: chapter.title,
+        folder: LABEL[item.category] || folderLabel,
+        category: LABEL[item.category] || folderLabel,
+        title: item.title,
+        description: item.statement,
+        questionText: item.statement,
+        givenData: { dimensions: item.dimensions ? [item.dimensions] : [], angles: item.angles ? [item.angles] : [] },
+        solutionText: item.solutionText,
+        stepsText: item.stepsText,
+        examYear: item.examYear,
+        examSession: item.examSession,
+        marks: item.marks,
+        verifiedPyq: item.verifiedPyq,
+        premiumOnly: item.premiumOnly,
+        attachmentUrl: item.attachmentUrl,
+        attachmentDataUrl: item.attachmentUrl || '',
+        attachmentType: item.attachmentUrl ? (item.attachmentUrl.toLowerCase().includes('.pdf') ? 'application/pdf' : 'image/*') : '',
+        published: true,
+        centralized: true
+      }));
+      const currentIds = new Set(mapped.map(x => String(x.id)));
+      STATE.publishedContent = (STATE.publishedContent || []).filter(x => !(x.centralized && Number(x.chapterId) === Number(chapter.id) && x.category === folderLabel && !currentIds.has(String(x.id || x.contentId))));
+      for (const item of mapped) {
+        const index = STATE.publishedContent.findIndex(x => String(x.id || x.contentId) === String(item.id));
+        if (index >= 0) STATE.publishedContent[index] = item;
+        else STATE.publishedContent.unshift(item);
+      }
+      centralCache.set(key, { time: Date.now() });
+    })().catch(() => {});
+    centralCache.set(key, { promise });
+    return promise;
+  }
+
+  const originalRenderQuestionList = window.renderQuestionList;
+  if (typeof originalRenderQuestionList === 'function') {
+    window.renderQuestionList = function(chapter, category, ...args) {
+      const result = originalRenderQuestionList.call(this, chapter, category, ...args);
+      loadCentralQuestionContent(chapter, category).then(() => {
+        const state = centralCache.get(`${chapter?.id}:${CATEGORY[category]}`);
+        if (state && state.time && typeof originalRenderQuestionList === 'function') {
+          originalRenderQuestionList.call(this, chapter, category, ...args);
+        }
+      });
+      return result;
+    };
+  }
+
+  const originalOpenChapterTheory = window.openChapterTheory;
+  if (typeof originalOpenChapterTheory === 'function') {
+    window.openChapterTheory = function(chapterId, ...args) {
+      const result = originalOpenChapterTheory.call(this, chapterId, ...args);
+      const id = Number(chapterId);
+      const key = `${id}:THEORY`;
+      const last = centralCache.get(key);
+      if (last && last.time && Date.now() - last.time < 30000) return result;
+      (async () => {
+        const token = await getIdToken();
+        if (!token) return;
+        const qs = new URLSearchParams({ chapterId: String(id), category: 'THEORY' });
+        const response = await fetch(WORKER() + '/api/content/list?' + qs.toString(), {
+          headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store'
+        });
+        if (!response.ok) return;
+        const data = await response.json().catch(() => ({}));
+        const items = Array.isArray(data.items) ? data.items : [];
+        if (!items.length) { centralCache.set(key, { time: Date.now() }); return; }
+        const chapter = EGD_DATA.chapters.find(c => Number(c.id) === id);
+        if (!chapter) return;
+        const old = chapter.theory || {};
+        const safe = value => String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        chapter.theory = {
+          title: `${chapter.title} — Published Theory`,
+          summaryEn: items.map(x => `${x.title}\n${x.englishOverview || x.statement || ''}`).join('\n\n'),
+          summaryGu: items.map(x => `${x.title}\n${x.gujaratiOverview || ''}`).join('\n\n'),
+          formulas: items.flatMap(x => String(x.formulas || '').split(/\r?\n/).filter(Boolean)).map(safe),
+          keyTopics: items.map(x => ({
+            heading: safe(x.title),
+            pointsEn: [x.statement, x.examples].filter(Boolean).map(safe),
+            pointsGu: [x.gujaratiOverview].filter(Boolean).map(safe)
+          })),
+          demoQuestionId: old.demoQuestionId || 'CH1-Q1'
+        };
+        chapter.theory.summaryEn = safe(chapter.theory.summaryEn);
+        chapter.theory.summaryGu = safe(chapter.theory.summaryGu);
+        originalOpenChapterTheory.call(this, id, ...args);
+        const attachments = items.filter(x => x.attachmentUrl);
+        const shell = document.querySelector('#appView .photo-app-shell');
+        if (shell && attachments.length) {
+          const links = document.createElement('div');
+          links.style.cssText = 'margin:12px 16px;padding:12px;background:#fff;border:1px solid #DDD6FE;border-radius:12px;';
+          links.innerHTML = '<strong>Published Theory Attachments</strong>' + attachments.map(x => `<div style="margin-top:7px"><a href="${safe(x.attachmentUrl)}" target="_blank" rel="noopener noreferrer">${safe(x.title)} — Open PDF / Image</a></div>`).join('');
+          shell.appendChild(links);
+        }
+        centralCache.set(key, { time: Date.now() });
+      })().catch(() => {});
+      return result;
+    };
+  }
+
+  // If a category content notification contains a folderId, it is still a content
+  // destination—not a generic folder destination. Reserve the folder branch for FOLDER events.
+  const exactHandler = window.handleDeepLinkNotification;
+  if (typeof exactHandler === 'function' && !exactHandler.__egdCategoryFolderFix) {
+    const wrapped = async function(chapterId, folderName, contentId, type, category, notificationId, destination, folderId) {
+      return exactHandler.call(this, chapterId, folderName, contentId, type, category, notificationId, destination, folderId);
+    };
+    wrapped.__egdCategoryFolderFix = true;
+    window.handleDeepLinkNotification = wrapped;
+  }
+})();
+</script>
+
+
+<script id="egd-v420-replay-pending-notification-after-login">
+(function replayPendingNotificationAfterLogin() {
+  if (window.__egdV420PendingNotificationReplay) return;
+  window.__egdV420PendingNotificationReplay = true;
+  const originalNavigateHome = window.navigateHome;
+  if (typeof originalNavigateHome !== 'function') return;
+  window.navigateHome = function(...args) {
+    const result = originalNavigateHome.apply(this, args);
+    setTimeout(async () => {
+      let pending = null;
+      try {
+        const raw = localStorage.getItem('egd_pending_notification_destination');
+        if (raw) pending = JSON.parse(raw);
+      } catch (_) {}
+      if (!pending || typeof window.handleDeepLinkNotification !== 'function') return;
+      const hasToken = typeof window.refreshFirebaseIdTokenForFcm === 'function'
+        ? await window.refreshFirebaseIdTokenForFcm(false).catch(() => '')
+        : String((window.STATE && STATE.user && STATE.user.idToken) || '');
+      if (!hasToken) return;
+      try { localStorage.removeItem('egd_pending_notification_destination'); } catch (_) {}
+      await window.handleDeepLinkNotification(
+        pending.chapterId, pending.folderName, pending.contentId, pending.type,
+        pending.category, pending.notificationId, pending.destination, pending.folderId
+      );
+    }, 900);
+    return result;
+  };
 })();
 </script>
 

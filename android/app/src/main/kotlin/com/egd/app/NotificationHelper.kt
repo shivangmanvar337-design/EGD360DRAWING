@@ -18,7 +18,11 @@ object NotificationHelper {
         chapterId: String = "1",
         folderName: String = "Sheet Questions",
         contentId: String = "",
-        deepLink: String = ""
+        deepLink: String = "",
+        notificationId: String = "",
+        notificationType: String = "",
+        category: String = "",
+        folderId: String = ""
     ) {
         NotificationChannelManager.ensureChannel(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -34,6 +38,10 @@ object NotificationHelper {
             putExtra("targetFolder", folderName)
             putExtra("targetContentId", contentId)
             putExtra("deepLink", deepLink)
+            putExtra("notificationId", notificationId)
+            putExtra("notificationType", notificationType)
+            putExtra("category", category)
+            putExtra("folderId", folderId)
         }
         val pi = PendingIntent.getActivity(
             context,

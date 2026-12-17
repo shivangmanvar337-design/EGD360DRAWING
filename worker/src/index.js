@@ -383,12 +383,14 @@ export default {
           notif = await publishSharedNotificationEvent(env, {
             eventId: `pub_folder_${String(body.folderId || Date.now())}`,
             contentId: String(body.folderId || ''),
+            folderId: String(body.folderId || ''),
+            notificationType: 'FOLDER',
             title: '📚 New EGD Folder Published!',
             message: `New study folder published in Chapter ${chId}: ${fname}`,
             category: 'Content Update',
             targetChapterId: chId,
             targetFolder: fname,
-            deepLink: `https://egd360drawing.web.app/?chapter=${encodeURIComponent(chId)}&folder=${encodeURIComponent(fname)}`,
+            deepLink: `https://egd360drawing.web.app/?chapter=${encodeURIComponent(chId)}&folder=${encodeURIComponent(fname)}&folderId=${encodeURIComponent(body.folderId || '')}&type=FOLDER&notificationId=${encodeURIComponent(`pub_folder_${String(body.folderId || '')}`)}`,
             createdBy: user.uid
           });
         }
@@ -459,10 +461,15 @@ export default {
         const deepLink = isSyllabus
           ? `https://egd360drawing.web.app/?chapter=8&screen=syllabus&contentId=${encodeURIComponent(cid)}`
           : `https://egd360drawing.web.app/?chapter=${encodeURIComponent(body.chapterId || 1)}&folder=${encodeURIComponent(body.folderName || 'Sheet Questions')}&contentId=${encodeURIComponent(cid)}`;
+        const autoEventId = `pub_${cid}`;
+        const autoType = isSyllabus ? 'SYLLABUS' : (isPyq ? 'PYQ' : String(body.type || 'CONTENT'));
         const report = await dispatchNotifications(env, {
           title: autoTitle, message: autoMsg, platform: 'both', audience: 'all',
-          topic: 'all_users', targetChapterId: isSyllabus ? '8' : (body.chapterId || 1),
-          targetFolder: body.folderName || (isSyllabus ? 'Syllabus' : 'Sheet Questions'), contentId: cid, deepLink
+          topic: 'all_users', notificationId: autoEventId, type: autoType,
+          chapterId: isSyllabus ? '8' : (body.chapterId || 1),
+          targetChapterId: isSyllabus ? '8' : (body.chapterId || 1),
+          targetFolder: body.folderName || (isSyllabus ? 'Syllabus' : 'Sheet Questions'),
+          folderId: body.folderId || '', contentId: cid, destination: deepLink, deepLink
         });
         const logId = await writeNotificationLog(env, {
           title: autoTitle, message: autoMsg, targetPlatform: 'both', recipientType: 'all_users',
@@ -475,7 +482,14 @@ export default {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
         const err = validateNotificationPayload(body); if (err) return new Response(JSON.stringify({ error: err }), { status: 400, headers: hdrs });
         if (isDuplicateBroadcast(`${user.uid}:${body.title}:${body.message}`)) return new Response(JSON.stringify({ error: 'Duplicate broadcast blocked' }), { status: 409, headers: hdrs });
-        const normalizedPayload = { ...body, deepLink: resolveNotificationDeepLink(body) };
+        const normalizedPayload = {
+          ...body,
+          notificationId: body.notificationId || `manual_${Date.now()}`,
+          type: body.type || body.category || 'GENERAL',
+          chapterId: body.chapterId || body.targetChapterId || '1',
+          destination: resolveNotificationDeepLink(body),
+          deepLink: resolveNotificationDeepLink(body)
+        };
         const report = await dispatchNotifications(env, normalizedPayload);
         const logId = await writeNotificationLog(env, {
           title: body.title, message: body.message, imageUrl: body.imageUrl || '', deepLink: normalizedPayload.deepLink, targetChapterId: body.targetChapterId || '1', category: body.category || 'General Announcements',

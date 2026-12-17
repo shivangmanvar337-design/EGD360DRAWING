@@ -77,6 +77,11 @@ class MainActivity : AppCompatActivity() {
     private var pendingChapterId: String = ""
     private var pendingFolder: String = ""
     private var pendingContentId: String = ""
+    private var pendingNotificationId: String = ""
+    private var pendingNotificationType: String = ""
+    private var pendingNotificationCategory: String = ""
+    private var pendingDestination: String = ""
+    private var pendingFolderId: String = ""
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var pendingCameraPhotoUri: Uri? = null
     private lateinit var credentialManager: CredentialManager
@@ -979,29 +984,52 @@ class MainActivity : AppCompatActivity() {
 
     private fun captureDeepLinkExtras(i: Intent?) {
         if (i == null) return
-        val ch = i.getStringExtra("targetChapterId") ?: ""
+        val ch = i.getStringExtra("chapterId") ?: i.getStringExtra("targetChapterId") ?: ""
         val folder = i.getStringExtra("targetFolder") ?: ""
-        val cid = i.getStringExtra("targetContentId") ?: ""
-        if (ch.isNotBlank() || cid.isNotBlank()) {
+        val cid = i.getStringExtra("contentId") ?: i.getStringExtra("targetContentId") ?: ""
+        val nid = i.getStringExtra("notificationId") ?: ""
+        val type = i.getStringExtra("type") ?: i.getStringExtra("notificationType") ?: ""
+        val category = i.getStringExtra("category") ?: ""
+        val destination = i.getStringExtra("destination") ?: i.getStringExtra("deepLink") ?: ""
+        val folderId = i.getStringExtra("folderId") ?: ""
+        if (ch.isNotBlank() || cid.isNotBlank() || nid.isNotBlank() || destination.isNotBlank()) {
             pendingChapterId = ch.ifBlank { "1" }
             pendingFolder = folder.ifBlank { "Sheet Questions" }
             pendingContentId = cid
+            pendingNotificationId = nid
+            pendingNotificationType = type
+            pendingNotificationCategory = category
+            pendingDestination = destination
+            pendingFolderId = folderId
         }
     }
 
     private fun dispatchPendingDeepLink() {
         if (!this::webView.isInitialized) return
-        if (pendingChapterId.isBlank() && pendingContentId.isBlank()) return
-        val ch = pendingChapterId.replace("'", "")
-        val fld = pendingFolder.replace("'", "")
-        val cid = pendingContentId.replace("'", "")
-        val js = "if(window.handleDeepLinkNotification){window.handleDeepLinkNotification('$ch','$fld','$cid');}"
+        if (pendingChapterId.isBlank() && pendingContentId.isBlank() && pendingNotificationId.isBlank() && pendingDestination.isBlank()) return
+        // JSON quoting avoids JavaScript-string injection from untrusted FCM data.
+        val args = listOf(
+            pendingChapterId.ifBlank { "1" },
+            pendingFolder.ifBlank { "Sheet Questions" },
+            pendingContentId,
+            pendingNotificationType,
+            pendingNotificationCategory,
+            pendingNotificationId,
+            pendingDestination,
+            pendingFolderId
+        ).joinToString(",") { JSONObject.quote(it) }
+        val js = "if(window.handleDeepLinkNotification){window.handleDeepLinkNotification($args);}"
         Handler(Looper.getMainLooper()).postDelayed({
             webView.evaluateJavascript(js, null)
         }, 1800L)
         pendingChapterId = ""
         pendingFolder = ""
         pendingContentId = ""
+        pendingNotificationId = ""
+        pendingNotificationType = ""
+        pendingNotificationCategory = ""
+        pendingDestination = ""
+        pendingFolderId = ""
     }
 
     private fun requestNotificationPermissionIfNeeded() {

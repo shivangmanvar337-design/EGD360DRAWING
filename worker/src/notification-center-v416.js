@@ -47,6 +47,8 @@ export async function markAllNotificationsReadForUser(env, uid) {
 export async function publishSharedNotificationEvent(env, {
   eventId,
   contentId = '',
+  folderId = '',
+  notificationType = 'CONTENT_UPDATE',
   title,
   message,
   category = 'Content Update',
@@ -71,9 +73,14 @@ export async function publishSharedNotificationEvent(env, {
     platform,
     audience: 'all',
     topic: 'all_users',
+    notificationId: cleanEventId,
+    type: notificationType,
+    chapterId: targetChapterId,
+    folderId,
     targetChapterId,
     targetFolder,
     contentId: contentId || cleanEventId,
+    destination: deepLink,
     deepLink
   });
 
@@ -86,6 +93,8 @@ export async function publishSharedNotificationEvent(env, {
     notificationId: { stringValue: cleanEventId },
     eventId: { stringValue: cleanEventId },
     contentId: { stringValue: String(contentId || cleanEventId) },
+    folderId: { stringValue: String(folderId || '') },
+    type: { stringValue: String(notificationType || category) },
     title: { stringValue: String(title || 'EGD Update') },
     message: { stringValue: String(message || '') },
     category: { stringValue: String(category) },

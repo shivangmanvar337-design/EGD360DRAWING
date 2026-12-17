@@ -18,10 +18,14 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             context = applicationContext,
             title = title,
             body = body,
-            chapterId = d["targetChapterId"] ?: "1",
+            chapterId = d["chapterId"] ?: d["targetChapterId"] ?: "1",
             folderName = d["targetFolder"] ?: "Sheet Questions",
             contentId = d["contentId"] ?: "",
-            deepLink = d["deepLink"] ?: ""
+            deepLink = d["destination"] ?: d["deepLink"] ?: "",
+            notificationId = d["notificationId"] ?: "",
+            notificationType = d["type"] ?: "",
+            category = d["category"] ?: "",
+            folderId = d["folderId"] ?: ""
         )
     }
 }

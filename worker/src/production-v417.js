@@ -2,6 +2,7 @@ import { getGoogleOAuthToken } from './firebase-token.js';
 import { isAuthorizedAdmin } from './admin-service.js';
 import { dispatchNotifications } from './notification-service.js';
 import { listPermanentNotifications } from './firestore.js';
+import { verifyPremiumContentAccess } from './payment-service.js';
 
 const PRIMARY_DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
 const fsBase = (env) =>
@@ -33,16 +34,37 @@ export async function handleAdminListAllAuthUsers(url, user, env, hdrs) {
       { headers: { Authorization: `Bearer ${token}` } }
     );
     if (!r.ok) {
-      const txt = await r.text().catch(() => '');
-      return json({ ok: false, error: `Firebase Auth listUsers failed (HTTP ${r.status}): ${txt.slice(0, 140)}` }, 502, hdrs);
+      const raw = await r.text().catch(() => '');
+      let upstream = {};
+      try { upstream = JSON.parse(raw); } catch (_) {}
+      const upstreamMessage = String(
+        upstream?.error?.message || upstream?.error_description || raw || 'Unknown Firebase Authentication error'
+      ).replace(/[\r\n]+/g, ' ').slice(0, 500);
+      const scopeDenied = r.status === 403 && /insufficient authentication scopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(upstreamMessage);
+      return json({
+        ok: false,
+        code: scopeDenied ? 'FIREBASE_AUTH_OAUTH_SCOPE_INSUFFICIENT' : (r.status === 403 ? 'FIREBASE_AUTH_IAM_PERMISSION_DENIED' : 'FIREBASE_AUTH_LIST_USERS_FAILED'),
+        error: scopeDenied
+          ? 'Firebase Authentication user listing was denied because the service-account access token lacks a required OAuth scope. Redeploy the updated Worker, then retry.'
+          : (r.status === 403
+              ? 'Firebase Authentication user listing was denied. Grant the Worker service account the firebaseauth.users.get IAM permission (Identity Platform Admin role or equivalent).'
+              : `Firebase Auth listUsers failed (HTTP ${r.status}).`),
+        upstreamStatus: r.status,
+        upstreamMessage,
+        requiredIamPermission: 'firebaseauth.users.get'
+      }, 502, hdrs);
     }
     const data = await r.json().catch(() => ({}));
-    if (Array.isArray(data.users)) {
-      allAuthUsers.push(...data.users);
+    if (!Array.isArray(data.users)) {
+      return json({ ok: false, code: 'FIREBASE_AUTH_INVALID_LIST_RESPONSE', error: 'Firebase Authentication returned an invalid users response.' }, 502, hdrs);
     }
-    nextPageToken = data.nextPageToken || '';
+    allAuthUsers.push(...data.users);
+    nextPageToken = String(data.nextPageToken || '');
     guard++;
-  } while (nextPageToken && guard < 25);
+    if (nextPageToken && guard >= 1000) {
+      return json({ ok: false, code: 'FIREBASE_AUTH_PAGINATION_LIMIT', error: 'The Firebase Auth user-list pagination limit was reached. No partial user list was returned.', pagesFetched: guard }, 502, hdrs);
+    }
+  } while (nextPageToken);
 
   const q = String(url.searchParams.get('q') || '').trim().toLowerCase();
   const roleFilter = String(url.searchParams.get('role') || 'ALL').toUpperCase();
@@ -54,15 +76,26 @@ export async function handleAdminListAllAuthUsers(url, user, env, hdrs) {
   const mapped = allAuthUsers.map((u) => {
     const uid = String(u.localId || '');
     const providers = Array.isArray(u.providerUserInfo)
-      ? u.providerUserInfo.map((p) => String(p.providerId || '')).filter(Boolean)
+      ? [...new Set(u.providerUserInfo.map((p) => String(p.providerId || '')).filter(Boolean))]
       : [];
-    const primaryProvider = providers.includes('google.com')
-      ? 'Google Sign-In'
-      : (providers.includes('phone') ? 'Phone' : 'Email/Password');
+    const providerLabels = {
+      'password': 'Email/Password',
+      'google.com': 'Google Sign-In',
+      'phone': 'Phone',
+      'facebook.com': 'Facebook',
+      'apple.com': 'Apple',
+      'github.com': 'GitHub',
+      'twitter.com': 'X/Twitter',
+      'microsoft.com': 'Microsoft'
+    };
+    const providerNames = providers.map((providerId) => providerLabels[providerId] || providerId);
+    const primaryProvider = providerNames.length
+      ? providerNames.join(', ')
+      : (u.phoneNumber ? 'Phone' : (u.email ? 'Email/Password' : 'Not Available'));
     const isDev = uid === PRIMARY_DEV_UID;
     const disabled = Boolean(u.disabled);
     const createdMs = Number(u.createdAt || 0);
-    const lastLoginMs = Number(u.lastLoginAt || 0);
+    const lastLoginMs = Number(u.lastLoginAt || u.lastRefreshAt || 0);
     return {
       uid,
       displayName: String(u.displayName || '').trim() || 'Not Available',
@@ -109,7 +142,9 @@ export async function handleAdminListAllAuthUsers(url, user, env, hdrs) {
     page,
     pageSize,
     totalPages: Math.max(1, Math.ceil(filtered.length / pageSize)),
-    users: paged
+    users: paged,
+    complete: true,
+    authPagesFetched: guard
   }, 200, hdrs);
 }
 
@@ -145,6 +180,7 @@ function parseContentDoc(doc) {
     formulas: f.formulas?.stringValue || '',
     examples: f.examples?.stringValue || '',
     attachmentUrl: f.attachmentUrl?.stringValue || '',
+    premiumOnly: Boolean(f.premiumOnly?.booleanValue || f.requiresPremium?.booleanValue),
     isPublished: Boolean(f.isPublished?.booleanValue ?? (f.status?.stringValue === 'published')),
     isLocked: Boolean(f.isLocked?.booleanValue),
     status: f.status?.stringValue || 'published',
@@ -159,16 +195,48 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
   const chapterFilter = String(url.searchParams.get('chapterId') || '').trim();
   const categoryFilter = String(url.searchParams.get('category') || '').trim().toUpperCase();
   const t = await getGoogleOAuthToken(env);
-  const r = await fetch(`${fsBase(env)}/published_content?pageSize=300`, {
-    headers: { Authorization: `Bearer ${t}` }
-  });
-  if (!r.ok) return json({ ok: true, items: [], counts: {} }, 200, hdrs);
-  const data = await r.json().catch(() => ({}));
-  let items = (data.documents || []).map(parseContentDoc);
+  const allDocs = [];
+  let pageToken = '';
+  let pageGuard = 0;
+  do {
+    const qs = new URLSearchParams({ pageSize: '1000' });
+    if (pageToken) qs.set('pageToken', pageToken);
+    const r = await fetch(`${fsBase(env)}/published_content?${qs.toString()}`, {
+      headers: { Authorization: `Bearer ${t}` }
+    });
+    if (!r.ok) return json({ ok: false, error: `Unable to load published content from Firestore (HTTP ${r.status}).`, items: [], counts: {} }, 502, hdrs);
+    const data = await r.json().catch(() => ({}));
+    allDocs.push(...(Array.isArray(data.documents) ? data.documents : []));
+    pageToken = String(data.nextPageToken || '');
+    pageGuard++;
+  } while (pageToken && pageGuard < 20);
 
-  // Strict student visibility rule: NEVER filter by developer UID; filter ONLY by publish & lock state
+  if (pageToken) {
+    return json({ ok: false, error: 'Content pagination exceeded the safe 20-page limit. Narrow the chapter/category filter or archive old content.', items: [], counts: {}, pagesFetched: pageGuard }, 502, hdrs);
+  }
+
+  let items = allDocs.map(parseContentDoc);
+  // Student access is based on publish and lock state, never on who uploaded content.
   if (!isDev) {
-    items = items.filter((it) => it.isPublished === true && it.status === 'published');
+    items = items.filter((it) => it.isPublished === true && it.status === 'published' && it.isLocked !== true);
+    // Enforce the existing premium policy server-side: PYQ and explicitly premium-only
+    // records are excluded unless the caller has the matching live entitlement.
+    const eligible = [];
+    for (const item of items) {
+      const cat = String(item.category || '').toUpperCase();
+      if (cat === 'PYQ' || item.premiumOnly === true) {
+        const gate = await verifyPremiumContentAccess(user, env, {
+          folderId: item.folderId,
+          chapterId: item.chapterId,
+          category: cat === 'PYQ' ? 'PYQ' : 'SHEET_QUESTION',
+          questionId: item.contentId,
+          contentType: cat === 'PYQ' ? 'PYQ' : 'INTERACTIVE_SHEET'
+        });
+        if (!gate.allowed) continue;
+      }
+      eligible.push(item);
+    }
+    items = eligible;
   }
   if (chapterFilter) items = items.filter((it) => String(it.chapterId) === chapterFilter);
   if (categoryFilter) items = items.filter((it) => it.category === categoryFilter);
@@ -182,7 +250,7 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
     PYQ: items.filter((x) => x.category === 'PYQ').length,
     THEORY: items.filter((x) => x.category === 'THEORY').length
   };
-  return json({ ok: true, isDeveloper: isDev, counts, items }, 200, hdrs);
+  return json({ ok: true, isDeveloper: isDev, counts, items, totalRecordsScanned: allDocs.length, pagesFetched: pageGuard }, 200, hdrs);
 }
 
 export async function handleAdminUpsertContent(body, user, env, hdrs) {
@@ -203,11 +271,12 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
   const contentId = String(body.contentId || `CNT_${category}_${chapterId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`).replace(/[^A-Za-z0-9._-]/g, '_');
   const isPublished = body.status !== 'draft' && body.isPublished !== false;
   const isLocked = Boolean(body.isLocked);
+  const folderId = String(body.folderId || `CONTENT_${contentId}`).replace(/[^A-Za-z0-9._-]/g, '_');
 
   const fields = {
     contentId: fsStr(contentId),
     chapterId: fsStr(chapterId),
-    folderId: fsStr(body.folderId || ''),
+    folderId: fsStr(folderId),
     category: fsStr(category),
     questionNumber: fsStr(body.questionNumber || ''),
     assignmentNumber: fsStr(body.assignmentNumber || ''),
@@ -226,6 +295,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     formulas: fsStr(body.formulas || ''),
     examples: fsStr(body.examples || ''),
     attachmentUrl: fsStr(body.attachmentUrl || ''),
+    premiumOnly: fsBool(Boolean(body.premiumOnly || body.requiresPremium)),
     published: fsBool(isPublished),
     isPublished: fsBool(isPublished),
     isLocked: fsBool(isLocked),
@@ -244,6 +314,26 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     return json({ ok: false, error: `Failed to save content (HTTP ${wr.status})` }, 502, hdrs);
   }
 
+  // Storage access is gated by a server-written per-content visibility marker;
+  // drafts and locked content
+  // cannot make their attachments publicly readable.
+  const markerFields = {
+    visible: fsBool(isPublished && !isLocked),
+    chapterId: fsStr(chapterId),
+    category: fsStr(category),
+    contentId: fsStr(contentId),
+    premiumOnly: fsBool(Boolean(body.premiumOnly || body.requiresPremium)),
+    updatedAt: { timestampValue: now }
+  };
+  const markerResponse = await fetch(`${fsBase(env)}/public_folder_access/${encodeURIComponent(folderId)}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: markerFields })
+  });
+  if (!markerResponse.ok) {
+    return json({ ok: false, error: `Content saved, but attachment visibility marker failed (HTTP ${markerResponse.status}); retry this same contentId.` }, 502, hdrs);
+  }
+
   let notifResult = null;
   if (isPublished && body.notifyStudents !== false) {
     const catLabels = {
@@ -258,7 +348,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
       headers: { Authorization: `Bearer ${t}` }
     });
     if (!existingNotif.ok) {
-      const deepLink = `https://egd360drawing.web.app/?chapter=${encodeURIComponent(chapterId)}&category=${encodeURIComponent(category)}&contentId=${encodeURIComponent(contentId)}`;
+      const deepLink = `https://egd360drawing.web.app/?chapter=${encodeURIComponent(chapterId)}&folder=${encodeURIComponent(folderLabel)}&category=${encodeURIComponent(category)}&type=${encodeURIComponent(category)}&contentId=${encodeURIComponent(contentId)}&folderId=${encodeURIComponent(folderId)}&notificationId=${encodeURIComponent(eventId)}`;
       const notifTitle = `📚 New ${folderLabel} Published (Ch. ${chapterId})`;
       const notifMsg = `${title} is now available in Chapter ${chapterId} → ${folderLabel}.`;
       const report = await dispatchNotifications(env, {
@@ -267,10 +357,15 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
         platform: 'both',
         audience: 'all',
         topic: 'all_users',
+        notificationId: eventId,
+        type: category,
+        chapterId,
+        folderId,
         targetChapterId: chapterId,
         targetFolder: folderLabel,
         contentId,
         category,
+        destination: deepLink,
         deepLink
       });
       const nFields = {
@@ -301,7 +396,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     }
   }
 
-  return json({ ok: true, contentId, status: isPublished ? 'published' : 'draft', notification: notifResult }, 200, hdrs);
+  return json({ ok: true, contentId, folderId, category, chapterId, status: isPublished ? 'published' : 'draft', notification: notifResult }, 200, hdrs);
 }
 
 export async function handleAdminDeleteContent(body, user, env, hdrs) {

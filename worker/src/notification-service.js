@@ -15,8 +15,15 @@ export async function dispatchNotifications(env, p) {
       body: p.message,
       imageUrl: p.imageUrl,
       category: p.category,
+      type: p.type,
       deepLink: p.deepLink,
-      targetChapterId: p.targetChapterId,
+      destination: p.destination || p.deepLink,
+      notificationId: p.notificationId || p.eventId,
+      chapterId: p.chapterId || p.targetChapterId,
+      targetChapterId: p.targetChapterId || p.chapterId,
+      folderId: p.folderId,
+      targetFolder: p.targetFolder,
+      contentId: p.contentId,
       platform: 'android'
     });
     if (tr.ok) {
@@ -46,8 +53,15 @@ export async function dispatchNotifications(env, p) {
         body: p.message,
         imageUrl: p.imageUrl,
         category: p.category,
+        type: p.type,
         deepLink: p.deepLink,
-        targetChapterId: p.targetChapterId,
+        destination: p.destination || p.deepLink,
+        notificationId: p.notificationId || p.eventId,
+        chapterId: p.chapterId || p.targetChapterId,
+        targetChapterId: p.targetChapterId || p.chapterId,
+        folderId: p.folderId,
+        targetFolder: p.targetFolder,
+        contentId: p.contentId,
         platform: d.platform
       });
       if (r.ok) sent++;

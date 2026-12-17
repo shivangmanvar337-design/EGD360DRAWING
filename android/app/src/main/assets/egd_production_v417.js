@@ -105,14 +105,22 @@
         el.style.display = 'none';
       }
       // Remove crossed-out Developer Dashboard shortcut buttons ('1. Content' and '2. Push FCM')
-      if (el.tagName === 'BUTTON' && (/^\s*(📁\s*)?1\.\s*Content\b/i.test(txt) || /^\s*(🔔\s*)?2\.\s*Push FCM\b/i.test(txt))) {
+      const onclickAttr = el.tagName === 'BUTTON' ? (el.getAttribute('onclick') || '') : '';
+      if (
+        el.tagName === 'BUTTON' &&
+        (
+          /^\s*(?:[📁📂🗂️]\s*)?1\.\s*Content\b/i.test(txt) ||
+          /^\s*(?:🔔\s*)?2\.\s*Push FCM\b/i.test(txt) ||
+          /switchDevTab\(\s*['"](CONTENT|NOTIF)['"]\s*\)/i.test(onclickAttr)
+        )
+      ) {
         el.style.display = 'none';
       }
     });
   }
 
   function detectCurrentContext() {
-    const headerText = Array.from(document.querySelectorAll('header, .top-bar, .photo-header, [class*="header"]'))
+    const headerText = Array.from(document.querySelectorAll('.photo-top-bar, header, .top-bar, .photo-header, [class*="header"], #appView > div:first-child h2, #appView h2'))
       .map((e) => (e.textContent || '').trim())
       .join(' ');
     const chMatch = headerText.match(/Chapter\s+(\d+)/i) || headerText.match(/Unit\s+(\d+)/i);
@@ -141,21 +149,29 @@
       document.querySelectorAll('.egd-v417-header-plus').forEach((el) => el.remove());
       return;
     }
-    const header = document.querySelector('header, .top-bar, .photo-header');
-    if (header && !header.querySelector('.egd-v417-header-plus')) {
-      const btn = document.createElement('button');
+    const header =
+      document.querySelector('.photo-top-bar') ||
+      document.querySelector('header, .top-bar, .photo-header') ||
+      document.querySelector('#appView > div:first-child');
+    if (!header) return;
+    document.querySelectorAll('.egd-v417-header-plus').forEach((el) => {
+      if (!header.contains(el)) el.remove();
+    });
+    let btn = header.querySelector('.egd-v417-header-plus');
+    if (!btn) {
+      btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'egd-v417-dev-only egd-v417-header-plus';
-      btn.title = ctx.category === 'FOLDER' ? 'Add Folder' : `Add ${ctx.category}`;
       btn.textContent = '+';
       btn.style.cssText = 'width:36px;height:36px;border-radius:10px;border:1.5px solid rgba(255,255,255,0.45);background:#1D4ED8;color:#FFFFFF;font-size:22px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin-left:6px;flex-shrink:0;box-shadow:0 3px 10px rgba(15,23,42,0.25);';
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        if (ctx.category === 'FOLDER') openAddFolderModal(ctx.chapterId);
-        else openAddContentModal(ctx.chapterId, ctx.category);
-      };
       header.appendChild(btn);
     }
+    btn.title = ctx.category === 'FOLDER' ? 'Add Folder' : `Add ${ctx.category}`;
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      if (ctx.category === 'FOLDER') openAddFolderModal(ctx.chapterId);
+      else openAddContentModal(ctx.chapterId, ctx.category);
+    };
   }
 
   // --------------------------------------------------------------------------

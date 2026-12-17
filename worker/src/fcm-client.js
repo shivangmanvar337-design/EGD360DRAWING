@@ -1,6 +1,6 @@
 import { getGoogleOAuthToken } from './firebase-token.js';
 
-export async function sendFcmV1Message(env, { token, topic, title, body, imageUrl, category, deepLink, targetChapterId, platform }) {
+export async function sendFcmV1Message(env, { token, topic, title, body, imageUrl, category, type, deepLink, destination, targetChapterId, chapterId, targetFolder, folderId, contentId, notificationId, platform }) {
   const at = await getGoogleOAuthToken(env);
   const pid = env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195';
   const msg = {
@@ -8,9 +8,16 @@ export async function sendFcmV1Message(env, { token, topic, title, body, imageUr
     data: {
       title: String(title),
       body: String(body),
+      notificationId: String(notificationId || ''),
+      type: String(type || category || 'GENERAL'),
+      chapterId: String(chapterId || targetChapterId || '1'),
+      targetChapterId: String(targetChapterId || chapterId || '1'),
+      folderId: String(folderId || ''),
+      targetFolder: String(targetFolder || ''),
+      contentId: String(contentId || ''),
       category: String(category || 'General Announcements'),
-      deepLink: String(deepLink || 'https://egd360drawing.web.app/'),
-      targetChapterId: String(targetChapterId || '1')
+      destination: String(destination || deepLink || 'https://egd360drawing.web.app/'),
+      deepLink: String(deepLink || destination || 'https://egd360drawing.web.app/')
     }
   };
   if (token) msg.token = token;
