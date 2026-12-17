@@ -31,6 +31,8 @@ android {
 
     signingConfigs {
         release {
+            enableV1Signing true
+            enableV2Signing true
             if (keystorePropsFile.exists()) {
                 storeFile file(keystoreProps['storeFile'])
                 storePassword keystoreProps['storePassword']

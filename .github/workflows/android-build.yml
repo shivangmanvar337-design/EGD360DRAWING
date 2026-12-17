@@ -211,15 +211,24 @@ jobs:
           [ -d "$BUILD_TOOLS" ] || BUILD_TOOLS=$(ls -d "$SDK_DIR/build-tools/"* | sort -V | tail -n 1)
           CERT_OUT=$("$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK")
           echo "$CERT_OUT"
+          if echo "$CERT_OUT" | grep -qi "CN=Android Debug"; then
+            echo "ERROR: Release APK is signed with a debug certificate!"
+            exit 1
+          fi
           SIGNER_SHA=$(echo "$CERT_OUT" | grep -m1 "Signer #1 certificate SHA-256 digest:" | awk '{print $NF}' | tr '[:upper:]' '[:lower:]')
-          if [ -n "$EXPECTED_SIGNER_SHA256" ]; then
-            EXP=$(echo "$EXPECTED_SIGNER_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
-            if [ "$SIGNER_SHA" != "$EXP" ]; then
-              echo "ERROR: Signer SHA-256 mismatch!"
-              exit 1
-            fi
+          PINNED_ORIGINAL_SHA="39c5497c56d25ef0d222b9daffe4ecb22f2e817718930e5ccbea3a82b912a01e"
+          EXP=$(echo "${EXPECTED_SIGNER_SHA256:-$PINNED_ORIGINAL_SHA}" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          if [ "$SIGNER_SHA" != "$EXP" ]; then
+            echo "ERROR: Signer SHA-256 mismatch! Got $SIGNER_SHA, expected $EXP"
+            exit 1
           fi
           jarsigner -verify "$AAB" | grep -q "jar verified."
+          AAB_SHA=$(keytool -printcert -jarfile "$AAB" | grep -m1 "SHA256:" | awk '{print $2}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          if [ "$AAB_SHA" != "$SIGNER_SHA" ]; then
+            echo "ERROR: AAB signer SHA-256 ($AAB_SHA) does not match APK signer SHA-256 ($SIGNER_SHA)!"
+            exit 1
+          fi
+          echo "Verified APK & AAB original signer SHA-256: $SIGNER_SHA"
           BADGING=$("$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1)
           echo "$BADGING"
           echo "$BADGING" | grep -q "name='com.egd360.app'"
