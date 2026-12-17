@@ -1,3 +1,4 @@
+import { handleAdminListAllAuthUsers, handleListCentralizedContent, handleAdminUpsertContent, handleAdminDeleteContent } from './production-v417.js';
 import { setNotificationReadStatus, markAllNotificationsReadForUser, publishSharedNotificationEvent, listAdminNotificationsWithLogs } from './notification-center-v416.js';
 import {
   handleCreateOrder,
@@ -278,6 +279,20 @@ export default {
       }
       if (req.method === 'POST' && url.pathname === '/api/user/sync-profile') {
         return handleSyncUserProfile(req, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/auth-users') {
+        return handleAdminListAllAuthUsers(url, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/content/list') {
+        return handleListCentralizedContent(url, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/content/upsert') {
+        const cBody = await req.json().catch(() => ({}));
+        return handleAdminUpsertContent(cBody, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/content/delete') {
+        const cBody = await req.json().catch(() => ({}));
+        return handleAdminDeleteContent(cBody, user, env, hdrs);
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/users/migrate') {
         return handleAdminMigrateExistingUsers(req, user, env, hdrs);
