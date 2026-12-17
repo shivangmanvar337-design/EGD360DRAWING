@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.1.0",
-  "latestVersionCode": 413,
+  "latestVersionName": "4.2.0",
+  "latestVersionCode": 414,
   "minimumSupportedVersionCode": 396,
   "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook.",
+  "updateMessage": "EGD Drafting Studio v4.2.0 (414) \u2014 Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
+    "EGD Drafting Studio v4.2.0 (414) \u2014 Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.0/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-11T02:35:00Z",
+  "publishedAt": "2026-12-17T07:52:59Z",
   "android": {
-    "latestVersionCode": 413,
-    "latestVersionName": "4.1.0",
+    "latestVersionCode": 414,
+    "latestVersionName": "4.2.0",
     "minSupportedVersionCode": 396,
     "forceUpdate": false,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.0/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
+    "releaseNotes": "EGD Drafting Studio v4.2.0 (414) \u2014 Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release."
   },
   "website": {
-    "latestVersion": "4.1.0",
-    "buildTimestamp": "2026-12-17T05:03:56Z",
+    "latestVersion": "4.2.0",
+    "buildTimestamp": "2026-12-17T07:52:59Z",
     "forceReload": false,
-    "releaseNotes": "EGD Drafting Studio v4.1.0 (413) \u2014 Server-Enforced Premium PYQ & Interactive Sheet Access, Cross-Platform Entitlements & Secure Razorpay Webhook."
+    "releaseNotes": "EGD Drafting Studio v4.2.0 (414) \u2014 Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release."
   },
-  "versionName": "4.1.0",
-  "versionCode": 413,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.1.0/EGD-PRO-RELEASE.apk",
+  "versionName": "4.2.0",
+  "versionCode": 414,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.0/EGD-PRO-RELEASE.apk",
   "buildTimestamp": "2026-12-10T22:55:00+05:30",
-  "updatedAt": "2026-12-17T05:03:56Z"
+  "updatedAt": "2026-12-17T07:52:59Z"
 }

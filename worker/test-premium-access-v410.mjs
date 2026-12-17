@@ -156,23 +156,23 @@ await test(6, 'Test D: Expired entitlement is rejected (403) and Developer UID r
   assert.equal(devRes.allowed, true);
 });
 
-// TEST E — VERSION 4.1.0 (413) CONSISTENCY ACROSS ALL FILES
-await test(7, 'Test E: Version 4.1.0 (versionCode 413) is consistent across Android, Website, version.json & Worker', () => {
+// TEST E — VERSION 4.2.0 (414) CONSISTENCY ACROSS ALL FILES
+await test(7, 'Test E: Version 4.2.0 (versionCode 414) is consistent across Android, Website, version.json & Worker', () => {
   const gradle = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'build.gradle'), 'utf8');
   assert.match(gradle, /versionName\s+"4\.1\.0"/);
-  assert.match(gradle, /versionCode\s+413/);
+  assert.match(gradle, /versionCode\s+414/);
   const vj = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'website', 'version.json'), 'utf8'));
-  assert.equal(vj.versionName, '4.1.0');
-  assert.equal(vj.versionCode, 413);
-  assert.equal(vj.latestVersionName, '4.1.0');
-  assert.equal(vj.latestVersionCode, 413);
-  assert.equal(vj.website.latestVersion, '4.1.0');
+  assert.equal(vj.versionName, '4.2.0');
+  assert.equal(vj.versionCode, 414);
+  assert.equal(vj.latestVersionName, '4.2.0');
+  assert.equal(vj.latestVersionCode, 414);
+  assert.equal(vj.website.latestVersion, '4.2.0');
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'worker', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '4.1.0');
-  const webPay = fs.readFileSync(path.join(REPO_ROOT, 'website', 'egd_upi_payment_v413.js'), 'utf8');
-  const andPay = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'src', 'main', 'assets', 'egd_upi_payment_v413.js'), 'utf8');
+  assert.equal(pkg.version, '4.2.0');
+  const webPay = fs.readFileSync(path.join(REPO_ROOT, 'website', 'egd_upi_payment_v414.js'), 'utf8');
+  const andPay = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'src', 'main', 'assets', 'egd_upi_payment_v414.js'), 'utf8');
   assert.equal(webPay, andPay, 'Website and Android APK payment gate JS must be byte-identical');
-  assert.ok(webPay.includes("version: '4.1.0'"));
+  assert.ok(webPay.includes("version: '4.2.0'"));
 });
 
 console.log(`\nPREMIUM_ACCESS_V410_SUITE: ${passed}/${passed + failed} PASSED, ${failed} FAILED`);
