@@ -4,14 +4,24 @@
       "collectionGroup": "devices",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
-        {
-          "fieldPath": "tokenStatus",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "platform",
-          "order": "ASCENDING"
-        }
+        { "fieldPath": "tokenStatus", "order": "ASCENDING" },
+        { "fieldPath": "platform", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "devices",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "isActive", "order": "ASCENDING" },
+        { "fieldPath": "platform", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "app_notifications",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
       ]
     }
   ],

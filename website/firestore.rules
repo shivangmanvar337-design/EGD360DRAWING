@@ -43,6 +43,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /app_notifications/{notificationId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+    match /user_notification_status/{uid}/items/{notificationId} {
+      allow read, create, update: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+    match /device_tokens/{deviceId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /notifications/{notificationId} {
       allow read: if isSignedIn();
       allow create, update, delete: if isAdmin();

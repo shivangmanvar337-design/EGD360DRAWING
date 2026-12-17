@@ -1,3 +1,4 @@
+import { setNotificationReadStatus, markAllNotificationsReadForUser, publishSharedNotificationEvent, listAdminNotificationsWithLogs } from './notification-center-v416.js';
 import {
   handleCreateOrder,
   handleSubmitUtr,
@@ -360,7 +361,23 @@ export default {
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/publish') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
         const res = await setFolderPublishState(env, body.folderId, Boolean(body.published), user.uid);
-        return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
+        let notif = null;
+        if (Boolean(body.published)) {
+          const chId = String(res?.folder?.chapterId || body.chapterId || '1');
+          const fname = String(res?.folder?.name || body.folderName || 'New Folder');
+          notif = await publishSharedNotificationEvent(env, {
+            eventId: `pub_folder_${String(body.folderId || Date.now())}`,
+            contentId: String(body.folderId || ''),
+            title: '📚 New EGD Folder Published!',
+            message: `New study folder published in Chapter ${chId}: ${fname}`,
+            category: 'Content Update',
+            targetChapterId: chId,
+            targetFolder: fname,
+            deepLink: `https://egd360drawing.web.app/?chapter=${encodeURIComponent(chId)}&folder=${encodeURIComponent(fname)}`,
+            createdBy: user.uid
+          });
+        }
+        return new Response(JSON.stringify({ ok: true, ...res, notification: notif }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/lock') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
@@ -382,8 +399,23 @@ export default {
       if (req.method === 'POST' && url.pathname === '/api/notifications/read') {
         const nid = String(body.notificationId || '').trim();
         if (!nid) return new Response(JSON.stringify({ error: 'notificationId required' }), { status: 400, headers: hdrs });
-        const ok = await markNotificationReadForUser(env, user.uid, nid);
-        return new Response(JSON.stringify({ ok, notificationId: nid }), { status: 200, headers: hdrs });
+        const ok = await setNotificationReadStatus(env, user.uid, nid, true);
+        return new Response(JSON.stringify({ ok, notificationId: nid, read: true }), { status: 200, headers: hdrs });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/notifications/unread') {
+        const nid = String(body.notificationId || '').trim();
+        if (!nid) return new Response(JSON.stringify({ error: 'notificationId required' }), { status: 400, headers: hdrs });
+        const ok = await setNotificationReadStatus(env, user.uid, nid, false);
+        return new Response(JSON.stringify({ ok, notificationId: nid, read: false }), { status: 200, headers: hdrs });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/notifications/mark-all-read') {
+        const res = await markAllNotificationsReadForUser(env, user.uid);
+        return new Response(JSON.stringify(res), { status: 200, headers: hdrs });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/notifications') {
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required' }), { status: 403, headers: hdrs });
+        const items = await listAdminNotificationsWithLogs(env, 50);
+        return new Response(JSON.stringify({ ok: true, items }), { status: 200, headers: hdrs });
       }
 
       if (req.method === 'POST' && url.pathname === '/api/devices/register') {
