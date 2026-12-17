@@ -184,7 +184,7 @@ await scenario(3, 'UPI ID payment-request flow reports collect capability honest
 await scenario(4, 'UPI intent & QR image asset present identically on Website & Android APK', async () => {
   assert.ok(fs.existsSync(path.join(REPO_ROOT, 'website/upi_qr_8160917302.png')));
   assert.ok(fs.existsSync(path.join(REPO_ROOT, 'android/app/src/main/assets/upi_qr_8160917302.png')));
-  const ma = fs.readFileSync(path.join(REPO_ROOT, 'android/app/src/main/kotlin/com/egd360/app/MainActivity.kt'), 'utf-8');
+  const ma = fs.readFileSync(path.join(REPO_ROOT, 'android/app/src/main/kotlin/com/egd/app/MainActivity.kt'), 'utf-8');
   assert.ok(ma.includes('tez://') && ma.includes('bhim://') && ma.includes('upi://'));
 });
 
