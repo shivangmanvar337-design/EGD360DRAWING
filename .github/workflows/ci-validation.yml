@@ -29,10 +29,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Validate Website HTML, JS, JSON & Firebase config
         run: node "$GITHUB_WORKSPACE/scripts/validate-website.mjs" "$GITHUB_WORKSPACE"
@@ -49,10 +49,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Validate Android Gradle config, WebView assets & signing hygiene
         run: node "$GITHUB_WORKSPACE/scripts/validate-android.mjs" "$GITHUB_WORKSPACE"
@@ -64,10 +64,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Setup Python 3
         uses: actions/setup-python@v5

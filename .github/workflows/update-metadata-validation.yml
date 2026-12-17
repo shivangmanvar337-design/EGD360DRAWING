@@ -20,6 +20,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Run strict version.json schema & security validation
         run: node scripts/validate-version-manifest.mjs website/version.json
