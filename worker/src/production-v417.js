@@ -3,6 +3,7 @@ import { isAuthorizedAdmin } from './admin-service.js';
 import { dispatchNotifications } from './notification-service.js';
 import { listPermanentNotifications } from './firestore.js';
 import { verifyPremiumContentAccess } from './payment-service.js';
+import { listFolders } from './folder-service.js';
 
 const PRIMARY_DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
 const fsBase = (env) =>
@@ -162,6 +163,7 @@ function parseContentDoc(doc) {
     contentId: f.contentId?.stringValue || doc.name.split('/').pop(),
     chapterId: f.chapterId?.stringValue || '1',
     folderId: f.folderId?.stringValue || '',
+    customFolderId: f.customFolderId?.stringValue || '',
     category: f.category?.stringValue || 'SHEET_QUESTION',
     questionNumber: f.questionNumber?.stringValue || '',
     assignmentNumber: f.assignmentNumber?.stringValue || '',
@@ -194,6 +196,14 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
   const isDev = isAuthorizedAdmin(user, env);
   const chapterFilter = String(url.searchParams.get('chapterId') || '').trim();
   const categoryFilter = String(url.searchParams.get('category') || '').trim().toUpperCase();
+  const customFolderFilter = String(url.searchParams.get('folderId') || url.searchParams.get('customFolderId') || '').trim();
+  if (customFolderFilter && !isDev) {
+    const visibleFolders = await listFolders(env, { isDeveloper: false, chapterId: chapterFilter || null });
+    const visibleFolder = visibleFolders.find((f) => String(f.folderId) === customFolderFilter);
+    if (!visibleFolder) {
+      return json({ ok: false, code: 'FOLDER_NOT_AVAILABLE', error: 'This folder is unpublished, locked, deleted, or unavailable.' }, 403, hdrs);
+    }
+  }
   const t = await getGoogleOAuthToken(env);
   const allDocs = [];
   let pageToken = '';
@@ -240,6 +250,7 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
   }
   if (chapterFilter) items = items.filter((it) => String(it.chapterId) === chapterFilter);
   if (categoryFilter) items = items.filter((it) => it.category === categoryFilter);
+  if (customFolderFilter) items = items.filter((it) => String(it.customFolderId || '') === customFolderFilter);
   items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
   const counts = {
@@ -264,9 +275,20 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
   }
   const title = String(body.title || '').trim();
   const chapterId = String(body.chapterId || '1').trim();
+  const customFolderId = String(body.customFolderId || '').trim();
   if (!title) return json({ ok: false, error: 'Title is required.' }, 400, hdrs);
 
   const t = await getGoogleOAuthToken(env);
+  if (customFolderId) {
+    const chapterFolders = await listFolders(env, { isDeveloper: true, chapterId }, fetch);
+    const targetFolder = chapterFolders.find((f) => String(f.folderId) === customFolderId);
+    if (!targetFolder || String(targetFolder.chapterId) !== chapterId) {
+      return json({ ok: false, error: 'Selected custom folder does not exist in this chapter.' }, 400, hdrs);
+    }
+    if (targetFolder.deleting === true) {
+      return json({ ok: false, error: 'Selected custom folder is being deleted.' }, 409, hdrs);
+    }
+  }
   const now = new Date().toISOString();
   const contentId = String(body.contentId || `CNT_${category}_${chapterId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`).replace(/[^A-Za-z0-9._-]/g, '_');
   const isPublished = body.status !== 'draft' && body.isPublished !== false;
@@ -277,6 +299,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     contentId: fsStr(contentId),
     chapterId: fsStr(chapterId),
     folderId: fsStr(folderId),
+    customFolderId: fsStr(customFolderId),
     category: fsStr(category),
     questionNumber: fsStr(body.questionNumber || ''),
     assignmentNumber: fsStr(body.assignmentNumber || ''),
@@ -322,6 +345,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     chapterId: fsStr(chapterId),
     category: fsStr(category),
     contentId: fsStr(contentId),
+    customFolderId: fsStr(customFolderId),
     premiumOnly: fsBool(Boolean(body.premiumOnly || body.requiresPremium)),
     updatedAt: { timestampValue: now }
   };
@@ -396,7 +420,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     }
   }
 
-  return json({ ok: true, contentId, folderId, category, chapterId, status: isPublished ? 'published' : 'draft', notification: notifResult }, 200, hdrs);
+  return json({ ok: true, contentId, folderId, customFolderId, category, chapterId, status: isPublished ? 'published' : 'draft', notification: notifResult }, 200, hdrs);
 }
 
 export async function handleAdminDeleteContent(body, user, env, hdrs) {

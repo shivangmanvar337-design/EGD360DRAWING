@@ -2,8 +2,26 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { parseSemverTag, generateVersionManifest } from './generate-version-manifest.mjs';
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(scriptDir, '..');
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'egd-version-test-'));
+const existingManifestPath = path.join(tempDir, 'existing-version.json');
+const gradlePath = path.join(tempDir, 'app-build.gradle');
+const tmpApk = path.join(tempDir, 'test_dummy_release.apk');
+const tmpOut = path.join(tempDir, 'test_generated_version.json');
+fs.writeFileSync(existingManifestPath, JSON.stringify({
+  appName: 'EGD Drafting Studio', packageId: 'com.egd.app',
+  latestVersionName: '3.8.1', latestVersionCode: 381,
+  minimumSupportedVersionCode: 381, apkDownloadUrl: 'https://example.com/old.apk',
+  website: { latestVersion: '3.8.1' }
+}, null, 2));
+fs.writeFileSync(gradlePath, 'android { defaultConfig { versionCode 382; versionName \"3.8.2\" } }');
 
 let passed = 0;
 function test(name, fn) {
@@ -46,17 +64,15 @@ test('Rejects malformed tags with clear error messages', () => {
 });
 
 test('Generates & validates real website/version.json schema with real APK size & SHA-256', () => {
-  const tmpApk = '/tmp/test_dummy_release.apk';
-  const tmpOut = '/tmp/test_generated_version.json';
   const dummyBytes = Buffer.from('EGD-TEST-APK-PAYLOAD-382');
   fs.writeFileSync(tmpApk, dummyBytes);
   const expectedSha = crypto.createHash('sha256').update(dummyBytes).digest('hex');
 
   const { manifest } = generateVersionManifest({
-    existingManifestPath: '/working_dir/c_238f3566ed94c8d0/v360_build/website/website/version.json',
+    existingManifestPath,
     outputPath: tmpOut,
     tag: 'v3.8.2',
-    gradlePath: '/working_dir/c_238f3566ed94c8d0/v360_build/android/android/app/build.gradle',
+    gradlePath,
     apkPath: tmpApk,
     apkUrl: 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v3.8.2/EGD-PRO-RELEASE.apk',
     sha256: expectedSha
@@ -68,10 +84,10 @@ test('Generates & validates real website/version.json schema with real APK size 
   assert.equal(manifest.fileSize, dummyBytes.length);
   assert.equal(manifest.sha256, expectedSha);
 
-  const out = execFileSync('node', [
-    '/working_dir/c_238f3566ed94c8d0/v360_build/wf_fix/scripts/validate-version-manifest.mjs',
+  const out = execFileSync(process.execPath, [
+    path.join(projectRoot, 'scripts/validate-version-manifest.mjs'),
     tmpOut,
-    '--prev', '/working_dir/c_238f3566ed94c8d0/v360_build/website/website/version.json',
+    '--prev', existingManifestPath,
     '--expected-tag', 'v3.8.2',
     '--apk', tmpApk
   ], { encoding: 'utf8' });
@@ -79,10 +95,9 @@ test('Generates & validates real website/version.json schema with real APK size 
 });
 
 test('Validator fails clearly on tag mismatch or SHA-256 mismatch', () => {
-  const tmpOut = '/tmp/test_generated_version.json';
   assert.throws(() => {
-    execFileSync('node', [
-      '/working_dir/c_238f3566ed94c8d0/v360_build/wf_fix/scripts/validate-version-manifest.mjs',
+    execFileSync(process.execPath, [
+      path.join(projectRoot, 'scripts/validate-version-manifest.mjs'),
       tmpOut,
       '--expected-tag', 'v3.9.0'
     ], { stdio: 'pipe' });
@@ -90,3 +105,4 @@ test('Validator fails clearly on tag mismatch or SHA-256 mismatch', () => {
 });
 
 console.log(`\nALL ${passed} WORKFLOW VERSION PARSER & VALIDATOR TESTS PASSED!`);
+try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (_) {}

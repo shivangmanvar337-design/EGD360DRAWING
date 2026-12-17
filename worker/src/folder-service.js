@@ -270,12 +270,24 @@ async function writeAuthoritativeFolder(env, tok, record, fetchImpl = fetch) {
 
 export async function listFolders(env, { isDeveloper = false, chapterId = null } = {}, fetchImpl = fetch) {
   const tok = await getGoogleOAuthToken(env);
-  const r = await fetchImpl(`${firestoreBase(env)}/chapter_folders?pageSize=200`, {
-    headers: { Authorization: `Bearer ${tok}` }
-  });
-  if (!r.ok) return [];
-  const j = await r.json().catch(() => ({}));
-  const all = (j.documents || []).map(fromFsDoc);
+  const all = [];
+  let pageToken = '';
+  let pageCount = 0;
+  do {
+    const qs = new URLSearchParams({ pageSize: '200' });
+    if (pageToken) qs.set('pageToken', pageToken);
+    const r = await fetchImpl(`${firestoreBase(env)}/chapter_folders?${qs.toString()}`, {
+      headers: { Authorization: `Bearer ${tok}` }
+    });
+    if (!r.ok) throw new Error(`Unable to list Firebase folders (Firestore HTTP ${r.status}).`);
+    const j = await r.json().catch(() => ({}));
+    if (Array.isArray(j.documents)) all.push(...j.documents.map(fromFsDoc));
+    pageToken = String(j.nextPageToken || '');
+    pageCount++;
+    if (pageToken && pageCount >= 100) {
+      throw new Error('Folder list exceeded the safe 100-page limit.');
+    }
+  } while (pageToken);
   const map = new Map(all.map((x) => [String(x.folderId), x]));
   let list = all
     .filter((x) => !x.deleting)
@@ -361,6 +373,17 @@ export async function upsertFolder(env, folder, adminUid, fetchImpl = fetch) {
   if (!existing && all.some((f) => String(f.folderId) === folderId)) {
     throw new Error('Duplicate folder ID conflict.');
   }
+  const normalizedName = cleanName.toLocaleLowerCase();
+  const duplicateName = all.find((f) =>
+    String(f.folderId) !== folderId &&
+    String(f.chapterId) === chapterId &&
+    String(f.parentFolderId || '') === parentFolderId &&
+    String(f.name || '').trim().toLocaleLowerCase() === normalizedName &&
+    f.deleting !== true
+  );
+  if (duplicateName) {
+    throw new Error(`A folder named "${cleanName}" already exists in this chapter.`);
+  }
   if (parentFolderId) {
     const parent = all.find((f) => String(f.folderId) === parentFolderId);
     if (!parent) throw new Error('Parent folder does not exist.');
@@ -375,7 +398,11 @@ export async function upsertFolder(env, folder, adminUid, fetchImpl = fetch) {
     parentFolderId,
     chapterId,
     name: cleanName,
-    published: existing ? (folder.published !== undefined ? Boolean(folder.published) : existing.published) : false,
+    // A new folder honours the explicit publish choice made by the verified Developer.
+    // Unspecified remains a safe draft; existing folders preserve state unless explicitly changed.
+    published: existing
+      ? (folder.published !== undefined ? Boolean(folder.published) : existing.published)
+      : Boolean(folder.published),
     locked: existing ? (folder.locked !== undefined ? Boolean(folder.locked) : existing.locked) : false,
     deleting: false,
     revision: existing ? Number(existing.revision || 1) + 1 : 1,

@@ -1,0 +1,701 @@
+        window.showToast(`⚠️ ${qObj.drawingBlockedReason}`);
+      }
+      return qObj;
+    }
+    saveAiSolvedQuestion(qObj);
+    if (typeof window.closeEgdAiModal === 'function') window.closeEgdAiModal();
+    if (typeof window.showToast === 'function') {
+      window.showToast(`Saved to Chapter ${qObj.chapterId} → AI Solved Questions & opening Interactive Sheet...`);
+    }
+    if (typeof window.openWorkspace === 'function') {
+      window.openWorkspace(qObj.questionId, 1);
+    }
+    return qObj;
+  };
+})();
+</script>
+
+
+<script id="egdV393StrictDevUidAndAiGeometry">
+(function installStrictDevUidAndAiGeometryFix() {
+  if (window.__egdV393FixesLoaded) return;
+  window.__egdV393FixesLoaded = true;
+
+  // =========================================================================
+  // ISSUE 1 & 2: STRICT UID-PRIMARY DEVELOPER AUTHORIZATION + HIDE ALL DEV UI
+  // =========================================================================
+  const AUTHORIZED_DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+  const AUTHORIZED_DEV_EMAIL = 'shivangmanvar2009@gmail.com';
+
+  function strictIsDeveloper() {
+    try {
+      const st = window.STATE;
+      if (!st || !st.isAuthenticated || !st.user) return false;
+      const uid = String(st.user.uid || '').trim();
+      if (uid !== AUTHORIZED_DEV_UID) return false;
+      // A matching UID is necessary but not sufficient: the authenticated
+      // Cloudflare Worker must positively verify Developer authorization.
+      return st.user.backendAdminVerified === true &&
+        String(st.user.backendAdminUid || '').trim() === AUTHORIZED_DEV_UID;
+    } catch (_) { return false; }
+  }
+
+  window.isVerifiedDeveloper = strictIsDeveloper;
+  window.isAuthorizedDeveloper = strictIsDeveloper;
+
+  function purgeDeveloperUiForStudents() {
+    if (strictIsDeveloper()) return;
+    [
+      'settingsDeveloperDashboardRow',
+      'settingsDevSendNotifRow',
+      'devFcmDiagnosticCard',
+      'devPlusFab',
+      'developerPlusFab',
+      'devAddContentModal'
+    ].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    });
+    document.querySelectorAll('[data-nav="DEV"], .dev-only-fab, .dev-plus-fab').forEach(el => el.remove());
+  }
+
+  // Wrap injectDeveloperPlusFab so students NEVER see floating Plus (+) icon
+  const _prevInjectFab = window.injectDeveloperPlusFab;
+  window.injectDeveloperPlusFab = function() {
+    if (!strictIsDeveloper()) {
+      purgeDeveloperUiForStudents();
+      return;
+    }
+    if (typeof _prevInjectFab === 'function') return _prevInjectFab.apply(this, arguments);
+  };
+
+  // Wrap openAdminPanel so students NEVER enter Developer Dashboard
+  const _prevOpenAdmin = window.openAdminPanel;
+  window.openAdminPanel = function() {
+    if (!strictIsDeveloper()) {
+      purgeDeveloperUiForStudents();
+      if (typeof window.showToast === 'function') window.showToast('Developer access is restricted to the authorized developer account.');
+      return;
+    }
+    if (typeof _prevOpenAdmin === 'function') return _prevOpenAdmin.apply(this, arguments);
+  };
+
+  // Guard Settings screen on every render
+  const _prevSettings = window.openSettingsScreen;
+  if (typeof _prevSettings === 'function') {
+    window.openSettingsScreen = function() {
+      const res = _prevSettings.apply(this, arguments);
+      purgeDeveloperUiForStudents();
+      return res;
+    };
+  }
+
+  // Observe DOM mutations on #appView to guarantee zero leaked dev elements for normal students
+  const appEl = document.getElementById('appView');
+  if (appEl && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(() => {
+      if (!strictIsDeveloper()) purgeDeveloperUiForStudents();
+    }).observe(appEl, { childList: true, subtree: true });
+  }
+  purgeDeveloperUiForStudents();
+})();
+</script>
+
+
+<script id="egdV394MasterIntegration">
+(function installEgdV394MasterIntegration() {
+  if (window.__egdV394Loaded) return;
+  window.__egdV394Loaded = true;
+
+  const WORKER_BASE = 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
+  const RTDB_BASE = 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com';
+
+  // =========================================================================
+  // 1. NATIVE FIREBASE EMAIL + OFFICIAL SMS MFA SIGN-IN BRIDGE (ANDROID)
+  // =========================================================================
+  function openMfaSmsOtpModal(maskedPhone) {
+    const old = document.getElementById('egdMfaOtpModal');
+    if (old) old.remove();
+    const ov = document.createElement('div');
+    ov.id = 'egdMfaOtpModal';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.75);z-index:9970;display:flex;align-items:center;justify-content:center;padding:16px;';
+    ov.innerHTML = `
+      <div style="background:#FFFFFF;border-radius:18px;max-width:380px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.35);border:1.5px solid #93C5FD;">
+        <div style="font-size:16px;font-weight:900;color:#0039A6;margin-bottom:4px;">🔐 SMS Multi-Factor Verification</div>
+        <div style="font-size:12.5px;color:#475569;margin-bottom:12px;line-height:1.45;">
+          Enter the 6-digit SMS verification code sent to <strong>${String(maskedPhone || 'your enrolled phone').replace(/</g,'&lt;')}</strong>.
+        </div>
+        <input id="egdMfaOtpInput" type="number" inputmode="numeric" placeholder="6-digit SMS OTP" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:16px;font-weight:800;letter-spacing:3px;text-align:center;margin-bottom:10px;" />
+        <div id="egdMfaOtpErr" style="display:none;font-size:12px;color:#DC2626;font-weight:700;margin-bottom:8px;"></div>
+        <div style="display:flex;gap:8px;">
+          <button id="egdMfaCancelBtn" type="button" style="flex:1;padding:10px;border:1.5px solid #CBD5E1;background:#F8FAFC;color:#334155;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;">Cancel</button>
+          <button id="egdMfaVerifyBtn" type="button" style="flex:1.4;padding:10px;border:none;background:linear-gradient(135deg,#0039A6,#0052CC);color:#fff;border-radius:10px;font-size:13px;font-weight:900;cursor:pointer;">Verify &amp; Sign In</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+    document.getElementById('egdMfaCancelBtn').onclick = () => ov.remove();
+    document.getElementById('egdMfaVerifyBtn').onclick = () => {
+      const code = (document.getElementById('egdMfaOtpInput').value || '').trim();
+      const errEl = document.getElementById('egdMfaOtpErr');
+      if (code.length < 4) {
+        errEl.textContent = 'Enter the 6-digit SMS code.';
+        errEl.style.display = 'block';
+        return;
+      }
+      errEl.style.display = 'none';
+      if (window.AndroidEmailMfaAuthBridge && typeof window.AndroidEmailMfaAuthBridge.verifyMfaSmsCode === 'function') {
+        window.AndroidEmailMfaAuthBridge.verifyMfaSmsCode(code);
+      }
+    };
+  }
+
+  window.onAndroidMfaOtpRequired = function(maskedPhone) {
+    openMfaSmsOtpModal(maskedPhone);
+  };
+
+  window.onAndroidNativeEmailAuthSuccess = function(jsonStr) {
+    const m = document.getElementById('egdMfaOtpModal');
+    if (m) m.remove();
+    try {
+      const data = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+      if (!data || !data.uid || !data.idToken) return;
+      STATE.isAuthenticated = true;
+      STATE.user.uid = data.uid;
+      STATE.user.email = data.email || '';
+      STATE.user.name = data.name || (data.email ? data.email.split('@')[0] : 'Student');
+      STATE.user.idToken = data.idToken;
+      STATE.user.emailVerified = Boolean(data.emailVerified);
+      STATE.user.accountType = 'Email/Password (Firebase MFA)';
+      try {
+        localStorage.setItem('egd_auth_active', '1');
+        localStorage.setItem('egd_uid', data.uid);
+        localStorage.setItem('egd_email', STATE.user.email);
+        localStorage.setItem('egd_name', STATE.user.name);
+        localStorage.setItem('egd_id_token', data.idToken);
+        localStorage.setItem('egd_fb_id_token', data.idToken);
+        localStorage.setItem('egd_email_verified', data.emailVerified ? '1' : '0');
+      } catch (_) {}
+      if (typeof window.saveState === 'function') window.saveState();
+      if (typeof window.loadUidScopedProgress === 'function') window.loadUidScopedProgress(data.uid);
+      if (typeof window.syncProgressFromFirebase === 'function') window.syncProgressFromFirebase(data.uid);
+      if (typeof window.syncAiSolvedFromCloud === 'function') window.syncAiSolvedFromCloud(data.uid);
+      if (typeof window.syncDeviceTokenToBackend === 'function') window.syncDeviceTokenToBackend();
+      if (typeof window.showToast === 'function') window.showToast('Signed in securely with Firebase Authentication!');
+      if (typeof window.navigateHome === 'function') window.navigateHome();
+    } catch (e) {
+      if (typeof window.showToast === 'function') window.showToast('Login state error: ' + (e.message || e));
+    }
+  };
+
+  window.onAndroidNativeEmailAuthError = function(jsonStr) {
+    try {
+      const err = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+      const mfaErr = document.getElementById('egdMfaOtpErr');
+      if (mfaErr && err && String(err.stage || '').startsWith('MFA_')) {
+        mfaErr.textContent = `${err.message} [${err.code}]`;
+        mfaErr.style.display = 'block';
+      } else if (typeof window.showToast === 'function') {
+        window.showToast(`${err.message || 'Authentication failed'} [${err.code || 'ERROR'}]`);
+      }
+    } catch (_) {}
+  };
+
+  if (window.AndroidEmailMfaAuthBridge && typeof window.AndroidEmailMfaAuthBridge.signInWithEmailAndPasswordNative === 'function') {
+    window.handleAppLogin = async function() {
+      const em = (document.getElementById('loginEmailInp')?.value || '').trim();
+      const pw = (document.getElementById('loginPassInp')?.value || '');
+      if (!em || !pw) {
+        if (typeof window.showToast === 'function') window.showToast('Please enter email and password.');
+        return;
+      }
+      if (typeof window.showToast === 'function') window.showToast('Verifying credentials with Firebase...');
+      window.AndroidEmailMfaAuthBridge.signInWithEmailAndPasswordNative(em, pw);
+    };
+  }
+
+  // =========================================================================
+  // 2. PERMANENT STUDENT NOTIFICATION INBOX (SETTINGS -> NOTIFICATIONS)
+  // =========================================================================
+  async function fetchPermanentInbox() {
+    try {
+      const tok = (typeof window.refreshFirebaseIdTokenForFcm === 'function')
+        ? await window.refreshFirebaseIdTokenForFcm(false)
+        : ((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
+      if (!tok) return null;
+      const r = await fetch(`${WORKER_BASE}/api/notifications`, {
+        headers: { 'Authorization': 'Bearer ' + tok }
+      });
+      if (!r.ok) return null;
+      const d = await r.json().catch(() => null);
+      return (d && d.ok && Array.isArray(d.items)) ? d : null;
+    } catch (_) { return null; }
+  }
+
+  window.markPermanentNotificationRead = async function(notificationId, targetChId) {
+    try {
+      const tok = (typeof window.refreshFirebaseIdTokenForFcm === 'function')
+        ? await window.refreshFirebaseIdTokenForFcm(false)
+        : ((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
+      if (tok) {
+        await fetch(`${WORKER_BASE}/api/notifications/read`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+          body: JSON.stringify({ notificationId })
+        });
+      }
+    } catch (_) {}
+    if (targetChId && typeof window.handleDeepLinkNotification === 'function') {
+      window.handleDeepLinkNotification(targetChId, '', '');
+    } else if (typeof window.openNotificationsScreen === 'function') {
+      window.openNotificationsScreen();
+    }
+  };
+
+  const _origNotifScreen = window.openNotificationsScreen;
+  window.openNotificationsScreen = async function() {
+    if (typeof _origNotifScreen === 'function') _origNotifScreen.apply(this, arguments);
+    const inbox = await fetchPermanentInbox();
+    if (!inbox) return;
+    const body = document.querySelector('#appView .mob-body');
+    if (!body) return;
+    const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    let box = document.getElementById('egdPermanentInboxBox');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'egdPermanentInboxBox';
+      box.style.cssText = 'margin-bottom:14px;';
+      body.insertBefore(box, body.firstChild);
+    }
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div style="font-size:13px;font-weight:900;color:#0039A6;">📬 Announcements Inbox (${inbox.items.length})</div>
+        <span style="background:${inbox.unreadCount > 0 ? '#DBEAFE' : '#DCFCE7'};color:${inbox.unreadCount > 0 ? '#1E40AF' : '#166534'};padding:2px 9px;border-radius:99px;font-size:11px;font-weight:800;">
+          ${inbox.unreadCount} Unread
+        </span>
+      </div>
+      ${inbox.items.length === 0 ? `
+        <div class="mob-ch-row" style="justify-content:center;color:#64748B;font-size:12.5px;">No announcements yet.</div>
+      ` : inbox.items.map(n => `
+        <div class="mob-ch-row" onclick="window.markPermanentNotificationRead('${esc(n.notificationId)}','${esc(n.targetChapterId)}')" style="cursor:pointer;flex-direction:column;align-items:flex-start;border-left:4px solid ${n.read ? '#94A3B8' : '#0052CC'};background:${n.read ? '#FFFFFF' : '#EFF6FF'};margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;width:100%;gap:8px;align-items:center;">
+            <strong style="font-size:13.5px;color:#0F172A;">${esc(n.title)}</strong>
+            <span style="font-size:10.5px;font-weight:800;color:${n.read ? '#64748B' : '#0047B3'};">${n.read ? '✓ Read' : '● Unread'}</span>
+          </div>
+          <div style="font-size:12.5px;color:#334155;margin-top:4px;line-height:1.45;">${esc(n.message)}</div>
+          <div style="font-size:11px;color:#64748B;margin-top:6px;">${esc((n.createdAt || '').replace('T', ' ').slice(0, 16))} • ${esc(n.category || 'Announcement')}</div>
+        </div>
+      `).join('')}
+    `;
+  };
+
+  // =========================================================================
+  // 3. CLOUD-SYNCED CHAPTER-WISE AI SOLVED QUESTIONS (schemaVersion: 2)
+  // =========================================================================
+  window.syncAiSolvedFromCloud = async function(uidArg) {
+    try {
+      const uid = uidArg || (window.STATE && STATE.user && STATE.user.uid) || localStorage.getItem('egd_uid') || '';
+      const tok = (window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+      if (!uid || !tok) return;
+      const res = await fetch(`${RTDB_BASE}/ai_solved_questions/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(tok)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || typeof data !== 'object') return;
+      const remoteList = Object.values(data).filter(x => x && x.questionId && x.chapterId);
+      const key = 'egd_ai_solved_sheets_uid_' + uid;
+      let localList = [];
+      try { localList = JSON.parse(localStorage.getItem(key) || '[]'); } catch (_) {}
+      const byId = new Map();
+      for (const it of [...remoteList, ...localList]) {
+        if (it && it.questionId) byId.set(it.questionId, it);
+      }
+      const merged = Array.from(byId.values()).sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')));
+      localStorage.setItem(key, JSON.stringify(merged));
+    } catch (_) {}
+  };
+
+  const _origOpenAiSheet = window.openAiSolutionInExistingInteractiveSheet;
+  if (typeof _origOpenAiSheet === 'function') {
+    window.openAiSolutionInExistingInteractiveSheet = function(sol, userPrompt = '') {
+      const res = _origOpenAiSheet.apply(this, arguments);
+      // Persist latest saved AI sheet to Firebase RTDB ai_solved_questions/{uid}/{questionId} with schemaVersion: 2
+      try {
+        const uid = (window.STATE && STATE.user && STATE.user.uid) || localStorage.getItem('egd_uid') || '';
+        const tok = (window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+        const list = typeof window.getAiSolvedQuestions === 'function' ? window.getAiSolvedQuestions() : [];
+        const latest = list[0];
+        if (uid && tok && latest && latest.questionId) {
+          const cloudRecord = { ...latest, userUid: uid, schemaVersion: 2, completionStatus: 'COMPLETED', updatedAt: new Date().toISOString() };
+          fetch(`${RTDB_BASE}/ai_solved_questions/${encodeURIComponent(uid)}/${encodeURIComponent(latest.questionId)}.json?auth=${encodeURIComponent(tok)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cloudRecord)
+          }).catch(() => {});
+        }
+      } catch (_) {}
+      return res;
+    };
+  }
+
+  // =========================================================================
+  // 4. REAL PERSISTED 1-SECOND AI SOLVING TIMER (SURVIVES BACKGROUND/RESTART)
+  // =========================================================================
+  const TIMER_KEY = 'egd_active_ai_timer_v394';
+  let timerInterval = null;
+
+  function fmtMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  window.egdAiTimerStart = function(questionText, estMinSec = 15, estMaxSec = 45, complexityLabel = 'Analyzing...') {
+    const rec = {
+      requestId: 'REQ-' + Date.now().toString(36).toUpperCase(),
+      question: String(questionText || '').slice(0, 90),
+      submittedAtMs: Date.now(),
+      submittedAtLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      estMinSec,
+      estMaxSec,
+      complexityLabel,
+      stage: 'Question Received'
+    };
+    try { localStorage.setItem(TIMER_KEY, JSON.stringify(rec)); } catch (_) {}
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(window.egdAiTimerRenderTick, 1000);
+    setTimeout(window.egdAiTimerRenderTick, 30);
+  };
+
+  window.egdAiTimerUpdateStage = function(stage, complexity) {
+    try {
+      const rec = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
+      if (!rec) return;
+      if (stage) rec.stage = stage;
+      if (complexity && complexity.label) {
+        rec.complexityLabel = complexity.label;
+        if (Array.isArray(complexity.estimatedRangeSec) && complexity.estimatedRangeSec.length === 2) {
+          rec.estMinSec = complexity.estimatedRangeSec[0];
+          rec.estMaxSec = complexity.estimatedRangeSec[1];
+        }
+      }
+      localStorage.setItem(TIMER_KEY, JSON.stringify(rec));
+      window.egdAiTimerRenderTick();
+    } catch (_) {}
+  };
+
+  window.egdAiTimerStop = function() {
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    try { localStorage.removeItem(TIMER_KEY); } catch (_) {}
+  };
+
+  window.egdAiTimerRenderTick = function() {
+    const el = document.getElementById('egdAiTimerMeta');
+    if (!el) return;
+    try {
+      const rec = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
+      if (!rec) return;
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - rec.submittedAtMs) / 1000));
+      const remSec = Math.max(0, rec.estMaxSec - elapsedSec);
+      const over60 = elapsedSec >= 60 ? ' • Still processing complex steps...' : '';
+      el.innerHTML =
+        `<div><strong>Type:</strong> ${rec.complexityLabel} • <strong>ID:</strong> ${rec.requestId} • <strong>Submitted:</strong> ${rec.submittedAtLabel}</div>` +
+        `<div><strong>Est:</strong> ${rec.estMinSec}–${rec.estMaxSec}s • <strong>Elapsed:</strong> ${fmtMMSS(elapsedSec)} • <strong>Remaining:</strong> ~${fmtMMSS(remSec)}${over60}</div>` +
+        `<div><strong>Status:</strong> ${rec.stage}</div>`;
+    } catch (_) {}
+  };
+
+  // Sync saved AI solutions from cloud on startup
+  setTimeout(() => window.syncAiSolvedFromCloud(), 2500);
+})();
+</script>
+
+
+<script id="egdDeveloperFolderManager">
+(function installDeveloperFolderManager() {
+  if (window.__egdDevFolderMgrLoaded) return;
+  window.__egdDevFolderMgrLoaded = true;
+
+  const WORKER = 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
+  let foldersCache = [];
+  let folderBusy = false;
+
+  const esc = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+  async function authToken() {
+    if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+      const t = await window.refreshFirebaseIdTokenForFcm(false);
+      if (t) return t;
+    }
+    return (window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+  }
+
+  async function apiCall(path, method = 'GET', body = null) {
+    const tok = await authToken();
+    if (!tok) throw new Error('Please sign in first.');
+    const opts = {
+      method,
+      headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' }
+    };
+    if (body) opts.body = JSON.stringify(body);
+    const r = await fetch(WORKER + path, opts);
+    const d = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));
+    if (!r.ok || !d.ok) throw new Error(d.error || `Request failed (${r.status})`);
+    return d;
+  }
+
+  window.egdDevLoadFolders = async function() {
+    if (!window.isVerifiedDeveloper || !window.isVerifiedDeveloper()) return;
+    const listEl = document.getElementById('egdDevFolderRows');
+    if (listEl) listEl.innerHTML = '<div style="font-size:12px;color:#475569;padding:8px;">Loading Firebase folders...</div>';
+    try {
+      const d = await apiCall('/api/folders', 'GET');
+      foldersCache = Array.isArray(d.folders) ? d.folders : [];
+      renderFolderRows();
+    } catch (e) {
+      if (listEl) listEl.innerHTML = `<div style="font-size:12px;color:#DC2626;padding:8px;">❌ ${esc(e.message)}</div>`;
+    }
+  };
+
+  window.egdDevCreateFolder = async function() {
+    if (folderBusy || !window.isVerifiedDeveloper()) return;
+    const nameInp = document.getElementById('egdNewFolderNameInp');
+    const chInp = document.getElementById('egdNewFolderChInp');
+    const name = (nameInp?.value || '').trim();
+    const chapterId = (chInp?.value || '1').trim();
+    if (!name) { if (typeof showToast === 'function') showToast('Enter a folder name.'); return; }
+    folderBusy = true;
+    try {
+      await apiCall('/api/admin/folders/create', 'POST', { name, chapterId, published: false, locked: false });
+      if (nameInp) nameInp.value = '';
+      if (typeof showToast === 'function') showToast(`Created folder "${name}" in Firebase!`);
+      await window.egdDevLoadFolders();
+    } catch (e) {
+      if (typeof showToast === 'function') showToast('❌ ' + e.message);
+    } finally { folderBusy = false; }
+  };
+
+  window.egdToggleFolderMenu = function(folderId) {
+    if (!window.isVerifiedDeveloper || !window.isVerifiedDeveloper()) return;
+    const target = document.getElementById('egdFolderMenu-' + String(folderId));
+    if (!target) return;
+    document.querySelectorAll('[id^="egdFolderMenu-"]').forEach((el) => {
+      if (el !== target) el.style.display = 'none';
+    });
+    target.style.display = target.style.display === 'block' ? 'none' : 'block';
+  };
+
+  window.egdDevFolderAction = async function(action, folderId) {
+    if (folderBusy || !window.isVerifiedDeveloper()) return;
+    const folder = foldersCache.find(f => f.folderId === folderId);
+    if (!folder) return;
+
+    if (action === 'PREVIEW') {
+      openReadOnlyFolderPreview(folder);
+      return;
+    }
+
+    if (action === 'DELETE') {
+      const subCount = foldersCache.filter(x => x.parentFolderId === folderId).length;
+      const ok = confirm(
+        `Delete folder "${folder.name}"?\n\n` +
+        `Chapter: ${folder.chapterId}\n` +
+        `Files: ${folder.contentCount || 0} | Subfolders: ${subCount}\n\n` +
+        `This permanently deletes this folder and its nested subfolders from Firebase.`
+      );
+      if (!ok) return;
+    }
+
+    folderBusy = true;
+    try {
+      if (action === 'DELETE') {
+        const res = await apiCall('/api/admin/folders/delete', 'POST', { folderId, confirmed: true });
+        if (typeof showToast === 'function') showToast(`Deleted "${folder.name}" (${res.deletedCount} item(s)) from Firebase.`);
+      } else if (action === 'COPY') {
+        const res = await apiCall('/api/admin/folders/copy', 'POST', { folderId });
+        if (typeof showToast === 'function') showToast(`Copied to "${res.copiedFolder.name}" (new ID: ${res.copiedFolder.folderId}).`);
+      } else if (action === 'PUBLISH') {
+        const nextPub = !folder.published;
+        await apiCall('/api/admin/folders/publish', 'POST', { folderId, published: nextPub });
+        if (typeof showToast === 'function') showToast(nextPub ? `Published "${folder.name}" for students.` : `Unpublished "${folder.name}" (hidden from students, content preserved).`);
+      } else if (action === 'LOCK') {
+        const nextLock = !folder.locked;
+        await apiCall('/api/admin/folders/lock', 'POST', { folderId, locked: nextLock });
+        if (typeof showToast === 'function') showToast(nextLock ? `Locked "${folder.name}" (student access blocked).` : `Unlocked "${folder.name}".`);
+      }
+      await window.egdDevLoadFolders();
+    } catch (e) {
+      if (typeof showToast === 'function') showToast('❌ Action failed: ' + e.message);
+    } finally {
+      folderBusy = false;
+    }
+  };
+
+  function openReadOnlyFolderPreview(folder) {
+    const old = document.getElementById('egdFolderPreviewModal');
+    if (old) old.remove();
+    const contents = (window.PUBLISHED_CONTENTS || []).filter(c => String(c.chapterId) === String(folder.chapterId) && String(c.folderName || '').toLowerCase() === String(folder.name || '').toLowerCase());
+    const studentCanSee = folder.published && !folder.locked;
+    const ov = document.createElement('div');
+    ov.id = 'egdFolderPreviewModal';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.72);z-index:9980;display:flex;align-items:center;justify-content:center;padding:14px;';
+    ov.innerHTML = `
+      <div style="background:#FFFFFF;border-radius:18px;max-width:440px;width:100%;max-height:85vh;overflow:auto;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <div style="font-size:15.5px;font-weight:900;color:#0039A6;">👁️ Read-Only Student Preview</div>
+          <button onclick="document.getElementById('egdFolderPreviewModal').remove()" style="border:none;background:#F1F5F9;border-radius:50%;width:30px;height:30px;font-weight:900;cursor:pointer;">✕</button>
+        </div>
+        <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-bottom:12px;">
+          <div><strong>Folder:</strong> ${esc(folder.name)}</div>
+          <div><strong>Chapter:</strong> Chapter ${esc(folder.chapterId)}</div>
+          <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">
+            <span style="padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;background:${folder.published ? '#DCFCE7' : '#FEF3C7'};color:${folder.published ? '#166534' : '#92400E'};">${folder.published ? '✓ Published' : 'Draft / Unpublished'}</span>
+            <span style="padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;background:${folder.locked ? '#FEE2E2' : '#E0F2FE'};color:${folder.locked ? '#991B1B' : '#075985'};">${folder.locked ? '🔒 Locked' : '🔓 Unlocked'}</span>
+            <span style="padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;background:#F1F5F9;color:#334155;">Student Access: ${studentCanSee ? 'VISIBLE' : 'BLOCKED'}</span>
+          </div>
+        </div>
+        <div style="font-size:12.5px;font-weight:800;color:#334155;margin-bottom:6px;">Folder Contents (${contents.length}):</div>
+        ${contents.length === 0 ? '<div style="font-size:12px;color:#64748B;padding:10px;border:1px dashed #CBD5E1;border-radius:10px;text-align:center;">No files uploaded in this folder yet. (Read-only preview — zero Firebase changes made.)</div>' : contents.map(it => `
+          <div style="padding:8px 10px;border:1px solid #E2E8F0;border-radius:10px;margin-bottom:6px;font-size:12px;">
+            <strong>📄 ${esc(it.title)}</strong> <span style="color:#64748B;">(${esc(it.fileType || 'PDF')})</span>
+          </div>
+        `).join('')}
+      </div>
+    `;
+    document.body.appendChild(ov);
+  }
+
+  function renderFolderRows() {
+    const listEl = document.getElementById('egdDevFolderRows');
+    if (!listEl) return;
+    if (foldersCache.length === 0) {
+      listEl.innerHTML = '<div style="font-size:12px;color:#64748B;padding:8px;">No custom Firebase folders yet. Create one above to manage Publish, Lock, Copy, Preview &amp; Delete.</div>';
+      return;
+    }
+    listEl.innerHTML = foldersCache.map(f => `
+      <div style="border:1.5px solid #E2E8F0;border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#F8FAFC;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:900;color:#0F172A;">📁 ${esc(f.name)}</div>
+            <div style="font-size:11px;color:#64748B;">Chapter ${esc(f.chapterId)} • ID: ${esc(f.folderId)}</div>
+          </div>
+          <div style="display:flex;gap:4px;">
+            <span style="padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:800;background:${f.published ? '#DCFCE7' : '#FEF3C7'};color:${f.published ? '#166534' : '#92400E'};">${f.published ? 'Published' : 'Unpublished'}</span>
+            <span style="padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:800;background:${f.locked ? '#FEE2E2' : '#E0F2FE'};color:${f.locked ? '#991B1B' : '#075985'};">${f.locked ? 'Locked' : 'Unlocked'}</span>
+          </div>
+        </div>
+        <div style="position:relative;display:flex;justify-content:flex-end;">
+          <button type="button" aria-label="Folder management menu" title="Folder actions" onclick="egdToggleFolderMenu('${esc(f.folderId)}')" style="width:36px;height:36px;border:1px solid #BFDBFE;background:#EFF6FF;color:#1D4ED8;border-radius:10px;font-size:24px;font-weight:900;line-height:1;cursor:pointer;">⋮</button>
+          <div id="egdFolderMenu-${esc(f.folderId)}" style="display:none;position:absolute;right:0;top:40px;z-index:40;min-width:185px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:12px;padding:6px;box-shadow:0 12px 28px rgba(15,23,42,.18);">
+            <button type="button" onclick="egdDevFolderAction('PUBLISH','${esc(f.folderId)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#047857;font-size:12px;font-weight:800;cursor:pointer;">${f.published ? '📢 Unpublish' : '📢 Publish'}</button>
+            <button type="button" onclick="egdDevFolderAction('LOCK','${esc(f.folderId)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#B45309;font-size:12px;font-weight:800;cursor:pointer;">${f.locked ? '🔓 Unlock' : '🔒 Lock'}</button>
+            <button type="button" onclick="egdDevFolderAction('COPY','${esc(f.folderId)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#334155;font-size:12px;font-weight:800;cursor:pointer;">📋 Copy</button>
+            <button type="button" onclick="egdDevFolderAction('PREVIEW','${esc(f.folderId)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#1D4ED8;font-size:12px;font-weight:800;cursor:pointer;">👁 Preview</button>
+            <button type="button" onclick="egdDevRenameFolder('${esc(f.folderId)}','${esc(f.name)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#6D28D9;font-size:12px;font-weight:800;cursor:pointer;">✏️ Rename</button>
+            <button type="button" onclick="egdDevFolderAction('DELETE','${esc(f.folderId)}')" style="display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:7px;background:#FFFFFF;color:#DC2626;font-size:12px;font-weight:800;cursor:pointer;">🗑 Delete</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function injectFolderPanelIntoAdmin() {
+    if (!window.isVerifiedDeveloper || !window.isVerifiedDeveloper()) return;
+    if (!window.STATE || STATE.screen !== 'ADMIN' || STATE.devTab === 'PREMIUM') return;
+    const body = document.querySelector('#appView .mob-body');
+    if (!body || document.getElementById('egdDevFolderMgrPanel')) return;
+    const panel = document.createElement('div');
+    panel.id = 'egdDevFolderMgrPanel';
+    panel.style.cssText = 'background:#FFFFFF;border:1.5px solid #BFDBFE;border-radius:16px;padding:14px;margin-bottom:14px;';
+    panel.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div style="font-size:14px;font-weight:900;color:#0047B3;">📂 Folder Management (Delete • Copy • Publish • Preview • Lock)</div>
+        <button type="button" onclick="egdDevLoadFolders()" style="border:1px solid #CBD5E1;background:#F8FAFC;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:800;cursor:pointer;">🔄 Sync</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+        <select id="egdNewFolderChInp" class="search-input" style="width:110px;padding:7px;">
+          <option value="1">Chapter 1</option><option value="2">Chapter 2</option><option value="3">Chapter 3</option>
+          <option value="4">Chapter 4</option><option value="5">Chapter 5</option><option value="6">Chapter 6</option><option value="7">Chapter 7</option>
+        </select>
+        <input id="egdNewFolderNameInp" class="search-input" style="flex:1;min-width:140px;padding:7px 10px;" placeholder="New folder name..." />
+        <button type="button" class="btn btn-primary" style="padding:7px 12px;font-size:12px;" onclick="egdDevCreateFolder()">+ Create</button>
+      </div>
+      <div id="egdDevFolderRows"></div>
+    `;
+    body.appendChild(panel);
+    window.egdDevLoadFolders();
+  }
+
+  const appEl = document.getElementById('appView');
+  if (appEl && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(() => setTimeout(injectFolderPanelIntoAdmin, 40)).observe(appEl, { childList: true });
+  }
+})();
+</script>
+
+
+<script id="egdRealtimeFolderSyncBridge">
+(function installBidirectionalFolderSync() {
+  if (window.__egdRealtimeFolderSyncLoaded) return;
+  window.__egdRealtimeFolderSyncLoaded = true;
+
+  const DEV_UIDS = new Set(['wndMxxj8LmOGBYkJX7gklU9J9ty1']);
+  const DEV_EMAILS = new Set();
+
+  function unifiedIsDeveloper() {
+    try {
+      const st = window.STATE;
+      if (!st || !st.isAuthenticated || !st.user) return false;
+      // Strict single-UID check only (no client-side role or email shortcuts)
+      const uid = String(st.user.uid || '').trim();
+      const em = String(st.user.email || '').trim().toLowerCase();
+      return DEV_UIDS.has(uid);
+    } catch (_) { return false; }
+  }
+  window.isVerifiedDeveloper = unifiedIsDeveloper;
+  window.isAuthorizedDeveloper = unifiedIsDeveloper;
+  window.isUserDeveloper = unifiedIsDeveloper;
+  window.isUserDeveloper = unifiedIsDeveloper;
+
+  window.egdDevRenameFolder = async function(folderId, currentName) {
+    if (!unifiedIsDeveloper()) return;
+    const nextName = prompt('Rename folder:', currentName || '');
+    if (!nextName || !nextName.trim() || nextName.trim() === currentName) return;
+    try {
+      const tok = (typeof window.refreshFirebaseIdTokenForFcm === 'function')
+        ? await window.refreshFirebaseIdTokenForFcm(false)
+        : ((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
+      const r = await fetch('https://egd-pro-fcm-backend.shivangmanvar337.workers.dev/api/admin/folders/rename', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folderId, name: nextName.trim() })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || 'Rename failed');
+      if (typeof showToast === 'function') showToast(`Renamed folder to "${nextName.trim()}" across APK & Website.`);
+      if (typeof window.egdDevLoadFolders === 'function') window.egdDevLoadFolders();
+    } catch (e) {
+      if (typeof showToast === 'function') showToast('❌ ' + (e.message || 'Rename failed'));
+    }
+  };
+
+  // Real-time background synchronization every 12s while Developer Dashboard is open (auto-pauses when closed)
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && window.STATE && STATE.screen === 'ADMIN' && unifiedIsDeveloper() && document.getElementById('egdDevFolderRows')) {
+      if (typeof window.egdDevLoadFolders === 'function') window.egdDevLoadFolders();
+    }
+  }, 12000);
+})();
+</script>
+
+
+<script id="egdCanonicalRoleVerificationV397">
+(function installCanonicalRoleVerificationV397() {
+  if (window.__egdCanonicalRoleV397) return;
+  window.__egdCanonicalRoleV397 = true;
+
+  const PRIMARY_DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+  const WORKER_BASE = window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
+
+  async function getFreshIdToken(forceRefresh) {
+    try {

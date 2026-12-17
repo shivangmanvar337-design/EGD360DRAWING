@@ -1,0 +1,324 @@
+PASS [01] | Exact screenshot root cause: "API key not valid. Please pass a valid API key." -> FIREBASE_API_KEY_INVALID (503), NEVER "(API)"
+PASS [02] | Valid email/password -> valid=true with exact UID
+PASS [03] | Wrong password (INVALID_LOGIN_CREDENTIALS) -> 401 generic Invalid email or password.
+PASS [04] | Invalid email (INVALID_EMAIL / EMAIL_NOT_FOUND) -> 401 generic Invalid email or password.
+PASS [05] | Email/Password provider disabled (OPERATION_NOT_ALLOWED) -> 503 EMAIL_PASSWORD_PROVIDER_DISABLED
+PASS [06] | Restricted Firebase API key (API_KEY_HTTP_REFERRER_BLOCKED) -> 503 FIREBASE_API_KEY_RESTRICTED
+PASS [07] | Identity Toolkit API disabled -> 503 IDENTITY_TOOLKIT_DISABLED
+PASS [08] | Firebase project/config not found -> 503 FIREBASE_PROJECT_MISCONFIGURED
+PASS [09] | Firebase upstream 403 -> 503 FIREBASE_AUTH_FORBIDDEN
+PASS [10] | Firebase upstream 429 / quota -> 429 AUTH_RATE_LIMITED
+PASS [11] | Firebase upstream 5xx -> 503 FIREBASE_UPSTREAM_5XX
+PASS [12] | Firebase network failure -> 503 FIREBASE_NETWORK_ERROR
+PASS [13] | Firebase timeout (AbortError) -> 503 FIREBASE_UPSTREAM_TIMEOUT
+PASS [14] | Invalid/malformed upstream JSON -> 502 FIREBASE_UPSTREAM_INVALID_JSON
+PASS [15] | Missing FIREBASE_WEB_API_KEY -> 503 MISSING_FIREBASE_WEB_API_KEY
+PASS [16] | CORS allowed website origin + disallowed origin rejected (403)
+PASS [17] | /health reports exact missing auth config keys without leaking secret values
+PASS [18] | Website firebase-config.js matches project gen-lang-client-0312185195 & index.html passes syntax check
+
+AUTH_API_ERROR_SUITE: 18/18 PASSED, 0 FAILED
+ALL 5 AUTO-UPDATE TESTS PASSED!
+PASS [01] | Successful Google Pay payment (tez:// intent + backend verified unlock)
+PASS [02] | Successful BHIM UPI payment (bhim:// intent + backend verified unlock)
+PASS [03] | UPI ID payment-request flow reports collect capability honestly
+PASS [04] | UPI intent & QR image asset present identically on Website & Android APK
+PASS [05] | Payment PENDING stays locked on backend
+PASS [06] | Payment FAILED stays locked on backend
+PASS [07] | Payment CANCELLED / rejected stays locked
+PASS [08] | Wrong payment amount (₹5 instead of ₹10) rejected & locked
+PASS [09] | Wrong UTR / transaction reference mismatch rejected & locked
+PASS [10] | Duplicate Razorpay webhook handled idempotently (no double activation)
+PASS [11] | Duplicate UTR replay on second order blocked with HTTP 409
+PASS [12] | User B attempting to claim User A order is blocked (HTTP 404)
+PASS [13] | Verified payment syncs centralized premium_entitlements/{uid} & users/{uid}
+PASS [14] | Website purchase unlocks Android APK Premium access (same Firebase UID)
+PASS [15] | Android purchase unlocks Website Premium access (same Firebase UID)
+PASS [16] | Expired centralized Premium account is locked server-side (HTTP 403)
+PASS [17] | Admin activate, extend, revoke & centralized Dashboard KPIs work with audit log
+PASS [18] | Unauthorized user blocked from Admin entitlement API (403) & Firestore Rules
+
+CENTRALIZED_UPI_18_SCENARIOS: 18/18 PASSED, 0 FAILED
+✅ Cross-Isolate Stateless OTP + Complete-Login Test: PASSED!
+PASS [01] | Direct UPI config resolves 8160917302@upi in live mode
+PASS [02] | Create order returns 8160917302@upi, QR image path, UPI intent URL & exact ₹10 (1000 paise)
+PASS [03] | Submitting 12-digit UTR NEVER auto-unlocks Premium (stays PENDING_ADMIN_APPROVAL)
+PASS [04] | Non-admin user is blocked (HTTP 403) from approving Direct UPI payments
+PASS [05] | Verified Admin approval unlocks PYQ_CH3 across Website & Android APK and blocks UTR reuse
+
+DIRECT_UPI_8160917302_SUITE: 5/5 PASSED, 0 FAILED
+PASS | V1: validateFolderName rejects empty, >120 chars, path traversal, and control chars
+PASS | V2: Root + nested child visibility, lock/publish independence, deleting flag, orphan & cycle
+PASS | V3: collectFolderDescendants collects full subtree in BFS order without looping on cycles
+PASS | V4: toPublicFolderProjection strips updatedBy, published/locked internal audit fields
+PASS | V5: syncMirrors revokes public markers FIRST on hide/lock, and reports partialFailure on mirror error
+PASS | V6: deleteFolderCascade rejects calls without confirmed: true
+PASS | V7: Firestore, RTDB, and Storage rules separate private chapter_folders from public_folder_access/public_chapter_folders
+
+FOLDER_SYNC_E2E_SUMMARY: 7/7 PASSED, 0 FAILED
+PASS [01] | Direct short TX_<32 hex> ID reads only tx:<id> (38 bytes)
+PASS [02] | Exact 598+ byte stateless token: HMAC-verified first, resolves via short tx:<id>, NEVER sends raw token to KV
+PASS [03] | Tampered signed token rejected with ZERO KV calls
+PASS [04] | Malformed and 2000-byte malicious client txId rejected with ZERO KV calls
+PASS [05] | Signed token containing non-TX_ txId rejected with ZERO KV calls
+PASS [06] | Token UID or email mismatch against stored KV record returns null (fail closed)
+PASS [07] | Expired stateless token rejected when KV record missing
+PASS [08] | UTF-8 key length guard measures multi-byte characters (200 Gujarati chars = 600 bytes > 512)
+PASS [09] | Full E2E flow (Login -> Verify OTP -> Complete Login) passes with strict 512-byte Fake KV
+
+KV_512_KEY_FIX_SUMMARY: 9/9 PASSED, 0 FAILED
+PASS [TEST 01] | Website Signup -> Full Name synced to Firestore & Manage Premium
+PASS [TEST 02] | Android Signup -> Full Name synced to Firestore & Manage Premium
+PASS [TEST 03] | Same Firebase UID on Website + APK -> Single unified profile & protected name
+PASS [TEST 04] | User submits UTR -> Pending Request appears with separate Payment UPI ID & UTR
+PASS [TEST 05] | Admin approves verified UTR -> Payment VERIFIED, Premium ACTIVE (VERIFIED_PAYMENT)
+PASS [TEST 06] | Admin rejects UTR -> Payment REJECTED, Premium stays NOT_ACTIVE
+PASS [TEST 07] | Admin manually activates registered user -> ACTIVE with premiumSource ADMIN_GRANTED
+PASS [TEST 08] | Admin deactivates registered user -> INACTIVE, access immediately revoked
+PASS [TEST 09] | Duplicate UTR -> Blocked with HTTP 409 on second order
+PASS [TEST 10] | Normal user attempts Admin Manage Premium access -> Denied (HTTP 403)
+PASS [TEST 11] | New user registers -> Full Name properly displayed (never UID/Anonymous/Unknown)
+PASS [TEST 12] | Refresh / Logout / Login -> Persistent Premium state & Manage Premium UI parity
+PASS [TEST 13] | Section 9 Migration -> Backfills legacy students/{uid} into users/{uid} without deleting data
+
+Manage Premium & Firebase User Sync Summary: 13/13 PASSED
+PASS [01] | Browser GET /api/payment/webhook returns HTTP 200 active message without Bearer token
+PASS [02] | Unsupported methods (PUT, DELETE) on /api/payment/webhook return HTTP 405 with Allow header
+PASS [03] | Other API routes (/api/payment/entitlements, /api/admin/payments, /api/ai/solve) still require Bearer token
+PASS [04] | POST /api/payment/webhook without X-Razorpay-Signature returns HTTP 400
+PASS [05] | Invalid X-Razorpay-Signature returns HTTP 400 before JSON parsing
+PASS [06] | Customer-entered UTR alone never marks order PAID or unlocks entitlement
+PASS [07] | Valid signed payment_link.paid webhook returns HTTP 200, verifies amount/currency/status, and updates DB once
+PASS [08] | Duplicate x-razorpay-event-id returns HTTP 200 duplicate:true and performs ZERO extra DB writes
+PASS [09] | Amount or currency mismatch in payment_link.paid is rejected with HTTP 400
+PASS [10] | Signed payment.failed webhook marks order FAILED and keeps item locked
+
+PAYMENT_WEBHOOK_AUTH_SUITE: 10/10 PASSED, 0 FAILED
+PASS [01] | Test A1: Free user denied server-side PYQ content (HTTP 403 PREMIUM_REQUIRED)
+PASS [02] | Test A2: Free user allowed public Chapter Sheet & Assignment questions across all chapters
+PASS [03] | Test A3: Free user denied Interactive Sheet Solutions across chapters (HTTP 403 PREMIUM_REQUIRED)
+PASS [04] | Test A4: Firestore & Storage security rules enforce hasActiveEntitlement for PYQ & Premium files
+PASS [05] | Test B+C: Server-verified payment unlocks PYQ_CH3 for premiumUser on BOTH Website & Android APK (same UID), while freeUser stays blocked
+PASS [06] | Test D: Expired entitlement is rejected (403) and Developer UID retains admin access
+PASS [07] | Test E: Version 4.2.0 (versionCode 414) is consistent across Android, Website, version.json & Worker
+
+PREMIUM_ACCESS_V410_SUITE: 7/7 PASSED, 0 FAILED
+✅ [01] PASS: Correct email + password + valid CAPTCHA + valid OTP = LOGIN SUCCESS
+✅ [02] PASS: Incorrect password = LOGIN BLOCKED (no OTP sent)
+✅ [03] PASS: Unregistered email = LOGIN BLOCKED (generic error)
+✅ [04] PASS: CAPTCHA not completed = OTP NOT SENT
+✅ [05] PASS: Invalid CAPTCHA = LOGIN BLOCKED
+✅ [06] PASS: Expired & Reused CAPTCHA = LOGIN BLOCKED
+✅ [07] PASS: Wrong OTP = LOGIN BLOCKED
+✅ [08] PASS: Expired OTP (> 5 minutes) = LOGIN BLOCKED
+✅ [09] PASS: Reused OTP = LOGIN BLOCKED (single-use)
+✅ [10] PASS: More than 5 wrong OTP attempts = OTP VERIFICATION LOCKED
+✅ [11] PASS: Resend before 60 seconds = BLOCKED
+✅ [12] PASS: New OTP issued = Previous OTP INVALID
+✅ [13] PASS: Network failure = No unauthorized login
+✅ [14] PASS: Direct dashboard / session access without auth = BLOCKED
+✅ [15] PASS: APK restart = Validated session persists securely
+✅ [16] PASS: Logout = Session terminated & cookie cleared
+
+=== SUMMARY: 16/16 PASSED ===
+PASS [TEST A] | Cross-Platform Unified Account Sync (Website -> Android & Android -> Website)
+PASS [TEST B] | Optional Email Verification (Unverified Login Succeeds + Optional Notice)
+PASS [TEST C] | 4 Wrong Attempts -> 15-Min Lockout (Ignores 5xx/Network, Blocks Correct Password)
+PASS [TEST D] | Automatic Unblock After 15 Minutes (No Admin Intervention Required)
+PASS [TEST E] | Shared 4-Attempt / 15-Min Lockout Across Password + OTP Failures
+PASS [TEST F] | New Device Login Security Email Alert (Exact Format, No Duplicates, No Secrets)
+PASS [TEST G] | Developer Dashboard Returns All Security, Verification, Last Login & Premium Fields
+PASS [TEST H] | Firestore Security Rules Protect Lockout & Trusted Devices Without Mandatory emailVerified
+
+========================================
+UNIFIED AUTH & SECURITY SUMMARY: 8 PASSED, 0 FAILED
+========================================
+✅ [01] PASS: Correct ₹10 payment and correct UTR unlocks ONLY the purchased productId
+✅ [02] PASS: Correct UTR submitted before webhook stays locked until signed webhook confirms payment
+✅ [03] PASS: Webhook received before UTR enters PAYMENT_RECEIVED_WAITING_UTR, then unlocks on matching UTR
+✅ [04] PASS: Incorrect UTR is REJECTED even when gateway payment exists
+✅ [05] PASS: Valid UTR belonging to a different order is REJECTED
+✅ [06] PASS: Previously used UTR is REJECTED globally across accounts
+✅ [07] PASS: Amount below ₹10 is REJECTED and amount above ₹10 goes to MANUAL_REVIEW
+✅ [08] PASS: Pending/authorized payment waits without unlocking
+✅ [09] PASS: Failed payment sets FAILED and does not unlock
+✅ [10] PASS: Expired QR code is rejected and marked EXPIRED
+✅ [11] PASS: Duplicate webhook delivery (same x-razorpay-event-id) is ignored safely
+✅ [12] PASS: Invalid webhook signature and client price tampering are rejected
+✅ [13] PASS: Unauthorized UID cannot inspect another user order or access admin payments
+✅ [14] PASS: Website purchase is immediately visible to Android APK for same Firebase UID
+✅ [15] PASS: Android purchase is immediately visible on Website for same Firebase UID
+✅ [16] PASS: Entitlements persist across page reload from server store
+✅ [17] PASS: Entitlements persist after logout and re-login with same UID (and Test Mode never unlocks live entitlements)
+✅ [18] PASS: Gateway timeout returns clean 502 retryable error without marking paid, then succeeds on retry
+✅ [19] PASS: Refund webhook marks order REFUNDED and revokes unlocked entitlement
+
+🎉 ALL 19/19 MANDATORY UPI QR + UTR VERIFICATION SECURITY TESTS PASSED!
+PASS: Authorizes primary Developer UID wndMxxj8LmOGBYkJX7gklU9J9ty1
+PASS: Rejects email-only match with wrong UID
+PASS: Rejects old 337 UID as Student
+PASS: Rejects normal student account
+PASS: Validates Chapter 8 Syllabus notification payload
+ALL 5 V3.9.7 FCM AUTH TESTS PASSED!
+PASS: Returns 503 AI_NOT_CONFIGURED when GEMINI_API_KEY is missing (never fakes AI response)
+PASS: Rejects empty question without image (400)
+PASS: Rejects unsupported image MIME type (400)
+PASS: Strips secrets/passwords/tokens from appContext before AI prompt construction
+PASS: Builds multimodal Gemini payload with conversation history & image inline_data
+PASS: Parses structured 6-card EGD solution from mocked Gemini API response
+PASS: Handles upstream Gemini 429 rate limit cleanly
+
+ALL 7 V3.7.0 AI SERVICE TESTS PASSED!
+PASS | B1: Primary Developer UID (wndMxxj8LmOGBYkJX7gklU9J9ty1) authorized
+PASS | B2: Old 337 UID (0EoG5jitg4RF0kv0uPlYU0yFCCl1) rejected as Student
+PASS | B3: Forged client admin=true or email-only match rejected
+PASS | D1: CORS allows approved origin and rejects unknown origin with allowed=false
+PASS | D2: /health reports degraded when required secrets are missing
+PASS | D3: requireStrongHmacSecret fails closed if missing or < 32 chars
+PASS | E1: Ancestor publish/lock rules propagate to descendants
+PASS | E2: Orphan child and cyclic parent fail closed
+PASS | G1: Missing satisfiesOriginalQuestion becomes NOT_CHECKED (never true)
+PASS | G2: Valid typed drawingScene + deterministic solver -> VERIFIED
+PASS | G3: Invalid drawingScene (NaN coordinate or bad ref) -> NEEDS_REVIEW even if model claims true
+PASS | I1: Auto-update triggers for older versions (412/413 -> 414) and stays up-to-date on 414
+
+V397_AUDIT_SUMMARY: 12/12 PASSED, 0 FAILED
+PASS | A1: Android file:// WebView Origin: null allowed WITHOUT Access-Control-Allow-Credentials
+PASS | A2: Unknown web origin still denied (CORS 403)
+PASS | A3: Intended Developer UID with null/empty photoURL & displayName authorized
+PASS | A4: Intended email with wrong UID, old 337 UID, and normal Student all rejected
+PASS | B1: Genuine INVALID_LOGIN_CREDENTIALS / EMAIL_NOT_FOUND -> 401 generic Invalid email or password.
+PASS | B2: API_KEY_INVALID / API_KEY_HTTP_REFERRER_BLOCKED / OPERATION_NOT_ALLOWED -> 503 BACKEND_CONFIG_ERROR (NOT wrong password)
+PASS | B3: USER_DISABLED -> 403 ACCOUNT_DISABLED
+PASS | B4: Missing FIREBASE_WEB_API_KEY -> 503 BACKEND_CONFIG_ERROR
+PASS | B5: Valid credentials preserve exact password bytes and return exact Firebase UID
+PASS | C1: website/backend/register-and-authorize-developer.js is strictly read-only with zero hardcoded passwords
+PASS | C2: Android & Website index.html contain canonical role verification & pass node --check
+
+TASKS_ABC_SUMMARY: 11/11 PASSED, 0 FAILED
+PASS [A-01] Parser injects ZERO fabricated defaults when dimensions are absent
+PASS [A-02] Missing True Length triggers NEEDS_CLARIFICATION (never invents TL=70)
+PASS [A-03] Chapter ID alone NEVER routes a non-line question to line_projection
+PASS [A-04] Valid straight-line data classifies accurately as line_projection
+PASS [A-05] Unrelated/unsupported topic returns NOT_SUPPORTED instead of generic diagram
+PASS [A-06] Unreadable image / clarification flag propagates NEEDS_CLARIFICATION cleanly
+PASS [A-07] Original units (cm/m/km) and exact point labels (PQ) are preserved
+PASS [B-08] Drawing problem without drawingScene can NEVER be VERIFIED
+PASS [B-09] Drawing problem with empty card3_steps can NEVER be VERIFIED
+PASS [B-10] Gemini self-asserted true on unverified LLM scene becomes NOT_CHECKED (never VERIFIED)
+PASS [B-11] Projection convention mismatch triggers NEEDS_REVIEW
+PASS [B-12] Impossible line angles (theta + phi > 90 deg) rejected with NEEDS_CLARIFICATION
+PASS [B-13] Step referencing unknown objectId triggers NEEDS_REVIEW
+PASS [B-14] Unsupported primitive type is explicitly rejected
+PASS [B-15] Zero-length line and non-positive circle/ellipse/arc radius rejected
+PASS [B-16] Polygon & hatch with < 3 vertices rejected
+PASS [B-17] Invalid viewBox (zero/negative width) rejected
+PASS [B-18] Step lifecycle rejects update/remove before add
+PASS [B-19] Step lifecycle accepts valid add -> update -> remove sequence
+PASS [B-20] Failed geometric constraint marks scene NEEDS_REVIEW
+PASS [C-01] Scales: Plain Scale RF 1:4 up to 5 dm (LOS = 125 mm, show 3.7 dm)
+PASS [C-02] Scales: Plain Scale 50 mm = 250 km up to 600 km (LOS = 120 mm)
+PASS [C-03] Scales: Diagonal Scale 14 cm = 20 km up to 25 km (LOS = 175 mm)
+PASS [C-04] Conics: Ellipse Major 120 mm, Minor 80 mm (c = 44.72 mm, e = 0.75)
+PASS [C-05] Conics: Parabola Base 100 mm, Height 60 mm
+PASS [C-06] Conics: Hyperbola Focus-Directrix 60 mm, Eccentricity 3/2 (VD=24, VF=36)
+PASS [C-07] Curves: Cycloid rolling circle diameter 50 mm (span πD = 157.08 mm)
+PASS [C-08] Curves: Involute of circle diameter 40 mm (circumference = 125.66 mm)
+PASS [C-09] Points: First Quadrant (25 mm above HP, 40 mm in front of VP)
+PASS [C-10] Points: Third Quadrant in Third-Angle Projection
+PASS [C-11] Lines: TL=70, θ=30°, φ=45° -> exact PL=60.62, EL=49.50, D=35.00
+PASS [C-12] Lines: TL=80, θ=45°, φ=30° -> exact PL=56.57, EL=69.28, D=40.00
+PASS [C-13] Lines: TL=100, θ=30°, φ=30° -> exact D = 100*sqrt(0.5) = 70.71
+PASS [C-14] Planes: Hexagonal Plane side 30 mm inclined at 45° to HP
+PASS [C-15] Planes: Circular lamina Ø60 mm inclined at 60° to HP
+PASS [C-16] Solids: Cone Ø60 mm, axis height 80 mm
+PASS [C-17] Solids: Hexagonal Prism base side 30 mm, axis height 70 mm
+PASS [C-18] Sections of Solids: Cone Ø75 mm, height 80 mm cut by 45° plane 45 mm above base (includes hatch + true shape ellipse)
+PASS [C-19] Development: Cone Ø60 mm, height 80 mm -> exact slant L=85.44 mm, sector θ=126.40°
+PASS [C-20] Development: Cylinder Ø50 mm, height 70 mm -> exact stretch-out πD = 157.08 mm
+PASS [C-21] Orthographic: First-Angle 90x70x95 mm places FV above XY
+PASS [C-22] Orthographic: Third-Angle 100x60x70 mm places FV below XY
+PASS [C-23] Isometric View vs Isometric Projection distinguishes true scale (1.0) vs foreshortened (0.8165)
+PASS [C-24] Perspective & Dimensioning families construct verified scenes
+PASS [D-01] Frontend parseEgdParamsFromText returns null (ZERO fabricated defaults) on Android & Website
+PASS [D-02] buildGenericMultiStepStudioModel is retired (returns null) on Android & Website
+PASS [D-03] All 11 primitive types (point, line, polyline, polygon, circle, arc, ellipse, curve, dimension, text, hatch) map without dropping
+PASS [D-04] Unsupported primitive triggers explicit rejection (never silently dropped)
+PASS [D-05] Android & Website produce byte-identical studio models for deterministic cone section scene
+PASS [D-06] Step add / update / remove operations are preserved in studio model
+PASS [D-07] Chapter 3 question without line dimensions is blocked instead of routed to line_projection with defaults
+PASS [D-08] Save & Reopen JSON round-trip preserves exact geometry model without re-calling Gemini
+PASS [E-01] Android build.gradle preserves com.egd.app, versionName 4.2.0, versionCode 414, fail-closed signing
+PASS [E-02] Developer UID window.STATE exposure remains intact in Android & Website
+PASS [E-03] EGDSheetStudio preserves all CAD tools & SVG hatch/arc/ellipse/point renderer in Android & Website
+PASS [E-04] All 50 existing EGD_DATA Question Bank items remain intact
+PASS [E-05] End-to-end mocked handleAiSolve produces VERIFIED deterministic scene for valid line problem
+
+AI_GEOMETRY_ACCURACY_SUMMARY: 57/57 PASSED, 0 FAILED
+PASS [BC-P1] line_types/bis_sp46_7_lines | VERIFIED | prims=16 steps=7
+PASS [BC-P2] title_block/bis_title_block_185x65 | VERIFIED | prims=20 steps=5
+PASS [SH1-Q1] dimensioning_plate/aligned_and_unidirectional_128x100 | VERIFIED | prims=20 steps=2
+PASS [SH1-Q2] bisectors/line_and_angle_bisector | VERIFIED | prims=13 steps=3
+PASS [SH1-Q3] line_division/equal_line_division | VERIFIED | prims=23 steps=3
+PASS [SH1-Q4] universal_polygon/universal_regular_polygons_4_to_8 | VERIFIED | prims=16 steps=2
+PASS [CH1-Q1] scales/plain_scale | VERIFIED | prims=21 steps=4
+PASS [CH1-Q2] scales/plain_scale | VERIFIED | prims=23 steps=4
+PASS [CH1-Q3] scales/plain_scale | VERIFIED | prims=17 steps=3
+PASS [CH1-Q4] scales/diagonal_scale | VERIFIED | prims=30 steps=4
+PASS [CH1-Q5] scales/diagonal_scale | VERIFIED | prims=39 steps=3
+PASS [CH1-Q6] scales/diagonal_scale | VERIFIED | prims=32 steps=4
+PASS [CH2-Q1] conic_curve/ellipse_hybrid | VERIFIED | prims=9 steps=3
+PASS [CH2-Q2] conic_curve/conics_common_directrix | VERIFIED | prims=8 steps=2
+PASS [CH2-Q3] conic_curve/parabola_tangent | VERIFIED | prims=11 steps=3
+PASS [CH2-Q4] cycloid_involute/archimedean_spiral | VERIFIED | prims=18 steps=2
+PASS [CH2-Q5] cycloid_involute/involute_circle | VERIFIED | prims=2 steps=2
+PASS [CH2-Q6] cycloid_involute/cycloid | VERIFIED | prims=4 steps=2
+PASS [CH2-Q7] cycloid_involute/epicycloid | VERIFIED | prims=4 steps=2
+PASS [CH3-Q1] line_projection/line_in_vp | VERIFIED | prims=5 steps=2
+PASS [CH3-Q2] line_projection/line_inclined_both | VERIFIED | prims=24 steps=7
+PASS [CH3-Q3] line_projection/line_parallel_vp_multi_quad | VERIFIED | prims=5 steps=2
+PASS [CH3-Q4] line_projection/line_profile_plane | VERIFIED | prims=3 steps=2
+PASS [CH3-Q5] line_two_points/multi_quadrant_two_points | VERIFIED | prims=5 steps=2
+PASS [CH3-Q6] line_projection/line_derived_from_plan_equidistant | VERIFIED | prims=3 steps=2
+PASS [CH3-Q7] line_projection/line_midpoint_multi_quadrant | VERIFIED | prims=5 steps=2
+PASS [CH3-Q8] line_projection/line_derived_from_pl_el | VERIFIED | prims=3 steps=2
+PASS [CH4-Q0] plane_projection/square_perp_hp | VERIFIED | prims=3 steps=2
+PASS [CH4-Q1] plane_projection/rectangle_parallel_hp | VERIFIED | prims=3 steps=2
+PASS [CH4-Q2] plane_projection/square | VERIFIED | prims=5 steps=3
+PASS [CH4-Q3] plane_projection/set_square_triangle | VERIFIED | prims=3 steps=2
+PASS [CH4-Q4] plane_projection/pentagon | VERIFIED | prims=3 steps=2
+PASS [CH4-Q5] plane_projection/rhombus | VERIFIED | prims=3 steps=2
+PASS [CH4-Q6] plane_projection/circular_lamina | VERIFIED | prims=3 steps=2
+PASS [CH5-Q1] solid_projection/cylinder_tipped_vp | VERIFIED | prims=4 steps=2
+PASS [CH5-Q2] section_of_solid/section_pyramid | VERIFIED | prims=9 steps=3
+PASS [CH5-Q3] section_of_solid/section_cylinder | VERIFIED | prims=6 steps=2
+PASS [CH5-Q4] solid_projection/prism | VERIFIED | prims=5 steps=3
+PASS [CH5-Q5] solid_projection/tetrahedron | VERIFIED | prims=3 steps=2
+PASS [CH5-Q6] section_of_solid/section_hexagonal_prism | VERIFIED | prims=6 steps=2
+PASS [CH5-Q7] section_of_solid/section_cone | VERIFIED | prims=9 steps=3
+PASS [CH6-Q1] orthographic/first_angle_ortho | REFERENCE_IMAGE_REQUIRED | prims=0 steps=0
+PASS [CH6-Q2] orthographic/first_angle_ortho | REFERENCE_IMAGE_REQUIRED | prims=0 steps=0
+PASS [CH6-Q3] orthographic/first_angle_ortho | REFERENCE_IMAGE_REQUIRED | prims=0 steps=0
+PASS [CH6-Q4] orthographic/third_angle_ortho | REFERENCE_IMAGE_REQUIRED | prims=0 steps=0
+PASS [CH6-Q5] orthographic/first_angle_ortho | REFERENCE_IMAGE_REQUIRED | prims=0 steps=0
+PASS [CH7-Q1] autocad_theory/autocad_draw_commands | VERIFIED | prims=15 steps=1
+PASS [CH7-Q2] autocad_theory/autocad_modify_commands | VERIFIED | prims=33 steps=1
+PASS [CH7-Q3] autocad_drawing/autocad_fig3 | REFERENCE_IMAGE_REQUIRED | prims=0 steps=0
+PASS [CH7-Q4] autocad_drawing/autocad_fig4 | REFERENCE_IMAGE_REQUIRED | prims=0 steps=0
+PASS [CH4-P8] general/general | NOT_SUPPORTED | prims=0 steps=0
+
+ALL_50_QUESTIONS_GOLDEN_SUMMARY: 51/50 PASSED, 0 FAILED
+PASS A — OAuth assertion includes Cloud Platform, Identity Toolkit and Firebase scopes.
+PASS B — HTTP 403 insufficient-scope response returns actionable diagnostic.
+PASS C — User listing follows page tokens beyond the first 1,000 accounts and returns server pagination.
+
+All v4.2.0 Auth-user fix tests passed.
+PASS — centralized content upsert, category metadata, premium/PYQ flags, public Storage marker, draft hiding and student denial.
+PASS — FCM v1 includes stable notification/content IDs, chapter/category/folder metadata, deep link and Android channel.
+PASS | v4.2.1 backend-verified developer role gate and student developer-UI purge
+PASS | v4.2.1 canonical header PLUS injector removes duplicate legacy PLUS buttons
+PASS | v4.2.1 folder create honors publish choice and reports partial mirror sync
+PASS | v4.2.1 published custom folders render for students and open exact folder contents
+PASS | v4.2.1 Developer Settings are role-gated, live folder refresh enabled, and Auth user count is fetched before display
+PASS | v4.2.1 Storage and direct Firestore content reads inherit parent-folder visibility
+V421_FOLDER_STUDENT_UI_SUMMARY: 6/6 PASSED

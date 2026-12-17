@@ -359,9 +359,33 @@ export default {
         return new Response(JSON.stringify({ ok: true, ...preview }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/create') {
-        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
+        if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ ok: false, error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 403, headers: hdrs });
         const res = await upsertFolder(env, body, user.uid);
-        return new Response(JSON.stringify({ ok: true, ...res }), { status: 200, headers: hdrs });
+        let notification = null;
+        // A folder is announced only after all student-facing mirrors/visibility markers synced.
+        // The UI defaults this option to true so a successful create is actually visible to students.
+        if (res?.folder?.effectiveStudentVisible === true && res?.syncStatus === 'synced') {
+          const chId = String(res.folder.chapterId || body.chapterId || '1');
+          const name = String(res.folder.name || body.name || 'New Folder');
+          try {
+            notification = await publishSharedNotificationEvent(env, {
+              eventId: `pub_folder_${String(res.folder.folderId)}`,
+              contentId: String(res.folder.folderId),
+              folderId: String(res.folder.folderId),
+              notificationType: 'FOLDER',
+              title: '📚 New EGD Folder Published!',
+              message: `New study folder published in Chapter ${chId}: ${name}`,
+              category: 'Content Update',
+              targetChapterId: chId,
+              targetFolder: name,
+              deepLink: `https://egd360drawing.web.app/?chapter=${encodeURIComponent(chId)}&folder=${encodeURIComponent(name)}&folderId=${encodeURIComponent(res.folder.folderId)}&type=FOLDER&notificationId=${encodeURIComponent(`pub_folder_${res.folder.folderId}`)}`,
+              createdBy: user.uid
+            });
+          } catch (notificationError) {
+            notification = { ok: false, error: String(notificationError?.message || 'Notification dispatch failed') };
+          }
+        }
+        return new Response(JSON.stringify({ ok: true, ...res, notification }), { status: 200, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/folders/rename') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
@@ -377,7 +401,7 @@ export default {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
         const res = await setFolderPublishState(env, body.folderId, Boolean(body.published), user.uid);
         let notif = null;
-        if (Boolean(body.published)) {
+        if (Boolean(body.published) && res?.folder?.effectiveStudentVisible === true && res?.syncStatus === 'synced') {
           const chId = String(res?.folder?.chapterId || body.chapterId || '1');
           const fname = String(res?.folder?.name || body.folderName || 'New Folder');
           notif = await publishSharedNotificationEvent(env, {

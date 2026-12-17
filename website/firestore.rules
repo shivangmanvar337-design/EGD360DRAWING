@@ -142,9 +142,13 @@ service cloud.firestore {
     }
 
     match /published_content/{contentId} {
+      // Centralized items assigned to a custom folder are readable only while the
+      // trusted Worker-maintained parent-folder visibility marker exists and is visible.
       allow read: if isAdmin() || (isSignedIn() &&
         (resource.data.published == true || resource.data.isPublished == true || resource.data.status == 'published') &&
         resource.data.get('isLocked', false) != true &&
+        (resource.data.get('customFolderId', '') == '' ||
+          isPublicFolderVisible(resource.data.get('customFolderId', ''))) &&
         (resource.data.get('premiumOnly', false) != true && resource.data.get('category', '') != 'PYQ' ||
           isPremiumContentAllowed(resource.data.get('chapterId', ''), contentId)));
       allow create, update, delete: if isAdmin();

@@ -18,7 +18,11 @@ service firebase.storage {
     }
     function isPublicFolderVisible(folderId) {
       let marker = folderMarker(folderId);
-      return marker != null && marker.data.visible == true;
+      return marker != null && marker.data.visible == true &&
+        (marker.data.get('customFolderId', '') == '' ||
+          firestore.get(
+            /databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/public_folder_access/$(marker.data.customFolderId)
+          ).data.visible == true);
     }
     function canReadPremiumFolder(folderId, chapterId) {
       let marker = folderMarker(folderId);
