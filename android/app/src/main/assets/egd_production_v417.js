@@ -136,11 +136,8 @@
   function enforceRoleVisibility() {
     removeLegacyFloatingPlusAndDashboardShortcuts();
     fixTheoryUndefinedHeader();
-
-    // Legacy v417 used to append its own .egd-v417-header-plus button.
-    // That independent injector caused a second PLUS next to the v422 header.
-    // Keep role cleanup here, but delegate all PLUS rendering to the single
-    // server-verified v422 controller loaded at the end of the page.
+    // v417 no longer owns a PLUS. The single v422 controller is the only
+    // component allowed to create the header action on both platforms.
     if (!verifiedDevRole) {
       document.querySelectorAll('.egd-v417-dev-only').forEach((el) => el.remove());
     }
@@ -253,8 +250,17 @@
         <button type="button" id="v417SaveDraft" style="flex:1;padding:10px;border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC;font-weight:800;cursor:pointer;">📝 Save Draft</button>
       </div>
     `, (wrap) => {
+      let isSubmitting = false;
+      const modalContentId = `CNT_${category}_${defaultChapterId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       async function submit(status) {
+        if (isSubmitting) return;
+        isSubmitting = true;
+        const pubBtn = document.getElementById('v417SavePub');
+        const drfBtn = document.getElementById('v417SaveDraft');
+        if (pubBtn) pubBtn.disabled = true;
+        if (drfBtn) drfBtn.disabled = true;
         const payload = {
+          contentId: modalContentId,
           chapterId: document.getElementById('v417CntCh').value,
           category,
           customFolderId: String(customFolderId || ''),
@@ -276,12 +282,13 @@
           status,
           isPublished: status === 'published'
         };
-        if (!payload.title) return window.alert('Please enter a title.');
+        if (!payload.title) { isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false; return window.alert('Please enter a title.'); }
         const res = await api('/api/admin/content/upsert', 'POST', payload);
         if (res.ok) {
           if (typeof window.showToast === 'function') window.showToast(status === 'published' ? 'Published to all students + notification sent!' : 'Saved as draft.');
           wrap.remove();
         } else {
+          isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false;
           window.alert(res.data.error || 'Could not save content.');
         }
       }

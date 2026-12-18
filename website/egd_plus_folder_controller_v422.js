@@ -26,7 +26,7 @@
     return root && root.querySelector('.photo-top-bar, .mob-appbar');
   }
   function isLegacyPlus(el) {
-    if (!el || el.id === 'egdCanonicalHeaderPlus') return false;
+    if (!el || el.id === 'egdCanonicalHeaderPlus' || (el.dataset && el.dataset.egdFolderAddContent === '1')) return false;
     const text = String(el.textContent || '').replace(/\s+/g,'').trim();
     const label = `${el.title || ''} ${el.getAttribute && (el.getAttribute('aria-label') || '')} ${el.id || ''} ${el.className || ''} ${el.getAttribute && (el.getAttribute('data-action') || '')}`.toLowerCase();
     const iconPlus = !!el.querySelector?.('svg[data-lucide="plus"],svg.lucide-plus,.lucide-plus,[data-icon="plus"],i.icon-plus');
@@ -44,14 +44,22 @@
     const s = window.STATE || {};
     return { screen: String(s.screen || ''), chapterId: String(s.customFolderChapterId || s.selectedChapterId || '1'), folderId: String(s.customFolderId || ''), category: String(s.selectedCategory || '') };
   }
-  function openCategoryPicker(chapterId, folderId = '', folderName = '') {
+  function openCategoryPicker(chapterId, folderId = '', folderName = '', allowedIds = null) {
     if (!isDev()) { toast('Developer authorization required.'); return; }
+    const allowedCats = Array.isArray(allowedIds) && allowedIds.length
+      ? CATEGORIES.filter(([id]) => allowedIds.includes(id))
+      : CATEGORIES;
+    // If only 1 compatible category exists, open its contextual form directly without extra click
+    if (allowedCats.length === 1 && window.egdProductionV417 && typeof window.egdProductionV417.openAddContentModal === 'function') {
+      window.egdProductionV417.openAddContentModal(String(chapterId || '1'), allowedCats[0][0], String(folderId || ''));
+      return;
+    }
     const previous = document.getElementById('egdV422FolderAddPicker');
     if (previous) previous.remove();
     const layer = document.createElement('div');
     layer.id = 'egdV422FolderAddPicker';
     layer.style.cssText = 'position:fixed;inset:0;z-index:2147483605;background:rgba(15,23,42,.60);display:flex;align-items:center;justify-content:center;padding:14px;';
-    layer.innerHTML = `<section style="width:min(94vw,440px);background:#fff;border-radius:18px;padding:17px;box-shadow:0 20px 60px rgba(0,0,0,.28);"><header style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;"><strong style="font-size:16px;color:#0F296B;">＋ Add Content</strong><button type="button" data-close="1" aria-label="Close" style="width:34px;height:34px;border:0;border-radius:10px;background:#EFF6FF;color:#1D4ED8;font-size:22px;">×</button></header><div style="font-size:12px;color:#64748B;margin-bottom:12px;">Chapter ${esc(chapterId)}${folderName ? ' • Folder: ' + esc(folderName) : ''}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">${CATEGORIES.map(([id,label]) => `<button type="button" data-category="${id}" style="padding:14px 8px;border:1px solid #BFDBFE;border-radius:12px;background:#F8FBFF;color:#123477;font-weight:900;min-height:54px;">${label}</button>`).join('')}</div><div style="font-size:11px;color:#64748B;margin-top:12px;">This form opens here. It does not navigate to Developer Dashboard.</div></section>`;
+    layer.innerHTML = `<section style="width:min(94vw,440px);background:#fff;border-radius:18px;padding:17px;box-shadow:0 20px 60px rgba(0,0,0,.28);"><header style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;"><strong style="font-size:16px;color:#0F296B;">＋ Add Content</strong><button type="button" data-close="1" aria-label="Close" style="width:34px;height:34px;border:0;border-radius:10px;background:#EFF6FF;color:#1D4ED8;font-size:22px;">×</button></header><div style="font-size:12px;color:#64748B;margin-bottom:12px;">Chapter ${esc(chapterId)}${folderName ? ' • Folder: ' + esc(folderName) : ''}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;">${allowedCats.map(([id,label]) => `<button type="button" data-category="${id}" style="padding:14px 8px;border:1px solid #BFDBFE;border-radius:12px;background:#F8FBFF;color:#123477;font-weight:900;min-height:54px;">${label}</button>`).join('')}</div><div style="font-size:11px;color:#64748B;margin-top:12px;">Opens directly in this folder context. Does not redirect to Developer Dashboard.</div></section>`;
     layer.querySelector('[data-close]').onclick = () => layer.remove();
     layer.addEventListener('click', e => { if (e.target === layer) layer.remove(); });
     layer.querySelectorAll('[data-category]').forEach(btn => btn.addEventListener('click', async () => {
@@ -139,7 +147,20 @@
         else toast('Create Folder form is unavailable.');
         return;
       }
-      openCategoryPicker(current.chapterId, current.screen === 'CUSTOM_FOLDER' ? current.folderId : '', current.screen === 'CUSTOM_FOLDER' ? (window.STATE.customFolderName || '') : '');
+      const catUpper = String(current.category || '').toUpperCase();
+      if (current.screen === 'QUESTION_LIST' && catUpper === 'QUESTIONS') {
+        openCategoryPicker(current.chapterId, '', 'QUESTIONS', ['SHEET_QUESTION', 'ASSIGNMENT_QUESTION']);
+      } else if (current.screen === 'CHAPTER_THEORY' || catUpper === 'THEORY') {
+        openCategoryPicker(current.chapterId, '', 'Theory', ['THEORY']);
+      } else if (catUpper === 'PYQ') {
+        openCategoryPicker(current.chapterId, '', 'PYQ', ['PYQ']);
+      } else if (catUpper.includes('SHEET')) {
+        openCategoryPicker(current.chapterId, '', 'Sheet Questions', ['SHEET_QUESTION']);
+      } else if (catUpper.includes('ASSIGNMENT')) {
+        openCategoryPicker(current.chapterId, '', 'Assignment Questions', ['ASSIGNMENT_QUESTION']);
+      } else {
+        openCategoryPicker(current.chapterId, current.screen === 'CUSTOM_FOLDER' ? current.folderId : '', current.screen === 'CUSTOM_FOLDER' ? (window.STATE.customFolderName || '') : '');
+      }
     };
     if (!plus.isConnected || !header.contains(plus)) header.appendChild(plus);
     if (backButton && backButton !== plus) backButton.style.flex = '0 0 auto';
@@ -186,6 +207,8 @@
   if (document.body && typeof MutationObserver !== 'undefined') new MutationObserver(schedule).observe(document.body, { childList:true, subtree:true });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(); });
   window.addEventListener('focus', schedule);
+  window.addEventListener('popstate', schedule);
+  window.addEventListener('hashchange', schedule);
   const oldOpenChapter = window.openChapterDetail;
   if (typeof oldOpenChapter === 'function' && !oldOpenChapter.__egdV422SinglePlusWrap) {
     const wrapped = function(...args) { const result = oldOpenChapter.apply(this,args); schedule(); return result; };

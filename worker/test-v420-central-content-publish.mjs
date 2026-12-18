@@ -1,3 +1,5 @@
+import { webcrypto } from 'node:crypto';
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { resetGoogleOAuthTokenCacheForTests } from './src/firebase-token.js';

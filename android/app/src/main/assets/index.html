@@ -12102,18 +12102,8 @@ window.addEventListener('resize', () => {
     if (typeof _origRenderChapterDetail === 'function') {
       _origRenderChapterDetail(ch);
     }
-    if (window.isVerifiedDeveloper()) {
-      const appView = document.getElementById('appView');
-      if (appView && !document.getElementById('devPlusAddBtn')) {
-        const fab = document.createElement('button');
-        fab.id = 'devPlusAddBtn';
-        fab.title = 'Upload & Publish Content to Chapter';
-        fab.textContent = '+';
-        fab.style.cssText = 'position:fixed;right:20px;bottom:84px;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#0052CC,#1D4ED8);color:#FFFFFF;font-size:30px;font-weight:900;border:none;box-shadow:0 10px 24px rgba(0,82,204,0.45);cursor:pointer;z-index:999;display:flex;align-items:center;justify-content:center;';
-        fab.onclick = function() { window.openAdminPanel(ch && ch.id, 'Sheet Questions'); };
-        appView.appendChild(fab);
-      }
-    }
+    // Delegated to single canonical v4.2.2 PLUS controller (no legacy floating FAB)
+    if (typeof window.syncEgdV422PlusUI === 'function') window.syncEgdV422PlusUI();
   };
 })();
 
@@ -12125,22 +12115,8 @@ window.addEventListener('resize', () => {
   window.EGD_FCM_WORKER_URL = window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
 
   // Helper: Inject floating Plus (+) button ONLY for verified Developer; strictly absent for students
-  window.injectDeveloperPlusFab = function(chapterId, folderName) {
-    const existing = document.getElementById('devPlusAddBtn');
-    if (existing) existing.remove();
-    if (!window.isVerifiedDeveloper()) return;
-    const appView = document.getElementById('appView');
-    if (!appView) return;
-    const fab = document.createElement('button');
-    fab.id = 'devPlusAddBtn';
-    fab.title = 'Upload New Content (' + (folderName || 'Chapter ' + (chapterId || 1)) + ')';
-    fab.setAttribute('aria-label', 'Add New Content');
-    fab.textContent = '+';
-    fab.style.cssText = 'position:fixed;right:20px;bottom:84px;width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,#0052CC,#1D4ED8);color:#FFFFFF;font-size:32px;font-weight:900;border:2px solid #FFFFFF;box-shadow:0 10px 26px rgba(0,82,204,0.48);cursor:pointer;z-index:999;display:flex;align-items:center;justify-content:center;';
-    fab.onclick = function() {
-      window.openAdminPanel(chapterId || STATE.selectedChapterId || 1, folderName || 'Sheet Questions', 'CONTENT');
-    };
-    appView.appendChild(fab);
+  window.injectDeveloperPlusFab = function() {
+    if (typeof window.syncEgdV422PlusUI === 'function') window.syncEgdV422PlusUI();
   };
 
   // Override openAdminPanel to support direct tab selection ('CONTENT' | 'FCM' | 'USERS')
@@ -21346,30 +21322,11 @@ window.handleAndroidBackPress = function() {
   // Place the developer-only Add (+) action in the current screen header.
   // The old floating bottom-right FAB is removed to avoid overlapping AI Tutor/navigation.
   const previousInjectDeveloperPlusFab = window.injectDeveloperPlusFab;
-  window.injectDeveloperPlusFab = function(chapterId, folderName) {
-    const old = document.getElementById('devPlusAddBtn');
-    if (old) old.remove();
-    if (typeof window.isVerifiedDeveloper !== 'function' || !window.isVerifiedDeveloper()) return;
-    const appView = document.getElementById('appView');
-    if (!appView) return;
-    const btn = document.createElement('button');
-    btn.id = 'devPlusAddBtn';
-    btn.type = 'button';
-    btn.className = 'photo-top-icon-btn';
-    btn.title = 'Add content to ' + String(folderName || 'this chapter');
-    btn.setAttribute('aria-label', 'Add content');
-    btn.textContent = '+';
-    btn.style.cssText = 'width:40px;height:40px;min-width:40px;flex:0 0 40px;border:1.5px solid rgba(255,255,255,.28);border-radius:12px;background:linear-gradient(135deg,#0B65D8,#0645B7);color:#FFFFFF;font-size:27px;line-height:1;font-weight:900;box-shadow:0 4px 12px rgba(0,40,120,.22);cursor:pointer;';
-    btn.onclick = function() {
-      if (typeof window.openAdminPanel === 'function') window.openAdminPanel(chapterId || STATE.selectedChapterId || 1, folderName || STATE.selectedCategory || 'Sheet Questions', 'CONTENT');
-    };
-    const header = appView.querySelector('.photo-top-bar, .mob-appbar');
-    if (header) {
-      const finalButton = Array.from(header.children).reverse().find(el => el.tagName === 'BUTTON');
-      if (finalButton && finalButton !== header.firstElementChild) header.insertBefore(btn, finalButton);
-      else header.appendChild(btn);
-      return;
-    }
+  window.injectDeveloperPlusFab = function() {
+    if (typeof window.syncEgdV422PlusUI === 'function') window.syncEgdV422PlusUI();
+    return;
+  };
+  function _unusedLegacyV421InjectStub() {
     const heading = appView.querySelector('h1, h2');
     const row = heading && heading.parentElement && heading.parentElement.parentElement;
     if (row && getComputedStyle(row).display.includes('flex')) {
@@ -22076,13 +22033,14 @@ window.handleAndroidBackPress = function() {
     const header = appView && appView.querySelector('.photo-top-bar, .mob-appbar');
     if (!header) { removeAllHeaderPlusButtons(); return false; }
 
-    const candidates = Array.from(document.querySelectorAll('#devPlusAddBtn, [id="devPlusAddBtn"], [data-egd-v421-plus="1"]'));
-    let btn = candidates.find(el => header.contains(el)) || null;
-    removeAllHeaderPlusButtons(btn);
+    // Delegated to single canonical v4.2.2 PLUS controller (prevents duplicate v421+v422 PLUS buttons)
+    removeAllHeaderPlusButtons();
+    if (typeof window.syncEgdV422PlusUI === 'function') window.syncEgdV422PlusUI();
+    return true;
+    const candidates = [];
+    let btn = null;
     if (!btn) {
       btn = document.createElement('button');
-      btn.id = 'devPlusAddBtn';
-      btn.dataset.egdV421Plus = '1';
       btn.type = 'button';
       btn.className = header.classList.contains('photo-top-bar') ? 'photo-top-icon-btn' : 'mob-appbar-btn';
       btn.style.cssText = 'width:42px;height:42px;min-width:42px;flex:0 0 42px;border:1.5px solid rgba(255,255,255,.32);border-radius:12px;background:linear-gradient(135deg,#0B65D8,#0645B7);color:#FFFFFF;font-size:28px;line-height:1;font-weight:900;box-shadow:0 4px 12px rgba(0,40,120,.22);cursor:pointer;';
