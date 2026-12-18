@@ -105,8 +105,12 @@ export async function publishSharedNotificationEvent(env, {
     createdAt: { timestampValue: now },
     createdBy: { stringValue: String(createdBy || '') },
     status: { stringValue: status },
+    totalRecipients: { integerValue: String(report.totalRecipients ?? report.total ?? 0) },
     successCount: { integerValue: String(report.successCount || 0) },
-    failureCount: { integerValue: String(report.failureCount || 0) }
+    failureCount: { integerValue: String(report.failureCount || 0) },
+    invalidTokenCount: { integerValue: String(report.invalidTokenCount || 0) },
+    errorCode: { stringValue: String(report.errorCode || report.topicErrorCode || '') },
+    failureReason: { stringValue: String(report.failureReason || report.topicError || '') }
   };
 
   await Promise.all([

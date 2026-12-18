@@ -89,8 +89,12 @@ export async function writeNotificationLog(env, logEntry) {
     createdAt: { timestampValue: now },
     createdBy: { stringValue: String(logEntry.createdBy || '') },
     status: { stringValue: String(logEntry.status || 'fcm_accepted') },
+    totalRecipients: { integerValue: String(logEntry.totalRecipients ?? ((Number(logEntry.successCount || 0)) + (Number(logEntry.failureCount || 0)))) },
     successCount: { integerValue: String(logEntry.successCount || 0) },
-    failureCount: { integerValue: String(logEntry.failureCount || 0) }
+    failureCount: { integerValue: String(logEntry.failureCount || 0) },
+    invalidTokenCount: { integerValue: String(logEntry.invalidTokenCount || 0) },
+    errorCode: { stringValue: String(logEntry.errorCode || '') },
+    failureReason: { stringValue: String(logEntry.failureReason || '') }
   };
 
   // 1. Admin audit log in notificationLogs/{id}

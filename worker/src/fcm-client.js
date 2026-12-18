@@ -1,13 +1,60 @@
 import { getGoogleOAuthToken } from './firebase-token.js';
 
-export async function sendFcmV1Message(env, { token, topic, title, body, imageUrl, category, type, deepLink, destination, targetChapterId, chapterId, targetFolder, folderId, contentId, notificationId, platform }) {
-  const at = await getGoogleOAuthToken(env);
-  const pid = env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195';
+const FCM_SCOPE = ['https://www.googleapis.com/auth/firebase.messaging'];
+const TRANSIENT_FCM_CODES = new Set(['UNAVAILABLE', 'INTERNAL', 'QUOTA_EXCEEDED', 'RESOURCE_EXHAUSTED']);
+
+function extractFcmError(status, data) {
+  const err = data && data.error ? data.error : {};
+  let errorCode = String(err.status || '').toUpperCase();
+  if (Array.isArray(err.details)) {
+    for (const d of err.details) {
+      if (d && d.errorCode) {
+        errorCode = String(d.errorCode).toUpperCase();
+        break;
+      }
+    }
+  }
+  const errorMessage = String(err.message || (status ? `HTTP ${status}` : 'FCM request failed')).slice(0, 260);
+  const msgLower = errorMessage.toLowerCase();
+  const isInvalidToken =
+    errorCode === 'UNREGISTERED' ||
+    errorCode === 'SENDER_ID_MISMATCH' ||
+    (errorCode === 'INVALID_ARGUMENT' && (msgLower.includes('registration token') || msgLower.includes('not a valid fcm')));
+  const isTransient =
+    !isInvalidToken && (status === 429 || status >= 500 || status === 0 || TRANSIENT_FCM_CODES.has(errorCode));
+  return { errorCode: errorCode || `HTTP_${status || 0}`, errorMessage, isInvalidToken, isTransient };
+}
+
+function sanitizeHttpsUrl(url, fallback = '') {
+  const clean = String(url || '').trim();
+  if (/^https:\/\/[^\s]+$/i.test(clean) && clean.length <= 2048) return clean;
+  return fallback;
+}
+
+export async function sendFcmV1Message(
+  env,
+  { token, topic, title, body, imageUrl, category, type, deepLink, destination, targetChapterId, chapterId, targetFolder, folderId, contentId, notificationId, platform, maxRetries = 2 },
+  fetchImpl = fetch
+) {
+  let at = '';
+  try {
+    at = await getGoogleOAuthToken(env, FCM_SCOPE);
+  } catch (_) {
+    at = await getGoogleOAuthToken(env);
+  }
+  const pid = String(env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195').trim();
+  const safeImage = sanitizeHttpsUrl(imageUrl, '');
+  const safeDeepLink = sanitizeHttpsUrl(deepLink || destination, 'https://egd360drawing.web.app/');
+
   const msg = {
-    notification: { title: String(title), body: String(body), ...(imageUrl ? { image: imageUrl } : {}) },
+    notification: {
+      title: String(title || 'EGD Drafting Studio').slice(0, 120),
+      body: String(body || '').slice(0, 400),
+      ...(safeImage ? { image: safeImage } : {})
+    },
     data: {
-      title: String(title),
-      body: String(body),
+      title: String(title || 'EGD Drafting Studio').slice(0, 120),
+      body: String(body || '').slice(0, 400),
       notificationId: String(notificationId || ''),
       type: String(type || category || 'GENERAL'),
       chapterId: String(chapterId || targetChapterId || '1'),
@@ -16,12 +63,12 @@ export async function sendFcmV1Message(env, { token, topic, title, body, imageUr
       targetFolder: String(targetFolder || ''),
       contentId: String(contentId || ''),
       category: String(category || 'General Announcements'),
-      destination: String(destination || deepLink || 'https://egd360drawing.web.app/'),
-      deepLink: String(deepLink || destination || 'https://egd360drawing.web.app/')
+      destination: safeDeepLink,
+      deepLink: safeDeepLink
     }
   };
-  if (token) msg.token = token;
-  else if (topic) msg.topic = topic;
+  if (token) msg.token = String(token).trim();
+  else if (topic) msg.topic = String(topic).trim();
 
   if (!platform || platform === 'android' || platform === 'both') {
     msg.android = {
@@ -34,14 +81,53 @@ export async function sendFcmV1Message(env, { token, topic, title, body, imageUr
   }
   if (!platform || platform === 'web' || platform === 'both') {
     msg.webpush = {
-      fcm_options: { link: deepLink || 'https://egd360drawing.web.app/' }
+      fcm_options: { link: safeDeepLink }
     };
   }
 
-  const r = await fetch(`https://fcm.googleapis.com/v1/projects/${pid}/messages:send`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${at}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: msg })
-  });
-  return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
+  let attempts = 0;
+  let lastResult = { ok: false, status: 0, messageId: '', errorCode: 'UNKNOWN', errorMessage: 'No attempt executed', isInvalidToken: false, attempts: 0, data: {} };
+
+  while (attempts <= maxRetries) {
+    attempts++;
+    try {
+      const r = await fetchImpl(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(pid)}/messages:send`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${at}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: msg })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok) {
+        return {
+          ok: true,
+          status: r.status,
+          messageId: String(data.name || ''),
+          errorCode: '',
+          errorMessage: '',
+          isInvalidToken: false,
+          attempts,
+          data
+        };
+      }
+      const parsed = extractFcmError(r.status, data);
+      lastResult = { ok: false, status: r.status, messageId: '', ...parsed, attempts, data };
+      if (!parsed.isTransient || attempts > maxRetries) break;
+    } catch (err) {
+      lastResult = {
+        ok: false,
+        status: 0,
+        messageId: '',
+        errorCode: 'NETWORK_ERROR',
+        errorMessage: String(err && err.message || 'Network error'),
+        isInvalidToken: false,
+        isTransient: true,
+        attempts,
+        data: {}
+      };
+      if (attempts > maxRetries) break;
+    }
+    const backoffMs = 150 * Math.pow(3, attempts - 1);
+    await new Promise((res) => setTimeout(res, backoffMs));
+  }
+  return lastResult;
 }

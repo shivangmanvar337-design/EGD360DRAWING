@@ -962,7 +962,7 @@ class MainActivity : AppCompatActivity() {
         Handler(Looper.getMainLooper()).postDelayed({
             if (this::appUpdateManager.isInitialized) appUpdateManager.checkForUpdates(manualTrigger = false)
         }, 3000L)
-        webView.loadUrl("file:///android_asset/index.html?android_native_auth=1")
+        webView.loadUrl("file:///android_asset/index.html?android_native_auth=1&app_channel=student")
 
         Handler(Looper.getMainLooper()).postDelayed({
             requestNotificationPermissionIfNeeded()

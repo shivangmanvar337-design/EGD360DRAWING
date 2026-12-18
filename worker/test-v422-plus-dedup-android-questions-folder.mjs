@@ -5,6 +5,7 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname || path.dirname(new URL(import.meta.url).pathname), '..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 const androidHtml = read('android/app/src/main/assets/index.html');
+const devAndroidHtml = read('android-developer/app/src/main/assets/index.html');
 const websiteHtml = read('website/index.html');
 const commonAndroid = read('android/app/src/main/assets/egd_plus_folder_controller_v422.js');
 const commonWebsite = read('website/egd_plus_folder_controller_v422.js');
@@ -13,7 +14,8 @@ const productionAndroid = read('android/app/src/main/assets/egd_production_v417.
 const productionWebsite = read('website/egd_production_v417.js');
 const worker = read('worker/src/production-v417.js');
 
-assert.ok(androidHtml.includes('<script src="egd_plus_folder_controller_v422.js"></script>'), 'Android must load final single-PLUS controller');
+assert.ok(!androidHtml.includes('<script src="egd_plus_folder_controller_v422.js"></script>'), 'Student Android App must NOT load Developer PLUS controller');
+assert.ok(devAndroidHtml.includes('<script src="egd_plus_folder_controller_v422.js"></script>'), 'Developer Android App must load final single-PLUS controller');
 assert.ok(androidHtml.includes('<script src="egd_android_questions_folder_v422.js"></script>'), 'Android must load Android-only QUESTIONS folder layer');
 assert.ok(websiteHtml.includes('<script src="egd_plus_folder_controller_v422.js"></script>'), 'Website must load final single-PLUS controller');
 assert.ok(!websiteHtml.includes('egd_android_questions_folder_v422.js'), 'Website must not load Android-only question-folder structure');
@@ -54,7 +56,7 @@ assert.ok(websiteHtml.includes("openQuestionList(${ch.id}, 'Assignment Questions
 
 
 // The old inline V422 header owner must not coexist with the shared controller.
-for (const [name, html] of [['Android', androidHtml], ['Website', websiteHtml]]) {
+for (const [name, html] of [['AndroidDeveloper', devAndroidHtml], ['Website', websiteHtml]]) {
   const inlineStart = html.indexOf('<script id="egd-v422-professional-single-plus-inline-folder-admin-actions">');
   const inlineEnd = html.indexOf('</script>', inlineStart);
   assert.ok(inlineStart >= 0 && inlineEnd > inlineStart, `${name}: inline folder manager exists`);

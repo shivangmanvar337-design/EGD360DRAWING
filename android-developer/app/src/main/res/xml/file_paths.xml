@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="egd_cache" path="." />
+    <files-path name="egd_files" path="." />
+    <external-cache-path name="egd_ext_cache" path="." />
+</paths>

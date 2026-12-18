@@ -98,6 +98,7 @@ object FirebaseDeviceRegistrationManager {
                 "updatedAt" to FieldValue.serverTimestamp(),
                 "isActive" to true,
                 "notificationEnabled" to true,
+                "tokenStatus" to "active",
                 "topics" to listOf("all_users", "all_students")
             )
             if (!exists) data["createdAt"] = FieldValue.serverTimestamp()

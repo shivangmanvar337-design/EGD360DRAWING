@@ -44,6 +44,22 @@ const SECURE_AUTH_PATHS = new Set([
   '/api/auth/verify-session'
 ]);
 
+export const STUDENT_APP_DEVELOPER_BLOCKED_MSG =
+  'Developer accounts cannot access the Student Application. Please use EGD Drafting Studio Developer.';
+export const DEVELOPER_APP_STUDENT_BLOCKED_MSG =
+  'This application is restricted to authorized Developer accounts. Please use EGD Drafting Studio Student.';
+
+export function resolveAppChannel(req, url, body = null) {
+  const raw = String(
+    req?.headers?.get?.('X-EGD-App-Channel') ||
+    url?.searchParams?.get?.('appChannel') ||
+    (body && typeof body === 'object' ? body.appChannel : '') ||
+    ''
+  ).trim().toLowerCase();
+  if (raw === 'student' || raw === 'developer' || raw === 'web') return raw;
+  return '';
+}
+
 function resolveNotificationDeepLink(body) {
   if (body.deepLink) return body.deepLink;
   const ch = String(body.targetChapterId ?? '').trim().toUpperCase();
@@ -76,7 +92,7 @@ export function resolveCorsHeaders(req, env = {}) {
 
   const baseHeaders = {
     'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-EGD-App-Channel',
     'Content-Type': 'application/json',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
@@ -220,6 +236,16 @@ export default {
     // Authenticated User / AI / Admin / FCM / Auto-Update Publish routes
     try {
       const user = await requireAuthenticatedUser(req, env);
+      const reqAppChannel = resolveAppChannel(req, url);
+      if (url.pathname.startsWith('/api/admin/') && reqAppChannel === 'student') {
+        return new Response(JSON.stringify({
+          ok: false,
+          allowed: false,
+          code: 'APP_ROLE_MISMATCH',
+          appChannel: 'student',
+          error: STUDENT_APP_DEVELOPER_BLOCKED_MSG
+        }), { status: 403, headers: hdrs });
+      }
       // Role verification is called during login, app resume and screen transitions.
       // Give it a dedicated per-user bucket so normal UI refreshes cannot exhaust
       // the general authenticated API quota and lock the Developer UI with HTTP 429.
@@ -327,7 +353,43 @@ export default {
 
       if ((req.method === 'GET' || req.method === 'POST') && url.pathname === '/api/auth/verify-role') {
         const isDev = isAuthorizedAdmin(user, env);
-        return new Response(JSON.stringify({ ok: true, uid: user.uid, email: user.email || '', isDeveloper: isDev, role: isDev ? 'developer' : 'student' }), { status: 200, headers: hdrs });
+        const role = isDev ? 'developer' : 'student';
+        const appChannel = resolveAppChannel(req, url, body);
+        if (appChannel === 'student' && isDev) {
+          return new Response(JSON.stringify({
+            ok: false,
+            allowed: false,
+            code: 'DEVELOPER_BLOCKED_IN_STUDENT_APP',
+            uid: user.uid,
+            email: user.email || '',
+            isDeveloper: true,
+            role: 'developer',
+            appChannel: 'student',
+            error: STUDENT_APP_DEVELOPER_BLOCKED_MSG
+          }), { status: 403, headers: hdrs });
+        }
+        if (appChannel === 'developer' && !isDev) {
+          return new Response(JSON.stringify({
+            ok: false,
+            allowed: false,
+            code: 'STUDENT_BLOCKED_IN_DEVELOPER_APP',
+            uid: user.uid,
+            email: user.email || '',
+            isDeveloper: false,
+            role: 'student',
+            appChannel: 'developer',
+            error: DEVELOPER_APP_STUDENT_BLOCKED_MSG
+          }), { status: 403, headers: hdrs });
+        }
+        return new Response(JSON.stringify({
+          ok: true,
+          allowed: true,
+          uid: user.uid,
+          email: user.email || '',
+          isDeveloper: isDev,
+          role,
+          appChannel: appChannel || 'web'
+        }), { status: 200, headers: hdrs });
       }
 
       if (req.method === 'POST' && url.pathname === '/api/admin/publish-update') {
@@ -337,7 +399,7 @@ export default {
       }
 
       if (req.method === 'GET' && url.pathname === '/api/folders') {
-        const isDev = isAuthorizedAdmin(user, env);
+        const isDev = reqAppChannel === 'student' ? false : isAuthorizedAdmin(user, env);
         const ch = url.searchParams.get('chapterId');
         const folders = await listFolders(env, { isDeveloper: isDev, chapterId: ch });
         return new Response(JSON.stringify({ ok: true, isDeveloper: isDev, folders }), { status: 200, headers: hdrs });
@@ -546,8 +608,12 @@ export default {
           recipientType: body.recipientType || (body.targetUids ? 'selected_users' : 'all_users'),
           createdBy: user.uid,
           status: report.failureCount > 0 && report.successCount === 0 ? 'failed' : (report.failureCount > 0 ? 'partial_fcm_accepted' : 'fcm_accepted'),
+          totalRecipients: report.totalRecipients ?? report.total ?? 0,
           successCount: report.successCount || 0,
-          failureCount: report.failureCount || 0
+          failureCount: report.failureCount || 0,
+          invalidTokenCount: report.invalidTokenCount || 0,
+          errorCode: report.errorCode || report.topicErrorCode || '',
+          failureReason: report.failureReason || report.topicError || ''
         });
         return new Response(JSON.stringify({ ok: true, logId, deepLink: normalizedPayload.deepLink, note: 'FCM acceptance confirmed by server; actual device display depends on client OS state.', report }), { status: 200, headers: hdrs });
       }

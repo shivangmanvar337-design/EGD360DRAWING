@@ -1204,8 +1204,9 @@ body.android-native-webview .main-container {
 window.EGD_PAYMENT_GATEWAY_DISABLED = true;
 window.egdSyncPremiumEntitlement = async function() { return { isPremium: true, disabled: true }; };
 </script>
+  <script>window.EGD_APP_CHANNEL = 'student';</script>
+  <script src="egd_app_role_gate_v430.js"></script>
   <script src="egd_unified_auth_v415.js"></script>
-  <script src="egd_production_v417.js"></script>
   <script src="egd_notifications_v416.js"></script>
 <script>
 // Embedded Verified 22-Page PDF & 51-Question Dataset
@@ -23059,7 +23060,6 @@ window.handleAndroidBackPress = function() {
 })();
 </script>
 
-<script src="egd_plus_folder_controller_v422.js"></script>
 <script src="egd_android_questions_folder_v422.js"></script>
 </body>
 </html>

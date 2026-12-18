@@ -1,3 +1,4 @@
+import { isAuthorizedAdmin } from './admin-service.js';
 // ============================================================================
 // EGD DRAFTING STUDIO — UNIFIED AUTHENTICATION, USER SYNC & SECURITY ENGINE
 // Spark-Free & Cloudflare Worker Free-Tier Compatible
@@ -773,6 +774,32 @@ export async function handleUnifiedAuthRoute(req, env, url, baseHdrs, fetchImpl 
         blockSubMessage: BLOCK_SECONDARY_MESSAGE,
         error: `${BLOCK_PRIMARY_MESSAGE} ${BLOCK_SECONDARY_MESSAGE}`
       }, 423, baseHdrs);
+    }
+
+    // STEP B.5: Strict Student / Developer App Separation Enforcement (server-side, fail-closed)
+    const loginAppChannel = String(
+      req.headers.get('X-EGD-App-Channel') || body.appChannel || ''
+    ).trim().toLowerCase();
+    const isDevAccount = isAuthorizedAdmin({ uid: cred.uid, email: cred.email }, env);
+    if (loginAppChannel === 'student' && isDevAccount) {
+      return jsonResp({
+        ok: false,
+        allowed: false,
+        code: 'DEVELOPER_BLOCKED_IN_STUDENT_APP',
+        role: 'developer',
+        appChannel: 'student',
+        error: 'Developer accounts cannot access the Student Application. Please use EGD Drafting Studio Developer.'
+      }, 403, baseHdrs);
+    }
+    if (loginAppChannel === 'developer' && !isDevAccount) {
+      return jsonResp({
+        ok: false,
+        allowed: false,
+        code: 'STUDENT_BLOCKED_IN_DEVELOPER_APP',
+        role: 'student',
+        appChannel: 'developer',
+        error: 'This application is restricted to authorized Developer accounts. Please use EGD Drafting Studio Student.'
+      }, 403, baseHdrs);
     }
 
     // STEP C: Success! Reset failed attempts, sync unified profile, and check new device alert.

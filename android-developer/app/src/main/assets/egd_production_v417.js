@@ -1,0 +1,588 @@
+/* ============================================================================
+ * EGD DRAFTING STUDIO — PRODUCTION ROLE-BASED UI, CONTENT & NOTIFICATIONS (v417)
+ * - Strict server-verified Developer-only UI (Students NEVER see +, ⋮, or Admin controls)
+ * - Removes crossed-out '1. Content (0)' and '2. Push FCM (2)' shortcut buttons
+ * - Removes overlapping bottom-right floating (+) FAB; moves (+) to Top Header
+ * - Adds 3-dot Folder Management menu (Publish/Unpublish/Lock/Unlock/Copy/Preview/Delete)
+ * - Adds Add Folder / Sheet Question / Assignment / PYQ / Theory modals for all chapters
+ * - Fixes 'undefined • THEORY' header bug across all chapters
+ * - Loads ALL Firebase Auth registered users (paginated) in Developer Dashboard
+ * - Role-based Notification Bell (Developer = Management + Composer; Student = Read-Only Inbox)
+ * - Deep-link navigation to exact Chapter / Folder / Category / Content (including post-login)
+ * ============================================================================ */
+(function initEgdProductionV417() {
+  if (window.__egdProductionV417Loaded) return;
+  window.__egdProductionV417Loaded = true;
+
+  const WORKER_BASE = 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev';
+  const PRIMARY_DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+  const CHAPTER_TITLES = {
+    '1': 'Chapter 1 – Scales',
+    '2': 'Chapter 2 – Curves',
+    '3': 'Chapter 3 – Projection of Straight Lines',
+    '4': 'Chapter 4 – Projection of Planes',
+    '5': 'Chapter 5 – Projection of Solids',
+    '6': 'Chapter 6 – Orthographic Projection',
+    '7': 'Chapter 7 – AutoCAD',
+    '8': 'GTU Syllabus'
+  };
+
+  let verifiedDevRole = false;
+  let roleCheckedUid = '';
+
+  function esc(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  async function getToken() {
+    try {
+      if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+        const t = await window.refreshFirebaseIdTokenForFcm(false);
+        if (t) return t;
+      }
+    } catch (_) {}
+    try {
+      if (window.firebase && firebase.auth && firebase.auth().currentUser) {
+        const t = await firebase.auth().currentUser.getIdToken(false);
+        if (t) return t;
+      }
+    } catch (_) {}
+    return (window.STATE && window.STATE.user && window.STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+  }
+
+  async function api(path, method = 'GET', body = null) {
+    const token = await getToken();
+    if (!token) return { ok: false, status: 401, data: { error: 'Not signed in' } };
+    const r = await fetch(`${WORKER_BASE}${path}`, {
+      method,
+      headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    const data = await r.json().catch(() => ({}));
+    return { ok: r.ok && data.ok !== false, status: r.status, data };
+  }
+
+  async function verifyServerDeveloperRole() {
+    const uid = (window.STATE && window.STATE.user && window.STATE.user.uid) || '';
+    if (!uid || uid !== PRIMARY_DEV_UID) {
+      verifiedDevRole = false;
+      roleCheckedUid = uid;
+      enforceRoleVisibility();
+      return false;
+    }
+    if (roleCheckedUid === uid && verifiedDevRole) return true;
+    const res = await api('/api/auth/verify-role', 'GET');
+    verifiedDevRole = Boolean(res.ok && res.data && res.data.isDeveloper === true && res.data.uid === PRIMARY_DEV_UID);
+    roleCheckedUid = uid;
+    enforceRoleVisibility();
+    return verifiedDevRole;
+  }
+
+  // --------------------------------------------------------------------------
+  // 1. STRICT UI CLEANUP: HIDE FLOATING (+) FAB, REMOVE 1.CONTENT & 2.PUSH FCM, FIX THEORY TITLE
+  // --------------------------------------------------------------------------
+  function fixTheoryUndefinedHeader() {
+    const chId = String((window.STATE && (window.STATE.currentChapter || window.STATE.activeChapterId)) || '1');
+    const chLabel = CHAPTER_TITLES[chId] || `Chapter ${chId}`;
+    document.querySelectorAll('h1, h2, h3, div, span').forEach((el) => {
+      if (el.children.length === 0 && typeof el.textContent === 'string' && el.textContent.includes('undefined • THEORY')) {
+        el.textContent = el.textContent.replace('undefined • THEORY', `${chLabel} • THEORY`);
+      }
+    });
+  }
+
+  function removeLegacyFloatingPlusAndDashboardShortcuts() {
+    // Fast, zero-reflow cleanup: only inspect <button> elements and avoid getComputedStyle on every <div>
+    document.querySelectorAll('button').forEach((el) => {
+      if (el.id === 'egdCanonicalHeaderPlus' || el.dataset?.egdFolderAddContent === '1' || el.dataset?.egdBuiltinMenuBtn === '1') return;
+      const txt = (el.textContent || '').trim();
+      if (txt === '+' || txt === '＋') {
+        const style = getComputedStyle(el);
+        if ((style.position === 'fixed' || style.position === 'absolute') && parseInt(style.bottom || '999', 10) < 220 && !el.classList.contains('egd-v417-header-plus')) {
+          el.style.display = 'none';
+        }
+        return;
+      }
+      const onclickAttr = el.getAttribute('onclick') || '';
+      if (
+        /^\s*(?:[📁📂🗂️]\s*)?1\.\s*Content\b/i.test(txt) ||
+        /^\s*(?:🔔\s*)?2\.\s*Push FCM\b/i.test(txt) ||
+        /switchDevTab\(\s*['"](CONTENT|NOTIF)['"]\s*\)/i.test(onclickAttr)
+      ) {
+        el.style.display = 'none';
+      }
+    });
+  }
+
+  function detectCurrentContext() {
+    const headerText = Array.from(document.querySelectorAll('.photo-top-bar, header, .top-bar, .photo-header, [class*="header"], #appView > div:first-child h2, #appView h2'))
+      .map((e) => (e.textContent || '').trim())
+      .join(' ');
+    const chMatch = headerText.match(/Chapter\s+(\d+)/i) || headerText.match(/Unit\s+(\d+)/i);
+    const chapterId = chMatch ? chMatch[1] : String((window.STATE && window.STATE.currentChapter) || '1');
+    if (/THEORY/i.test(headerText)) return { screen: 'THEORY', chapterId, category: 'THEORY' };
+    if (/PYQ/i.test(headerText)) return { screen: 'PYQ', chapterId, category: 'PYQ' };
+    if (/Assignment Questions/i.test(headerText)) return { screen: 'ASSIGNMENT', chapterId, category: 'ASSIGNMENT_QUESTION' };
+    if (/Sheet Questions/i.test(headerText)) return { screen: 'SHEET', chapterId, category: 'SHEET_QUESTION' };
+    if (/Chapter\s+\d+/i.test(headerText)) return { screen: 'CHAPTER_FOLDERS', chapterId, category: 'FOLDER' };
+    return { screen: 'OTHER', chapterId, category: '' };
+  }
+
+  let enforceQueued = false;
+  let enforcingNow = false;
+  function enforceRoleVisibility() {
+    if (enforcingNow) return;
+    enforcingNow = true;
+    try {
+      removeLegacyFloatingPlusAndDashboardShortcuts();
+      fixTheoryUndefinedHeader();
+      if (!verifiedDevRole) {
+        document.querySelectorAll('.egd-v417-dev-only').forEach((el) => el.remove());
+      }
+      if (typeof window.syncEgdV422PlusUI === 'function') {
+        window.syncEgdV422PlusUI();
+      } else {
+        document.querySelectorAll('.egd-v417-header-plus').forEach((el) => el.remove());
+      }
+    } finally {
+      enforcingNow = false;
+    }
+  }
+  function scheduleEnforceRoleVisibility() {
+    if (enforceQueued || enforcingNow) return;
+    enforceQueued = true;
+    setTimeout(() => { enforceQueued = false; enforceRoleVisibility(); }, 120);
+  }
+
+  // --------------------------------------------------------------------------
+  // 2. DEVELOPER MODALS: ADD FOLDER & ADD CONTENT (ALL 4 CATEGORIES, ALL CHAPTERS)
+  // --------------------------------------------------------------------------
+  function openModal(title, bodyHtml, onMount) {
+    const old = document.getElementById('egdV417Modal');
+    if (old) old.remove();
+    const wrap = document.createElement('div');
+    wrap.id = 'egdV417Modal';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:rgba(15,23,42,0.6);display:flex;align-items:center;justify-content:center;padding:12px;font-family:system-ui,-apple-system,sans-serif;';
+    wrap.innerHTML = `
+      <div style="background:#FFFFFF;width:min(96vw,520px);max-height:90vh;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 22px 50px rgba(15,23,42,0.35);">
+        <div style="background:linear-gradient(135deg,#0B3D91,#1D4ED8);color:#FFFFFF;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:15px;">${esc(title)}</strong>
+          <button type="button" id="egdV417ModalClose" style="background:rgba(255,255,255,0.2);border:none;color:#FFFFFF;width:30px;height:30px;border-radius:8px;font-size:18px;font-weight:900;cursor:pointer;">&times;</button>
+        </div>
+        <div style="padding:14px 16px;overflow-y:auto;flex:1;">${bodyHtml}</div>
+      </div>`;
+    document.body.appendChild(wrap);
+    wrap.onclick = (e) => { if (e.target === wrap) wrap.remove(); };
+    document.getElementById('egdV417ModalClose').onclick = () => wrap.remove();
+    if (onMount) onMount(wrap);
+  }
+
+  function openAddFolderModal(defaultChapterId = '1') {
+    if (!isDeveloperAuthorizedNow()) return;
+    const chOpts = Object.entries(CHAPTER_TITLES).map(([id, label]) =>
+      `<option value="${id}" ${String(defaultChapterId) === id ? 'selected' : ''}>${esc(label)}</option>`
+    ).join('');
+    openModal('📁 Add New Folder (Developer)', `
+      <label style="display:block;font-size:12px;font-weight:800;margin-bottom:4px;">Select Chapter</label>
+      <select id="v417FldCh" style="width:100%;padding:9px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:10px;">${chOpts}</select>
+      <label style="display:block;font-size:12px;font-weight:800;margin-bottom:4px;">New Folder Name</label>
+      <input id="v417FldName" type="text" placeholder="e.g. Important Practice Sheets" style="width:100%;padding:9px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:12px;box-sizing:border-box;" />
+      <div style="display:flex;gap:8px;">
+        <button type="button" id="v417FldCreate" style="flex:1;padding:10px;border:none;border-radius:10px;background:#1D4ED8;color:#FFFFFF;font-weight:800;cursor:pointer;">Create Folder</button>
+        <button type="button" id="v417FldCancel" style="padding:10px 16px;border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC;font-weight:700;cursor:pointer;">Cancel</button>
+      </div>
+    `, (wrap) => {
+      document.getElementById('v417FldCancel').onclick = () => wrap.remove();
+      document.getElementById('v417FldCreate').onclick = async () => {
+        const chapterId = document.getElementById('v417FldCh').value;
+        const name = (document.getElementById('v417FldName').value || '').trim();
+        if (!name) return window.alert('Please enter a folder name.');
+        const res = await api('/api/admin/folders/create', 'POST', { chapterId, name });
+        if (res.ok) {
+          if (typeof window.showToast === 'function') window.showToast(`Folder "${name}" created!`);
+          wrap.remove();
+        } else {
+          window.alert(res.data.error || 'Could not create folder.');
+        }
+      };
+    });
+  }
+
+  function isDeveloperAuthorizedNow() {
+    if (verifiedDevRole) return true;
+    const s = window.STATE || {}, u = s.user || {};
+    return Boolean(s.isAuthenticated && String(u.uid || '') === PRIMARY_DEV_UID &&
+      u.backendAdminVerified === true && String(u.backendAdminUid || '') === PRIMARY_DEV_UID);
+  }
+
+  function openAddContentModal(defaultChapterId = '1', category = 'SHEET_QUESTION', customFolderId = '') {
+    if (!isDeveloperAuthorizedNow()) return;
+    const chOpts = Object.entries(CHAPTER_TITLES).map(([id, label]) =>
+      `<option value="${id}" ${String(defaultChapterId) === id ? 'selected' : ''}>${esc(label)}</option>`
+    ).join('');
+    const isPyq = category === 'PYQ';
+    const isTheory = category === 'THEORY';
+    const isAssign = category === 'ASSIGNMENT_QUESTION';
+    const titleMap = {
+      SHEET_QUESTION: '📐 Add Sheet Question',
+      ASSIGNMENT_QUESTION: '📝 Add Assignment Question',
+      PYQ: '🎓 Add GTU PYQ',
+      THEORY: '📘 Add Theory Topic'
+    };
+
+    openModal(`${titleMap[category] || 'Add Content'} (Developer)`, `
+      <div style="padding:8px 10px;margin-bottom:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;color:#1E40AF;font-size:12px;font-weight:800;">${customFolderId ? 'Adding content to the selected custom folder.' : 'Adding content to the chapter category.'}</div>
+      <label style="display:block;font-size:12px;font-weight:800;margin-bottom:4px;">Chapter</label>
+      <select id="v417CntCh" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;">${chOpts}</select>
+      ${isAssign ? '<input id="v417AssignNo" placeholder="Assignment Number (e.g. Assignment 1)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />' : ''}
+      ${!isTheory ? '<input id="v417QNo" placeholder="Question Number (e.g. Q-7)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />' : ''}
+      <input id="v417Title" placeholder="${isTheory ? 'Topic Title' : 'Question Title'}" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
+      ${isPyq ? `
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
+          <input id="v417Year" placeholder="Year (2026)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
+          <select id="v417Sess" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;"><option>Summer</option><option>Winter</option></select>
+          <input id="v417Marks" placeholder="Marks (7)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;margin-bottom:8px;"><input type="checkbox" id="v417VerifiedPyq" checked /> Mark as Verified PYQ (Developer only)</label>
+      ` : ''}
+      ${isTheory ? `
+        <textarea id="v417Eng" rows="3" placeholder="English Explanation & Concept Overview..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+        <textarea id="v417Guj" rows="2" placeholder="ગુજરાતી સારાંશ (Gujarati Explanation)..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+        <textarea id="v417Formulas" rows="2" placeholder="Essential Formulas & Relations..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+      ` : `
+        <textarea id="v417Stmt" rows="3" placeholder="Complete Question Statement..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+          <input id="v417Dim" placeholder="Dimensions (e.g. AB = 70 mm)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
+          <input id="v417Ang" placeholder="Angles (e.g. θ = 30°)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
+        </div>
+        <textarea id="v417Sol" rows="2" placeholder="Solution / Step-by-Step Construction..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+      `}
+      <div style="background:#F8FAFC;border:1px dashed #93C5FD;border-radius:10px;padding:9px;margin-bottom:8px;">
+        <label style="display:block;font-size:11.5px;font-weight:800;color:#1E40AF;margin-bottom:5px;">📎 Upload PDF or Question Image (optional)</label>
+        <input id="v417AttFile" type="file" accept=".pdf,image/*" style="width:100%;font-size:12px;" />
+        <div id="v417AttFileStatus" style="font-size:11px;color:#475569;margin-top:4px;">Supports PDF, PNG, JPG</div>
+      </div>
+      <input id="v417AttUrl" placeholder="Or paste Attachment PDF / Image URL (optional)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
+      ${!isTheory ? '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#0F296B;margin-bottom:10px;"><input type="checkbox" id="v417InteractiveSheet" checked /> 📐 Enable Interactive Sheet Drawing for this question</label>' : ''}
+      <div style="display:flex;gap:8px;">
+        <button type="button" id="v417SavePub" style="flex:1;padding:10px;border:none;border-radius:10px;background:#1D4ED8;color:#FFFFFF;font-weight:800;cursor:pointer;">✅ Publish Now</button>
+        <button type="button" id="v417SaveDraft" style="flex:1;padding:10px;border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC;font-weight:800;cursor:pointer;">📝 Save Draft</button>
+      </div>
+    `, (wrap) => {
+      let isSubmitting = false;
+      const modalContentId = `CNT_${category}_${defaultChapterId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      async function submit(status) {
+        if (isSubmitting) return;
+        isSubmitting = true;
+        const pubBtn = document.getElementById('v417SavePub');
+        const drfBtn = document.getElementById('v417SaveDraft');
+        if (pubBtn) pubBtn.disabled = true;
+        if (drfBtn) drfBtn.disabled = true;
+        const payload = {
+          contentId: modalContentId,
+          chapterId: document.getElementById('v417CntCh').value,
+          category,
+          customFolderId: String(customFolderId || ''),
+          questionNumber: document.getElementById('v417QNo')?.value || '',
+          assignmentNumber: document.getElementById('v417AssignNo')?.value || '',
+          title: (document.getElementById('v417Title')?.value || '').trim(),
+          statement: document.getElementById('v417Stmt')?.value || '',
+          dimensions: document.getElementById('v417Dim')?.value || '',
+          angles: document.getElementById('v417Ang')?.value || '',
+          solutionText: document.getElementById('v417Sol')?.value || '',
+          examYear: document.getElementById('v417Year')?.value || '',
+          examSession: document.getElementById('v417Sess')?.value || '',
+          marks: document.getElementById('v417Marks')?.value || '',
+          verifiedPyq: Boolean(document.getElementById('v417VerifiedPyq')?.checked),
+          englishOverview: document.getElementById('v417Eng')?.value || '',
+          gujaratiOverview: document.getElementById('v417Guj')?.value || '',
+          formulas: document.getElementById('v417Formulas')?.value || '',
+          attachmentUrl: document.getElementById('v417AttUrl')?.value || '',
+          stepsText: document.getElementById('v417Sol')?.value || '',
+          interactiveSheetEnabled: Boolean(document.getElementById('v417InteractiveSheet')?.checked),
+          status,
+          isPublished: status === 'published'
+        };
+        if (!payload.title) { isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false; return window.alert('Please enter a title.'); }
+        const fileInp = document.getElementById('v417AttFile');
+        const chosenFile = fileInp && fileInp.files && fileInp.files[0] ? fileInp.files[0] : null;
+        if (chosenFile && !payload.attachmentUrl) {
+          try {
+            const stEl = document.getElementById('v417AttFileStatus');
+            if (stEl) stEl.textContent = 'Uploading ' + chosenFile.name + '…';
+            if (typeof window.uploadDevAttachmentToStorage === 'function') {
+              payload.attachmentUrl = await window.uploadDevAttachmentToStorage(chosenFile, payload.chapterId, payload.contentId);
+            } else {
+              payload.attachmentUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ''));
+                reader.onerror = () => reject(new Error('Could not read file'));
+                reader.readAsDataURL(chosenFile);
+              });
+            }
+          } catch (upErr) {
+            isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false;
+            return window.alert('File upload failed: ' + (upErr.message || 'Try a smaller file or URL.'));
+          }
+        }
+        const res = await api('/api/admin/content/upsert', 'POST', payload);
+        if (res.ok) {
+          if (typeof window.showToast === 'function') window.showToast(status === 'published' ? 'Published to this folder!' : 'Saved as draft.');
+          wrap.remove();
+          try {
+            if (customFolderId && typeof window.openCustomFirebaseFolder === 'function') {
+              window.openCustomFirebaseFolder(customFolderId, null, true);
+            } else if (String(window.STATE?.screen || '') === 'QUESTION_LIST' && String(window.STATE?.selectedCategory || '').toUpperCase() === 'QUESTIONS' && typeof window.openAndroidQuestionsFolder === 'function') {
+              window.openAndroidQuestionsFolder(payload.chapterId, true);
+            } else if (String(window.STATE?.screen || '') === 'CHAPTER_THEORY' && typeof window.openChapterTheory === 'function') {
+              window.openChapterTheory(Number(payload.chapterId));
+            }
+          } catch (_) {}
+        } else {
+          isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false;
+          window.alert(res.data.error || 'Could not save content.');
+        }
+      }
+      document.getElementById('v417SavePub').onclick = () => submit('published');
+      document.getElementById('v417SaveDraft').onclick = () => submit('draft');
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // 3. ALL REGISTERED FIREBASE AUTH USERS MODAL (DEVELOPER ONLY, PAGINATED)
+  // --------------------------------------------------------------------------
+  async function openAllFirebaseAuthUsersModal(page = 1, q = '', role = 'ALL', provider = 'ALL', status = 'ALL') {
+    if (!verifiedDevRole) return;
+    openModal('👥 All Registered Firebase Auth Users', '<div id="v417UsersBody" style="font-size:12.5px;color:#64748B;">Loading all Firebase Authentication accounts...</div>');
+    const qs = new URLSearchParams({ page: String(page), pageSize: '50', q, role, provider, status });
+    const res = await api(`/api/admin/auth-users?${qs.toString()}`, 'GET');
+    const box = document.getElementById('v417UsersBody');
+    if (!box) return;
+    if (!res.ok) {
+      box.innerHTML = `<div style="color:#DC2626;font-weight:700;">${esc(res.data.error || 'Access denied.')}</div>`;
+      return;
+    }
+    const st = res.data.stats || {};
+    const users = res.data.users || [];
+    box.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;">
+        <div style="background:#EFF6FF;border-radius:8px;padding:7px;"><div style="font-size:10px;color:#1E40AF;">Total Users</div><div style="font-size:16px;font-weight:900;">${st.totalUsers || 0}</div></div>
+        <div style="background:#ECFDF5;border-radius:8px;padding:7px;"><div style="font-size:10px;color:#065F46;">Students</div><div style="font-size:16px;font-weight:900;">${st.totalStudents || 0}</div></div>
+        <div style="background:#FEF3C7;border-radius:8px;padding:7px;"><div style="font-size:10px;color:#92400E;">Verified</div><div style="font-size:16px;font-weight:900;">${st.verifiedAccounts || 0}</div></div>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <input id="v417UserQ" value="${esc(q)}" placeholder="Search Name, Email, or UID..." style="flex:1;padding:7px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
+        <button type="button" id="v417UserSearchBtn" style="padding:7px 12px;border:none;border-radius:8px;background:#1D4ED8;color:#FFFFFF;font-size:12px;font-weight:800;cursor:pointer;">Search</button>
+      </div>
+      <div>${users.map((u) => `
+        <div style="border:1px solid #E2E8F0;border-radius:10px;padding:8px 10px;margin-bottom:7px;font-size:11.5px;background:#F8FAFC;">
+          <div style="display:flex;justify-content:space-between;gap:6px;">
+            <strong>${esc(u.displayName)}</strong>
+            <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:99px;background:${u.role === 'DEVELOPER' ? '#DBEAFE' : '#E2E8F0'};">${esc(u.role)} • ${esc(u.status)}</span>
+          </div>
+          <div>✉️ ${esc(u.email)} • ${u.emailVerified ? '✓ Verified' : 'Unverified'} • ${esc(u.provider)}</div>
+          <div style="font-family:monospace;font-size:10px;color:#1E40AF;word-break:break-all;">UID: ${esc(u.uid)}</div>
+          <div style="color:#64748B;font-size:10.5px;">Joined: ${u.createdAt ? esc(u.createdAt.slice(0, 10)) : 'Not Available'} • Last Sign-in: ${u.lastSignInAt ? esc(u.lastSignInAt.slice(0, 16).replace('T', ' ')) : 'Not Available'}</div>
+        </div>
+      `).join('')}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:11.5px;">
+        <span>Page ${res.data.page} / ${res.data.totalPages} (${res.data.totalFiltered} matched)</span>
+        <div style="display:flex;gap:6px;">
+          ${page > 1 ? '<button type="button" id="v417PrevPg" style="padding:5px 10px;border:1px solid #CBD5E1;border-radius:7px;background:#fff;cursor:pointer;">Prev</button>' : ''}
+          ${page < res.data.totalPages ? '<button type="button" id="v417NextPg" style="padding:5px 10px;border:1px solid #CBD5E1;border-radius:7px;background:#fff;cursor:pointer;">Next</button>' : ''}
+        </div>
+      </div>
+    `;
+    document.getElementById('v417UserSearchBtn').onclick = () => openAllFirebaseAuthUsersModal(1, document.getElementById('v417UserQ').value, role, provider, status);
+    const prev = document.getElementById('v417PrevPg');
+    const next = document.getElementById('v417NextPg');
+    if (prev) prev.onclick = () => openAllFirebaseAuthUsersModal(page - 1, q, role, provider, status);
+    if (next) next.onclick = () => openAllFirebaseAuthUsersModal(page + 1, q, role, provider, status);
+  }
+
+  // --------------------------------------------------------------------------
+  // 4. ROLE-BASED NOTIFICATION BELL (DEVELOPER = COMPOSER+LOGS, STUDENT = READ-ONLY INBOX)
+  // --------------------------------------------------------------------------
+  function openDeveloperNotificationManagement() {
+    if (!isDeveloperAuthorizedNow()) return;
+    const DEFAULT_APK_URL = 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk';
+    const BUILTIN_FOLDERS = [
+      ['QUESTIONS', '📁 QUESTIONS (Sheet & Assignment)'],
+      ['Sheet Questions', '📐 Sheet Questions'],
+      ['Assignment Questions', '📝 Assignment Questions'],
+      ['PYQ', '🎓 PYQ (Previous Year Questions)'],
+      ['Theory', '📘 Theory'],
+      ['AI Solved Questions', '🤖 AI Solved Questions']
+    ];
+    openModal('🔔 Developer Notification Management', `
+      <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:12px;margin-bottom:12px;box-sizing:border-box;">
+        <div style="font-weight:900;font-size:13.5px;color:#1E3A8A;margin-bottom:8px;">📢 Send Manual Notification (All Students)</div>
+        <input id="v417NotifTitle" placeholder="Notification Title" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:7px;box-sizing:border-box;font-size:13px;" />
+        <textarea id="v417NotifMsg" rows="2" placeholder="Notification Message..." style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:8px;box-sizing:border-box;font-size:13px;"></textarea>
+        <label style="display:block;font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:4px;">Select Chapter / Target</label>
+        <select id="v417NotifCh" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:8px;box-sizing:border-box;background:#FFFFFF;font-size:13px;font-weight:700;">
+          ${Object.entries(CHAPTER_TITLES).map(([id, lbl]) => `<option value="${id}">${esc(lbl)}</option>`).join('')}
+          <option value="APP_UPDATE">🚀 App Update (Latest APK)</option>
+        </select>
+        <label style="display:block;font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:4px;">Select Folder</label>
+        <select id="v417NotifFolder" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:8px;box-sizing:border-box;background:#FFFFFF;font-size:13px;font-weight:700;"></select>
+        <div id="v417ApkUrlWrap" style="margin-bottom:8px;padding:8px 10px;background:#ECFDF5;border:1px solid #6EE7B7;border-radius:9px;">
+          <label id="v417NotifLinkLabel" style="display:block;font-size:11px;font-weight:800;color:#065F46;margin-bottom:4px;">🔗 Link / APK URL (optional — opens automatically when student taps notification)</label>
+          <input id="v417NotifApkUrl" value="" placeholder="https://... (auto-filled for App Update)" style="width:100%;padding:8px;border:1px solid #A7F3D0;border-radius:8px;box-sizing:border-box;font-size:12px;background:#FFFFFF;" />
+        </div>
+        <div style="margin-bottom:9px;padding:8px 10px;background:#F8FAFC;border:1px dashed #93C5FD;border-radius:9px;">
+          <label style="display:block;font-size:11px;font-weight:800;color:#1E40AF;margin-bottom:4px;">📷 Attach Notification Photo (optional)</label>
+          <input id="v417NotifImgFile" type="file" accept="image/*" style="width:100%;font-size:12px;margin-bottom:5px;" />
+          <input id="v417NotifImgUrl" placeholder="Or paste Photo / Image URL (https://...)" style="width:100%;padding:7px 8px;border:1px solid #CBD5E1;border-radius:8px;box-sizing:border-box;font-size:12px;background:#FFFFFF;" />
+          <div id="v417NotifImgStatus" style="font-size:10.5px;color:#475569;margin-top:3px;">Photo appears inside the notification for all students.</div>
+        </div>
+        <button type="button" id="v417NotifSendBtn" style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:linear-gradient(135deg,#0B65D8,#1D4ED8);color:#FFFFFF;font-size:13.5px;font-weight:900;cursor:pointer;box-sizing:border-box;">🚀 Send to All Students</button>
+      </div>
+      <div id="v417DevNotifLogs" style="font-size:12px;color:#64748B;">Loading notification history...</div>
+    `, () => {
+      if (window.egdNotifications && typeof window.egdNotifications.renderDeveloperNotificationPanel === 'function') {
+        window.egdNotifications.renderDeveloperNotificationPanel(document.getElementById('v417DevNotifLogs'));
+      }
+      const chSel = document.getElementById('v417NotifCh');
+      const fldSel = document.getElementById('v417NotifFolder');
+      const apkWrap = document.getElementById('v417ApkUrlWrap');
+      const apkInp = document.getElementById('v417NotifApkUrl');
+
+      // Live-check version.json so Latest APK link always reflects the newest release if available
+      fetch('/version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(v => {
+        const liveUrl = v && (v.apkDownloadUrl || v.downloadUrl || (v.android && v.android.apkUrl));
+        if (liveUrl) { window.__egdLatestApkUrl = String(liveUrl); if (chSel && chSel.value === 'APP_UPDATE' && apkInp) apkInp.value = String(liveUrl); }
+      }).catch(() => {});
+
+      async function populateFoldersForTarget(targetVal) {
+        if (!fldSel) return;
+        if (targetVal === 'APP_UPDATE') {
+          fldSel.innerHTML = '<option value="APP_UPDATE" selected>🚀 App Update (Latest APK Download)</option>';
+          fldSel.value = 'APP_UPDATE';
+          if (apkInp && !apkInp.value.trim()) apkInp.value = window.__egdLatestApkUrl || DEFAULT_APK_URL;
+          return;
+        }
+        if (apkInp && apkInp.value.trim() === (window.__egdLatestApkUrl || DEFAULT_APK_URL)) apkInp.value = '';
+        if (targetVal === '8') {
+          fldSel.innerHTML = '<option value="GTU Syllabus" selected>📘 GTU Syllabus PDF</option>';
+          fldSel.value = 'GTU Syllabus';
+          return;
+        }
+        fldSel.innerHTML = BUILTIN_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('') +
+          '<option value="" disabled>— Loading custom folders… —</option>';
+        try {
+          const res = await api('/api/folders?chapterId=' + encodeURIComponent(targetVal), 'GET');
+          if (chSel && chSel.value !== targetVal) return;
+          const custom = (res.ok && Array.isArray(res.data && res.data.folders)) ? res.data.folders.filter(f => f && f.deleting !== true) : [];
+          const customOpts = custom.map(f => `<option value="CUSTOM::${esc(f.folderId)}">📂 ${esc(f.name || 'Custom Folder')}</option>`).join('');
+          fldSel.innerHTML = BUILTIN_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('') + customOpts;
+        } catch (_) {
+          if (chSel && chSel.value === targetVal) {
+            fldSel.innerHTML = BUILTIN_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+          }
+        }
+      }
+
+      if (chSel) {
+        chSel.addEventListener('change', () => populateFoldersForTarget(chSel.value));
+        populateFoldersForTarget(chSel.value);
+      }
+
+      document.getElementById('v417NotifSendBtn').onclick = async () => {
+        const title = (document.getElementById('v417NotifTitle').value || '').trim();
+        const message = (document.getElementById('v417NotifMsg').value || '').trim();
+        const targetChapterId = chSel ? chSel.value : '1';
+        const rawFolder = fldSel ? fldSel.value : '';
+        const isAppUpdate = targetChapterId === 'APP_UPDATE' || rawFolder === 'APP_UPDATE';
+        const rawLink = String((apkInp && apkInp.value) || '').trim();
+        const finalLink = isAppUpdate ? (rawLink || window.__egdLatestApkUrl || DEFAULT_APK_URL) : rawLink;
+        const isCustom = rawFolder.startsWith('CUSTOM::');
+        const folderId = isCustom ? rawFolder.slice('CUSTOM::'.length) : '';
+        const targetFolder = isAppUpdate ? 'APP_UPDATE' : (isCustom ? (fldSel.options[fldSel.selectedIndex]?.textContent || 'Custom Folder') : rawFolder);
+        if (!title || !message) return window.alert('Enter both title and message.');
+        const sendBtn = document.getElementById('v417NotifSendBtn');
+        if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Sending…'; }
+        try {
+          let imageUrl = String((document.getElementById('v417NotifImgUrl')?.value || '')).trim();
+          const imgFileInp = document.getElementById('v417NotifImgFile');
+          const imgFile = imgFileInp && imgFileInp.files && imgFileInp.files[0] ? imgFileInp.files[0] : null;
+          if (imgFile && !imageUrl) {
+            const stEl = document.getElementById('v417NotifImgStatus');
+            if (stEl) stEl.textContent = 'Uploading photo ' + imgFile.name + '…';
+            if (typeof window.uploadDevAttachmentToStorage === 'function') {
+              imageUrl = await window.uploadDevAttachmentToStorage(imgFile, 'notifications', 'NOTIF_' + Date.now());
+            } else {
+              imageUrl = await new Promise((resolve, reject) => {
+                const rd = new FileReader();
+                rd.onload = () => resolve(String(rd.result || ''));
+                rd.onerror = () => reject(new Error('Could not read photo'));
+                rd.readAsDataURL(imgFile);
+              });
+            }
+          }
+          const res = await api('/api/admin/send-notification', 'POST', {
+            title,
+            message,
+            imageUrl,
+            targetChapterId: isAppUpdate ? 'APP_UPDATE' : targetChapterId,
+            targetFolder,
+            folderId,
+            category: isAppUpdate ? 'App and Website Updates' : 'General Announcements',
+            type: isAppUpdate ? 'APP_UPDATE' : 'MANUAL',
+            apkDownloadUrl: isAppUpdate ? finalLink : '',
+            targetUrl: finalLink,
+            deepLink: finalLink,
+            platform: 'both',
+            audience: 'all'
+          });
+          if (res.ok) {
+            if (typeof window.showToast === 'function') window.showToast(isAppUpdate ? 'App Update notification sent with APK link!' : 'Notification accepted by FCM!');
+            if (window.egdNotifications) window.egdNotifications.renderDeveloperNotificationPanel(document.getElementById('v417DevNotifLogs'));
+          } else {
+            window.alert((res.data && res.data.error) || 'Failed to send notification.');
+          }
+        } finally {
+          if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = '🚀 Send to All Students'; }
+        }
+      };
+    });
+  }
+
+  // Intercept Users button (Developer) & Notification Bell (Role-based)
+  document.addEventListener('click', function onV417Click(ev) {
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button, .photo-top-icon-btn') : null;
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim();
+    if (verifiedDevRole && /3\.\s*Users|All Users/i.test(txt)) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      openAllFirebaseAuthUsersModal(1);
+      return;
+    }
+    if (txt.includes('🔔') && window.STATE && window.STATE.isAuthenticated) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (verifiedDevRole) openDeveloperNotificationManagement();
+      else if (window.egdNotifications) window.egdNotifications.open();
+    }
+  }, true);
+
+  window.egdProductionV417 = {
+    verifyServerDeveloperRole,
+    openAddFolderModal,
+    openAddContentModal,
+    openAllFirebaseAuthUsersModal,
+    openDeveloperNotificationManagement
+  };
+
+  if (typeof MutationObserver !== 'undefined') {
+    const obs = new MutationObserver(() => scheduleEnforceRoleVisibility());
+    const startObs = () => {
+      const target = document.getElementById('appView') || document.body;
+      if (target) obs.observe(target, { childList: true });
+      verifyServerDeveloperRole();
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startObs);
+    else startObs();
+  }
+})();
