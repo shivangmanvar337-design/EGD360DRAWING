@@ -22718,6 +22718,8 @@ window.handleAndroidBackPress = function() {
   function renderFolderCard(host, folder, developer) {
     const card = document.createElement('div');
     card.dataset.egdManagedFolder = String(folder.folderId || '');
+    card.dataset.egdChapterId = String(folder.chapterId || (window.STATE && STATE.selectedChapterId) || '');
+    card.dataset.egdFolderName = String(folder.name || 'Untitled Folder');
     card.style.cssText = 'position:relative;display:flex;align-items:stretch;gap:8px;width:100%;box-sizing:border-box;background:linear-gradient(135deg,#FFFFFF,#F8FBFF);border:1.5px solid #BFDBFE;border-radius:17px;padding:10px;box-shadow:0 5px 15px rgba(15,65,130,.055);';
     // Student API returns only safe public projections, so omitted status fields mean Published + Unlocked.
     const published = developer ? folder.published === true : true;
@@ -22980,5 +22982,7 @@ window.handleAndroidBackPress = function() {
 })();
 </script>
 
+<script src="egd_plus_folder_controller_v422.js"></script>
+<script src="egd_android_questions_folder_v422.js"></script>
 </body>
 </html>

@@ -228,7 +228,7 @@
     });
   }
 
-  function openAddContentModal(defaultChapterId = '1', category = 'SHEET_QUESTION') {
+  function openAddContentModal(defaultChapterId = '1', category = 'SHEET_QUESTION', customFolderId = '') {
     if (!verifiedDevRole) return;
     const chOpts = Object.entries(CHAPTER_TITLES).map(([id, label]) =>
       `<option value="${id}" ${String(defaultChapterId) === id ? 'selected' : ''}>${esc(label)}</option>`
@@ -244,6 +244,7 @@
     };
 
     openModal(`${titleMap[category] || 'Add Content'} (Developer)`, `
+      <div style="padding:8px 10px;margin-bottom:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;color:#1E40AF;font-size:12px;font-weight:800;">${customFolderId ? 'Adding content to the selected custom folder.' : 'Adding content to the chapter category.'}</div>
       <label style="display:block;font-size:12px;font-weight:800;margin-bottom:4px;">Chapter</label>
       <select id="v417CntCh" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;">${chOpts}</select>
       ${isAssign ? '<input id="v417AssignNo" placeholder="Assignment Number (e.g. Assignment 1)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />' : ''}
@@ -279,6 +280,7 @@
         const payload = {
           chapterId: document.getElementById('v417CntCh').value,
           category,
+          customFolderId: String(customFolderId || ''),
           questionNumber: document.getElementById('v417QNo')?.value || '',
           assignmentNumber: document.getElementById('v417AssignNo')?.value || '',
           title: (document.getElementById('v417Title')?.value || '').trim(),
