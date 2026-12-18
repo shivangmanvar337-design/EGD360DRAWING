@@ -136,42 +136,16 @@
   function enforceRoleVisibility() {
     removeLegacyFloatingPlusAndDashboardShortcuts();
     fixTheoryUndefinedHeader();
-
-    // Remove ALL developer-only injected elements immediately when NOT verified developer
+    // v417 no longer owns a PLUS. The single v422 controller is the only
+    // component allowed to create the header action on both platforms.
     if (!verifiedDevRole) {
       document.querySelectorAll('.egd-v417-dev-only').forEach((el) => el.remove());
-      return;
     }
-
-    // Authorized Developer: inject crisp Top-Header (+) button on Chapter Folders + 4 Category screens
-    const ctx = detectCurrentContext();
-    if (!ctx.category) {
+    if (typeof window.injectDeveloperPlusFab === 'function') {
+      window.injectDeveloperPlusFab();
+    } else {
       document.querySelectorAll('.egd-v417-header-plus').forEach((el) => el.remove());
-      return;
     }
-    const header =
-      document.querySelector('.photo-top-bar') ||
-      document.querySelector('header, .top-bar, .photo-header') ||
-      document.querySelector('#appView > div:first-child');
-    if (!header) return;
-    document.querySelectorAll('.egd-v417-header-plus').forEach((el) => {
-      if (!header.contains(el)) el.remove();
-    });
-    let btn = header.querySelector('.egd-v417-header-plus');
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'egd-v417-dev-only egd-v417-header-plus';
-      btn.textContent = '+';
-      btn.style.cssText = 'width:36px;height:36px;border-radius:10px;border:1.5px solid rgba(255,255,255,0.45);background:#1D4ED8;color:#FFFFFF;font-size:22px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;margin-left:6px;flex-shrink:0;box-shadow:0 3px 10px rgba(15,23,42,0.25);';
-      header.appendChild(btn);
-    }
-    btn.title = ctx.category === 'FOLDER' ? 'Add Folder' : `Add ${ctx.category}`;
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      if (ctx.category === 'FOLDER') openAddFolderModal(ctx.chapterId);
-      else openAddContentModal(ctx.chapterId, ctx.category);
-    };
   }
 
   // --------------------------------------------------------------------------

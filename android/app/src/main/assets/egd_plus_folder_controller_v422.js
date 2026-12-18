@@ -29,7 +29,8 @@
     if (!el || el.id === 'egdCanonicalHeaderPlus') return false;
     const text = String(el.textContent || '').replace(/\s+/g,'').trim();
     const label = `${el.title || ''} ${el.getAttribute && (el.getAttribute('aria-label') || '')} ${el.id || ''} ${el.className || ''} ${el.getAttribute && (el.getAttribute('data-action') || '')}`.toLowerCase();
-    return /^[+＋]$/.test(text) || /(?:add[-_ ]?(?:folder|content)|(?:dev|developer)[-_ ]?plus|egd.*plus)/i.test(label) ||
+    const iconPlus = !!el.querySelector?.('svg[data-lucide="plus"],svg.lucide-plus,.lucide-plus,[data-icon="plus"],i.icon-plus');
+    return /^[+＋]$/.test(text) || /^\+\s*(add|create)?/i.test(text) || iconPlus || /(?:add[-_ ]?(?:folder|content)|(?:dev|developer)[-_ ]?plus|egd.*plus)/i.test(label) ||
       !!(el.dataset && (el.dataset.egdV421Plus === '1' || el.dataset.egdV422Plus === '1' || el.dataset.egdLegacyPlus === '1'));
   }
   function removeLegacyPlusIn(root) {
@@ -77,30 +78,47 @@
     if (!root) return;
     const ctx = screenContext();
     const header = activeHeader();
-    // Purge legacy floating/header IDs globally, but keep per-folder PLUS controls.
-    document.querySelectorAll('#devPlusFab,#developerPlusFab,#devPlusAddBtn,.dev-only-fab,.dev-plus-fab,.devPlusFab,[data-egd-v421-plus="1"],[data-egd-v422-plus="1"],[data-egd-legacy-plus="1"]').forEach(el => {
-      if (!el.closest('[data-egd-managed-folder]')) el.remove();
-    });
-    // Purge duplicate IDs and old buttons even if a legacy screen wrapper just injected them.
-    const allCanonical = Array.from(document.querySelectorAll('#egdCanonicalHeaderPlus'));
-    allCanonical.slice(1).forEach(el => el.remove());
+
+    // Remove every legacy floating/header PLUS implementation. Keep the
+    // separate per-folder Add Content button (data-egd-folder-add-content).
+    document.querySelectorAll(
+      '#devPlusFab,#developerPlusFab,#devPlusAddBtn,.dev-only-fab,.dev-plus-fab,.devPlusFab,.egd-v417-header-plus,' +
+      '[data-egd-v421-plus="1"],[data-egd-v422-plus="1"],[data-egd-legacy-plus="1"]'
+    ).forEach(el => el.remove());
+
+    const canonicals = Array.from(document.querySelectorAll('#egdCanonicalHeaderPlus'));
     if (!ALLOWED.has(ctx.screen) || !header) {
-      allCanonical.forEach(el => el.remove());
+      canonicals.forEach(el => el.remove());
       removeLegacyPlusIn(root);
       return;
     }
-    const existing = header.querySelector('#egdCanonicalHeaderPlus') || null;
+
+    // Exactly one canonical PLUS may exist, and it must belong to the active
+    // toolbar. A stale control from a previously rendered screen is discarded.
+    canonicals.forEach(el => { if (!header.contains(el)) el.remove(); });
+    let plus = header.querySelector('#egdCanonicalHeaderPlus');
     removeLegacyPlusIn(header);
-    // Remove PLUS-like controls from the header, without touching its Back or other navigation actions.
-    header.querySelectorAll('button,a,[role="button"],.photo-top-icon-btn,.mob-appbar-btn').forEach(el => {
-      if (el !== existing && isLegacyPlus(el)) el.remove();
+
+    const headerControls = Array.from(header.querySelectorAll('button,a,[role="button"],.photo-top-icon-btn,.mob-appbar-btn'));
+    const isBackControl = el => {
+      const label = `${el.getAttribute?.('aria-label') || ''} ${el.title || ''} ${el.getAttribute?.('data-action') || ''} ${el.textContent || ''}`.toLowerCase();
+      return /\bback\b|\bgo back\b|←|⟵/i.test(label) || /history\.back|goBack|navigateBack/i.test(el.getAttribute?.('onclick') || '');
+    };
+    const backButton = headerControls.find(isBackControl) || headerControls[0] || null;
+
+    // Old headers had PLUS + Home + Search injected by separate scripts.
+    // Keep only Back and the canonical PLUS in the app's compact toolbar.
+    headerControls.forEach(el => {
+      if (el !== backButton && el !== plus) el.remove();
     });
+
     if (!isDev()) {
-      if (existing) existing.remove();
+      if (plus) plus.remove();
       root.querySelectorAll('#egdCanonicalHeaderPlus,[data-egd-canonical-plus="1"]').forEach(el => el.remove());
+      if (backButton) backButton.style.flex = '0 0 auto';
       return;
     }
-    let plus = existing;
+
     if (!plus) {
       plus = document.createElement('button');
       plus.id = 'egdCanonicalHeaderPlus';
@@ -108,9 +126,10 @@
       plus.type = 'button';
       plus.className = header.classList.contains('photo-top-bar') ? 'photo-top-icon-btn' : 'mob-appbar-btn';
     }
-    plus.textContent = '+';
-    plus.title = ctx.screen === 'ALL_CHAPTERS' || ctx.screen === 'CHAPTER_DETAIL' ? 'Add Folder' : 'Add Content';
+    plus.type = 'button';
+    plus.title = (ctx.screen === 'ALL_CHAPTERS' || ctx.screen === 'CHAPTER_DETAIL') ? 'Add Folder' : 'Add Content';
     plus.setAttribute('aria-label', plus.title);
+    plus.textContent = '+';
     plus.style.cssText = 'width:44px;height:44px;min-width:44px;flex:0 0 44px;border:1.5px solid rgba(255,255,255,.38);border-radius:13px;background:linear-gradient(135deg,#0B65D8,#0645B7);color:#fff;font-size:29px;line-height:1;font-weight:900;box-shadow:0 4px 12px rgba(0,40,120,.22);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:auto;';
     plus.onclick = () => {
       if (!isDev()) { plus.remove(); toast('Verified Developer only.'); return; }
@@ -123,10 +142,12 @@
       openCategoryPicker(current.chapterId, current.screen === 'CUSTOM_FOLDER' ? current.folderId : '', current.screen === 'CUSTOM_FOLDER' ? (window.STATE.customFolderName || '') : '');
     };
     if (!plus.isConnected || !header.contains(plus)) header.appendChild(plus);
-    // After insertion, remove any racing legacy duplicates. Never infer the Back button by array position.
-    header.querySelectorAll('button,a,[role="button"],.photo-top-icon-btn,.mob-appbar-btn').forEach(el => {
-      if (el !== plus && isLegacyPlus(el)) el.remove();
-    });
+    if (backButton && backButton !== plus) backButton.style.flex = '0 0 auto';
+    header.style.display = 'flex';
+    header.style.alignItems = 'center';
+    header.style.gap = '10px';
+    const title = Array.from(header.children).find(el => el !== backButton && el !== plus && !el.matches('button,a,[role="button"]'));
+    if (title) { title.style.flex = '1 1 auto'; title.style.minWidth = '0'; }
   }
 
   function ensureFolderPlusButtons() {
@@ -158,6 +179,7 @@
     setTimeout(() => { queued = false; normalizeHeader(); ensureFolderPlusButtons(); }, 60);
   }
   // Replace the shared legacy entry point: all old wrappers now route back into one controller.
+  window.syncEgdV422PlusUI = function() { schedule(); };
   window.injectDeveloperPlusFab = function() { normalizeHeader(); ensureFolderPlusButtons(); return isDev(); };
   const app = document.getElementById('appView');
   if (app && typeof MutationObserver !== 'undefined') new MutationObserver(schedule).observe(app, { childList:true, subtree:true, attributes:true, attributeFilter:['class','data-egd-managed-folder'] });

@@ -52,4 +52,23 @@ assert.ok(worker.includes('Selected custom folder does not exist in this chapter
 assert.ok(websiteHtml.includes("openQuestionList(${ch.id}, 'Sheet Questions')"), 'Website Sheet Questions category preserved');
 assert.ok(websiteHtml.includes("openQuestionList(${ch.id}, 'Assignment Questions')"), 'Website Assignment Questions category preserved');
 
-console.log('V4.2.2 PLUS DEDUP + ANDROID QUESTIONS FOLDER: 27/27 ASSERTIONS PASSED');
+
+// The old inline V422 header owner must not coexist with the shared controller.
+for (const [name, html] of [['Android', androidHtml], ['Website', websiteHtml]]) {
+  const inlineStart = html.indexOf('<script id="egd-v422-professional-single-plus-inline-folder-admin-actions">');
+  const inlineEnd = html.indexOf('</script>', inlineStart);
+  assert.ok(inlineStart >= 0 && inlineEnd > inlineStart, `${name}: inline folder manager exists`);
+  const inlineFolderManager = html.slice(inlineStart, inlineEnd);
+  assert.ok(!inlineFolderManager.includes('egdCanonicalHeaderPlus'), `${name}: inline manager does not create a second canonical header PLUS`);
+  assert.equal((html.match(/<script src="egd_plus_folder_controller_v422\.js"><\/script>/g) || []).length, 1, `${name}: exactly one shared PLUS controller is loaded`);
+}
+assert.ok(!productionAndroid.includes("btn.className = 'egd-v417-dev-only egd-v417-header-plus'"), 'Android legacy v417 must not create its own header PLUS');
+assert.ok(!productionWebsite.includes("btn.className = 'egd-v417-dev-only egd-v417-header-plus'"), 'Website legacy v417 must not create its own header PLUS');
+for (const [name, source] of [['Android', commonAndroid], ['Website', commonWebsite]]) {
+  assert.ok(source.includes('const headerControls = Array.from(header.querySelectorAll'), `${name}: canonical controller reconciles all header actions`);
+  assert.ok(source.includes('if (el !== backButton && el !== plus) el.remove();'), `${name}: duplicate Home/Search/PLUS actions are removed`);
+  assert.ok(source.includes('window.syncEgdV422PlusUI = function() { schedule(); };'), `${name}: inline legacy callbacks delegate to the one controller`);
+  assert.ok(source.includes('.egd-v417-header-plus'), `${name}: legacy v417 header plus is purged`);
+}
+
+console.log('V4.2.2 REAL PLUS DEDUP + ANDROID QUESTIONS FOLDER: ALL ASSERTIONS PASSED');

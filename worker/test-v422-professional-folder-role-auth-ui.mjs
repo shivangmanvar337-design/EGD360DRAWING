@@ -13,13 +13,22 @@ const worker = fs.readFileSync(path.join(here, 'src/index.js'), 'utf8');
 const tokenModule = fs.readFileSync(path.join(here, 'src/firebase-token.js'), 'utf8');
 const production = fs.readFileSync(path.join(here, 'src/production-v417.js'), 'utf8');
 
-for (const [label, html] of [['Android', android], ['Website', website]]) {
-  assert.equal((html.match(/id="egd-v422-professional-single-plus-inline-folder-admin-actions"/g) || []).length, 1, `${label}: exactly one final v4.2.2 role/header script`);
-  assert.ok(html.includes("buttons.forEach(button =>"), `${label}: canonical header removes Home/Search and all duplicate action buttons`);
-  assert.ok(html.includes('if (button === backButton || button === existing) return'), `${label}: only Back and one canonical header PLUS can survive normalization`);
-  assert.ok(html.includes("const ALLOWED = new Set(['ALL_CHAPTERS', 'CHAPTER_DETAIL', 'CUSTOM_FOLDER', 'QUESTION_LIST', 'CHAPTER_THEORY'])"), `${label}: custom folder is an allowed developer Add Content screen`);
-  assert.ok(html.includes('egdCanonicalHeaderPlus'), `${label}: stable single PLUS ID is used instead of legacy PLUS IDs`);
-  assert.ok(html.includes("activeScreen === 'CUSTOM_FOLDER'"), `${label}: folder screen PLUS opens Add Content for the active folder`);
+for (const [label, html, controllerPath] of [
+  ['Android', android, 'android/app/src/main/assets/egd_plus_folder_controller_v422.js'],
+  ['Website', website, 'website/egd_plus_folder_controller_v422.js']
+]) {
+  const controller = fs.readFileSync(path.join(root, controllerPath), 'utf8');
+  const inlineStart = html.indexOf('<script id="egd-v422-professional-single-plus-inline-folder-admin-actions">');
+  const inlineEnd = html.indexOf('</script>', inlineStart);
+  assert.ok(inlineStart >= 0 && inlineEnd > inlineStart, `${label}: inline folder manager remains present`);
+  const inlineFolderManager = html.slice(inlineStart, inlineEnd);
+  assert.ok(!inlineFolderManager.includes('egdCanonicalHeaderPlus'), `${label}: inline folder manager no longer creates a second header PLUS`);
+  assert.ok(html.includes('egd_plus_folder_controller_v422.js'), `${label}: shared canonical header controller is loaded`);
+  assert.ok(controller.includes('const headerControls = Array.from(header.querySelectorAll'), `${label}: canonical header removes Home/Search and all duplicate action buttons`);
+  assert.ok(controller.includes('if (el !== backButton && el !== plus) el.remove();'), `${label}: only Back and one canonical header PLUS can survive normalization`);
+  assert.ok(controller.includes("const ALLOWED = new Set(['ALL_CHAPTERS','CHAPTER_DETAIL','CUSTOM_FOLDER','QUESTION_LIST','CHAPTER_THEORY'])"), `${label}: custom folder is an allowed developer Add Content screen`);
+  assert.ok(controller.includes('egdCanonicalHeaderPlus'), `${label}: stable single PLUS ID is used instead of legacy PLUS IDs`);
+  assert.ok(controller.includes("current.screen === 'CUSTOM_FOLDER'"), `${label}: folder screen PLUS opens Add Content for the active folder`);
   assert.ok(html.includes('ROLE_SUCCESS_TTL_MS') && html.includes('ROLE_FAILURE_BACKOFF_MS'), `${label}: role checks are cached/coalesced with transient retry backoff`);
   assert.ok(html.includes('egd-touch-mobile') && html.includes('egd-v422-video-mobile-layout-fix'), `${label}: touch/desktop-site mobile viewport layout fix exists`);
   assert.ok(html.includes('window.openAllChapters = function()') && html.includes('egdV422NativeChapters'), `${label}: chapter navigation bypasses the legacy desktop sidebar shell`);

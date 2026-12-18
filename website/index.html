@@ -23501,116 +23501,19 @@ window.handleAndroidBackPress = function() {
   }
 
   // ------------------------- Canonical header -------------------------
+  // The shared egd_plus_folder_controller_v422.js is the ONLY component that
+  // may create the header PLUS. This inline module owns folder CRUD only.
   const ALLOWED = new Set(['ALL_CHAPTERS', 'CHAPTER_DETAIL', 'CUSTOM_FOLDER', 'QUESTION_LIST', 'CHAPTER_THEORY']);
-  let headerWorkQueued = false;
   function removeFloatingPlus() {
-    // Remove every legacy/FAB/header button implementation. The only surviving
-    // PLUS is #egdCanonicalHeaderPlus, created once inside the active screen header.
-    document.querySelectorAll('#devPlusFab, #developerPlusFab, #devPlusAddBtn, .dev-only-fab, .dev-plus-fab, .devPlusFab, [data-egd-v421-plus="1"], [data-egd-legacy-plus="1"], [data-egd-v422-plus="1"]')
+    document.querySelectorAll('#devPlusFab,#developerPlusFab,#devPlusAddBtn,.dev-only-fab,.dev-plus-fab,.devPlusFab,.egd-v417-header-plus,[data-egd-v421-plus="1"],[data-egd-v422-plus="1"],[data-egd-legacy-plus="1"]')
       .forEach(el => el.remove());
-    const canonical = Array.from(document.querySelectorAll('#egdCanonicalHeaderPlus'));
-    canonical.slice(1).forEach(el => el.remove());
-  }
-  function getScreenHeader(screen) {
-    const root = document.getElementById('appView');
-    if (!root) return null;
-    const bar = root.querySelector('.photo-top-bar, .mob-appbar');
-    if (bar) return bar;
-    if (screen === 'QUESTION_LIST') {
-      const first = root.firstElementChild;
-      if (first && first.querySelector('button')) return first;
-    }
-    return null;
   }
   function normalizeHeader() {
-    removeFloatingPlus();
-    const st = window.STATE || {};
-    const screen = String(st.screen || '');
-    const root = document.getElementById('appView');
-    if (!root) return;
-    if (!ALLOWED.has(screen)) {
-      root.querySelectorAll('#egdCanonicalHeaderPlus, #devPlusAddBtn, [data-egd-v422-plus="1"]').forEach(el => el.remove());
-      if (screen === 'ADMIN') root.querySelectorAll('#egdDevFolderMgrPanel').forEach(el => el.remove());
-      return;
-    }
-    const header = getScreenHeader(screen);
-    if (!header) return;
-    const developer = isDev();
-    const buttons = Array.from(header.querySelectorAll('button'));
-    const backButton = buttons[0] || null;
-    const existing = header.querySelector('#egdCanonicalHeaderPlus');
-
-    // Keep only the first (Back) button and the one canonical PLUS for this header.
-    buttons.forEach(button => {
-      if (button === backButton || button === existing) return;
-      button.remove();
-    });
-    root.querySelectorAll('#egdCanonicalHeaderPlus, #devPlusAddBtn, [data-egd-v422-plus="1"]').forEach(el => {
-      if (!header.contains(el)) el.remove();
-    });
-
-    if (!developer) {
-      if (existing) existing.remove();
-      root.querySelectorAll('.dev-only, .developer-only, [data-dev-only], [data-role="developer"], #settingsDeveloperDashboardRow, #settingsDevSendNotifRow, #egdDevFolderMgrPanel').forEach(el => el.remove());
-      return;
-    }
-
-    let plus = existing;
-    if (!plus) {
-      plus = document.createElement('button');
-      plus.id = 'egdCanonicalHeaderPlus';
-      plus.dataset.egdCanonicalPlus = '1';
-      plus.type = 'button';
-      plus.className = header.classList.contains('photo-top-bar') ? 'photo-top-icon-btn' : 'mob-appbar-btn';
-    }
-    plus.type = 'button';
-    plus.title = (screen === 'ALL_CHAPTERS' || screen === 'CHAPTER_DETAIL') ? 'Add Folder' : 'Add Content';
-    plus.setAttribute('aria-label', plus.title);
-    plus.textContent = '+';
-    plus.style.cssText = 'width:44px;height:44px;min-width:44px;flex:0 0 44px;border:1.5px solid rgba(255,255,255,.38);border-radius:13px;background:linear-gradient(135deg,#0B65D8,#0645B7);color:#FFFFFF;font-size:29px;line-height:1;font-weight:900;box-shadow:0 4px 12px rgba(0,40,120,.22);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:auto;';
-    plus.onclick = async () => {
-      if (!isDev()) { plus.remove(); toast('Access denied. Verified Developer only.'); return; }
-      const activeScreen = String((window.STATE && STATE.screen) || '');
-      const chapterId = String((window.STATE && (STATE.customFolderChapterId || STATE.selectedChapterId)) || '');
-      if (activeScreen === 'ALL_CHAPTERS' || activeScreen === 'CHAPTER_DETAIL') {
-        if (typeof window.openEgdV421CreateFolderDialog === 'function') window.openEgdV421CreateFolderDialog(activeScreen === 'CHAPTER_DETAIL' ? chapterId : '');
-        else toast('Folder form is not available. Reload the app.');
-        return;
-      }
-      const category = activeScreen === 'CHAPTER_THEORY' ? 'Theory' : String((window.STATE && STATE.selectedCategory) || 'Sheet Questions');
-      if (typeof window.openAdminPanel !== 'function') { toast('Developer content form is unavailable. Reload the app.'); return; }
-      window.openAdminPanel(Number(chapterId || 1), category, 'CONTENT');
-      setTimeout(async () => {
-        const ch = document.getElementById('adminCh');
-        const cat = document.getElementById('adminFolder');
-        if (ch && chapterId) ch.value = chapterId;
-        if (cat) cat.value = category;
-        if (typeof window.refreshEgdV421CustomFolderSelector === 'function') {
-          await window.refreshEgdV421CustomFolderSelector(chapterId || '1').catch(() => {});
-        }
-        if (activeScreen === 'CUSTOM_FOLDER') {
-          const folderSelect = document.getElementById('adminCustomFolderId');
-          const activeFolderId = String((window.STATE && STATE.customFolderId) || '');
-          if (folderSelect && activeFolderId) {
-            folderSelect.value = activeFolderId;
-            folderSelect.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        }
-      }, 180);
-    };
-    if (!plus.isConnected || !header.contains(plus)) header.appendChild(plus);
-    if (backButton && backButton !== plus) backButton.style.flex = '0 0 auto';
-    header.style.display = 'flex';
-    header.style.alignItems = 'center';
-    header.style.gap = '10px';
-    const title = Array.from(header.children).find(el => el !== backButton && el !== plus && !el.matches('button'));
-    if (title) { title.style.flex = '1 1 auto'; title.style.minWidth = '0'; }
+    if (typeof window.syncEgdV422PlusUI === 'function') window.syncEgdV422PlusUI();
   }
-  function queueHeaderNormalize() {
-    if (headerWorkQueued) return;
-    headerWorkQueued = true;
-    setTimeout(() => { headerWorkQueued = false; normalizeHeader(); }, 70);
-  }
+  function queueHeaderNormalize() { setTimeout(normalizeHeader, 70); }
+  // Compatibility for legacy render callbacks; final implementation is assigned
+  // by the shared controller loaded after this inline block.
   window.injectDeveloperPlusFab = function() { normalizeHeader(); return isDev(); };
 
   // ------------------------- Custom folder cards -------------------------
