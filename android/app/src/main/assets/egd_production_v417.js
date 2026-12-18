@@ -426,9 +426,15 @@
         </select>
         <label style="display:block;font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:4px;">Select Folder</label>
         <select id="v417NotifFolder" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:8px;box-sizing:border-box;background:#FFFFFF;font-size:13px;font-weight:700;"></select>
-        <div id="v417ApkUrlWrap" style="display:none;margin-bottom:8px;padding:8px 10px;background:#ECFDF5;border:1px solid #6EE7B7;border-radius:9px;">
-          <label style="display:block;font-size:11px;font-weight:800;color:#065F46;margin-bottom:4px;">⬇️ Latest APK Download Link (opens when student taps notification)</label>
-          <input id="v417NotifApkUrl" value="${DEFAULT_APK_URL}" style="width:100%;padding:8px;border:1px solid #A7F3D0;border-radius:8px;box-sizing:border-box;font-size:12px;background:#FFFFFF;" />
+        <div id="v417ApkUrlWrap" style="margin-bottom:8px;padding:8px 10px;background:#ECFDF5;border:1px solid #6EE7B7;border-radius:9px;">
+          <label id="v417NotifLinkLabel" style="display:block;font-size:11px;font-weight:800;color:#065F46;margin-bottom:4px;">🔗 Link / APK URL (optional — opens automatically when student taps notification)</label>
+          <input id="v417NotifApkUrl" value="" placeholder="https://... (auto-filled for App Update)" style="width:100%;padding:8px;border:1px solid #A7F3D0;border-radius:8px;box-sizing:border-box;font-size:12px;background:#FFFFFF;" />
+        </div>
+        <div style="margin-bottom:9px;padding:8px 10px;background:#F8FAFC;border:1px dashed #93C5FD;border-radius:9px;">
+          <label style="display:block;font-size:11px;font-weight:800;color:#1E40AF;margin-bottom:4px;">📷 Attach Notification Photo (optional)</label>
+          <input id="v417NotifImgFile" type="file" accept="image/*" style="width:100%;font-size:12px;margin-bottom:5px;" />
+          <input id="v417NotifImgUrl" placeholder="Or paste Photo / Image URL (https://...)" style="width:100%;padding:7px 8px;border:1px solid #CBD5E1;border-radius:8px;box-sizing:border-box;font-size:12px;background:#FFFFFF;" />
+          <div id="v417NotifImgStatus" style="font-size:10.5px;color:#475569;margin-top:3px;">Photo appears inside the notification for all students.</div>
         </div>
         <button type="button" id="v417NotifSendBtn" style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:linear-gradient(135deg,#0B65D8,#1D4ED8);color:#FFFFFF;font-size:13.5px;font-weight:900;cursor:pointer;box-sizing:border-box;">🚀 Send to All Students</button>
       </div>
@@ -445,7 +451,7 @@
       // Live-check version.json so Latest APK link always reflects the newest release if available
       fetch('/version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(v => {
         const liveUrl = v && (v.apkDownloadUrl || v.downloadUrl || (v.android && v.android.apkUrl));
-        if (liveUrl && apkInp) apkInp.value = String(liveUrl);
+        if (liveUrl) { window.__egdLatestApkUrl = String(liveUrl); if (chSel && chSel.value === 'APP_UPDATE' && apkInp) apkInp.value = String(liveUrl); }
       }).catch(() => {});
 
       async function populateFoldersForTarget(targetVal) {
@@ -453,10 +459,10 @@
         if (targetVal === 'APP_UPDATE') {
           fldSel.innerHTML = '<option value="APP_UPDATE" selected>🚀 App Update (Latest APK Download)</option>';
           fldSel.value = 'APP_UPDATE';
-          if (apkWrap) apkWrap.style.display = 'block';
+          if (apkInp && !apkInp.value.trim()) apkInp.value = window.__egdLatestApkUrl || DEFAULT_APK_URL;
           return;
         }
-        if (apkWrap) apkWrap.style.display = 'none';
+        if (apkInp && apkInp.value.trim() === (window.__egdLatestApkUrl || DEFAULT_APK_URL)) apkInp.value = '';
         if (targetVal === '8') {
           fldSel.innerHTML = '<option value="GTU Syllabus" selected>📘 GTU Syllabus PDF</option>';
           fldSel.value = 'GTU Syllabus';
@@ -488,7 +494,8 @@
         const targetChapterId = chSel ? chSel.value : '1';
         const rawFolder = fldSel ? fldSel.value : '';
         const isAppUpdate = targetChapterId === 'APP_UPDATE' || rawFolder === 'APP_UPDATE';
-        const apkDownloadUrl = isAppUpdate ? String((apkInp && apkInp.value) || DEFAULT_APK_URL).trim() : '';
+        const rawLink = String((apkInp && apkInp.value) || '').trim();
+        const finalLink = isAppUpdate ? (rawLink || window.__egdLatestApkUrl || DEFAULT_APK_URL) : rawLink;
         const isCustom = rawFolder.startsWith('CUSTOM::');
         const folderId = isCustom ? rawFolder.slice('CUSTOM::'.length) : '';
         const targetFolder = isAppUpdate ? 'APP_UPDATE' : (isCustom ? (fldSel.options[fldSel.selectedIndex]?.textContent || 'Custom Folder') : rawFolder);
@@ -496,17 +503,35 @@
         const sendBtn = document.getElementById('v417NotifSendBtn');
         if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Sending…'; }
         try {
+          let imageUrl = String((document.getElementById('v417NotifImgUrl')?.value || '')).trim();
+          const imgFileInp = document.getElementById('v417NotifImgFile');
+          const imgFile = imgFileInp && imgFileInp.files && imgFileInp.files[0] ? imgFileInp.files[0] : null;
+          if (imgFile && !imageUrl) {
+            const stEl = document.getElementById('v417NotifImgStatus');
+            if (stEl) stEl.textContent = 'Uploading photo ' + imgFile.name + '…';
+            if (typeof window.uploadDevAttachmentToStorage === 'function') {
+              imageUrl = await window.uploadDevAttachmentToStorage(imgFile, 'notifications', 'NOTIF_' + Date.now());
+            } else {
+              imageUrl = await new Promise((resolve, reject) => {
+                const rd = new FileReader();
+                rd.onload = () => resolve(String(rd.result || ''));
+                rd.onerror = () => reject(new Error('Could not read photo'));
+                rd.readAsDataURL(imgFile);
+              });
+            }
+          }
           const res = await api('/api/admin/send-notification', 'POST', {
             title,
             message,
+            imageUrl,
             targetChapterId: isAppUpdate ? 'APP_UPDATE' : targetChapterId,
             targetFolder,
             folderId,
             category: isAppUpdate ? 'App and Website Updates' : 'General Announcements',
             type: isAppUpdate ? 'APP_UPDATE' : 'MANUAL',
-            apkDownloadUrl,
-            targetUrl: apkDownloadUrl || '',
-            deepLink: apkDownloadUrl || '',
+            apkDownloadUrl: isAppUpdate ? finalLink : '',
+            targetUrl: finalLink,
+            deepLink: finalLink,
             platform: 'both',
             audience: 'all'
           });

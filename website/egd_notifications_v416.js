@@ -183,15 +183,30 @@
     const folderId = String(item.folderId || '').trim();
     const url = String(item.apkDownloadUrl || item.targetUrl || item.deepLink || '').trim();
 
-    // 1. App Update notification -> open latest APK download link immediately
-    if (chId === 'APP_UPDATE' || folder === 'APP_UPDATE' || /app.?update/i.test(String(item.type || item.category || '')) || /\.apk(\?|$)|\/releases\/download\//i.test(url)) {
-      const apkLink = (url && /^https?:\/\//i.test(url)) ? url : 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk';
+    function launchExternalLink(linkUrl) {
+      const target = String(linkUrl || '').trim();
+      if (!/^https?:\/\//i.test(target)) return false;
       try {
-        const opened = window.open(apkLink, '_blank', 'noopener');
-        if (!opened) window.location.href = apkLink;
+        if (window.AndroidFileBridge && typeof window.AndroidFileBridge.openExternalUrl === 'function') {
+          window.AndroidFileBridge.openExternalUrl(target);
+          return true;
+        }
+      } catch (_) {}
+      try {
+        const opened = window.open(target, '_blank', 'noopener');
+        if (!opened) window.location.href = target;
       } catch (_) {
-        window.location.href = apkLink;
+        window.location.href = target;
       }
+      return true;
+    }
+
+    // 1. App Update OR ANY external link -> open automatically on tap!
+    const isAppUpdateItem = chId === 'APP_UPDATE' || folder === 'APP_UPDATE' || /app.?update/i.test(String(item.type || item.category || ''));
+    const isExternalCustomUrl = Boolean(url && /^https?:\/\//i.test(url) && (!url.startsWith('https://egd360drawing.web.app') || /\.apk(\?|$)|\/releases\/download\//i.test(url)));
+    if (isAppUpdateItem || isExternalCustomUrl) {
+      const targetLink = (url && /^https?:\/\//i.test(url)) ? url : 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk';
+      launchExternalLink(targetLink);
       return;
     }
 
@@ -283,6 +298,8 @@
           <span style="font-size:10px;padding:2px 7px;border-radius:99px;font-weight:800;background:${item.read ? '#F1F5F9' : '#DBEAFE'};color:${item.read ? '#64748B' : '#1E40AF'};white-space:nowrap;">${item.read ? 'Read' : 'Unread'}</span>
         </div>
         <div style="font-size:12.5px;color:#334155;margin-top:4px;line-height:1.45;">${esc(item.message)}</div>
+        ${item.imageUrl ? `<div style="margin-top:8px;"><img src="${esc(item.imageUrl)}" alt="Notification photo" loading="lazy" style="width:100%;max-height:210px;object-fit:cover;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
+        ${(item.targetUrl && /^https?:\/\//i.test(item.targetUrl) && (!item.targetUrl.startsWith('https://egd360drawing.web.app') || /\.apk(\?|$)|\/releases\/download\//i.test(item.targetUrl))) ? `<div style="margin-top:7px;display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:99px;background:#DCFCE7;color:#166534;font-size:11px;font-weight:800;">🔗 Tap to open link</div>` : ''}
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-top:7px;font-size:11px;color:#64748B;">
           <span>🕒 ${esc(formatIstDateTime(item.createdAt))} • ${esc(item.category || 'Update')}</span>
           <button type="button" class="egd-notif-toggle-read" data-nid="${esc(item.notificationId)}" data-next-read="${item.read ? '0' : '1'}" style="padding:3px 8px;border-radius:7px;border:1px solid #CBD5E1;background:#FFFFFF;color:#1E293B;font-size:10.5px;font-weight:700;cursor:pointer;">${item.read ? 'Mark Unread' : 'Mark Read'}</button>

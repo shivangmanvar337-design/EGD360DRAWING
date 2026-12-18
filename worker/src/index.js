@@ -523,9 +523,11 @@ export default {
         const err = validateNotificationPayload(body); if (err) return new Response(JSON.stringify({ error: err }), { status: 400, headers: hdrs });
         if (isDuplicateBroadcast(`${user.uid}:${body.title}:${body.message}`)) return new Response(JSON.stringify({ error: 'Duplicate broadcast blocked' }), { status: 409, headers: hdrs });
         const isAppUpdateNotif = String(body.targetChapterId || '').toUpperCase() === 'APP_UPDATE' || String(body.targetFolder || '').toUpperCase() === 'APP_UPDATE' || String(body.type || '').toUpperCase() === 'APP_UPDATE';
+        const explicitCustomLink = String(body.apkDownloadUrl || body.targetUrl || body.deepLink || '').trim();
+        const hasValidCustomLink = /^https?:\/\//i.test(explicitCustomLink);
         const resolvedLink = isAppUpdateNotif
-          ? String(body.apkDownloadUrl || body.targetUrl || body.deepLink || 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk').trim()
-          : resolveNotificationDeepLink(body);
+          ? (hasValidCustomLink ? explicitCustomLink : 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk')
+          : (hasValidCustomLink ? explicitCustomLink : resolveNotificationDeepLink(body));
         const normalizedPayload = {
           ...body,
           notificationId: body.notificationId || `manual_${Date.now()}`,

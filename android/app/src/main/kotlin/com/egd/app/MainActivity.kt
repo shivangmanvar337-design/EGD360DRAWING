@@ -747,6 +747,19 @@ class MainActivity : AppCompatActivity() {
 
     inner class AndroidFileBridge {
         @JavascriptInterface
+        fun openExternalUrl(url: String) {
+            val clean = url.trim()
+            if (!clean.startsWith("http://") && !clean.startsWith("https://")) return
+            runOnUiThread {
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {}
+            }
+        }
+        @JavascriptInterface
         fun saveAndOpenFile(dataUrl: String, fileName: String, mimeType: String, openViewer: Boolean) {
             runOnUiThread {
                 try {
@@ -996,6 +1009,15 @@ class MainActivity : AppCompatActivity() {
         val category = i.getStringExtra("category") ?: ""
         val destination = i.getStringExtra("destination") ?: i.getStringExtra("deepLink") ?: ""
         val folderId = i.getStringExtra("folderId") ?: ""
+        val cleanDest = destination.trim()
+        val isExternalLink = (cleanDest.startsWith("http://") || cleanDest.startsWith("https://")) &&
+            (!cleanDest.startsWith("https://egd360drawing.web.app") || cleanDest.contains(".apk", ignoreCase = true) || type.equals("APP_UPDATE", ignoreCase = true))
+        if (isExternalLink) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(cleanDest)).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+            } catch (_: Exception) {}
+            return
+        }
         if (ch.isNotBlank() || cid.isNotBlank() || nid.isNotBlank() || destination.isNotBlank()) {
             pendingChapterId = ch.ifBlank { "1" }
             pendingFolder = folder.ifBlank { "Sheet Questions" }
