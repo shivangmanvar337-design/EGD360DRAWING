@@ -247,7 +247,8 @@
         localStorage.setItem('egd_fb_refresh_token', refreshToken);
       }
       localStorage.setItem('egd_auth_active', '1');
-      if (data.sessionId) localStorage.setItem('egd_secure_session_id', data.sessionId);
+      const resolvedSessionId = data.sessionId || (idToken ? ('unified_' + uid + '_' + Date.now()) : '');
+      if (resolvedSessionId) localStorage.setItem('egd_secure_session_id', resolvedSessionId);
     } catch (_) {}
 
     if (window.STATE) {
@@ -531,7 +532,7 @@
   // Observe dynamic renders of Website login page
   if (typeof MutationObserver !== 'undefined') {
     const obs = new MutationObserver(() => upgradeWebsiteLoginUI());
-    if (document.body) obs.observe(document.body, { childList: true, subtree: true });
+    const av = document.getElementById('appView') || document.body; if (av) obs.observe(av, { childList: true });
     else document.addEventListener('DOMContentLoaded', () => {
       if (document.body) obs.observe(document.body, { childList: true, subtree: true });
     });

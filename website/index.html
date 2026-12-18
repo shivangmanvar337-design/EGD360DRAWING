@@ -18580,7 +18580,7 @@ window.handleAndroidBackPress = function() {
 
   function hasVerifiedSession() {
     try {
-      const sid = localStorage.getItem('egd_secure_session_id');
+      const sid = localStorage.getItem('egd_secure_session_id') || localStorage.getItem('egd_id_token');
       const fbUser = (window.firebase && firebase.apps && firebase.apps.length) ? firebase.auth().currentUser : null;
       return Boolean(sid && (fbUser || (window.STATE && STATE.user && STATE.user.uid)));
     } catch (_) {

@@ -92,27 +92,22 @@
   }
 
   function removeLegacyFloatingPlusAndDashboardShortcuts() {
-    // Remove overlapping bottom-right floating (+) FAB on all screens
-    document.querySelectorAll('button, div').forEach((el) => {
+    // Fast, zero-reflow cleanup: only inspect <button> elements and avoid getComputedStyle on every <div>
+    document.querySelectorAll('button').forEach((el) => {
+      if (el.id === 'egdCanonicalHeaderPlus' || el.dataset?.egdFolderAddContent === '1' || el.dataset?.egdBuiltinMenuBtn === '1') return;
       const txt = (el.textContent || '').trim();
-      const style = getComputedStyle(el);
-      if (
-        (txt === '+' || txt === '＋') &&
-        (style.position === 'fixed' || style.position === 'absolute') &&
-        parseInt(style.bottom || '999', 10) < 220 &&
-        !el.classList.contains('egd-v417-header-plus')
-      ) {
-        el.style.display = 'none';
+      if (txt === '+' || txt === '＋') {
+        const style = getComputedStyle(el);
+        if ((style.position === 'fixed' || style.position === 'absolute') && parseInt(style.bottom || '999', 10) < 220 && !el.classList.contains('egd-v417-header-plus')) {
+          el.style.display = 'none';
+        }
+        return;
       }
-      // Remove crossed-out Developer Dashboard shortcut buttons ('1. Content' and '2. Push FCM')
-      const onclickAttr = el.tagName === 'BUTTON' ? (el.getAttribute('onclick') || '') : '';
+      const onclickAttr = el.getAttribute('onclick') || '';
       if (
-        el.tagName === 'BUTTON' &&
-        (
-          /^\s*(?:[📁📂🗂️]\s*)?1\.\s*Content\b/i.test(txt) ||
-          /^\s*(?:🔔\s*)?2\.\s*Push FCM\b/i.test(txt) ||
-          /switchDevTab\(\s*['"](CONTENT|NOTIF)['"]\s*\)/i.test(onclickAttr)
-        )
+        /^\s*(?:[📁📂🗂️]\s*)?1\.\s*Content\b/i.test(txt) ||
+        /^\s*(?:🔔\s*)?2\.\s*Push FCM\b/i.test(txt) ||
+        /switchDevTab\(\s*['"](CONTENT|NOTIF)['"]\s*\)/i.test(onclickAttr)
       ) {
         el.style.display = 'none';
       }
@@ -133,19 +128,30 @@
     return { screen: 'OTHER', chapterId, category: '' };
   }
 
+  let enforceQueued = false;
+  let enforcingNow = false;
   function enforceRoleVisibility() {
-    removeLegacyFloatingPlusAndDashboardShortcuts();
-    fixTheoryUndefinedHeader();
-    // v417 no longer owns a PLUS. The single v422 controller is the only
-    // component allowed to create the header action on both platforms.
-    if (!verifiedDevRole) {
-      document.querySelectorAll('.egd-v417-dev-only').forEach((el) => el.remove());
+    if (enforcingNow) return;
+    enforcingNow = true;
+    try {
+      removeLegacyFloatingPlusAndDashboardShortcuts();
+      fixTheoryUndefinedHeader();
+      if (!verifiedDevRole) {
+        document.querySelectorAll('.egd-v417-dev-only').forEach((el) => el.remove());
+      }
+      if (typeof window.syncEgdV422PlusUI === 'function') {
+        window.syncEgdV422PlusUI();
+      } else {
+        document.querySelectorAll('.egd-v417-header-plus').forEach((el) => el.remove());
+      }
+    } finally {
+      enforcingNow = false;
     }
-    if (typeof window.injectDeveloperPlusFab === 'function') {
-      window.injectDeveloperPlusFab();
-    } else {
-      document.querySelectorAll('.egd-v417-header-plus').forEach((el) => el.remove());
-    }
+  }
+  function scheduleEnforceRoleVisibility() {
+    if (enforceQueued || enforcingNow) return;
+    enforceQueued = true;
+    setTimeout(() => { enforceQueued = false; enforceRoleVisibility(); }, 120);
   }
 
   // --------------------------------------------------------------------------
@@ -415,9 +421,10 @@
   };
 
   if (typeof MutationObserver !== 'undefined') {
-    const obs = new MutationObserver(() => enforceRoleVisibility());
+    const obs = new MutationObserver(() => scheduleEnforceRoleVisibility());
     const startObs = () => {
-      if (document.body) obs.observe(document.body, { childList: true, subtree: true });
+      const target = document.getElementById('appView') || document.body;
+      if (target) obs.observe(target, { childList: true });
       verifyServerDeveloperRole();
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startObs);
