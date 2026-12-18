@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.2.0",
-  "latestVersionCode": 414,
+  "latestVersionName": "4.2.4",
+  "latestVersionCode": 418,
   "minimumSupportedVersionCode": 396,
   "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.2.0 (414) — Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release.",
+  "updateMessage": "EGD Drafting Studio v4.2.4 (418) \u2014 Smooth Developer UI (zero freeze), Instant Folder Open, Developer-only Three-Dot Publish/Unpublish/Lock/Unlock on all folders, per-chapter isolation, PYQ/THEORY plus, and Custom Folder PDF/Image/Interactive CAD.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.2.0 (414) — Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release."
+    "EGD Drafting Studio v4.2.4 (418) \u2014 Smooth Developer UI (zero freeze), Instant Folder Open, Developer-only Three-Dot Publish/Unpublish/Lock/Unlock on all folders, per-chapter isolation, PYQ/THEORY plus, and Custom Folder PDF/Image/Interactive CAD."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.0/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.4/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-17T07:52:59Z",
+  "publishedAt": "2026-12-18T05:55:00Z",
   "android": {
-    "latestVersionCode": 414,
-    "latestVersionName": "4.2.0",
+    "latestVersionCode": 418,
+    "latestVersionName": "4.2.4",
     "minSupportedVersionCode": 396,
     "forceUpdate": false,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.0/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.4/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.2.0 (414) — Unified Auth & Every-Login Security Alerts, Real-Time Android+Website FCM Notifications, Developer-Only Controls & com.egd.app Release."
+    "releaseNotes": "EGD Drafting Studio v4.2.4 (418) \u2014 Smooth Developer UI (zero freeze), Instant Folder Open, Developer-only Three-Dot Publish/Unpublish/Lock/Unlock on all folders, per-chapter isolation, PYQ/THEORY plus, and Custom Folder PDF/Image/Interactive CAD."
   },
   "website": {
-    "latestVersion": "4.2.2",
-    "buildTimestamp": "2026-12-17T17:11:00+05:30",
+    "latestVersion": "4.2.4",
+    "buildTimestamp": "2026-12-18T11:25:00+05:30",
     "forceReload": false,
-    "releaseNotes": "EGD Drafting Studio Website v4.2.2 — mobile layout and chapter navigation fixes; single Developer-only PLUS controller; role-check retry throttling. Android v4.2.2 source target is prepared; release APK will be advertised after signing and publishing."
+    "releaseNotes": "EGD Drafting Studio v4.2.4 (418) \u2014 Smooth Developer UI (zero freeze), Instant Folder Open, Developer-only Three-Dot Publish/Unpublish/Lock/Unlock on all folders, per-chapter isolation, PYQ/THEORY plus, and Custom Folder PDF/Image/Interactive CAD."
   },
-  "versionName": "4.2.0",
-  "versionCode": 414,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.0/EGD-PRO-RELEASE.apk",
-  "buildTimestamp": "2026-12-10T22:55:00+05:30",
-  "updatedAt": "2026-12-17T07:52:59Z"
+  "versionName": "4.2.4",
+  "versionCode": 418,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.4/EGD-PRO-RELEASE.apk",
+  "buildTimestamp": "2026-12-18T11:25:00+05:30",
+  "updatedAt": "2026-12-18T05:55:00Z"
 }

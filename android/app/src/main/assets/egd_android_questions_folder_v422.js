@@ -70,7 +70,7 @@
       }
       if (!response.ok) throw new Error(`Content sync failed (HTTP ${response.status}).`);
       const data = await response.json().catch(() => ({}));
-      const mapped = (Array.isArray(data.items) ? data.items : []).filter(x => ['SHEET_QUESTION','ASSIGNMENT_QUESTION'].includes(String(x.category || '').toUpperCase())).map(x => ({
+      const mapped = (Array.isArray(data.items) ? data.items : []).filter(x => !String(x.customFolderId || '').trim() && String(x.chapterId) === key && ['SHEET_QUESTION','ASSIGNMENT_QUESTION'].includes(String(x.category || '').toUpperCase())).map(x => ({
         questionId: String(x.contentId || ''), contentId: String(x.contentId || ''), id: String(x.contentId || ''),
         chapterId: Number(x.chapterId || chapterId), category: categoryName(x.category), folder: categoryName(x.category),
         title: String(x.title || ''), questionText: String(x.statement || ''), description: String(x.statement || ''),
@@ -188,8 +188,10 @@
     setTimeout(()=>{if(typeof window.injectDeveloperPlusFab==='function')window.injectDeveloperPlusFab();},80);
   }
   window.openAndroidQuestionsFolder = async function(chapterId, forceRefresh = false) {
-    const ch = (window.EGD_DATA?.chapters || []).find(x=>Number(x.id)===Number(chapterId));
-    if(!ch) return;
+    const fallbackTitles = {1:'Chapter 1 – Scales',2:'Chapter 2 – Curves',3:'Chapter 3 – Projection of Straight Lines',4:'Chapter 4 – Projection of Planes',5:'Chapter 5 – Projection of Solids',6:'Chapter 6 – Orthographic Projection',7:'Chapter 7 – AutoCAD'};
+    const chNum = Number(chapterId) || 1;
+    const chList = (window.EGD_DATA && Array.isArray(window.EGD_DATA.chapters)) ? window.EGD_DATA.chapters : (typeof EGD_DATA !== 'undefined' && Array.isArray(EGD_DATA.chapters) ? EGD_DATA.chapters : []);
+    const ch = chList.find(x => Number(x.id) === chNum) || { id: chNum, title: fallbackTitles[chNum] || ('Chapter ' + chNum) };
     window.STATE.screen='QUESTION_LIST'; window.STATE.selectedChapterId=Number(chapterId); window.STATE.selectedCategory='QUESTIONS';
     currentFilter='ALL'; currentSearch='';
     const cachedEntry = cached.get(String(chapterId));

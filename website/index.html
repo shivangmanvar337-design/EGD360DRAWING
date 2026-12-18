@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-<title>EGD Drafting Studio v4.2.2 – Engineering Graphics &amp; Design Learning</title>
+<title>EGD Drafting Studio v4.2.4 – Engineering Graphics &amp; Design Learning</title>
 <style>
 :root {
   --bg: #F4F7FB;
@@ -1877,6 +1877,7 @@ function openSyllabusFolder() {
   renderSyllabusFolder();
 }
 
+if (typeof EGD_DATA !== 'undefined') window.EGD_DATA = EGD_DATA;
 function openChapterDetail(chapterId) {
   stopStepAnimation();
   STATE.selectedChapterId = chapterId;
@@ -19068,7 +19069,7 @@ window.handleAndroidBackPress = function() {
 
 <script id="egdWebAutoUpdateV340">
 (function initWebsiteAutoUpdate() {
-  const CURRENT_WEB_VERSION = '4.2.2';
+  const CURRENT_WEB_VERSION = '4.2.4';
   const CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
   const RELOAD_COOLDOWN_MS = 60 * 60 * 1000; // Prevent reload loops (max 1 auto-reload per hour)
   let bannerShown = false;
@@ -22760,7 +22761,7 @@ window.handleAndroidBackPress = function() {
       });
       if (!response.ok) return;
       const data = await response.json().catch(() => ({}));
-      const items = Array.isArray(data.items) ? data.items : [];
+      const items = (Array.isArray(data.items) ? data.items : []).filter(it => !String(it.customFolderId || '').trim());
       const mapped = items.map(item => ({
         id: item.contentId,
         questionId: item.contentId,
@@ -23071,8 +23072,18 @@ window.handleAndroidBackPress = function() {
     if (!isServerVerifiedDeveloper()) { purgeDeveloperUiForStudents(); return false; }
     const old = document.getElementById('egdV421CreateFolderModal');
     if (old) old.remove();
-    const chapters = (window.EGD_DATA && Array.isArray(EGD_DATA.chapters)) ? EGD_DATA.chapters : [];
-    const options = chapters.map(ch => `<option value="${safe(ch.id)}" ${String(ch.id) === String(preselectedChapterId) ? 'selected' : ''}>${safe(ch.title || `Chapter ${ch.id}`)}</option>`).join('');
+    if (!window.EGD_DATA && typeof EGD_DATA !== 'undefined') window.EGD_DATA = EGD_DATA;
+    const fallbackChapters = [
+      { id: 1, title: 'Chapter 1 – Scales' }, { id: 2, title: 'Chapter 2 – Curves' },
+      { id: 3, title: 'Chapter 3 – Projection of Straight Lines' }, { id: 4, title: 'Chapter 4 – Projection of Planes' },
+      { id: 5, title: 'Chapter 5 – Projection of Solids' }, { id: 6, title: 'Chapter 6 – Orthographic Projection' },
+      { id: 7, title: 'Chapter 7 – AutoCAD' }
+    ];
+    const chapters = (window.EGD_DATA && Array.isArray(window.EGD_DATA.chapters) && window.EGD_DATA.chapters.length)
+      ? window.EGD_DATA.chapters
+      : ((typeof EGD_DATA !== 'undefined' && Array.isArray(EGD_DATA.chapters) && EGD_DATA.chapters.length) ? EGD_DATA.chapters : fallbackChapters);
+    const selectedCh = String(preselectedChapterId || (window.STATE && STATE.selectedChapterId) || '1');
+    const options = chapters.map(ch => `<option value="${safe(ch.id)}" ${String(ch.id) === selectedCh ? 'selected' : ''}>${safe(ch.title || `Chapter ${ch.id}`)}</option>`).join('');
     const overlay = document.createElement('div');
     overlay.id = 'egdV421CreateFolderModal';
     overlay.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:16px;';
@@ -23290,12 +23301,50 @@ window.handleAndroidBackPress = function() {
         for (; idx < end; idx++) {
           const item = items[idx];
           const card = document.createElement('div');
-          card.style.cssText = 'background:#FFFFFF;border:1.5px solid #DBEAFE;border-radius:15px;padding:13px;box-shadow:0 3px 12px rgba(15,65,130,.05);';
-          const metaLine = [item.category, item.examYear, item.examSession, item.marks ? `${item.marks} Marks` : ''].filter(Boolean).join(' • ');
-          card.innerHTML = `<div style="font-size:10.5px;font-weight:900;color:#1D4ED8;">${safe(metaLine || 'PUBLISHED CONTENT')}</div><div style="font-size:15px;font-weight:900;color:#0F172A;margin:5px 0;">${safe(item.title || 'Untitled')}</div>${item.statement ? `<div style="font-size:12.5px;line-height:1.5;color:#334155;white-space:pre-wrap;">${safe(item.statement)}</div>` : ''}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" data-view-item="1" style="border:0;border-radius:9px;padding:9px 12px;background:#1451C4;color:#FFFFFF;font-weight:800;cursor:pointer;">💡 View Answer / Details</button>${item.attachmentUrl ? `<a href="${safe(item.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;border-radius:9px;padding:9px 12px;background:#E0F2FE;color:#075985;font-weight:800;text-decoration:none;">📄 Open Attachment</a>` : ''}</div>`;
+          card.className = 'q-card';
+          card.style.cssText = 'background:#FFFFFF;border:1.5px solid #DBEAFE;border-radius:16px;padding:14px;box-shadow:0 4px 14px rgba(15,65,130,.06);';
+          const isImgAtt = Boolean(item.attachmentUrl && (/^data:image\//i.test(item.attachmentUrl) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(item.attachmentUrl)));
+          const isPdfAtt = Boolean(item.attachmentUrl && !isImgAtt);
+          const badgeText = [item.questionNumber || item.assignmentNumber, item.examSession, item.examYear].filter(Boolean).join(' • ') || String(item.category || 'QUESTION').replace(/_/g, ' ');
+          const isTheoryItem = String(item.category || '').toUpperCase() === 'THEORY';
+          card.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <span style="background:#0038A8;color:#FFFFFF;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:800;">${safe(badgeText)}</span>
+              ${item.marks ? `<span style="background:#FEF3C7;color:#92400E;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:800;">${safe(item.marks)} Marks</span>` : ''}
+            </div>
+            <div style="font-size:15px;font-weight:900;color:#0F172A;margin-bottom:6px;">${safe(item.title || 'Untitled')}</div>
+            ${item.statement ? `<div style="background:#F8FAFC;border-left:3.5px solid #2563EB;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.55;color:#0F172A;white-space:pre-wrap;margin-bottom:10px;">${safe(item.statement)}</div>` : ''}
+            ${item.englishOverview ? `<div style="font-size:12.5px;line-height:1.5;color:#334155;margin-bottom:8px;white-space:pre-wrap;">${safe(item.englishOverview)}</div>` : ''}
+            ${item.gujaratiOverview ? `<div style="font-size:12.5px;line-height:1.5;color:#1E40AF;margin-bottom:8px;white-space:pre-wrap;">${safe(item.gujaratiOverview)}</div>` : ''}
+            ${isImgAtt ? `<div style="margin-bottom:10px;"><img src="${safe(item.attachmentUrl)}" alt="${safe(item.title || 'Attachment')}" loading="lazy" style="width:100%;max-height:260px;object-fit:contain;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+              <button type="button" data-view-item="1" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">💡 View Answer</button>
+              ${!isTheoryItem ? `<button type="button" data-open-sheet="1" style="flex:1;min-width:140px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">☰ Interactive CAD</button>` : ''}
+              ${isPdfAtt ? `<a href="${safe(item.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;justify-content:center;border-radius:11px;padding:10px 12px;background:#E0F2FE;color:#075985;font-size:12.5px;font-weight:800;text-decoration:none;">📄 Open PDF</a>` : ''}
+            </div>`;
           card.querySelector('[data-view-item]').onclick = () => {
             if (typeof window.openCentralizedContentNotificationDetail === 'function') window.openCentralizedContentNotificationDetail(item);
-            else toast(item.statement || item.title || 'Content details unavailable.');
+            else toast(item.solutionText || item.statement || item.title || 'Content details unavailable.');
+          };
+          const sheetBtn = card.querySelector('[data-open-sheet]');
+          if (sheetBtn) sheetBtn.onclick = () => {
+            const chNum = Number(item.chapterId || chapterId || 1);
+            const fallbackQid = `CH${chNum}-Q1`;
+            if (window.egdInteractiveSheet && typeof window.egdInteractiveSheet.openForQuestion === 'function') {
+              window.egdInteractiveSheet.openForQuestion({
+                id: item.contentId || fallbackQid,
+                questionId: item.questionNumber || item.contentId || fallbackQid,
+                chapterId: chNum,
+                title: item.title || 'Interactive Sheet',
+                questionText: item.statement || item.title || '',
+                solutionText: item.solutionText || item.stepsText || '',
+                givenData: { dimensions: item.dimensions ? [item.dimensions] : [], angles: item.angles ? [item.angles] : [] }
+              });
+            } else if (typeof window.openWorkspace === 'function') {
+              window.openWorkspace(fallbackQid);
+            } else {
+              toast('Interactive CAD sheet ready in chapter workspace.');
+            }
           };
           frag.appendChild(card);
         }

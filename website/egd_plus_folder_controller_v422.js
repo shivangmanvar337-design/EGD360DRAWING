@@ -310,7 +310,7 @@
 
   function activeHeader() {
     const root = document.getElementById('appView');
-    return root && root.querySelector('.photo-top-bar, .mob-appbar');
+    return root && (root.querySelector('.photo-top-bar, .mob-appbar') || root.querySelector('#gtuPyqBankScreen > div:first-child'));
   }
   function isLegacyPlus(el) {
     if (!el || el.id === 'egdCanonicalHeaderPlus' || (el.dataset && (el.dataset.egdFolderAddContent === '1' || el.dataset.egdBuiltinMenuBtn === '1'))) return false;
@@ -329,7 +329,16 @@
   }
   function screenContext() {
     const s = window.STATE || {};
-    return { screen: String(s.screen || ''), chapterId: String(s.customFolderChapterId || s.selectedChapterId || '1'), folderId: String(s.customFolderId || ''), category: String(s.selectedCategory || '') };
+    const scr = String(s.screen || '');
+    const chId = scr === 'CUSTOM_FOLDER'
+      ? String(s.customFolderChapterId || s.selectedChapterId || '1')
+      : String(s.selectedChapterId || '1');
+    return {
+      screen: scr,
+      chapterId: chId,
+      folderId: scr === 'CUSTOM_FOLDER' ? String(s.customFolderId || '') : '',
+      category: scr === 'PYQ_LIST' ? 'PYQ' : (scr === 'CHAPTER_THEORY' ? 'THEORY' : String(s.selectedCategory || ''))
+    };
   }
   function openCategoryPicker(chapterId, folderId = '', folderName = '', allowedIds = null) {
     if (!isDev()) { toast('Developer authorization required.'); return; }
@@ -379,7 +388,7 @@
     ).forEach(el => el.remove());
 
     const canonicals = Array.from(document.querySelectorAll('#egdCanonicalHeaderPlus'));
-    if (!ALLOWED.has(ctx.screen) || !header) {
+    if ((!ALLOWED.has(ctx.screen) && ctx.screen !== 'PYQ_LIST') || !header) {
       canonicals.forEach(el => el.remove());
       removeLegacyPlusIn(root);
       return;
@@ -438,7 +447,7 @@
         openCategoryPicker(current.chapterId, '', 'QUESTIONS', ['SHEET_QUESTION', 'ASSIGNMENT_QUESTION']);
       } else if (current.screen === 'CHAPTER_THEORY' || catUpper === 'THEORY') {
         openCategoryPicker(current.chapterId, '', 'Theory', ['THEORY']);
-      } else if (catUpper === 'PYQ') {
+      } else if (current.screen === 'PYQ_LIST' || catUpper === 'PYQ') {
         openCategoryPicker(current.chapterId, '', 'PYQ', ['PYQ']);
       } else if (catUpper.includes('SHEET')) {
         openCategoryPicker(current.chapterId, '', 'Sheet Questions', ['SHEET_QUESTION']);
@@ -521,6 +530,7 @@
   if (typeof oldOpenChapter === 'function' && !oldOpenChapter.__egdV422SinglePlusWrap) {
     const wrapped = function(chId, ...rest) {
       if (!canStudentOpenBuiltin(`BUILTIN_CH_${chId}`)) return;
+      if (window.STATE) { STATE.selectedChapterId = Number(chId) || chId; STATE.customFolderChapterId = ''; STATE.customFolderId = ''; }
       closeBuiltinDropdown();
       const result = oldOpenChapter.apply(this, [chId, ...rest]);
       runApply(); setTimeout(runApply, 150);
@@ -554,6 +564,18 @@
       return result;
     };
     wrapped.__egdV422SinglePlusWrap = true; window.openChapterTheory = wrapped;
+  }
+  const oldOpenPyq = window.openChapterPyqBank;
+  if (typeof oldOpenPyq === 'function' && !oldOpenPyq.__egdV422SinglePlusWrap) {
+    const wrappedPyq = function(u, ...rest) {
+      const chKey = Number(u || 1) <= 7 ? Number(u || 1) : 6;
+      if (!canStudentOpenBuiltin(`BUILTIN_CH_${chKey}_PYQ`)) return;
+      closeBuiltinDropdown();
+      const result = oldOpenPyq.apply(this, [u, ...rest]);
+      runApply(); setTimeout(runApply, 120);
+      return result;
+    };
+    wrappedPyq.__egdV422SinglePlusWrap = true; window.openChapterPyqBank = wrappedPyq;
   }
   const oldOpenSyllabus = window.openSyllabusFolder;
   if (typeof oldOpenSyllabus === 'function' && !oldOpenSyllabus.__egdV422SinglePlusWrap) {

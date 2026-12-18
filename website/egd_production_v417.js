@@ -178,7 +178,7 @@
   }
 
   function openAddFolderModal(defaultChapterId = '1') {
-    if (!verifiedDevRole) return;
+    if (!isDeveloperAuthorizedNow()) return;
     const chOpts = Object.entries(CHAPTER_TITLES).map(([id, label]) =>
       `<option value="${id}" ${String(defaultChapterId) === id ? 'selected' : ''}>${esc(label)}</option>`
     ).join('');
@@ -208,8 +208,15 @@
     });
   }
 
+  function isDeveloperAuthorizedNow() {
+    if (verifiedDevRole) return true;
+    const s = window.STATE || {}, u = s.user || {};
+    return Boolean(s.isAuthenticated && String(u.uid || '') === PRIMARY_DEV_UID &&
+      u.backendAdminVerified === true && String(u.backendAdminUid || '') === PRIMARY_DEV_UID);
+  }
+
   function openAddContentModal(defaultChapterId = '1', category = 'SHEET_QUESTION', customFolderId = '') {
-    if (!verifiedDevRole) return;
+    if (!isDeveloperAuthorizedNow()) return;
     const chOpts = Object.entries(CHAPTER_TITLES).map(([id, label]) =>
       `<option value="${id}" ${String(defaultChapterId) === id ? 'selected' : ''}>${esc(label)}</option>`
     ).join('');
@@ -250,7 +257,13 @@
         </div>
         <textarea id="v417Sol" rows="2" placeholder="Solution / Step-by-Step Construction..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
       `}
-      <input id="v417AttUrl" placeholder="Attachment PDF / Image URL (optional)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:10px;box-sizing:border-box;" />
+      <div style="background:#F8FAFC;border:1px dashed #93C5FD;border-radius:10px;padding:9px;margin-bottom:8px;">
+        <label style="display:block;font-size:11.5px;font-weight:800;color:#1E40AF;margin-bottom:5px;">📎 Upload PDF or Question Image (optional)</label>
+        <input id="v417AttFile" type="file" accept=".pdf,image/*" style="width:100%;font-size:12px;" />
+        <div id="v417AttFileStatus" style="font-size:11px;color:#475569;margin-top:4px;">Supports PDF, PNG, JPG</div>
+      </div>
+      <input id="v417AttUrl" placeholder="Or paste Attachment PDF / Image URL (optional)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
+      ${!isTheory ? '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#0F296B;margin-bottom:10px;"><input type="checkbox" id="v417InteractiveSheet" checked /> 📐 Enable Interactive Sheet Drawing for this question</label>' : ''}
       <div style="display:flex;gap:8px;">
         <button type="button" id="v417SavePub" style="flex:1;padding:10px;border:none;border-radius:10px;background:#1D4ED8;color:#FFFFFF;font-weight:800;cursor:pointer;">✅ Publish Now</button>
         <button type="button" id="v417SaveDraft" style="flex:1;padding:10px;border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC;font-weight:800;cursor:pointer;">📝 Save Draft</button>
@@ -285,14 +298,46 @@
           gujaratiOverview: document.getElementById('v417Guj')?.value || '',
           formulas: document.getElementById('v417Formulas')?.value || '',
           attachmentUrl: document.getElementById('v417AttUrl')?.value || '',
+          stepsText: document.getElementById('v417Sol')?.value || '',
+          interactiveSheetEnabled: Boolean(document.getElementById('v417InteractiveSheet')?.checked),
           status,
           isPublished: status === 'published'
         };
         if (!payload.title) { isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false; return window.alert('Please enter a title.'); }
+        const fileInp = document.getElementById('v417AttFile');
+        const chosenFile = fileInp && fileInp.files && fileInp.files[0] ? fileInp.files[0] : null;
+        if (chosenFile && !payload.attachmentUrl) {
+          try {
+            const stEl = document.getElementById('v417AttFileStatus');
+            if (stEl) stEl.textContent = 'Uploading ' + chosenFile.name + '…';
+            if (typeof window.uploadDevAttachmentToStorage === 'function') {
+              payload.attachmentUrl = await window.uploadDevAttachmentToStorage(chosenFile, payload.chapterId, payload.contentId);
+            } else {
+              payload.attachmentUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ''));
+                reader.onerror = () => reject(new Error('Could not read file'));
+                reader.readAsDataURL(chosenFile);
+              });
+            }
+          } catch (upErr) {
+            isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false;
+            return window.alert('File upload failed: ' + (upErr.message || 'Try a smaller file or URL.'));
+          }
+        }
         const res = await api('/api/admin/content/upsert', 'POST', payload);
         if (res.ok) {
-          if (typeof window.showToast === 'function') window.showToast(status === 'published' ? 'Published to all students + notification sent!' : 'Saved as draft.');
+          if (typeof window.showToast === 'function') window.showToast(status === 'published' ? 'Published to this folder!' : 'Saved as draft.');
           wrap.remove();
+          try {
+            if (customFolderId && typeof window.openCustomFirebaseFolder === 'function') {
+              window.openCustomFirebaseFolder(customFolderId, null, true);
+            } else if (String(window.STATE?.screen || '') === 'QUESTION_LIST' && String(window.STATE?.selectedCategory || '').toUpperCase() === 'QUESTIONS' && typeof window.openAndroidQuestionsFolder === 'function') {
+              window.openAndroidQuestionsFolder(payload.chapterId, true);
+            } else if (String(window.STATE?.screen || '') === 'CHAPTER_THEORY' && typeof window.openChapterTheory === 'function') {
+              window.openChapterTheory(Number(payload.chapterId));
+            }
+          } catch (_) {}
         } else {
           isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false;
           window.alert(res.data.error || 'Could not save content.');

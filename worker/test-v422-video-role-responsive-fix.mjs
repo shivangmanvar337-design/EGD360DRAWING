@@ -21,7 +21,7 @@ console.log('PASS | role-verification requests have an isolated 60/min bucket; g
 for (const [label, html, plusController] of htmlFiles) {
   assert.ok(html.includes('egd-v422-video-mobile-layout-fix'), `${label}: mobile viewport CSS present`);
   assert.ok(html.includes("content', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover"), `${label}: touch browser viewport normalized`);
-  if (label === 'Website') assert.ok(html.includes("const CURRENT_WEB_VERSION = '4.2.2'"), `${label}: web version marker is 4.2.2`);
+  if (label === 'Website') assert.ok(html.includes("const CURRENT_WEB_VERSION = '4.2.4'"), `${label}: web version marker is 4.2.2`);
   assert.ok(html.includes('ROLE_FAILURE_BACKOFF_MS'), `${label}: role retries are debounced`);
   assert.ok(html.includes('roleInFlightUid'), `${label}: simultaneous role checks are coalesced`);
   assert.ok(html.includes('egd_plus_folder_controller_v422.js'), `${label}: one shared PLUS controller is loaded`);
