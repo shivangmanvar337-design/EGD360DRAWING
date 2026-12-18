@@ -7,7 +7,23 @@
   window.__egdAndroidQuestionsFolderV422 = true;
   const WORKER = () => String(window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev').replace(/\/$/, '');
   const safe = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  const CACHE_LS_KEY = 'egd_android_q_cache_v1';
   let cached = new Map();
+  let inFlight = new Map();
+  try {
+    const raw = localStorage.getItem(CACHE_LS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      Object.entries(parsed || {}).forEach(([k, v]) => { if (v && Array.isArray(v.items)) cached.set(k, v); });
+    }
+  } catch (_) {}
+  function persistCache() {
+    try {
+      const obj = {};
+      cached.forEach((v, k) => { obj[k] = v; });
+      localStorage.setItem(CACHE_LS_KEY, JSON.stringify(obj));
+    } catch (_) {}
+  }
   function categoryName(v) {
     const c = String(v || '').toUpperCase();
     if (c === 'SHEET_QUESTION' || c === 'SHEET QUESTIONS') return 'Sheet Questions';
@@ -27,32 +43,50 @@
       seen.add(id); return true;
     });
   }
-  async function fetchCentralQuestions(chapterId) {
+  async function fetchCentralQuestions(chapterId, force = false) {
     const key = String(chapterId);
     const previous = cached.get(key);
-    if (previous && Date.now() - previous.time < 20000) return previous.items;
-    const token = typeof window.refreshFirebaseIdTokenForFcm === 'function'
-      ? await window.refreshFirebaseIdTokenForFcm(false).catch(() => '')
-      : String((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
-    if (!token) return [];
-    const response = await fetch(WORKER() + '/api/content/list?chapterId=' + encodeURIComponent(key), {
-      headers: { Authorization:'Bearer ' + token, Accept:'application/json' }, cache:'no-store'
-    });
-    if (!response.ok) throw new Error(`Content sync failed (HTTP ${response.status}).`);
-    const data = await response.json().catch(() => ({}));
-    const mapped = (Array.isArray(data.items) ? data.items : []).filter(x => ['SHEET_QUESTION','ASSIGNMENT_QUESTION'].includes(String(x.category || '').toUpperCase())).map(x => ({
-      questionId: String(x.contentId || ''), contentId: String(x.contentId || ''), id: String(x.contentId || ''),
-      chapterId: Number(x.chapterId || chapterId), category: categoryName(x.category), folder: categoryName(x.category),
-      title: String(x.title || ''), questionText: String(x.statement || ''), description: String(x.statement || ''),
-      originalNumber: String(x.questionNumber || x.assignmentNumber || x.contentId || ''),
-      givenData: { dimensions: x.dimensions ? [x.dimensions] : [], angles: x.angles ? [x.angles] : [] },
-      requiredConstruction: String(x.solutionText || x.stepsText || ''), solutionText: String(x.solutionText || ''),
-      stepsText: String(x.stepsText || ''), attachmentUrl: String(x.attachmentUrl || ''),
-      attachmentDataUrl: String(x.attachmentUrl || ''), marks: String(x.marks || ''), centralized: true,
-      published: x.isPublished === true || x.status === 'published'
-    }));
-    cached.set(key, { time:Date.now(), items:mapped });
-    return mapped;
+    if (!force && previous && Date.now() - previous.time < 45000) return previous.items;
+    if (!force && inFlight.has(key)) return inFlight.get(key);
+    const promise = (async () => {
+      const token = typeof window.refreshFirebaseIdTokenForFcm === 'function'
+        ? await window.refreshFirebaseIdTokenForFcm(false).catch(() => '')
+        : String((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
+      if (!token) return previous ? previous.items : [];
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+      let response;
+      try {
+        response = await fetch(WORKER() + '/api/content/list?chapterId=' + encodeURIComponent(key), {
+          headers: { Authorization:'Bearer ' + token, Accept:'application/json' },
+          cache:'no-store',
+          signal: controller ? controller.signal : undefined
+        });
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw new Error('Timed out on slow internet.');
+        throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      if (!response.ok) throw new Error(`Content sync failed (HTTP ${response.status}).`);
+      const data = await response.json().catch(() => ({}));
+      const mapped = (Array.isArray(data.items) ? data.items : []).filter(x => ['SHEET_QUESTION','ASSIGNMENT_QUESTION'].includes(String(x.category || '').toUpperCase())).map(x => ({
+        questionId: String(x.contentId || ''), contentId: String(x.contentId || ''), id: String(x.contentId || ''),
+        chapterId: Number(x.chapterId || chapterId), category: categoryName(x.category), folder: categoryName(x.category),
+        title: String(x.title || ''), questionText: String(x.statement || ''), description: String(x.statement || ''),
+        originalNumber: String(x.questionNumber || x.assignmentNumber || x.contentId || ''),
+        givenData: { dimensions: x.dimensions ? [x.dimensions] : [], angles: x.angles ? [x.angles] : [] },
+        requiredConstruction: String(x.solutionText || x.stepsText || ''), solutionText: String(x.solutionText || ''),
+        stepsText: String(x.stepsText || ''), attachmentUrl: String(x.attachmentUrl || ''),
+        attachmentDataUrl: String(x.attachmentUrl || ''), marks: String(x.marks || ''), centralized: true,
+        published: x.isPublished === true || x.status === 'published'
+      }));
+      cached.set(key, { time:Date.now(), items:mapped });
+      persistCache();
+      return mapped;
+    })().finally(() => { inFlight.delete(key); });
+    inFlight.set(key, promise);
+    return promise;
   }
   function mergeQuestions(chapterId, remote) {
     const local = baseQuestions(chapterId);
@@ -153,14 +187,35 @@
     const input=document.getElementById('egdQuestionsSearch'); if(input) input.oninput=()=>{currentSearch=input.value;renderQuestionsPage(chapter,questions,loading);const next=document.getElementById('egdQuestionsSearch');if(next){next.focus();next.setSelectionRange(currentSearch.length,currentSearch.length);}};
     setTimeout(()=>{if(typeof window.injectDeveloperPlusFab==='function')window.injectDeveloperPlusFab();},80);
   }
-  window.openAndroidQuestionsFolder = async function(chapterId) {
+  window.openAndroidQuestionsFolder = async function(chapterId, forceRefresh = false) {
     const ch = (window.EGD_DATA?.chapters || []).find(x=>Number(x.id)===Number(chapterId));
     if(!ch) return;
     window.STATE.screen='QUESTION_LIST'; window.STATE.selectedChapterId=Number(chapterId); window.STATE.selectedCategory='QUESTIONS';
     currentFilter='ALL'; currentSearch='';
-    const initial=mergeQuestions(chapterId,[]); renderQuestionsPage(ch,initial,true);
-    try { const remote=await fetchCentralQuestions(chapterId); if(String(window.STATE.selectedCategory)==='QUESTIONS' && String(window.STATE.selectedChapterId)===String(chapterId)) renderQuestionsPage(ch,mergeQuestions(chapterId,remote),false); }
-    catch(err) { if(typeof window.showToast==='function')window.showToast('Some latest published questions could not be synced: '+err.message); renderQuestionsPage(ch,initial,false); }
+    const cachedEntry = cached.get(String(chapterId));
+    const initial = mergeQuestions(chapterId, cachedEntry ? cachedEntry.items : []);
+    const isFresh = !forceRefresh && cachedEntry && (Date.now() - cachedEntry.time < 45000);
+    renderQuestionsPage(ch, initial, !isFresh);
+    if (isFresh) return;
+    try {
+      const remote = await fetchCentralQuestions(chapterId, forceRefresh);
+      if (String(window.STATE.selectedCategory)==='QUESTIONS' && String(window.STATE.selectedChapterId)===String(chapterId)) {
+        renderQuestionsPage(ch, mergeQuestions(chapterId, remote), false);
+      }
+    } catch(err) {
+      if (typeof window.showToast==='function') window.showToast('Could not sync latest questions: ' + (err.message || 'Network error'));
+      if (String(window.STATE.selectedCategory)==='QUESTIONS' && String(window.STATE.selectedChapterId)===String(chapterId)) {
+        renderQuestionsPage(ch, initial, false);
+        const host = document.getElementById('egdQuestionsResults');
+        if (host) {
+          const retryBar = document.createElement('div');
+          retryBar.style.cssText = 'margin-bottom:10px;padding:10px 12px;border-radius:12px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px;';
+          retryBar.innerHTML = '<span>⚠️ Slow/offline sync — showing cached questions.</span><button type="button" style="border:0;border-radius:8px;padding:6px 12px;background:#DC2626;color:#fff;font-weight:800;cursor:pointer;">↻ Retry</button>';
+          retryBar.querySelector('button').onclick = () => window.openAndroidQuestionsFolder(chapterId, true);
+          host.insertBefore(retryBar, host.firstChild);
+        }
+      }
+    }
   };
   const priorOpenQuestionList=window.openQuestionList;
   window.openQuestionList=function(chapterId,category,...args){

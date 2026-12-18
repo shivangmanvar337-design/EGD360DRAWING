@@ -20,6 +20,11 @@ const FORBIDDEN_NAME_RE = /[\x00-\x1f\x7f/\\]|\.\./;
 
 // In-memory idempotency cache (per isolate, supplemented by deterministic operationId)
 const recentOpCache = new Map();
+// Short-TTL folder snapshot cache (15s) to prevent full-collection Firestore rescans on rapid folder opens.
+// Automatically invalidated on any write and bypassed whenever a custom fetchImpl is injected.
+const FOLDER_LIST_CACHE_TTL_MS = 15000;
+let folderListCache = { key: '', ts: 0, items: null };
+export function invalidateFolderCache() { folderListCache = { key: '', ts: 0, items: null }; }
 
 const firestoreBase = (env, dbOverride = null) =>
   `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195'}/databases/${dbOverride || env.FIRESTORE_DATABASE_ID || 'ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9'}/documents`;
@@ -259,6 +264,7 @@ export async function syncMirrors(env, tok, record, { removeCompletely = false }
 }
 
 async function writeAuthoritativeFolder(env, tok, record, fetchImpl = fetch) {
+  invalidateFolderCache();
   const r = await fetchImpl(`${firestoreBase(env)}/chapter_folders/${encodeURIComponent(record.folderId)}`, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
@@ -269,25 +275,33 @@ async function writeAuthoritativeFolder(env, tok, record, fetchImpl = fetch) {
 }
 
 export async function listFolders(env, { isDeveloper = false, chapterId = null } = {}, fetchImpl = fetch) {
-  const tok = await getGoogleOAuthToken(env);
-  const all = [];
-  let pageToken = '';
-  let pageCount = 0;
-  do {
-    const qs = new URLSearchParams({ pageSize: '200' });
-    if (pageToken) qs.set('pageToken', pageToken);
-    const r = await fetchImpl(`${firestoreBase(env)}/chapter_folders?${qs.toString()}`, {
-      headers: { Authorization: `Bearer ${tok}` }
-    });
-    if (!r.ok) throw new Error(`Unable to list Firebase folders (Firestore HTTP ${r.status}).`);
-    const j = await r.json().catch(() => ({}));
-    if (Array.isArray(j.documents)) all.push(...j.documents.map(fromFsDoc));
-    pageToken = String(j.nextPageToken || '');
-    pageCount++;
-    if (pageToken && pageCount >= 100) {
-      throw new Error('Folder list exceeded the safe 100-page limit.');
-    }
-  } while (pageToken);
+  const cacheKey = `${env?.FIREBASE_PROJECT_ID || ''}:${env?.FIRESTORE_DATABASE_ID || ''}`;
+  const useCache = fetchImpl === fetch;
+  let all = null;
+  if (useCache && folderListCache.items && folderListCache.key === cacheKey && (Date.now() - folderListCache.ts) < FOLDER_LIST_CACHE_TTL_MS) {
+    all = folderListCache.items;
+  } else {
+    const tok = await getGoogleOAuthToken(env);
+    all = [];
+    let pageToken = '';
+    let pageCount = 0;
+    do {
+      const qs = new URLSearchParams({ pageSize: '200' });
+      if (pageToken) qs.set('pageToken', pageToken);
+      const r = await fetchImpl(`${firestoreBase(env)}/chapter_folders?${qs.toString()}`, {
+        headers: { Authorization: `Bearer ${tok}` }
+      });
+      if (!r.ok) throw new Error(`Unable to list Firebase folders (Firestore HTTP ${r.status}).`);
+      const j = await r.json().catch(() => ({}));
+      if (Array.isArray(j.documents)) all.push(...j.documents.map(fromFsDoc));
+      pageToken = String(j.nextPageToken || '');
+      pageCount++;
+      if (pageToken && pageCount >= 100) {
+        throw new Error('Folder list exceeded the safe 100-page limit.');
+      }
+    } while (pageToken);
+    if (useCache) folderListCache = { key: cacheKey, ts: Date.now(), items: all };
+  }
   const map = new Map(all.map((x) => [String(x.folderId), x]));
   let list = all
     .filter((x) => !x.deleting)
@@ -565,6 +579,7 @@ export async function setFolderLockState(env, folderId, locked, adminUid, fetchI
  *   4. Reports exact remainingIds & partialFailure (never claims cross-service atomicity)
  */
 export async function deleteFolderCascade(env, folderId, { confirmed = false } = {}, fetchImpl = fetch) {
+  invalidateFolderCache();
   if (confirmed !== true) {
     throw new Error('Deletion requires explicit confirmed: true');
   }

@@ -22226,73 +22226,185 @@ window.handleAndroidBackPress = function() {
     }
   };
 
-  window.openCustomFirebaseFolder = async function(folderId) {
+  const FOLDER_CONTENT_CACHE_KEY = 'egd_folder_content_cache_v1';
+  const folderContentMemCache = new Map();
+  const folderContentInFlight = new Map();
+  let activeFolderOpenSeq = 0;
+
+  function readPersistedFolderCache(folderId) {
+    if (folderContentMemCache.has(folderId)) return folderContentMemCache.get(folderId);
+    try {
+      const raw = localStorage.getItem(FOLDER_CONTENT_CACHE_KEY);
+      if (!raw) return null;
+      const store = JSON.parse(raw);
+      if (store && store[folderId]) {
+        folderContentMemCache.set(folderId, store[folderId]);
+        return store[folderId];
+      }
+    } catch (_) {}
+    return null;
+  }
+  function writePersistedFolderCache(folderId, entry) {
+    folderContentMemCache.set(folderId, entry);
+    try {
+      const raw = localStorage.getItem(FOLDER_CONTENT_CACHE_KEY);
+      const store = raw ? JSON.parse(raw) : {};
+      store[folderId] = entry;
+      const keys = Object.keys(store);
+      if (keys.length > 30) {
+        keys.sort((a, b) => (store[a]?.ts || 0) - (store[b]?.ts || 0)).slice(0, keys.length - 30).forEach(k => delete store[k]);
+      }
+      localStorage.setItem(FOLDER_CONTENT_CACHE_KEY, JSON.stringify(store));
+    } catch (_) {}
+  }
+  async function fetchJsonWithTimeout(url, headers, timeoutMs = 12000) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, { headers, cache: 'no-store', signal: controller ? controller.signal : undefined });
+      const data = await res.json().catch(() => ({}));
+      return { res, data };
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw new Error('Connection timed out on slow internet. Tap Retry.');
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function renderCustomFolderView(id, chapterId, folderName, subfolders, items, { loading = false, errorMsg = '' } = {}) {
+    const chapter = (window.EGD_DATA && EGD_DATA.chapters || []).find(ch => String(ch.id) === String(chapterId));
+    const chapterTitle = chapter ? chapter.title : `Chapter ${chapterId}`;
+    window.STATE.customFolderId = id;
+    window.STATE.customFolderChapterId = String(chapterId);
+    window.STATE.customFolderName = folderName;
+    window.STATE.screen = 'CUSTOM_FOLDER';
+    if (typeof window.setBreadcrumbs === 'function') window.setBreadcrumbs([
+      { label: '🏠 Home', action: 'navigateHome()' },
+      { label: '📘 Chapters', action: 'openAllChapters()' },
+      { label: chapterTitle, action: `openChapterDetail(${Number(chapterId) || 1})` },
+      { label: folderName, action: `openCustomFirebaseFolder('${safe(id)}')` }
+    ]);
+    const appView = document.getElementById('appView');
+    if (!appView) return;
+    appView.innerHTML = `
+      <div class="mob-frame">
+        <div class="mob-appbar"><button class="mob-appbar-btn" type="button" onclick="openChapterDetail(${Number(chapterId) || 1})" aria-label="Back to chapter">←</button><div style="font-size:17px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe(folderName)}</div></div>
+        <div class="mob-body" style="padding:14px;background:#F5F9FF;">
+          <div style="background:linear-gradient(120deg,#0645B7,#168CE5);color:#FFFFFF;border-radius:18px;padding:16px;margin-bottom:14px;"><div style="font-size:18px;font-weight:900;">📁 ${safe(folderName)}</div><div style="font-size:12px;margin-top:4px;opacity:.9;">${safe(chapterTitle)} • Published study folder</div></div>
+          ${loading ? `<div id="egdFolderLoadingBar" style="display:flex;align-items:center;gap:10px;padding:11px 14px;margin-bottom:12px;border-radius:12px;background:#EFF6FF;border:1px solid #BFDBFE;color:#1E40AF;font-size:12.5px;font-weight:800;"><span style="width:14px;height:14px;border:2.5px solid #93C5FD;border-top-color:#1D4ED8;border-radius:50%;display:inline-block;animation:spin 0.7s linear infinite;"></span><span>${items.length ? 'Updating latest folder content…' : 'Loading folder content…'}</span></div>` : ''}
+          ${errorMsg ? `<div style="padding:13px;margin-bottom:12px;border-radius:13px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>⚠️ ${safe(errorMsg)}</span><button type="button" id="egdFolderRetryBtn" style="border:0;border-radius:9px;padding:8px 14px;background:#DC2626;color:#FFFFFF;font-weight:800;cursor:pointer;">↻ Retry</button></div>` : ''}
+          ${subfolders.length ? `<div style="font-weight:900;color:#0F296B;margin:10px 2px;">SUBFOLDERS (${subfolders.length})</div><div id="egdV421Subfolders" style="display:grid;gap:9px;margin-bottom:14px;"></div>` : ''}
+          <div style="font-weight:900;color:#0F296B;margin:10px 2px;">CONTENT (${items.length})</div>
+          <div id="egdV421FolderItems" style="display:grid;gap:10px;"></div>
+          ${!loading && !errorMsg && items.length === 0 && subfolders.length === 0 ? '<div style="padding:18px;text-align:center;background:#FFFFFF;border:1px dashed #93C5FD;border-radius:14px;color:#475569;">This folder is published, but no questions or theory items have been added yet.</div>' : ''}
+        </div>
+        ${typeof window.renderBottomNav === 'function' ? window.renderBottomNav('PRACTICE') : ''}
+      </div>`;
+    const retryBtn = document.getElementById('egdFolderRetryBtn');
+    if (retryBtn) retryBtn.onclick = () => window.openCustomFirebaseFolder(id, { folderId: id, name: folderName, chapterId }, true);
+
+    const subHost = document.getElementById('egdV421Subfolders');
+    if (subHost) subfolders.forEach(child => {
+      const b = document.createElement('button'); b.type = 'button';
+      b.style.cssText = 'text-align:left;border:1px solid #BFDBFE;border-radius:13px;background:#FFFFFF;padding:13px;font-weight:800;color:#0F296B;cursor:pointer;';
+      b.textContent = '📁 ' + String(child.name || 'Folder');
+      b.onclick = () => window.openCustomFirebaseFolder(child.folderId, child);
+      subHost.appendChild(b);
+    });
+
+    const itemHost = document.getElementById('egdV421FolderItems');
+    if (itemHost && items.length) {
+      // Progressive non-blocking chunk rendering so large folders never freeze the UI thread
+      const BATCH = 12;
+      let idx = 0;
+      const renderSeq = activeFolderOpenSeq;
+      function appendBatch() {
+        if (renderSeq !== activeFolderOpenSeq || !itemHost.isConnected) return;
+        const frag = document.createDocumentFragment();
+        const end = Math.min(idx + BATCH, items.length);
+        for (; idx < end; idx++) {
+          const item = items[idx];
+          const card = document.createElement('div');
+          card.style.cssText = 'background:#FFFFFF;border:1.5px solid #DBEAFE;border-radius:15px;padding:13px;box-shadow:0 3px 12px rgba(15,65,130,.05);';
+          const metaLine = [item.category, item.examYear, item.examSession, item.marks ? `${item.marks} Marks` : ''].filter(Boolean).join(' • ');
+          card.innerHTML = `<div style="font-size:10.5px;font-weight:900;color:#1D4ED8;">${safe(metaLine || 'PUBLISHED CONTENT')}</div><div style="font-size:15px;font-weight:900;color:#0F172A;margin:5px 0;">${safe(item.title || 'Untitled')}</div>${item.statement ? `<div style="font-size:12.5px;line-height:1.5;color:#334155;white-space:pre-wrap;">${safe(item.statement)}</div>` : ''}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" data-view-item="1" style="border:0;border-radius:9px;padding:9px 12px;background:#1451C4;color:#FFFFFF;font-weight:800;cursor:pointer;">💡 View Answer / Details</button>${item.attachmentUrl ? `<a href="${safe(item.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;border-radius:9px;padding:9px 12px;background:#E0F2FE;color:#075985;font-weight:800;text-decoration:none;">📄 Open Attachment</a>` : ''}</div>`;
+          card.querySelector('[data-view-item]').onclick = () => {
+            if (typeof window.openCentralizedContentNotificationDetail === 'function') window.openCentralizedContentNotificationDetail(item);
+            else toast(item.statement || item.title || 'Content details unavailable.');
+          };
+          frag.appendChild(card);
+        }
+        itemHost.appendChild(frag);
+        if (idx < items.length) {
+          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(appendBatch);
+          else setTimeout(appendBatch, 0);
+        }
+      }
+      appendBatch();
+    }
+    if (typeof window.syncEgdV422PlusUI === 'function') window.syncEgdV422PlusUI();
+  }
+
+  window.openCustomFirebaseFolder = async function(folderId, hintFolder = null, forceRefresh = false) {
     const id = String(folderId || '').trim();
     if (!id) { toast('Folder ID is missing.'); return false; }
+    const seq = ++activeFolderOpenSeq;
+    const cached = readPersistedFolderCache(id);
+    const initialName = String(hintFolder?.name || cached?.folder?.name || 'Study Folder');
+    const initialChapterId = String(hintFolder?.chapterId || cached?.folder?.chapterId || (window.STATE && STATE.selectedChapterId) || '1');
+    const cachedSubfolders = Array.isArray(cached?.subfolders) ? cached.subfolders : [];
+    const cachedItems = Array.isArray(cached?.items) ? cached.items : [];
+    const isFresh = !forceRefresh && cached && (Date.now() - Number(cached.ts || 0)) < 30000;
+
+    // 1. OPEN FOLDER SCREEN IMMEDIATELY (0ms network blocking)
+    renderCustomFolderView(id, initialChapterId, initialName, cachedSubfolders, cachedItems, { loading: !isFresh });
+    if (isFresh) return true;
+
     try {
       const token = await getIdToken();
-      if (!token) { toast('Sign in to open this folder.'); return false; }
-      const metaResponse = await fetch(WORKER() + '/api/folders/content?folderId=' + encodeURIComponent(id), {
-        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store'
-      });
-      const meta = await metaResponse.json().catch(() => ({}));
-      if (!metaResponse.ok || meta.allowed !== true || !meta.folder) throw new Error(meta.error || 'This folder is unpublished, locked or unavailable.');
+      if (!token) {
+        if (seq === activeFolderOpenSeq) renderCustomFolderView(id, initialChapterId, initialName, cachedSubfolders, cachedItems, { loading: false, errorMsg: 'Sign in to open this folder.' });
+        return false;
+      }
+      const reqHeaders = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
+      let reqPromise = !forceRefresh ? folderContentInFlight.get(id) : null;
+      if (!reqPromise) {
+        // 2. FETCH METADATA & CONTENT IN PARALLEL (eliminates sequential waterfall)
+        reqPromise = Promise.all([
+          fetchJsonWithTimeout(WORKER() + '/api/folders/content?folderId=' + encodeURIComponent(id), reqHeaders, 12000),
+          fetchJsonWithTimeout(WORKER() + '/api/content/list?chapterId=' + encodeURIComponent(initialChapterId) + '&folderId=' + encodeURIComponent(id), reqHeaders, 12000)
+        ]).finally(() => { folderContentInFlight.delete(id); });
+        folderContentInFlight.set(id, reqPromise);
+      }
+      const [metaOut, listOut] = await reqPromise;
+      if (seq !== activeFolderOpenSeq || String(window.STATE?.screen || '') !== 'CUSTOM_FOLDER' || String(window.STATE?.customFolderId || '') !== id) {
+        return true;
+      }
+      const { res: metaResponse, data: meta } = metaOut;
+      if (!metaResponse.ok || meta.allowed !== true || !meta.folder) {
+        throw new Error(meta.error || 'This folder is unpublished, locked or unavailable.');
+      }
       const folder = meta.folder;
-      const chapterId = String(folder.chapterId || (window.STATE && STATE.selectedChapterId) || '1');
-      const listResponse = await fetch(WORKER() + '/api/content/list?chapterId=' + encodeURIComponent(chapterId) + '&folderId=' + encodeURIComponent(id), {
-        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store'
-      });
-      const listData = await listResponse.json().catch(() => ({}));
+      const chapterId = String(folder.chapterId || initialChapterId || '1');
+      let listResponse = listOut.res;
+      let listData = listOut.data;
+      if (chapterId !== initialChapterId) {
+        const retryList = await fetchJsonWithTimeout(WORKER() + '/api/content/list?chapterId=' + encodeURIComponent(chapterId) + '&folderId=' + encodeURIComponent(id), reqHeaders, 12000);
+        listResponse = retryList.res;
+        listData = retryList.data;
+      }
       if (!listResponse.ok || listData.ok !== true) throw new Error(listData.error || 'Folder content could not be loaded.');
       const items = Array.isArray(listData.items) ? listData.items : [];
       const subfolders = Array.isArray(meta.subfolders) ? meta.subfolders : [];
-      const chapter = (window.EGD_DATA && EGD_DATA.chapters || []).find(ch => String(ch.id) === chapterId);
-      const chapterTitle = chapter ? chapter.title : `Chapter ${chapterId}`;
-      window.STATE.customFolderId = id;
-      window.STATE.customFolderChapterId = chapterId;
-      window.STATE.screen = 'CUSTOM_FOLDER';
-      if (typeof window.setBreadcrumbs === 'function') window.setBreadcrumbs([
-        { label: '🏠 Home', action: 'navigateHome()' },
-        { label: '📘 Chapters', action: 'openAllChapters()' },
-        { label: chapterTitle, action: `openChapterDetail(${Number(chapterId) || 1})` },
-        { label: folder.name, action: `openCustomFirebaseFolder('${safe(id)}')` }
-      ]);
-      const appView = document.getElementById('appView');
-      appView.innerHTML = `
-        <div class="mob-frame">
-          <div class="mob-appbar"><button class="mob-appbar-btn" type="button" onclick="openChapterDetail(${Number(chapterId) || 1})" aria-label="Back to chapter">←</button><div style="font-size:17px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe(folder.name)}</div></div>
-          <div class="mob-body" style="padding:14px;background:#F5F9FF;">
-            <div style="background:linear-gradient(120deg,#0645B7,#168CE5);color:#FFFFFF;border-radius:18px;padding:16px;margin-bottom:14px;"><div style="font-size:18px;font-weight:900;">📁 ${safe(folder.name)}</div><div style="font-size:12px;margin-top:4px;opacity:.9;">${safe(chapterTitle)} • Published study folder</div></div>
-            ${subfolders.length ? `<div style="font-weight:900;color:#0F296B;margin:10px 2px;">SUBFOLDERS</div><div id="egdV421Subfolders" style="display:grid;gap:9px;margin-bottom:14px;"></div>` : ''}
-            <div style="font-weight:900;color:#0F296B;margin:10px 2px;">CONTENT (${items.length})</div>
-            <div id="egdV421FolderItems" style="display:grid;gap:10px;"></div>
-            ${items.length === 0 && subfolders.length === 0 ? '<div style="padding:18px;text-align:center;background:#FFFFFF;border:1px dashed #93C5FD;border-radius:14px;color:#475569;">This folder is published, but no questions or theory items have been added yet.</div>' : ''}
-          </div>
-          ${typeof window.renderBottomNav === 'function' ? window.renderBottomNav('PRACTICE') : ''}
-        </div>`;
-      const subHost = document.getElementById('egdV421Subfolders');
-      if (subHost) subfolders.forEach(child => {
-        const b = document.createElement('button'); b.type = 'button';
-        b.style.cssText = 'text-align:left;border:1px solid #BFDBFE;border-radius:13px;background:#FFFFFF;padding:13px;font-weight:800;color:#0F296B;';
-        b.textContent = '📁 ' + String(child.name || 'Folder');
-        b.onclick = () => window.openCustomFirebaseFolder(child.folderId);
-        subHost.appendChild(b);
-      });
-      const itemHost = document.getElementById('egdV421FolderItems');
-      items.forEach(item => {
-        const card = document.createElement('div');
-        card.style.cssText = 'background:#FFFFFF;border:1.5px solid #DBEAFE;border-radius:15px;padding:13px;box-shadow:0 3px 12px rgba(15,65,130,.05);';
-        const metaLine = [item.category, item.examYear, item.examSession, item.marks ? `${item.marks} Marks` : ''].filter(Boolean).join(' • ');
-        card.innerHTML = `<div style="font-size:10.5px;font-weight:900;color:#1D4ED8;">${safe(metaLine || 'PUBLISHED CONTENT')}</div><div style="font-size:15px;font-weight:900;color:#0F172A;margin:5px 0;">${safe(item.title || 'Untitled')}</div>${item.statement ? `<div style="font-size:12.5px;line-height:1.5;color:#334155;white-space:pre-wrap;">${safe(item.statement)}</div>` : ''}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" data-view-item="1" style="border:0;border-radius:9px;padding:9px 12px;background:#1451C4;color:#FFFFFF;font-weight:800;">💡 View Answer / Details</button>${item.attachmentUrl ? `<a href="${safe(item.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;border-radius:9px;padding:9px 12px;background:#E0F2FE;color:#075985;font-weight:800;text-decoration:none;">📄 Open Attachment</a>` : ''}</div>`;
-        card.querySelector('[data-view-item]').onclick = () => {
-          if (typeof window.openCentralizedContentNotificationDetail === 'function') window.openCentralizedContentNotificationDetail(item);
-          else toast(item.statement || item.title || 'Content details unavailable.');
-        };
-        itemHost.appendChild(card);
-      });
+      writePersistedFolderCache(id, { ts: Date.now(), folder, subfolders, items });
+      renderCustomFolderView(id, chapterId, String(folder.name || initialName), subfolders, items, { loading: false });
       return true;
     } catch (error) {
-      toast('❌ ' + String(error && error.message || 'Could not open this folder.'));
+      if (seq === activeFolderOpenSeq) {
+        const msg = String(error && error.message || 'Could not load folder content.');
+        renderCustomFolderView(id, initialChapterId, initialName, cachedSubfolders, cachedItems, { loading: false, errorMsg: msg });
+      }
       return false;
     }
   };
@@ -22623,7 +22735,7 @@ window.handleAndroidBackPress = function() {
     open.onclick = () => {
       // Non-developer list is already filtered by the Worker to student-visible folders.
       if (developer && !visible) { toast('This folder is a draft or locked. Publish and unlock it before testing student access.'); return; }
-      if (typeof window.openCustomFirebaseFolder === 'function') window.openCustomFirebaseFolder(folder.folderId);
+      if (typeof window.openCustomFirebaseFolder === 'function') window.openCustomFirebaseFolder(folder.folderId, folder);
       else toast('Folder viewer is not available. Please reload.');
     };
     card.appendChild(open);
@@ -22667,41 +22779,61 @@ window.handleAndroidBackPress = function() {
     host.appendChild(card);
   }
 
+  const chapterFoldersCache = new Map();
+  const chapterFoldersInFlight = new Map();
+  function renderChapterFolderList(host, id, folders, developer) {
+    host.innerHTML = '';
+    const heading = document.createElement('div');
+    heading.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 2px;';
+    heading.innerHTML = `<div style="font-size:12px;font-weight:900;letter-spacing:.35px;color:#0F296B;">📁 ${developer ? 'MANAGED CUSTOM FOLDERS' : 'ADDITIONAL STUDY FOLDERS'}</div>`;
+    if (developer) {
+      const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = '↻ Refresh';
+      refresh.style.cssText = 'padding:7px 10px;border:1px solid #BFDBFE;border-radius:9px;background:#EFF6FF;color:#1D4ED8;font-size:11px;font-weight:900;cursor:pointer;';
+      refresh.onclick = () => window.loadEgdV421CustomFolders(id, true);
+      heading.appendChild(refresh);
+    }
+    host.appendChild(heading);
+    if (!folders.length) {
+      if (!developer) { host.remove(); return; }
+      const empty = document.createElement('div');
+      empty.style.cssText = 'padding:13px;border:1px dashed #93C5FD;border-radius:13px;background:#F8FBFF;color:#64748B;font-size:12px;';
+      empty.textContent = 'No custom folders in this chapter yet. Tap the single + button in the header to create and publish a folder.';
+      host.appendChild(empty);
+    } else folders.forEach(folder => renderFolderCard(host, folder, developer));
+  }
+
   window.loadEgdV421CustomFolders = async function(chapterId, force = false) {
     const id = String(chapterId || (window.STATE && STATE.selectedChapterId) || '').trim();
     if (!id || !window.STATE || String(STATE.screen || '') !== 'CHAPTER_DETAIL') return [];
     const host = ensureFolderHost(id);
     if (!host) return [];
     const developer = isDev();
-    host.innerHTML = '<div style="padding:13px;border:1px solid #DBEAFE;border-radius:13px;background:#EFF6FF;color:#1E40AF;font-size:12.5px;font-weight:800;">Loading Firebase folders…</div>';
+    const cacheKey = `${id}:${developer ? 'dev' : 'stu'}`;
+    const cached = chapterFoldersCache.get(cacheKey);
+    if (cached && Array.isArray(cached.folders)) {
+      renderChapterFolderList(host, id, cached.folders, developer);
+      if (!force && (Date.now() - cached.ts) < 45000) return cached.folders;
+    } else {
+      host.innerHTML = '<div style="padding:13px;border:1px solid #DBEAFE;border-radius:13px;background:#EFF6FF;color:#1E40AF;font-size:12.5px;font-weight:800;">Loading Firebase folders…</div>';
+    }
     try {
-      const data = await api('/api/folders?chapterId=' + encodeURIComponent(id));
+      let req = !force ? chapterFoldersInFlight.get(cacheKey) : null;
+      if (!req) {
+        req = api('/api/folders?chapterId=' + encodeURIComponent(id)).finally(() => chapterFoldersInFlight.delete(cacheKey));
+        chapterFoldersInFlight.set(cacheKey, req);
+      }
+      const data = await req;
       if (!Array.isArray(data.folders)) throw new Error('The folder service returned an invalid list.');
       if (String((window.STATE && STATE.screen) || '') !== 'CHAPTER_DETAIL' || String(STATE.selectedChapterId || '') !== id) return [];
-      // Worker filters the student response. Developer receives drafts and published folders.
       const folders = data.folders.filter(f => f && f.deleting !== true);
-      host.innerHTML = '';
-      const heading = document.createElement('div');
-      heading.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 2px;';
-      heading.innerHTML = `<div style="font-size:12px;font-weight:900;letter-spacing:.35px;color:#0F296B;">📁 ${developer ? 'MANAGED CUSTOM FOLDERS' : 'ADDITIONAL STUDY FOLDERS'}</div>`;
-      if (developer) {
-        const refresh = document.createElement('button'); refresh.type = 'button'; refresh.textContent = '↻ Refresh';
-        refresh.style.cssText = 'padding:7px 10px;border:1px solid #BFDBFE;border-radius:9px;background:#EFF6FF;color:#1D4ED8;font-size:11px;font-weight:900;';
-        refresh.onclick = () => window.loadEgdV421CustomFolders(id, true);
-        heading.appendChild(refresh);
-      }
-      host.appendChild(heading);
-      if (!folders.length) {
-        if (!developer) { host.remove(); return []; }
-        const empty = document.createElement('div');
-        empty.style.cssText = 'padding:13px;border:1px dashed #93C5FD;border-radius:13px;background:#F8FBFF;color:#64748B;font-size:12px;';
-        empty.textContent = 'No custom folders in this chapter yet. Tap the single + button in the header to create and publish a folder.';
-        host.appendChild(empty);
-      } else folders.forEach(folder => renderFolderCard(host, folder, developer));
+      chapterFoldersCache.set(cacheKey, { ts: Date.now(), folders });
+      renderChapterFolderList(host, id, folders, developer);
       return folders;
     } catch (error) {
-      host.innerHTML = `<div style="padding:12px;border:1px solid #FECACA;border-radius:13px;background:#FEF2F2;color:#991B1B;font-size:12px;">Could not load Firebase folders: ${safe(error.message || 'Network error')}</div>`;
-      return [];
+      if (!cached) {
+        host.innerHTML = `<div style="padding:12px;border:1px solid #FECACA;border-radius:13px;background:#FEF2F2;color:#991B1B;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;"><span>Could not load Firebase folders: ${safe(error.message || 'Network error')}</span><button type="button" onclick="loadEgdV421CustomFolders('${safe(id)}', true)" style="border:0;border-radius:8px;padding:6px 10px;background:#DC2626;color:#fff;font-weight:800;cursor:pointer;">Retry</button></div>`;
+      }
+      return cached ? cached.folders : [];
     }
   };
 
@@ -22765,7 +22897,7 @@ window.handleAndroidBackPress = function() {
     if (ALLOWED.has(screen)) normalizeHeader();
     else removeFloatingPlus();
     if (screen === 'CHAPTER_DETAIL' && STATE && STATE.isAuthenticated) {
-      window.loadEgdV421CustomFolders(STATE.selectedChapterId, true).catch(() => {});
+      window.loadEgdV421CustomFolders(STATE.selectedChapterId, false).catch(() => {});
     }
     lastRoleState = dev;
   }

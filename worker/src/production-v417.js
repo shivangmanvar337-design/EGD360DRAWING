@@ -264,6 +264,10 @@ function parseContentDoc(doc) {
   };
 }
 
+const CONTENT_LIST_CACHE_TTL_MS = 15000;
+let contentListCache = { key: '', fetchRef: null, ts: 0, docs: null, pagesFetched: 0 };
+export function invalidateContentListCache() { contentListCache = { key: '', fetchRef: null, ts: 0, docs: null, pagesFetched: 0 }; }
+
 export async function handleListCentralizedContent(url, user, env, hdrs) {
   const isDev = isAuthorizedAdmin(user, env);
   const chapterFilter = String(url.searchParams.get('chapterId') || '').trim();
@@ -276,53 +280,63 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
       return json({ ok: false, code: 'FOLDER_NOT_AVAILABLE', error: 'This folder is unpublished, locked, deleted, or unavailable.' }, 403, hdrs);
     }
   }
-  const t = await getGoogleOAuthToken(env);
-  const allDocs = [];
-  let pageToken = '';
+  const cacheKey = `${env?.FIREBASE_PROJECT_ID || ''}:${env?.FIRESTORE_DATABASE_ID || ''}`;
+  let allDocs = [];
   let pageGuard = 0;
-  do {
-    const qs = new URLSearchParams({ pageSize: '1000' });
-    if (pageToken) qs.set('pageToken', pageToken);
-    const r = await fetch(`${fsBase(env)}/published_content?${qs.toString()}`, {
-      headers: { Authorization: `Bearer ${t}` }
-    });
-    if (!r.ok) return json({ ok: false, error: `Unable to load published content from Firestore (HTTP ${r.status}).`, items: [], counts: {} }, 502, hdrs);
-    const data = await r.json().catch(() => ({}));
-    allDocs.push(...(Array.isArray(data.documents) ? data.documents : []));
-    pageToken = String(data.nextPageToken || '');
-    pageGuard++;
-  } while (pageToken && pageGuard < 20);
+  if (contentListCache.docs && contentListCache.key === cacheKey && contentListCache.fetchRef === globalThis.fetch && (Date.now() - contentListCache.ts) < CONTENT_LIST_CACHE_TTL_MS) {
+    allDocs = contentListCache.docs;
+    pageGuard = contentListCache.pagesFetched;
+  } else {
+    const t = await getGoogleOAuthToken(env);
+    let pageToken = '';
+    do {
+      const qs = new URLSearchParams({ pageSize: '1000' });
+      if (pageToken) qs.set('pageToken', pageToken);
+      const r = await fetch(`${fsBase(env)}/published_content?${qs.toString()}`, {
+        headers: { Authorization: `Bearer ${t}` }
+      });
+      if (!r.ok) return json({ ok: false, error: `Unable to load published content from Firestore (HTTP ${r.status}).`, items: [], counts: {} }, 502, hdrs);
+      const data = await r.json().catch(() => ({}));
+      allDocs.push(...(Array.isArray(data.documents) ? data.documents : []));
+      pageToken = String(data.nextPageToken || '');
+      pageGuard++;
+    } while (pageToken && pageGuard < 20);
 
-  if (pageToken) {
-    return json({ ok: false, error: 'Content pagination exceeded the safe 20-page limit. Narrow the chapter/category filter or archive old content.', items: [], counts: {}, pagesFetched: pageGuard }, 502, hdrs);
+    if (pageToken) {
+      return json({ ok: false, error: 'Content pagination exceeded the safe 20-page limit. Narrow the chapter/category filter or archive old content.', items: [], counts: {}, pagesFetched: pageGuard }, 502, hdrs);
+    }
+    contentListCache = { key: cacheKey, fetchRef: globalThis.fetch, ts: Date.now(), docs: allDocs, pagesFetched: pageGuard };
   }
 
   let items = allDocs.map(parseContentDoc);
+  // Filter by target folder/chapter/category FIRST to avoid N+1 entitlement checks on unrelated chapters
+  if (chapterFilter) items = items.filter((it) => String(it.chapterId) === chapterFilter);
+  if (categoryFilter) items = items.filter((it) => it.category === categoryFilter);
+  if (customFolderFilter) items = items.filter((it) => String(it.customFolderId || '') === customFolderFilter);
+
   // Student access is based on publish and lock state, never on who uploaded content.
   if (!isDev) {
     items = items.filter((it) => it.isPublished === true && it.status === 'published' && it.isLocked !== true);
-    // Enforce the existing premium policy server-side: PYQ and explicitly premium-only
-    // records are excluded unless the caller has the matching live entitlement.
-    const eligible = [];
-    for (const item of items) {
+    // Deduplicate entitlement checks per (chapterId, category, contentId) and run in parallel
+    const gateCache = new Map();
+    const checks = await Promise.all(items.map(async (item) => {
       const cat = String(item.category || '').toUpperCase();
-      if (cat === 'PYQ' || item.premiumOnly === true) {
-        const gate = await verifyPremiumContentAccess(user, env, {
+      if (cat !== 'PYQ' && item.premiumOnly !== true) return { item, allowed: true };
+      const gateKey = cat === 'PYQ' ? `PYQ:${item.chapterId}` : `PREM:${item.chapterId}:${item.contentId}`;
+      if (!gateCache.has(gateKey)) {
+        gateCache.set(gateKey, verifyPremiumContentAccess(user, env, {
           folderId: item.folderId,
           chapterId: item.chapterId,
           category: cat === 'PYQ' ? 'PYQ' : 'SHEET_QUESTION',
           questionId: item.contentId,
           contentType: cat === 'PYQ' ? 'PYQ' : 'INTERACTIVE_SHEET'
-        });
-        if (!gate.allowed) continue;
+        }));
       }
-      eligible.push(item);
-    }
-    items = eligible;
+      const gate = await gateCache.get(gateKey);
+      return { item, allowed: Boolean(gate && gate.allowed) };
+    }));
+    items = checks.filter((x) => x.allowed).map((x) => x.item);
   }
-  if (chapterFilter) items = items.filter((it) => String(it.chapterId) === chapterFilter);
-  if (categoryFilter) items = items.filter((it) => it.category === categoryFilter);
-  if (customFolderFilter) items = items.filter((it) => String(it.customFolderId || '') === customFolderFilter);
   items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 
   const counts = {
@@ -337,6 +351,7 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
 }
 
 export async function handleAdminUpsertContent(body, user, env, hdrs) {
+  invalidateContentListCache();
   if (!isAuthorizedAdmin(user, env)) {
     return json({ ok: false, error: 'Forbidden: Developer authorization required.' }, 403, hdrs);
   }
@@ -496,6 +511,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
 }
 
 export async function handleAdminDeleteContent(body, user, env, hdrs) {
+  invalidateContentListCache();
   if (!isAuthorizedAdmin(user, env)) {
     return json({ ok: false, error: 'Forbidden: Developer authorization required.' }, 403, hdrs);
   }
