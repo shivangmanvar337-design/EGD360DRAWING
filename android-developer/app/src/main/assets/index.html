@@ -22134,8 +22134,7 @@ window.handleAndroidBackPress = function() {
           <div><div style="font-size:18px;font-weight:900;color:#0F296B;">📁 Create New Folder</div><div style="font-size:12px;color:#64748B;margin-top:3px;">Firebase • Android + Website sync</div></div>
           <button type="button" id="egdV421FolderCancelX" aria-label="Close" style="border:0;background:#EFF6FF;color:#1D4ED8;width:34px;height:34px;border-radius:50%;font-size:21px;font-weight:900;">×</button>
         </div>
-        <label style="display:block;font-size:12px;font-weight:800;color:#334155;margin-bottom:6px;">Chapter</label>
-        <select id="egdV421FolderChapter" required style="width:100%;height:44px;padding:8px 12px;border:1px solid #CBD5E1;border-radius:11px;margin-bottom:12px;background:#F8FAFC;">${options}</select>
+        <input type="hidden" id="egdV421FolderChapter" value="${safe(selectedCh)}" />
         <label style="display:block;font-size:12px;font-weight:800;color:#334155;margin-bottom:6px;">Folder name</label>
         <input id="egdV421FolderName" maxlength="120" required autocomplete="off" placeholder="e.g. IMP QUESTIONS" style="width:100%;height:46px;padding:10px 12px;border:1px solid #CBD5E1;border-radius:11px;margin-bottom:12px;box-sizing:border-box;" />
         <label style="display:flex;align-items:flex-start;gap:9px;padding:11px;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:11px;color:#065F46;font-size:12.5px;font-weight:800;margin-bottom:14px;">
@@ -22163,7 +22162,7 @@ window.handleAndroidBackPress = function() {
       const publish = overlay.querySelector('#egdV421FolderPublish').checked;
       const submit = overlay.querySelector('#egdV421FolderCreate');
       const status = overlay.querySelector('#egdV421FolderStatus');
-      if (!name || !chapterId) { status.textContent = 'Enter a folder name and select a chapter.'; return; }
+      if (!name) { status.textContent = 'Enter a folder name.'; return; }
       submit.disabled = true;
       submit.textContent = 'Saving…';
       try {
