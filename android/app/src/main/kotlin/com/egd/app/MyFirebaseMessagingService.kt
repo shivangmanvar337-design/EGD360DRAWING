@@ -14,6 +14,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
         val d = remoteMessage.data
         val title = remoteMessage.notification?.title ?: d["title"] ?: "EGD Drafting Studio"
         val body = remoteMessage.notification?.body ?: d["body"] ?: "New EGD content published!"
+        val imageUrl = remoteMessage.notification?.imageUrl?.toString()?.takeIf { it.isNotBlank() }
+            ?: d["imageUrl"]
+            ?: d["image"]
+            ?: ""
         NotificationHelper.show(
             context = applicationContext,
             title = title,
@@ -25,7 +29,8 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             notificationId = d["notificationId"] ?: "",
             notificationType = d["type"] ?: "",
             category = d["category"] ?: "",
-            folderId = d["folderId"] ?: ""
+            folderId = d["folderId"] ?: "",
+            imageUrl = imageUrl
         )
     }
 }

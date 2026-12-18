@@ -64,7 +64,8 @@ export async function sendFcmV1Message(
       contentId: String(contentId || ''),
       category: String(category || 'General Announcements'),
       destination: safeDeepLink,
-      deepLink: safeDeepLink
+      deepLink: safeDeepLink,
+      ...(safeImage ? { imageUrl: safeImage, image: safeImage } : {})
     }
   };
   if (token) msg.token = String(token).trim();
@@ -75,13 +76,15 @@ export async function sendFcmV1Message(
       priority: 'HIGH',
       notification: {
         channel_id: 'egd_push_channel',
-        sound: 'default'
+        sound: 'default',
+        ...(safeImage ? { image: safeImage } : {})
       }
     };
   }
   if (!platform || platform === 'web' || platform === 'both') {
     msg.webpush = {
-      fcm_options: { link: safeDeepLink }
+      fcm_options: { link: safeDeepLink },
+      ...(safeImage ? { notification: { image: safeImage } } : {})
     };
   }
 
