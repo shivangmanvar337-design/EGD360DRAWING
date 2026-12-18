@@ -505,13 +505,25 @@
   window.addEventListener('popstate', () => { closeBuiltinDropdown(); schedule(); });
   window.addEventListener('hashchange', () => { closeBuiltinDropdown(); schedule(); });
 
+  const oldOpenAll = window.openAllChapters;
+  if (typeof oldOpenAll === 'function' && !oldOpenAll.__egdV422SinglePlusWrap) {
+    const wrappedAll = function(...args) {
+      closeBuiltinDropdown();
+      const result = oldOpenAll.apply(this, args);
+      runApply();
+      setTimeout(runApply, 120);
+      return result;
+    };
+    wrappedAll.__egdV422SinglePlusWrap = true;
+    window.openAllChapters = wrappedAll;
+  }
   const oldOpenChapter = window.openChapterDetail;
   if (typeof oldOpenChapter === 'function' && !oldOpenChapter.__egdV422SinglePlusWrap) {
     const wrapped = function(chId, ...rest) {
       if (!canStudentOpenBuiltin(`BUILTIN_CH_${chId}`)) return;
       closeBuiltinDropdown();
       const result = oldOpenChapter.apply(this, [chId, ...rest]);
-      schedule();
+      runApply(); setTimeout(runApply, 150);
       return result;
     };
     wrapped.__egdV422SinglePlusWrap = true; window.openChapterDetail = wrapped;

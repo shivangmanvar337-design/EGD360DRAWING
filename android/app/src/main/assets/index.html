@@ -14755,7 +14755,7 @@ window.handleAndroidBackPress = function() {
   };
 
   // Real-time background sync every 8 seconds so newly published Syllabus/Chapter PDFs appear automatically for students
-  setInterval(() => { window.syncPublishedContentsFromCloud(); }, 8000);
+  setInterval(() => { if (document.visibilityState === 'visible') window.syncPublishedContentsFromCloud(); }, 30000);
 
   // ==========================================================================
   // FIX 3: REGISTERED USERS — DEVELOPER-ONLY + FULL FIREBASE STUDENT SYNC
@@ -18199,10 +18199,14 @@ window.handleAndroidBackPress = function() {
       if (res.ok) {
         const data = await res.json();
         const remoteMap = sanitizeCompletedMap(data);
+        const prevJson = JSON.stringify(window.STATE.completed || {});
         const merged = { ...window.STATE.completed, ...remoteMap };
         window.STATE.completed = merged;
         try { localStorage.setItem(progressStorageKey(activeUid), JSON.stringify(merged)); } catch (e) {}
-        if (typeof window.rerenderCurrentScreen === 'function') window.rerenderCurrentScreen();
+        const scrNow = String((window.STATE && STATE.screen) || '');
+        if (JSON.stringify(merged) !== prevJson && (scrNow === 'HOME' || scrNow === 'PROGRESS')) {
+          if (typeof window.rerenderCurrentScreen === 'function') window.rerenderCurrentScreen();
+        }
         if (window.EGDWeb && window.EGDWeb.currentPage === 'HOME' && typeof window.EGDWeb.renderHome === 'function') {
           window.EGDWeb.renderHome();
         }
@@ -22891,6 +22895,7 @@ window.handleAndroidBackPress = function() {
     const screen = String((window.STATE && STATE.screen) || '');
     if (ALLOWED.has(screen)) normalizeHeader();
     else removeFloatingPlus();
+    if (typeof window.syncEgdV422PlusUI === 'function') window.syncEgdV422PlusUI();
     if (screen === 'CHAPTER_DETAIL' && STATE && STATE.isAuthenticated) {
       window.loadEgdV421CustomFolders(STATE.selectedChapterId, false).catch(() => {});
     }
