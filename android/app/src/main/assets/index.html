@@ -1125,6 +1125,43 @@ body.android-native-webview .main-container {
 })();
 </script>
 
+<style id="egd-v422-apk-mobile-only-layout">
+  /* Android APK ONLY: strict mobile screen fit with zero horizontal overflow */
+  html.egd-apk-mobile-only, html.egd-apk-mobile-only body {
+    width:100% !important; max-width:100vw !important; min-width:0 !important;
+    margin:0 !important; padding:0 !important; overflow-x:hidden !important;
+    box-sizing:border-box !important; -webkit-text-size-adjust:100% !important;
+  }
+  html.egd-apk-mobile-only *, html.egd-apk-mobile-only *::before, html.egd-apk-mobile-only *::after {
+    box-sizing:border-box !important;
+  }
+  html.egd-apk-mobile-only #appView,
+  html.egd-apk-mobile-only .main-container,
+  html.egd-apk-mobile-only .mob-frame,
+  html.egd-apk-mobile-only .photo-app-shell {
+    width:100% !important; max-width:100vw !important; min-width:0 !important;
+    margin:0 !important; border-radius:0 !important; overflow-x:hidden !important;
+  }
+  html.egd-apk-mobile-only .mob-frame,
+  html.egd-apk-mobile-only .photo-app-shell {
+    min-height:100dvh !important; box-shadow:none !important;
+  }
+  html.egd-apk-mobile-only input,
+  html.egd-apk-mobile-only select,
+  html.egd-apk-mobile-only textarea,
+  html.egd-apk-mobile-only button {
+    max-width:100% !important; min-width:0 !important;
+  }
+</style>
+<script id="egd-v422-apk-mobile-only-init">
+(function(){
+  try {
+    document.documentElement.classList.add('egd-apk-mobile-only', 'egd-touch-mobile');
+    if (document.body) document.body.classList.add('android-native-webview');
+    else document.addEventListener('DOMContentLoaded', function(){ document.body && document.body.classList.add('android-native-webview'); });
+  } catch (_) {}
+})();
+</script>
 </head>
 <body>
 
@@ -6300,29 +6337,8 @@ function renderAdminPanel() {
         </div>
 
         ${tab === 'CONTENT' ? `
-          <div style="background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:16px;padding:14px;margin-bottom:14px;">
-            <div style="font-size:14px;font-weight:900;color:#0047B3;margin-bottom:10px;">📤 Upload &amp; Publish Chapter Content (Phase 9)</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-              <select id="adminCh" class="search-input" style="width:100%;">
-                ${EGD_DATA.chapters.map(c => `<option value="${c.id}">${c.title}</option>`).join('')}
-              </select>
-              <select id="adminFolder" class="search-input" style="width:100%;">
-                <option value="Sheet Questions">FOLDER 1: SHEET QUESTIONS</option>
-                <option value="Assignment Questions">FOLDER 2: ASSIGNMENT QUESTIONS</option>
-                <option value="PYQ">FOLDER 3: PYQ</option>
-                <option value="Theory">FOLDER 4: THEORY</option>
-              </select>
-            </div>
-            <input id="adminTitle" class="search-input" style="width:100%;margin-bottom:8px;" placeholder="Content / Question Title (e.g. GTU Winter 2025 Q.2a)" />
-            <textarea id="adminText" class="search-input" style="width:100%;height:62px;margin-bottom:8px;" placeholder="Verbatim Question Statement, Notes, or Theory Description..."></textarea>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-              <input id="adminDims" class="search-input" style="width:100%;" placeholder="Dimensions (e.g. AB = 75 mm)" />
-              <input id="adminAngles" class="search-input" style="width:100%;" placeholder="Angles (e.g. θ = 30°, φ = 45°)" />
-            </div>
-            <div style="display:flex;gap:8px;">
-              <button class="btn btn-primary" style="flex:1;justify-content:center;" onclick="addCustomPyqQuestion(true)">✅ Publish Now</button>
-              <button class="btn btn-outline" style="flex:1;justify-content:center;" onclick="addCustomPyqQuestion(false)">📝 Save as Draft</button>
-            </div>
+          <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:12.5px;color:#1E3A8A;font-weight:700;">
+            📁 Managed Content Library — Use the <strong>+</strong> button inside any Chapter or Folder to add new questions, PYQs, or theory directly in place.
           </div>
 
           <input class="search-input" style="width:100%;margin-bottom:10px;" placeholder="🔍 Search managed content..." value="${STATE.contentSearchQuery||''}" oninput="STATE.contentSearchQuery=this.value;renderAdminPanel();" />
@@ -21585,6 +21601,9 @@ window.handleAndroidBackPress = function() {
   }
 
   function addExtraContentFields() {
+    // Removed legacy Phase 9 dashboard form fields from the UI
+    document.querySelectorAll('#egdCentralContentFields').forEach(el => el.remove());
+    return;
     if (document.getElementById('egdCentralContentFields')) return;
     const anchor = document.getElementById('adminDims');
     if (!anchor || !anchor.parentElement) return;
@@ -22297,6 +22316,9 @@ window.handleAndroidBackPress = function() {
   };
 
   function ensureCustomFolderSelector() {
+    // Removed legacy Phase 9 destination folder selector from the dashboard UI
+    document.querySelectorAll('#egdCentralContentFields,#adminCustomFolderId').forEach(el => el.remove());
+    return;
     if (!isServerVerifiedDeveloper()) return;
     const box = document.getElementById('egdCentralContentFields');
     if (!box || document.getElementById('adminCustomFolderId')) return;
@@ -22557,19 +22579,27 @@ window.handleAndroidBackPress = function() {
     if (action === 'DELETE') {
       if (!confirm(`Delete folder “${folder.name}” and its nested folders? This cannot be undone.`)) return;
     }
-    const body = action === 'PUBLISH' ? { folderId: id, published: !folder.published }
+    const body = action === 'PUBLISH_ON' ? { folderId: id, published: true }
+      : action === 'UNPUBLISH' ? { folderId: id, published: false }
+      : action === 'PUBLISH' ? { folderId: id, published: !folder.published }
+      : action === 'LOCK_ON' ? { folderId: id, locked: true }
+      : action === 'UNLOCK' ? { folderId: id, locked: false }
       : action === 'LOCK' ? { folderId: id, locked: !folder.locked }
       : action === 'COPY' ? { folderId: id }
       : { folderId: id, confirmed: true };
-    const endpoint = action === 'PUBLISH' ? '/api/admin/folders/publish'
-      : action === 'LOCK' ? '/api/admin/folders/lock'
+    const endpoint = (action === 'PUBLISH' || action === 'PUBLISH_ON' || action === 'UNPUBLISH') ? '/api/admin/folders/publish'
+      : (action === 'LOCK' || action === 'LOCK_ON' || action === 'UNLOCK') ? '/api/admin/folders/lock'
       : action === 'COPY' ? '/api/admin/folders/copy'
       : '/api/admin/folders/delete';
     try {
       const result = await api(endpoint, 'POST', body);
       if (result.partialFailure || result.syncStatus && result.syncStatus !== 'synced') {
         toast('⚠️ Action saved, but one or more Firebase mirrors did not sync. Tap Refresh and verify student access.');
-      } else if (action === 'PUBLISH') toast(folder.published ? `Unpublished “${folder.name}”.` : `Published “${folder.name}” for eligible students.`);
+      } else if (action === 'PUBLISH_ON') toast(`Published “${folder.name}” for eligible students.`);
+      else if (action === 'UNPUBLISH') toast(`Unpublished “${folder.name}” (hidden from students).`);
+      else if (action === 'PUBLISH') toast(folder.published ? `Unpublished “${folder.name}”.` : `Published “${folder.name}” for eligible students.`);
+      else if (action === 'LOCK_ON') toast(`Locked “${folder.name}”.`);
+      else if (action === 'UNLOCK') toast(`Unlocked “${folder.name}”.`);
       else if (action === 'LOCK') toast(folder.locked ? `Unlocked “${folder.name}”.` : `Locked “${folder.name}”.`);
       else if (action === 'COPY') toast(`Copied folder as “${result.copiedFolder?.name || 'New draft'}”.`);
       else toast(`Deleted “${folder.name}”.`);
@@ -22609,8 +22639,10 @@ window.handleAndroidBackPress = function() {
       const menu = document.createElement('div');
       menu.style.cssText = 'display:none;position:absolute;right:0;top:45px;z-index:10020;min-width:185px;padding:6px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:13px;box-shadow:0 14px 32px rgba(15,23,42,.2);';
       const actionsList = [
-        ['PUBLISH', folder.published ? '📢 Unpublish' : '📢 Publish', '#047857'],
-        ['LOCK', folder.locked ? '🔓 Unlock' : '🔒 Lock', '#B45309'],
+        ['PUBLISH_ON', '✓ Publish', '#166534'],
+        ['UNPUBLISH', '⊘ Unpublish', '#DC2626'],
+        ['LOCK_ON', '🔒 Lock', '#1D4ED8'],
+        ['UNLOCK', '🔓 Unlock', '#15803D'],
         ['COPY', '📋 Copy', '#334155'],
         ['PREVIEW', '👁 Preview', '#1D4ED8'],
         ['DELETE', '🗑 Delete', '#DC2626']
@@ -22698,7 +22730,7 @@ window.handleAndroidBackPress = function() {
   // The Developer Dashboard keeps its content publishing, Users and Premium screens.
   // Folder management is intentionally removed from the dashboard; actions are adjacent to cards.
   function removeLegacyDashboardFolderPanel() {
-    document.querySelectorAll('#egdDevFolderMgrPanel').forEach(el => el.remove());
+    document.querySelectorAll('#egdDevFolderMgrPanel,#egdCentralContentFields').forEach(el => el.remove());
   }
 
   // Students cannot see Developer settings, plus controls, folder menu controls or admin panel.

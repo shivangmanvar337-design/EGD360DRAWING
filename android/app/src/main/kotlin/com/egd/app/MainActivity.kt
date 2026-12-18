@@ -821,6 +821,10 @@ class MainActivity : AppCompatActivity() {
             allowContentAccess = true
             loadWithOverviewMode = true
             useWideViewPort = true
+            textZoom = 100
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
         }
         secureLockPrefs = SecureLockPrefs(this)
         biometricAuthManager = BiometricAuthManager(this)
