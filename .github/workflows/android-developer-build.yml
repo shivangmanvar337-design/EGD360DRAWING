@@ -40,7 +40,19 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+
+      - name: Accept Android SDK licenses & install required platform/build-tools
+        shell: bash
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(command -v sdkmanager || find "$SDK_DIR/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager executable not found under $SDK_DIR/cmdline-tools."
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Setup Gradle 8.2.1
         uses: gradle/actions/setup-gradle@v4
@@ -49,6 +61,7 @@ jobs:
 
       - name: Decode Keystore (Release Mode)
         id: signing
+        shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.EGD_DEV_KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.EGD_DEV_KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -57,12 +70,9 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ "${{ github.event.inputs.build_mode }}" != "debug" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/android-developer/app/developer-release.jks"
-            cat << PROPS > "$GITHUB_WORKSPACE/android-developer/keystore.properties"
-          storeFile=developer-release.jks
-          storePassword=$KEYSTORE_PASSWORD
-          keyAlias=$KEY_ALIAS
-          keyPassword=$KEY_PASSWORD
-          PROPS
+            printf 'storeFile=developer-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" \
+              > "$GITHUB_WORKSPACE/android-developer/keystore.properties"
             echo "mode=release" >> "$GITHUB_OUTPUT"
           else
             echo "mode=debug" >> "$GITHUB_OUTPUT"
