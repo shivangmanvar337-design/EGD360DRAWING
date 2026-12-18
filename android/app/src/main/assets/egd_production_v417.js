@@ -404,35 +404,120 @@
   // 4. ROLE-BASED NOTIFICATION BELL (DEVELOPER = COMPOSER+LOGS, STUDENT = READ-ONLY INBOX)
   // --------------------------------------------------------------------------
   function openDeveloperNotificationManagement() {
-    if (!verifiedDevRole) return;
+    if (!isDeveloperAuthorizedNow()) return;
+    const DEFAULT_APK_URL = 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk';
+    const BUILTIN_FOLDERS = [
+      ['QUESTIONS', '📁 QUESTIONS (Sheet & Assignment)'],
+      ['Sheet Questions', '📐 Sheet Questions'],
+      ['Assignment Questions', '📝 Assignment Questions'],
+      ['PYQ', '🎓 PYQ (Previous Year Questions)'],
+      ['Theory', '📘 Theory'],
+      ['AI Solved Questions', '🤖 AI Solved Questions']
+    ];
     openModal('🔔 Developer Notification Management', `
-      <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:10px;margin-bottom:12px;">
-        <div style="font-weight:900;font-size:13px;color:#1E3A8A;margin-bottom:6px;">📢 Send Manual Notification (All Students)</div>
-        <input id="v417NotifTitle" placeholder="Notification Title" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px;box-sizing:border-box;" />
-        <textarea id="v417NotifMsg" rows="2" placeholder="Notification Message..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px;box-sizing:border-box;"></textarea>
-        <div style="display:flex;gap:6px;margin-bottom:8px;">
-          <select id="v417NotifCh" style="flex:1;padding:7px;border:1px solid #CBD5E1;border-radius:8px;">
-            ${Object.entries(CHAPTER_TITLES).map(([id, lbl]) => `<option value="${id}">${esc(lbl)}</option>`).join('')}
-          </select>
-          <button type="button" id="v417SendNotifBtn" style="padding:8px 14px;border:none;border-radius:8px;background:#1D4ED8;color:#FFFFFF;font-weight:800;cursor:pointer;">Send to All Students</button>
+      <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:12px;margin-bottom:12px;box-sizing:border-box;">
+        <div style="font-weight:900;font-size:13.5px;color:#1E3A8A;margin-bottom:8px;">📢 Send Manual Notification (All Students)</div>
+        <input id="v417NotifTitle" placeholder="Notification Title" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:7px;box-sizing:border-box;font-size:13px;" />
+        <textarea id="v417NotifMsg" rows="2" placeholder="Notification Message..." style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:8px;box-sizing:border-box;font-size:13px;"></textarea>
+        <label style="display:block;font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:4px;">Select Chapter / Target</label>
+        <select id="v417NotifCh" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:8px;box-sizing:border-box;background:#FFFFFF;font-size:13px;font-weight:700;">
+          ${Object.entries(CHAPTER_TITLES).map(([id, lbl]) => `<option value="${id}">${esc(lbl)}</option>`).join('')}
+          <option value="APP_UPDATE">🚀 App Update (Latest APK)</option>
+        </select>
+        <label style="display:block;font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:4px;">Select Folder</label>
+        <select id="v417NotifFolder" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:8px;box-sizing:border-box;background:#FFFFFF;font-size:13px;font-weight:700;"></select>
+        <div id="v417ApkUrlWrap" style="display:none;margin-bottom:8px;padding:8px 10px;background:#ECFDF5;border:1px solid #6EE7B7;border-radius:9px;">
+          <label style="display:block;font-size:11px;font-weight:800;color:#065F46;margin-bottom:4px;">⬇️ Latest APK Download Link (opens when student taps notification)</label>
+          <input id="v417NotifApkUrl" value="${DEFAULT_APK_URL}" style="width:100%;padding:8px;border:1px solid #A7F3D0;border-radius:8px;box-sizing:border-box;font-size:12px;background:#FFFFFF;" />
         </div>
+        <button type="button" id="v417NotifSendBtn" style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:linear-gradient(135deg,#0B65D8,#1D4ED8);color:#FFFFFF;font-size:13.5px;font-weight:900;cursor:pointer;box-sizing:border-box;">🚀 Send to All Students</button>
       </div>
-      <div id="v417DevNotifLogs">Loading history...</div>
+      <div id="v417DevNotifLogs" style="font-size:12px;color:#64748B;">Loading notification history...</div>
     `, () => {
-      if (window.egdNotifications && window.egdNotifications.renderDeveloperNotificationPanel) {
+      if (window.egdNotifications && typeof window.egdNotifications.renderDeveloperNotificationPanel === 'function') {
         window.egdNotifications.renderDeveloperNotificationPanel(document.getElementById('v417DevNotifLogs'));
       }
-      document.getElementById('v417SendNotifBtn').onclick = async () => {
+      const chSel = document.getElementById('v417NotifCh');
+      const fldSel = document.getElementById('v417NotifFolder');
+      const apkWrap = document.getElementById('v417ApkUrlWrap');
+      const apkInp = document.getElementById('v417NotifApkUrl');
+
+      // Live-check version.json so Latest APK link always reflects the newest release if available
+      fetch('/version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(v => {
+        const liveUrl = v && (v.apkDownloadUrl || v.downloadUrl || (v.android && v.android.apkUrl));
+        if (liveUrl && apkInp) apkInp.value = String(liveUrl);
+      }).catch(() => {});
+
+      async function populateFoldersForTarget(targetVal) {
+        if (!fldSel) return;
+        if (targetVal === 'APP_UPDATE') {
+          fldSel.innerHTML = '<option value="APP_UPDATE" selected>🚀 App Update (Latest APK Download)</option>';
+          fldSel.value = 'APP_UPDATE';
+          if (apkWrap) apkWrap.style.display = 'block';
+          return;
+        }
+        if (apkWrap) apkWrap.style.display = 'none';
+        if (targetVal === '8') {
+          fldSel.innerHTML = '<option value="GTU Syllabus" selected>📘 GTU Syllabus PDF</option>';
+          fldSel.value = 'GTU Syllabus';
+          return;
+        }
+        fldSel.innerHTML = BUILTIN_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('') +
+          '<option value="" disabled>— Loading custom folders… —</option>';
+        try {
+          const res = await api('/api/folders?chapterId=' + encodeURIComponent(targetVal), 'GET');
+          if (chSel && chSel.value !== targetVal) return;
+          const custom = (res.ok && Array.isArray(res.data && res.data.folders)) ? res.data.folders.filter(f => f && f.deleting !== true) : [];
+          const customOpts = custom.map(f => `<option value="CUSTOM::${esc(f.folderId)}">📂 ${esc(f.name || 'Custom Folder')}</option>`).join('');
+          fldSel.innerHTML = BUILTIN_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('') + customOpts;
+        } catch (_) {
+          if (chSel && chSel.value === targetVal) {
+            fldSel.innerHTML = BUILTIN_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+          }
+        }
+      }
+
+      if (chSel) {
+        chSel.addEventListener('change', () => populateFoldersForTarget(chSel.value));
+        populateFoldersForTarget(chSel.value);
+      }
+
+      document.getElementById('v417NotifSendBtn').onclick = async () => {
         const title = (document.getElementById('v417NotifTitle').value || '').trim();
         const message = (document.getElementById('v417NotifMsg').value || '').trim();
-        const targetChapterId = document.getElementById('v417NotifCh').value;
+        const targetChapterId = chSel ? chSel.value : '1';
+        const rawFolder = fldSel ? fldSel.value : '';
+        const isAppUpdate = targetChapterId === 'APP_UPDATE' || rawFolder === 'APP_UPDATE';
+        const apkDownloadUrl = isAppUpdate ? String((apkInp && apkInp.value) || DEFAULT_APK_URL).trim() : '';
+        const isCustom = rawFolder.startsWith('CUSTOM::');
+        const folderId = isCustom ? rawFolder.slice('CUSTOM::'.length) : '';
+        const targetFolder = isAppUpdate ? 'APP_UPDATE' : (isCustom ? (fldSel.options[fldSel.selectedIndex]?.textContent || 'Custom Folder') : rawFolder);
         if (!title || !message) return window.alert('Enter both title and message.');
-        const res = await api('/api/admin/send-notification', 'POST', { title, message, targetChapterId, platform: 'both', audience: 'all' });
-        if (res.ok) {
-          if (typeof window.showToast === 'function') window.showToast('Notification accepted by FCM!');
-          if (window.egdNotifications) window.egdNotifications.renderDeveloperNotificationPanel(document.getElementById('v417DevNotifLogs'));
-        } else {
-          window.alert(res.data.error || 'Failed to send notification.');
+        const sendBtn = document.getElementById('v417NotifSendBtn');
+        if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Sending…'; }
+        try {
+          const res = await api('/api/admin/send-notification', 'POST', {
+            title,
+            message,
+            targetChapterId: isAppUpdate ? 'APP_UPDATE' : targetChapterId,
+            targetFolder,
+            folderId,
+            category: isAppUpdate ? 'App and Website Updates' : 'General Announcements',
+            type: isAppUpdate ? 'APP_UPDATE' : 'MANUAL',
+            apkDownloadUrl,
+            targetUrl: apkDownloadUrl || '',
+            deepLink: apkDownloadUrl || '',
+            platform: 'both',
+            audience: 'all'
+          });
+          if (res.ok) {
+            if (typeof window.showToast === 'function') window.showToast(isAppUpdate ? 'App Update notification sent with APK link!' : 'Notification accepted by FCM!');
+            if (window.egdNotifications) window.egdNotifications.renderDeveloperNotificationPanel(document.getElementById('v417DevNotifLogs'));
+          } else {
+            window.alert((res.data && res.data.error) || 'Failed to send notification.');
+          }
+        } finally {
+          if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = '🚀 Send to All Students'; }
         }
       };
     });

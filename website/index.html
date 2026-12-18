@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
-<title>EGD Drafting Studio v4.2.4 – Engineering Graphics &amp; Design Learning</title>
+<title>EGD Drafting Studio v4.2.5 – Engineering Graphics &amp; Design Learning</title>
 <style>
 :root {
   --bg: #F4F7FB;
@@ -1268,7 +1268,10 @@ body.android-native-webview .main-container {
 <script src="egd_basic_concepts_diagrams_v405.js"></script>
 <script src="egd_object_step_engine_v407.js"></script>
 <script src="egd_interactive_sheet_v408.js"></script>
-<script src="egd_upi_payment_v413.js"></script>
+<script id="egd-v425-payment-gateway-removed">
+window.EGD_PAYMENT_GATEWAY_DISABLED = true;
+window.egdSyncPremiumEntitlement = async function() { return { isPremium: true, disabled: true }; };
+</script>
   <script src="egd_unified_auth_v415.js"></script>
   <script src="egd_production_v417.js"></script>
   <script src="egd_notifications_v416.js"></script>
@@ -19069,7 +19072,7 @@ window.handleAndroidBackPress = function() {
 
 <script id="egdWebAutoUpdateV340">
 (function initWebsiteAutoUpdate() {
-  const CURRENT_WEB_VERSION = '4.2.4';
+  const CURRENT_WEB_VERSION = '4.2.5';
   const CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
   const RELOAD_COOLDOWN_MS = 60 * 60 * 1000; // Prevent reload loops (max 1 auto-reload per hour)
   let bannerShown = false;

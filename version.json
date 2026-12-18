@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.2.4",
-  "latestVersionCode": 418,
+  "latestVersionName": "4.2.5",
+  "latestVersionCode": 419,
   "minimumSupportedVersionCode": 396,
   "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.2.4 (418) \u2014 Smooth Developer UI (zero freeze), Instant Folder Open, Developer-only Three-Dot Publish/Unpublish/Lock/Unlock on all folders, per-chapter isolation, PYQ/THEORY plus, and Custom Folder PDF/Image/Interactive CAD.",
+  "updateMessage": "EGD Drafting Studio v4.2.5 (419) \u2014 App Update notification with latest APK link, Chapter-wise Folder selector in Developer Notifications, and Payment Gateway removed.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.2.4 (418) \u2014 Smooth Developer UI (zero freeze), Instant Folder Open, Developer-only Three-Dot Publish/Unpublish/Lock/Unlock on all folders, per-chapter isolation, PYQ/THEORY plus, and Custom Folder PDF/Image/Interactive CAD."
+    "EGD Drafting Studio v4.2.5 (419) \u2014 App Update notification with latest APK link, Chapter-wise Folder selector in Developer Notifications, and Payment Gateway removed."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.4/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-18T05:55:00Z",
+  "publishedAt": "2026-12-18T08:15:00Z",
   "android": {
-    "latestVersionCode": 418,
-    "latestVersionName": "4.2.4",
+    "latestVersionCode": 419,
+    "latestVersionName": "4.2.5",
     "minSupportedVersionCode": 396,
     "forceUpdate": false,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.4/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.2.4 (418) \u2014 Smooth Developer UI (zero freeze), Instant Folder Open, Developer-only Three-Dot Publish/Unpublish/Lock/Unlock on all folders, per-chapter isolation, PYQ/THEORY plus, and Custom Folder PDF/Image/Interactive CAD."
+    "releaseNotes": "EGD Drafting Studio v4.2.5 (419) \u2014 App Update notification with latest APK link, Chapter-wise Folder selector in Developer Notifications, and Payment Gateway removed."
   },
   "website": {
-    "latestVersion": "4.2.4",
-    "buildTimestamp": "2026-12-18T11:25:00+05:30",
+    "latestVersion": "4.2.5",
+    "buildTimestamp": "2026-12-18T13:45:00+05:30",
     "forceReload": false,
-    "releaseNotes": "EGD Drafting Studio v4.2.4 (418) \u2014 Smooth Developer UI (zero freeze), Instant Folder Open, Developer-only Three-Dot Publish/Unpublish/Lock/Unlock on all folders, per-chapter isolation, PYQ/THEORY plus, and Custom Folder PDF/Image/Interactive CAD."
+    "releaseNotes": "EGD Drafting Studio v4.2.5 (419) \u2014 App Update notification with latest APK link, Chapter-wise Folder selector in Developer Notifications, and Payment Gateway removed."
   },
-  "versionName": "4.2.4",
-  "versionCode": 418,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.4/EGD-PRO-RELEASE.apk",
-  "buildTimestamp": "2026-12-18T11:25:00+05:30",
-  "updatedAt": "2026-12-18T05:55:00Z"
+  "versionName": "4.2.5",
+  "versionCode": 419,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk",
+  "buildTimestamp": "2026-12-18T13:45:00+05:30",
+  "updatedAt": "2026-12-18T08:15:00Z"
 }

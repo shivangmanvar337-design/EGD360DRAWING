@@ -180,18 +180,50 @@
 
     const chId = String(item.targetChapterId || '').trim();
     const folder = String(item.targetFolder || '').trim();
-    const url = String(item.targetUrl || item.deepLink || '').trim();
+    const folderId = String(item.folderId || '').trim();
+    const url = String(item.apkDownloadUrl || item.targetUrl || item.deepLink || '').trim();
 
+    // 1. App Update notification -> open latest APK download link immediately
+    if (chId === 'APP_UPDATE' || folder === 'APP_UPDATE' || /app.?update/i.test(String(item.type || item.category || '')) || /\.apk(\?|$)|\/releases\/download\//i.test(url)) {
+      const apkLink = (url && /^https?:\/\//i.test(url)) ? url : 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk';
+      try {
+        const opened = window.open(apkLink, '_blank', 'noopener');
+        if (!opened) window.location.href = apkLink;
+      } catch (_) {
+        window.location.href = apkLink;
+      }
+      return;
+    }
+
+    // 2. Custom folder deep-link
+    if (folderId && typeof window.openCustomFirebaseFolder === 'function') {
+      return window.openCustomFirebaseFolder(folderId);
+    }
+
+    // 3. Syllabus deep-link
     if (chId === '8' || /syllabus/i.test(folder) || /screen=syllabus/i.test(url)) {
+      if (typeof window.openSyllabusFolder === 'function') return window.openSyllabusFolder();
       if (typeof window.openSyllabus === 'function') return window.openSyllabus();
       if (typeof window.openChapter === 'function') return window.openChapter(8);
     }
+
+    // 4. Chapter + specific built-in folder deep-link
     if (chId && /^\d+$/.test(chId)) {
       const num = parseInt(chId, 10);
-      if (typeof window.openChapter === 'function') {
-        window.openChapter(num);
-        if (folder && typeof window.openChapterFolder === 'function') {
-          setTimeout(() => { try { window.openChapterFolder(num, folder); } catch (_) {} }, 350);
+      const openCh = typeof window.openChapterDetail === 'function' ? window.openChapterDetail : window.openChapter;
+      if (typeof openCh === 'function') {
+        openCh(num);
+        if (folder) {
+          setTimeout(() => {
+            try {
+              const fUp = folder.toUpperCase();
+              if (fUp === 'THEORY' && typeof window.openChapterTheory === 'function') window.openChapterTheory(num);
+              else if (fUp === 'PYQ' && typeof window.openChapterPyqBank === 'function') window.openChapterPyqBank(num);
+              else if (fUp === 'QUESTIONS' && typeof window.openQuestionList === 'function') window.openQuestionList(num, 'QUESTIONS');
+              else if (typeof window.openQuestionList === 'function') window.openQuestionList(num, folder);
+              else if (typeof window.openChapterFolder === 'function') window.openChapterFolder(num, folder);
+            } catch (_) {}
+          }, 280);
         }
         return;
       }

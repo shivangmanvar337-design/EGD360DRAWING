@@ -522,17 +522,24 @@ export default {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
         const err = validateNotificationPayload(body); if (err) return new Response(JSON.stringify({ error: err }), { status: 400, headers: hdrs });
         if (isDuplicateBroadcast(`${user.uid}:${body.title}:${body.message}`)) return new Response(JSON.stringify({ error: 'Duplicate broadcast blocked' }), { status: 409, headers: hdrs });
+        const isAppUpdateNotif = String(body.targetChapterId || '').toUpperCase() === 'APP_UPDATE' || String(body.targetFolder || '').toUpperCase() === 'APP_UPDATE' || String(body.type || '').toUpperCase() === 'APP_UPDATE';
+        const resolvedLink = isAppUpdateNotif
+          ? String(body.apkDownloadUrl || body.targetUrl || body.deepLink || 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk').trim()
+          : resolveNotificationDeepLink(body);
         const normalizedPayload = {
           ...body,
           notificationId: body.notificationId || `manual_${Date.now()}`,
-          type: body.type || body.category || 'GENERAL',
-          chapterId: body.chapterId || body.targetChapterId || '1',
-          destination: resolveNotificationDeepLink(body),
-          deepLink: resolveNotificationDeepLink(body)
+          type: isAppUpdateNotif ? 'APP_UPDATE' : (body.type || body.category || 'GENERAL'),
+          chapterId: isAppUpdateNotif ? 'APP_UPDATE' : (body.chapterId || body.targetChapterId || '1'),
+          targetFolder: isAppUpdateNotif ? 'APP_UPDATE' : String(body.targetFolder || ''),
+          folderId: String(body.folderId || ''),
+          apkDownloadUrl: isAppUpdateNotif ? resolvedLink : '',
+          destination: resolvedLink,
+          deepLink: resolvedLink
         };
         const report = await dispatchNotifications(env, normalizedPayload);
         const logId = await writeNotificationLog(env, {
-          title: body.title, message: body.message, imageUrl: body.imageUrl || '', deepLink: normalizedPayload.deepLink, targetChapterId: body.targetChapterId || '1', category: body.category || 'General Announcements',
+          title: body.title, message: body.message, imageUrl: body.imageUrl || '', deepLink: normalizedPayload.deepLink, targetUrl: normalizedPayload.deepLink, apkDownloadUrl: normalizedPayload.apkDownloadUrl, targetChapterId: isAppUpdateNotif ? 'APP_UPDATE' : (body.targetChapterId || '1'), targetFolder: normalizedPayload.targetFolder, folderId: normalizedPayload.folderId, category: body.category || (isAppUpdateNotif ? 'App and Website Updates' : 'General Announcements'),
           targetPlatform: body.platform || 'both',
           recipientType: body.recipientType || (body.targetUids ? 'selected_users' : 'all_users'),
           createdBy: user.uid,

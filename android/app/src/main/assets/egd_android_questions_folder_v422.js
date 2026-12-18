@@ -149,21 +149,76 @@
       if (badge) badge.textContent = `${sc + ac} Questions`;
     }).catch(() => {});
   }
-  function centralCard(q) {
-    const id = String(q.questionId || q.contentId || q.id || '');
+  function buildStyledQuestionCard(q, index, chapterId) {
+    const id = String(q.questionId || q.contentId || q.id || `Q${index + 1}`);
     const cat = categoryName(q.category || q.folder);
+    const shortCat = cat === 'Sheet Questions' ? 'Sheet' : (cat === 'Assignment Questions' ? 'Assignment' : (cat || 'Question'));
     const dims = (q.givenData?.dimensions || []).filter(Boolean).join(', ');
     const angles = (q.givenData?.angles || []).filter(Boolean).join(', ');
+    const qBody = String(q.questionText || q.description || q.statement || q.title || '').trim();
+    const isImgAtt = Boolean(q.attachmentUrl && (/^data:image\//i.test(q.attachmentUrl) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(q.attachmentUrl)));
+    const isPdfAtt = Boolean(q.attachmentUrl && !isImgAtt);
+    const rightPill = q.marks ? `${safe(q.marks)} Marks` : safe(shortCat);
+
     const card = document.createElement('article');
     card.className = 'q-card';
-    card.innerHTML = `<div style="flex:1;min-width:0;"><div class="q-meta-row"><span class="badge badge-blue">${safe(id)}</span><span class="badge badge-purple">${safe(cat)}</span><span class="badge badge-slate">Central Content</span></div><div class="q-title">${safe(q.title || id)}</div><div class="q-text">${safe(q.questionText || q.description || '')}</div>${dims || angles ? `<div style="font-size:12px;color:#64748B;margin-top:7px;"><b>Dimensions:</b> ${safe(dims || '—')} &nbsp; <b>Angles:</b> ${safe(angles || '—')}</div>` : ''}</div><div class="q-actions"><button class="btn btn-primary" data-view-answer="1">💡 View Answer</button>${q.attachmentUrl ? '<a class="btn btn-outline" href="'+safe(q.attachmentUrl)+'" target="_blank" rel="noopener">📄 Open PDF / Image</a>' : ''}</div>`;
+    card.style.cssText = 'background:#FFFFFF;border:1.5px solid #DBEAFE;border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 3px 12px rgba(15,65,130,0.06);display:block;';
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+        <span style="background:#0038A8;color:#FFFFFF;padding:4px 11px;border-radius:99px;font-size:11.5px;font-weight:800;letter-spacing:0.15px;">#${index + 1} • ${safe(shortCat)} • ${safe(id)}</span>
+        <span style="background:#FEF3C7;color:#92400E;padding:4px 10px;border-radius:99px;font-size:11.5px;font-weight:800;white-space:nowrap;">${rightPill}</span>
+      </div>
+      <div style="background:#F1F5F9;border-left:3.5px solid #1D4ED8;border-radius:8px;padding:11px 12px;font-size:13.5px;font-weight:700;line-height:1.5;color:#0F172A;margin-bottom:12px;white-space:pre-wrap;">${safe(qBody || q.title || id)}</div>
+      ${isImgAtt ? `<div style="margin-bottom:10px;"><img src="${safe(q.attachmentUrl)}" alt="${safe(q.title || id)}" loading="lazy" style="width:100%;max-height:240px;object-fit:contain;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
+      <div style="display:flex;gap:10px;align-items:center;">
+        <button type="button" data-view-answer="1" style="flex:1;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;border:none;border-radius:11px;padding:10px 12px;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;">💡 View Answer</button>
+        <button type="button" data-open-cad="1" style="flex:1;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;border:none;border-radius:11px;padding:10px 12px;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;">☰ Interactive CAD</button>
+      </div>
+      ${isPdfAtt ? `<div style="margin-top:9px;"><a href="${safe(q.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:9px;background:#E0F2FE;color:#075985;font-size:12px;font-weight:800;text-decoration:none;">📄 Open PDF Attachment</a></div>` : ''}
+    `;
+
     card.querySelector('[data-view-answer]').onclick = () => {
-      const overlay = document.createElement('div'); overlay.style.cssText='position:fixed;inset:0;z-index:2147483604;background:rgba(15,23,42,.65);display:flex;align-items:center;justify-content:center;padding:14px;';
-      overlay.innerHTML = `<section style="width:min(94vw,560px);max-height:85vh;overflow:auto;background:#fff;border-radius:16px;padding:17px;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><b style="color:#0F296B;">${safe(q.title || id)}</b><button data-close="1" style="border:0;border-radius:9px;padding:6px 10px;">×</button></div><p style="font-size:13px;line-height:1.5;white-space:pre-wrap;">${safe(q.solutionText || q.stepsText || 'No answer has been added to this record yet.')}</p>${q.attachmentUrl ? `<a href="${safe(q.attachmentUrl)}" target="_blank" rel="noopener">Open attachment</a>` : ''}</section>`;
-      overlay.querySelector('[data-close]').onclick=()=>overlay.remove(); overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove();}); document.body.appendChild(overlay);
+      const stepsList = Array.isArray(q.steps) && q.steps.length
+        ? q.steps.map((s, i) => `${i + 1}. ${typeof s === 'string' ? s : (s.title || s.instruction || s.text || '')}`).filter(Boolean).join('\n')
+        : '';
+      const answerBody = String(q.solutionText || q.stepsText || stepsList || q.requiredConstruction || 'Open Interactive CAD for full step-by-step engineering construction.').trim();
+      const overlay = document.createElement('div');
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483604;background:rgba(15,23,42,.68);display:flex;align-items:center;justify-content:center;padding:14px;';
+      overlay.innerHTML = `<section style="width:min(94vw,560px);max-height:86vh;overflow:auto;background:#FFFFFF;border-radius:18px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.28);">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:10px;">
+          <strong style="color:#0F296B;font-size:15.5px;">💡 ${safe(id)} — ${safe(q.title || shortCat)}</strong>
+          <button type="button" data-close="1" style="width:32px;height:32px;border:0;border-radius:9px;background:#EFF6FF;color:#1D4ED8;font-size:20px;font-weight:900;cursor:pointer;">×</button>
+        </div>
+        ${dims || angles ? `<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:8px 10px;font-size:12px;color:#1E3A8A;margin-bottom:10px;"><b>Dimensions:</b> ${safe(dims || '—')} &nbsp;•&nbsp; <b>Angles:</b> ${safe(angles || '—')}</div>` : ''}
+        <div style="font-size:13px;line-height:1.6;color:#0F172A;white-space:pre-wrap;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:12px;margin-bottom:12px;">${safe(answerBody)}</div>
+        ${q.attachmentUrl ? `<div style="margin-bottom:10px;"><a href="${safe(q.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;padding:8px 12px;border-radius:9px;background:#E0F2FE;color:#075985;font-weight:800;font-size:12.5px;text-decoration:none;">📄 Open Attachment</a></div>` : ''}
+        <button type="button" data-launch-cad="1" style="width:100%;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;border:none;border-radius:11px;padding:11px;font-size:13px;font-weight:800;cursor:pointer;">☰ Open Full Interactive CAD Diagram</button>
+      </section>`;
+      overlay.querySelector('[data-close]').onclick = () => overlay.remove();
+      overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+      overlay.querySelector('[data-launch-cad]').onclick = () => {
+        overlay.remove();
+        card.querySelector('[data-open-cad]').click();
+      };
+      document.body.appendChild(overlay);
+    };
+
+    card.querySelector('[data-open-cad]').onclick = () => {
+      if (!q.centralized && typeof window.openWorkspace === 'function') {
+        window.openWorkspace(id);
+      } else if (window.egdInteractiveSheet && typeof window.egdInteractiveSheet.openForQuestion === 'function') {
+        window.egdInteractiveSheet.openForQuestion({
+          id, questionId: id, chapterId: Number(chapterId || q.chapterId || 1),
+          title: q.title || id, questionText: qBody, solutionText: q.solutionText || q.stepsText || '',
+          givenData: q.givenData || { dimensions: [], angles: [] }
+        });
+      } else if (typeof window.openWorkspace === 'function') {
+        window.openWorkspace(`CH${Number(chapterId || q.chapterId || 1)}-Q1`);
+      }
     };
     return card;
   }
+
   let currentFilter = 'ALL', currentSearch = '';
   let currentChapterId = '';
   function renderQuestionsPage(chapter, questions, loading = false) {
@@ -176,16 +231,39 @@
       const hay = `${q.questionId || q.contentId || q.id || ''} ${q.title || ''} ${q.questionText || q.description || ''} ${cat}`.toLowerCase();
       return categoryOk && hay.includes(currentSearch.toLowerCase());
     });
-    const rows = filtered.map(q => q.centralized ? centralCard(q) : (() => { const wrap=document.createElement('div'); wrap.innerHTML=typeof window.renderQuestionCardHTML==='function'?window.renderQuestionCardHTML(q):''; return wrap.firstElementChild || wrap; })());
-    app.innerHTML = `<div class="photo-app-shell" style="padding-bottom:18px;margin-bottom:20px;"><div class="photo-top-bar"><button class="photo-top-icon-btn" onclick="openChapterDetail(${Number(chapter.id)})">←</button><div style="font-size:17px;font-weight:900;min-width:0;">${safe(chapter.title)} • QUESTIONS</div></div><div style="padding:14px 16px;"><div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px;"><button data-qfilter="ALL" class="btn ${currentFilter==='ALL'?'btn-primary':'btn-outline'}">All (${questions.length})</button><button data-qfilter="Sheet Questions" class="btn ${currentFilter==='Sheet Questions'?'btn-primary':'btn-outline'}">Sheet (${questions.filter(q=>categoryName(q.category||q.folder)==='Sheet Questions').length})</button><button data-qfilter="Assignment Questions" class="btn ${currentFilter==='Assignment Questions'?'btn-primary':'btn-outline'}">Assignment (${questions.filter(q=>categoryName(q.category||q.folder)==='Assignment Questions').length})</button></div><input id="egdQuestionsSearch" class="search-input" placeholder="Search questions, ID or topic..." value="${safe(currentSearch)}" style="width:100%;box-sizing:border-box;margin-bottom:12px;"/><div style="font-size:12px;font-weight:900;color:#1E40AF;margin-bottom:10px;">${filtered.length} QUESTIONS ${loading?'• Syncing latest published content…':''}</div><div id="egdQuestionsResults"></div></div></div>`;
+    const sheetTotal = questions.filter(q => categoryName(q.category || q.folder) === 'Sheet Questions').length;
+    const assignTotal = questions.filter(q => categoryName(q.category || q.folder) === 'Assignment Questions').length;
+    const rows = filtered.map((q, idx) => buildStyledQuestionCard(q, idx, chapter.id) || (() => { const wrap = document.createElement('div'); wrap.innerHTML = typeof window.renderQuestionCardHTML === 'function' ? window.renderQuestionCardHTML(q) : ''; return wrap.firstElementChild || wrap; })());
+
+    app.innerHTML = `<div class="photo-app-shell" style="background:#EFF6FF;min-height:100svh;padding-bottom:24px;margin-bottom:0;">
+      <div class="photo-top-bar" style="background:linear-gradient(135deg,#002B7F,#0047B3);color:#FFFFFF;padding:12px 14px;border-bottom:4px solid #FACC15;display:flex;align-items:center;gap:10px;">
+        <button class="photo-top-icon-btn" type="button" onclick="openChapterDetail(${Number(chapter.id)})" style="background:rgba(255,255,255,0.18);color:#FFFFFF;border:none;border-radius:10px;width:38px;height:38px;flex:0 0 38px;font-size:18px;font-weight:900;cursor:pointer;">←</button>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:15px;font-weight:900;color:#FACC15;line-height:1.25;">${safe(chapter.title)}</div>
+          <div style="font-size:11px;color:#E0F2FE;font-weight:600;">Sheet &amp; Assignment Questions ${loading ? '• Syncing…' : '• Interactive CAD'}</div>
+        </div>
+        <span style="background:#FACC15;color:#0F172A;padding:5px 10px;border-radius:99px;font-size:11px;font-weight:900;white-space:nowrap;flex:0 0 auto;">${questions.length} Qs</span>
+      </div>
+      <div style="padding:12px 14px;">
+        <input id="egdQuestionsSearch" class="search-input" placeholder="Search questions by topic, ID or type..." value="${safe(currentSearch)}" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1.5px solid #93C5FD;font-size:13px;background:#FFFFFF;color:#0F172A;margin-bottom:10px;"/>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px;">
+          <button type="button" data-qfilter="ALL" style="padding:6px 13px;border-radius:99px;border:none;font-size:12px;font-weight:800;cursor:pointer;background:${currentFilter==='ALL'?'#1D4ED8':'#DBEAFE'};color:${currentFilter==='ALL'?'#FFFFFF':'#0F296B'};">All (${questions.length})</button>
+          <button type="button" data-qfilter="Sheet Questions" style="padding:6px 13px;border-radius:99px;border:none;font-size:12px;font-weight:800;cursor:pointer;background:${currentFilter==='Sheet Questions'?'#1D4ED8':'#DBEAFE'};color:${currentFilter==='Sheet Questions'?'#FFFFFF':'#0F296B'};">Sheet (${sheetTotal})</button>
+          <button type="button" data-qfilter="Assignment Questions" style="padding:6px 13px;border-radius:99px;border:none;font-size:12px;font-weight:800;cursor:pointer;background:${currentFilter==='Assignment Questions'?'#1D4ED8':'#DBEAFE'};color:${currentFilter==='Assignment Questions'?'#FFFFFF':'#0F296B'};">Assignment (${assignTotal})</button>
+        </div>
+        <div id="egdQuestionsResults"></div>
+      </div>
+    </div>`;
+
     const resultHost = document.getElementById('egdQuestionsResults');
     if (resultHost) {
-      if (!rows.length) resultHost.innerHTML = '<div style="padding:24px;text-align:center;border:1px dashed #BFDBFE;border-radius:14px;background:#F8FBFF;color:#64748B;">No questions found in this folder.</div>';
+      if (!rows.length) resultHost.innerHTML = '<div style="padding:24px;text-align:center;border:1px dashed #93C5FD;border-radius:14px;background:#FFFFFF;color:#64748B;font-weight:700;">No questions found in this folder.</div>';
       else rows.forEach(row => resultHost.appendChild(row));
     }
-    app.querySelectorAll('[data-qfilter]').forEach(btn => btn.onclick=()=>{currentFilter=btn.dataset.qfilter;renderQuestionsPage(chapter,questions,loading);});
-    const input=document.getElementById('egdQuestionsSearch'); if(input) input.oninput=()=>{currentSearch=input.value;renderQuestionsPage(chapter,questions,loading);const next=document.getElementById('egdQuestionsSearch');if(next){next.focus();next.setSelectionRange(currentSearch.length,currentSearch.length);}};
-    setTimeout(()=>{if(typeof window.injectDeveloperPlusFab==='function')window.injectDeveloperPlusFab();},80);
+    app.querySelectorAll('[data-qfilter]').forEach(btn => btn.onclick = () => { currentFilter = btn.dataset.qfilter; renderQuestionsPage(chapter, questions, loading); });
+    const input = document.getElementById('egdQuestionsSearch');
+    if (input) input.oninput = () => { currentSearch = input.value; renderQuestionsPage(chapter, questions, loading); const next = document.getElementById('egdQuestionsSearch'); if (next) { next.focus(); next.setSelectionRange(currentSearch.length, currentSearch.length); } };
+    setTimeout(() => { if (typeof window.syncEgdV422PlusUI === 'function') window.syncEgdV422PlusUI(); }, 80);
   }
   window.openAndroidQuestionsFolder = async function(chapterId, forceRefresh = false) {
     const fallbackTitles = {1:'Chapter 1 – Scales',2:'Chapter 2 – Curves',3:'Chapter 3 – Projection of Straight Lines',4:'Chapter 4 – Projection of Planes',5:'Chapter 5 – Projection of Solids',6:'Chapter 6 – Orthographic Projection',7:'Chapter 7 – AutoCAD'};
