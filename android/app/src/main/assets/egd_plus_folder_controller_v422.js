@@ -1,6 +1,7 @@
 /* EGD v4.2.2 — Single PLUS controller, folder-specific Add Content menu,
  * and Developer-only Three-Dot (Publish / Unpublish / Lock / Unlock) controller
  * for ALL built-in Chapters, built-in Folders, and Custom Folders.
+ * Zero subtree MutationObserver loops; strictly idempotent DOM updates.
  */
 (function installEgdV422SinglePlusAndFolderAddMenu() {
   if (window.__egdV422SinglePlusAndFolderAddMenu) return;
@@ -27,7 +28,6 @@
 
   // -------------------- Built-in Folder & Chapter State Store --------------------
   let builtinStates = {};
-  let builtinStatesLoaded = false;
   let builtinStatesFetchInFlight = null;
   try {
     const raw = localStorage.getItem(BUILTIN_STATE_CACHE_KEY);
@@ -79,7 +79,6 @@
           builtinStates = {};
           saveLocalBuiltinStates();
         }
-        builtinStatesLoaded = true;
         schedule();
       } catch (_) {}
       finally { builtinStatesFetchInFlight = null; }
@@ -186,9 +185,13 @@
     if (!card || !key) return;
     const dev = isDev();
     const st = getBuiltinState(key);
+    const sig = `${dev ? 1 : 0}:${st.published ? 1 : 0}:${st.locked ? 1 : 0}`;
+    if (card.dataset.egdBuiltinKey === key && card.dataset.egdBuiltinSig === sig) {
+      if (!dev || card.querySelector('[data-egd-builtin-menu-btn="1"]')) return;
+    }
     card.dataset.egdBuiltinKey = key;
+    card.dataset.egdBuiltinSig = sig;
 
-    // Remove stale badges/buttons first when role changes
     card.querySelectorAll('[data-egd-builtin-status-row="1"]').forEach(el => el.remove());
 
     if (!dev) {
@@ -216,7 +219,6 @@
       return;
     }
 
-    // Developer view: always visible, show status pills if unpublished/locked, and show three-dot menu
     card.style.display = '';
     card.style.opacity = '';
     delete card.dataset.egdStudentLocked;
@@ -247,12 +249,6 @@
         openBuiltinDropdown(btn, key, label);
       };
       card.appendChild(btn);
-    } else {
-      btn.onclick = e => {
-        e.preventDefault();
-        e.stopPropagation();
-        openBuiltinDropdown(btn, key, label);
-      };
     }
   }
 
@@ -286,7 +282,7 @@
         const oc = String(card.getAttribute('onclick') || '');
         let key = '';
         let label = '';
-        if (card.dataset.egdAndroidQuestionsCard === '1' || (/\bQUESTIONS\b/.test(txt) && !/SHEET QUESTIONS|ASSIGNMENT QUESTIONS|AI SOLVED/i.test(txt))) {
+        if (card.dataset.egdAndroidQuestionsFolder === '1' || (/\bQUESTIONS\b/.test(txt) && !/SHEET QUESTIONS|ASSIGNMENT QUESTIONS|AI SOLVED/i.test(txt))) {
           key = `BUILTIN_CH_${chId}_QUESTIONS`; label = `Chapter ${chId} • QUESTIONS`;
         } else if (/SHEET QUESTIONS/i.test(txt) || /'Sheet Questions'/i.test(oc)) {
           key = `BUILTIN_CH_${chId}_SHEET`; label = `Chapter ${chId} • Sheet Questions`;
@@ -304,7 +300,6 @@
     }
   }
 
-  // Student-side navigation enforcement for unpublished/locked built-in chapters & folders
   function canStudentOpenBuiltin(key) {
     if (isDev()) return true;
     const st = getBuiltinState(key);
@@ -405,6 +400,12 @@
       if (el !== backButton && el !== plus) el.remove();
     });
 
+    header.style.display = 'flex';
+    header.style.alignItems = 'center';
+    header.style.gap = '10px';
+    const title = Array.from(header.children).find(el => el !== backButton && el !== plus && !el.matches('button,a,[role="button"]'));
+    if (title) { title.style.flex = '1 1 auto'; title.style.minWidth = '0'; title.style.textAlign = 'left'; }
+
     if (!isDev()) {
       if (plus) plus.remove();
       root.querySelectorAll('#egdCanonicalHeaderPlus,[data-egd-canonical-plus="1"]').forEach(el => el.remove());
@@ -449,11 +450,6 @@
     };
     if (!plus.isConnected || !header.contains(plus)) header.appendChild(plus);
     if (backButton && backButton !== plus) backButton.style.flex = '0 0 auto';
-    header.style.display = 'flex';
-    header.style.alignItems = 'center';
-    header.style.gap = '10px';
-    const title = Array.from(header.children).find(el => el !== backButton && el !== plus && !el.matches('button,a,[role="button"]'));
-    if (title) { title.style.flex = '1 1 auto'; title.style.minWidth = '0'; }
   }
 
   function ensureFolderPlusButtons() {
@@ -479,21 +475,31 @@
   }
 
   let queued = false;
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    setTimeout(() => {
-      queued = false;
+  let isApplying = false;
+  function runApply() {
+    if (isApplying) return;
+    isApplying = true;
+    try {
       normalizeHeader();
       ensureFolderPlusButtons();
       applyBuiltinMenusAndVisibility();
-    }, 60);
+    } finally {
+      isApplying = false;
+    }
+  }
+  function schedule() {
+    if (queued || isApplying) return;
+    queued = true;
+    setTimeout(() => { queued = false; runApply(); }, 60);
   }
   window.syncEgdV422PlusUI = function() { schedule(); };
-  window.injectDeveloperPlusFab = function() { normalizeHeader(); ensureFolderPlusButtons(); applyBuiltinMenusAndVisibility(); return isDev(); };
+  window.injectDeveloperPlusFab = function() { runApply(); return isDev(); };
+
+  // Observe ONLY direct child replacements of #appView (screen switches) — NEVER subtree:true on body/document!
   const app = document.getElementById('appView');
-  if (app && typeof MutationObserver !== 'undefined') new MutationObserver(schedule).observe(app, { childList:true, subtree:true, attributes:true, attributeFilter:['class','data-egd-managed-folder'] });
-  if (document.body && typeof MutationObserver !== 'undefined') new MutationObserver(schedule).observe(document.body, { childList:true, subtree:true });
+  if (app && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(() => { if (!isApplying) schedule(); }).observe(app, { childList: true });
+  }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { schedule(); fetchBuiltinStatesFromRtdb(true); } });
   window.addEventListener('focus', schedule);
   window.addEventListener('popstate', () => { closeBuiltinDropdown(); schedule(); });

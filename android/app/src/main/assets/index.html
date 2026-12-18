@@ -1126,31 +1126,26 @@ body.android-native-webview .main-container {
 </script>
 
 <style id="egd-v422-apk-mobile-only-layout">
-  /* Android APK ONLY: strict mobile screen fit with zero horizontal overflow */
+  /* Android APK ONLY: lightweight mobile screen fit without breaking WebView touch/scroll */
   html.egd-apk-mobile-only, html.egd-apk-mobile-only body {
-    width:100% !important; max-width:100vw !important; min-width:0 !important;
-    margin:0 !important; padding:0 !important; overflow-x:hidden !important;
-    box-sizing:border-box !important; -webkit-text-size-adjust:100% !important;
-  }
-  html.egd-apk-mobile-only *, html.egd-apk-mobile-only *::before, html.egd-apk-mobile-only *::after {
-    box-sizing:border-box !important;
+    width:100% !important; max-width:100% !important; margin:0 !important; padding:0 !important;
+    overflow-x:clip !important; -webkit-text-size-adjust:100% !important;
   }
   html.egd-apk-mobile-only #appView,
   html.egd-apk-mobile-only .main-container,
   html.egd-apk-mobile-only .mob-frame,
   html.egd-apk-mobile-only .photo-app-shell {
-    width:100% !important; max-width:100vw !important; min-width:0 !important;
-    margin:0 !important; border-radius:0 !important; overflow-x:hidden !important;
+    width:100% !important; max-width:100% !important; margin:0 !important; border-radius:0 !important;
+    box-sizing:border-box !important;
   }
   html.egd-apk-mobile-only .mob-frame,
   html.egd-apk-mobile-only .photo-app-shell {
-    min-height:100dvh !important; box-shadow:none !important;
+    min-height:100svh !important; box-shadow:none !important;
   }
   html.egd-apk-mobile-only input,
   html.egd-apk-mobile-only select,
-  html.egd-apk-mobile-only textarea,
-  html.egd-apk-mobile-only button {
-    max-width:100% !important; min-width:0 !important;
+  html.egd-apk-mobile-only textarea {
+    max-width:100%; box-sizing:border-box;
   }
 </style>
 <script id="egd-v422-apk-mobile-only-init">
@@ -22568,7 +22563,7 @@ window.handleAndroidBackPress = function() {
       queued = true;
       setTimeout(reconcileRoleUi, 80);
     });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    const av = document.getElementById('appView') || document.body; if (av) observer.observe(av, { childList: true });
   }
   // Refresh role-specific controls after the backend role check completes, including
   // when a developer signs in while already sitting on the Chapters screen.
@@ -22886,7 +22881,7 @@ window.handleAndroidBackPress = function() {
     if (String((window.STATE && STATE.screen) || '') === 'ADMIN') removeLegacyDashboardFolderPanel();
   });
   const appRoot = document.getElementById('appView');
-  if (appRoot) adminObserver.observe(appRoot, { childList: true, subtree: true });
+  if (appRoot) adminObserver.observe(appRoot, { childList: true });
 
   let lastRoleState = null;
   function reconcile() {
@@ -22908,7 +22903,7 @@ window.handleAndroidBackPress = function() {
     setTimeout(() => { pending = false; normalizeHeader(); removeLegacyDashboardFolderPanel(); if (!isDev()) enforceStudentOnlyUI(); }, 90);
   });
   const target = document.getElementById('appView');
-  if (target) observer.observe(target, { childList: true, subtree: true });
+  if (target) observer.observe(target, { childList: true });
   const oldRoleVerifier = window.verifyDeveloperRoleWithBackend;
   if (typeof oldRoleVerifier === 'function' && !oldRoleVerifier.__egdV422Cached) {
     let roleInFlight = null;

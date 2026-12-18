@@ -23528,7 +23528,7 @@ window.handleAndroidBackPress = function() {
       queued = true;
       setTimeout(reconcileRoleUi, 80);
     });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    const av = document.getElementById('appView') || document.body; if (av) observer.observe(av, { childList: true });
   }
   // Refresh role-specific controls after the backend role check completes, including
   // when a developer signs in while already sitting on the Chapters screen.
@@ -23846,7 +23846,7 @@ window.handleAndroidBackPress = function() {
     if (String((window.STATE && STATE.screen) || '') === 'ADMIN') removeLegacyDashboardFolderPanel();
   });
   const appRoot = document.getElementById('appView');
-  if (appRoot) adminObserver.observe(appRoot, { childList: true, subtree: true });
+  if (appRoot) adminObserver.observe(appRoot, { childList: true });
 
   let lastRoleState = null;
   function reconcile() {
@@ -23868,7 +23868,7 @@ window.handleAndroidBackPress = function() {
     setTimeout(() => { pending = false; normalizeHeader(); removeLegacyDashboardFolderPanel(); if (!isDev()) enforceStudentOnlyUI(); }, 90);
   });
   const target = document.getElementById('appView');
-  if (target) observer.observe(target, { childList: true, subtree: true });
+  if (target) observer.observe(target, { childList: true });
   const oldRoleVerifier = window.verifyDeveloperRoleWithBackend;
   if (typeof oldRoleVerifier === 'function' && !oldRoleVerifier.__egdV422Cached) {
     let roleInFlight = null;
