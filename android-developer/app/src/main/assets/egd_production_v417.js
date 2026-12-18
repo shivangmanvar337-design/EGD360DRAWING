@@ -215,7 +215,7 @@
       u.backendAdminVerified === true && String(u.backendAdminUid || '') === PRIMARY_DEV_UID);
   }
 
-  function openAddContentModal(defaultChapterId = '1', category = 'SHEET_QUESTION', customFolderId = '') {
+  function openAddContentModal(defaultChapterId = '1', category = 'SHEET_QUESTION', customFolderId = '', customFolderName = '') {
     if (!isDeveloperAuthorizedNow()) return;
     const chOpts = Object.entries(CHAPTER_TITLES).map(([id, label]) =>
       `<option value="${id}" ${String(defaultChapterId) === id ? 'selected' : ''}>${esc(label)}</option>`
@@ -223,20 +223,26 @@
     const isPyq = category === 'PYQ';
     const isTheory = category === 'THEORY';
     const isAssign = category === 'ASSIGNMENT_QUESTION';
+    const isPdf = category === 'PDF';
+    const isImage = category === 'IMAGE';
+    const isMedia = isPdf || isImage;
+    const targetFolderLabel = customFolderName || (window.STATE && window.STATE.customFolderName) || '';
     const titleMap = {
       SHEET_QUESTION: '📐 Add Sheet Question',
       ASSIGNMENT_QUESTION: '📝 Add Assignment Question',
       PYQ: '🎓 Add GTU PYQ',
-      THEORY: '📘 Add Theory Topic'
+      THEORY: '📘 Add Theory Topic',
+      PDF: '📄 Add PDF Document',
+      IMAGE: '🖼️ Add Image / Diagram'
     };
 
     openModal(`${titleMap[category] || 'Add Content'} (Developer)`, `
-      <div style="padding:8px 10px;margin-bottom:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;color:#1E40AF;font-size:12px;font-weight:800;">${customFolderId ? 'Adding content to the selected custom folder.' : 'Adding content to the chapter category.'}</div>
+      <div style="padding:8px 10px;margin-bottom:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;color:#1E40AF;font-size:12px;font-weight:800;">${customFolderId ? ('📂 Adding directly inside folder: ' + esc(targetFolderLabel || customFolderId)) : ('📂 Adding directly to: ' + esc(targetFolderLabel || 'Selected Chapter Folder'))}</div>
       <label style="display:block;font-size:12px;font-weight:800;margin-bottom:4px;">Chapter</label>
-      <select id="v417CntCh" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;">${chOpts}</select>
+      <select id="v417CntCh" ${customFolderId ? 'disabled' : ''} style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;${customFolderId ? 'background:#F1F5F9;color:#334155;' : ''}">${chOpts}</select>
       ${isAssign ? '<input id="v417AssignNo" placeholder="Assignment Number (e.g. Assignment 1)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />' : ''}
-      ${!isTheory ? '<input id="v417QNo" placeholder="Question Number (e.g. Q-7)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />' : ''}
-      <input id="v417Title" placeholder="${isTheory ? 'Topic Title' : 'Question Title'}" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
+      ${(!isTheory && !isMedia) ? '<input id="v417QNo" placeholder="Question Number (e.g. Q-7)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />' : ''}
+      <input id="v417Title" placeholder="${isPdf ? 'PDF Title (e.g. Chapter 1 IMP Notes PDF)' : (isImage ? 'Image / Diagram Title' : (isTheory ? 'Topic Title' : 'Question Title'))}" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
       ${isPyq ? `
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
           <input id="v417Year" placeholder="Year (2026)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
@@ -245,7 +251,9 @@
         </div>
         <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;margin-bottom:8px;"><input type="checkbox" id="v417VerifiedPyq" checked /> Mark as Verified PYQ (Developer only)</label>
       ` : ''}
-      ${isTheory ? `
+      ${isMedia ? `
+        <textarea id="v417Stmt" rows="2" placeholder="${isPdf ? 'Optional PDF description / notes...' : 'Optional image caption / explanation...'}" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+      ` : isTheory ? `
         <textarea id="v417Eng" rows="3" placeholder="English Explanation & Concept Overview..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
         <textarea id="v417Guj" rows="2" placeholder="ગુજરાતી સારાંશ (Gujarati Explanation)..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
         <textarea id="v417Formulas" rows="2" placeholder="Essential Formulas & Relations..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
@@ -257,13 +265,13 @@
         </div>
         <textarea id="v417Sol" rows="2" placeholder="Solution / Step-by-Step Construction..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
       `}
-      <div style="background:#F8FAFC;border:1px dashed #93C5FD;border-radius:10px;padding:9px;margin-bottom:8px;">
-        <label style="display:block;font-size:11.5px;font-weight:800;color:#1E40AF;margin-bottom:5px;">📎 Upload PDF or Question Image (optional)</label>
-        <input id="v417AttFile" type="file" accept=".pdf,image/*" style="width:100%;font-size:12px;" />
-        <div id="v417AttFileStatus" style="font-size:11px;color:#475569;margin-top:4px;">Supports PDF, PNG, JPG</div>
+      <div style="background:${isMedia ? '#EFF6FF' : '#F8FAFC'};border:${isMedia ? '2px dashed #2563EB' : '1px dashed #93C5FD'};border-radius:10px;padding:10px;margin-bottom:8px;">
+        <label style="display:block;font-size:12px;font-weight:800;color:#1E40AF;margin-bottom:5px;">${isPdf ? '📄 Select PDF File (Required or paste URL below)' : (isImage ? '🖼️ Select Image File (Required or paste URL below)' : '📎 Upload PDF or Question Image (optional)')}</label>
+        <input id="v417AttFile" type="file" accept="${isPdf ? '.pdf,application/pdf' : (isImage ? 'image/*' : '.pdf,image/*')}" style="width:100%;font-size:12px;" />
+        <div id="v417AttFileStatus" style="font-size:11px;color:#475569;margin-top:4px;">${isPdf ? 'Supports PDF documents' : (isImage ? 'Supports PNG, JPG, WEBP images' : 'Supports PDF, PNG, JPG')}</div>
       </div>
-      <input id="v417AttUrl" placeholder="Or paste Attachment PDF / Image URL (optional)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
-      ${!isTheory ? '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#0F296B;margin-bottom:10px;"><input type="checkbox" id="v417InteractiveSheet" checked /> 📐 Enable Interactive Sheet Drawing for this question</label>' : ''}
+      <input id="v417AttUrl" placeholder="${isPdf ? 'Or paste PDF URL' : (isImage ? 'Or paste Image URL' : 'Or paste Attachment PDF / Image URL (optional)')}" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
+      ${(!isTheory && !isMedia) ? '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#0F296B;margin-bottom:10px;"><input type="checkbox" id="v417InteractiveSheet" checked /> 📐 Enable Interactive Sheet Drawing for this question</label>' : ''}
       <div style="display:flex;gap:8px;">
         <button type="button" id="v417SavePub" style="flex:1;padding:10px;border:none;border-radius:10px;background:#1D4ED8;color:#FFFFFF;font-weight:800;cursor:pointer;">✅ Publish Now</button>
         <button type="button" id="v417SaveDraft" style="flex:1;padding:10px;border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC;font-weight:800;cursor:pointer;">📝 Save Draft</button>
@@ -304,6 +312,12 @@
           isPublished: status === 'published'
         };
         if (!payload.title) { isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false; return window.alert('Please enter a title.'); }
+        const preFileInp = document.getElementById('v417AttFile');
+        const hasChosenFile = Boolean(preFileInp && preFileInp.files && preFileInp.files[0]);
+        if (isMedia && !hasChosenFile && !String(payload.attachmentUrl || '').trim()) {
+          isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false;
+          return window.alert(isPdf ? 'Please select a PDF file or paste a PDF URL.' : 'Please select an Image file or paste an Image URL.');
+        }
         const fileInp = document.getElementById('v417AttFile');
         const chosenFile = fileInp && fileInp.files && fileInp.files[0] ? fileInp.files[0] : null;
         if (chosenFile && !payload.attachmentUrl) {

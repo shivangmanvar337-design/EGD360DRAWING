@@ -14,7 +14,9 @@
     ['SHEET_QUESTION','📐 Sheet Question'],
     ['ASSIGNMENT_QUESTION','📝 Assignment Question'],
     ['PYQ','🎓 GTU PYQ'],
-    ['THEORY','📘 Theory']
+    ['THEORY','📘 Theory'],
+    ['PDF','📄 PDF Document'],
+    ['IMAGE','🖼️ Image / Diagram']
   ];
   const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   const toast = msg => { if (typeof window.showToast === 'function') window.showToast(msg); };
@@ -346,7 +348,7 @@
       ? CATEGORIES.filter(([id]) => allowedIds.includes(id))
       : CATEGORIES;
     if (allowedCats.length === 1 && window.egdProductionV417 && typeof window.egdProductionV417.openAddContentModal === 'function') {
-      window.egdProductionV417.openAddContentModal(String(chapterId || '1'), allowedCats[0][0], String(folderId || ''));
+      window.egdProductionV417.openAddContentModal(String(chapterId || '1'), allowedCats[0][0], String(folderId || ''), String(folderName || ''));
       return;
     }
     const previous = document.getElementById('egdV422FolderAddPicker');
@@ -368,7 +370,7 @@
         if (!isDev()) throw new Error('Developer authorization expired. Sign in again.');
         if (window.egdProductionV417 && typeof window.egdProductionV417.openAddContentModal === 'function') {
           layer.remove();
-          window.egdProductionV417.openAddContentModal(String(chapterId || '1'), category, String(folderId || ''));
+          window.egdProductionV417.openAddContentModal(String(chapterId || '1'), category, String(folderId || ''), String(folderName || ''));
         } else throw new Error('Content form is unavailable. Reload the app.');
       } catch (err) { toast(err.message || 'Could not open content form.'); }
     }));
@@ -443,18 +445,20 @@
         return;
       }
       const catUpper = String(current.category || '').toUpperCase();
-      if (current.screen === 'QUESTION_LIST' && catUpper === 'QUESTIONS') {
-        openCategoryPicker(current.chapterId, '', 'QUESTIONS', ['SHEET_QUESTION', 'ASSIGNMENT_QUESTION']);
+      if (current.screen === 'CUSTOM_FOLDER' && current.folderId) {
+        openCategoryPicker(current.chapterId, current.folderId, window.STATE.customFolderName || 'Custom Folder', ['SHEET_QUESTION', 'ASSIGNMENT_QUESTION', 'PYQ', 'THEORY', 'PDF', 'IMAGE']);
+      } else if (current.screen === 'QUESTION_LIST' && catUpper === 'QUESTIONS') {
+        openCategoryPicker(current.chapterId, '', 'QUESTIONS', ['SHEET_QUESTION', 'ASSIGNMENT_QUESTION', 'PDF', 'IMAGE']);
       } else if (current.screen === 'CHAPTER_THEORY' || catUpper === 'THEORY') {
-        openCategoryPicker(current.chapterId, '', 'Theory', ['THEORY']);
+        openCategoryPicker(current.chapterId, '', 'Theory', ['THEORY', 'PDF', 'IMAGE']);
       } else if (current.screen === 'PYQ_LIST' || catUpper === 'PYQ') {
-        openCategoryPicker(current.chapterId, '', 'PYQ', ['PYQ']);
+        openCategoryPicker(current.chapterId, '', 'PYQ', ['PYQ', 'PDF', 'IMAGE']);
       } else if (catUpper.includes('SHEET')) {
-        openCategoryPicker(current.chapterId, '', 'Sheet Questions', ['SHEET_QUESTION']);
+        openCategoryPicker(current.chapterId, '', 'Sheet Questions', ['SHEET_QUESTION', 'PDF', 'IMAGE']);
       } else if (catUpper.includes('ASSIGNMENT')) {
-        openCategoryPicker(current.chapterId, '', 'Assignment Questions', ['ASSIGNMENT_QUESTION']);
+        openCategoryPicker(current.chapterId, '', 'Assignment Questions', ['ASSIGNMENT_QUESTION', 'PDF', 'IMAGE']);
       } else {
-        openCategoryPicker(current.chapterId, current.screen === 'CUSTOM_FOLDER' ? current.folderId : '', current.screen === 'CUSTOM_FOLDER' ? (window.STATE.customFolderName || '') : '');
+        openCategoryPicker(current.chapterId, current.folderId || '', window.STATE.customFolderName || '', ['SHEET_QUESTION', 'ASSIGNMENT_QUESTION', 'PYQ', 'THEORY', 'PDF', 'IMAGE']);
       }
     };
     if (!plus.isConnected || !header.contains(plus)) header.appendChild(plus);

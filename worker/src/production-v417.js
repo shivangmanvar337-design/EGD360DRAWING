@@ -345,7 +345,9 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
     SHEET_QUESTION: items.filter((x) => x.category === 'SHEET_QUESTION').length,
     ASSIGNMENT_QUESTION: items.filter((x) => x.category === 'ASSIGNMENT_QUESTION').length,
     PYQ: items.filter((x) => x.category === 'PYQ').length,
-    THEORY: items.filter((x) => x.category === 'THEORY').length
+    THEORY: items.filter((x) => x.category === 'THEORY').length,
+    PDF: items.filter((x) => x.category === 'PDF').length,
+    IMAGE: items.filter((x) => x.category === 'IMAGE').length
   };
   return json({ ok: true, isDeveloper: isDev, counts, items, totalRecordsScanned: allDocs.length, pagesFetched: pageGuard }, 200, hdrs);
 }
@@ -355,10 +357,10 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
   if (!isAuthorizedAdmin(user, env)) {
     return json({ ok: false, error: 'Forbidden: Developer authorization required.' }, 403, hdrs);
   }
-  const VALID_CATS = new Set(['SHEET_QUESTION', 'ASSIGNMENT_QUESTION', 'PYQ', 'THEORY']);
+  const VALID_CATS = new Set(['SHEET_QUESTION', 'ASSIGNMENT_QUESTION', 'PYQ', 'THEORY', 'PDF', 'IMAGE']);
   const category = String(body.category || 'SHEET_QUESTION').toUpperCase();
   if (!VALID_CATS.has(category)) {
-    return json({ ok: false, error: 'Invalid category. Must be SHEET_QUESTION, ASSIGNMENT_QUESTION, PYQ, or THEORY.' }, 400, hdrs);
+    return json({ ok: false, error: 'Invalid category. Must be SHEET_QUESTION, ASSIGNMENT_QUESTION, PYQ, THEORY, PDF, or IMAGE.' }, 400, hdrs);
   }
   const title = String(body.title || '').trim();
   const chapterId = String(body.chapterId || '1').trim();
