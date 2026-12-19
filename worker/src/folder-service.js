@@ -23,6 +23,7 @@ const recentOpCache = new Map();
 // Short-TTL folder snapshot cache (15s) to prevent full-collection Firestore rescans on rapid folder opens.
 // Automatically invalidated on any write and bypassed whenever a custom fetchImpl is injected.
 const FOLDER_LIST_CACHE_TTL_MS = 120000;
+let firestore429CooldownUntil = 0;
 let folderListCache = { key: '', ts: 0, items: null };
 export function invalidateFolderCache() { folderListCache = { key: '', ts: 0, items: null }; }
 
@@ -282,6 +283,16 @@ export async function listFolders(env, { isDeveloper = false, chapterId = null }
     all = folderListCache.items;
   } else {
     const tok = await getGoogleOAuthToken(env);
+    if (useCache && Date.now() < firestore429CooldownUntil) {
+      const rtdbPath = isDeveloper ? 'chapter_folders' : 'public_chapter_folders';
+      const rtdbRes = await fetchImpl(`${rtdbBase(env)}/${rtdbPath}.json?access_token=${encodeURIComponent(tok)}`).catch(() => null);
+      if (rtdbRes && rtdbRes.ok) {
+        const rtdbObj = await rtdbRes.json().catch(() => null);
+        all = rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : [];
+        folderListCache = { key: cacheKey, ts: Date.now(), items: all };
+      }
+    }
+    if (!all) {
     all = [];
     let pageToken = '';
     let pageCount = 0;
@@ -297,6 +308,7 @@ export async function listFolders(env, { isDeveloper = false, chapterId = null }
             all = folderListCache.items;
             break;
           }
+          if (r.status === 429 && useCache) firestore429CooldownUntil = Date.now() + 300000;
           // Fallback to Firebase RTDB mirror (separate quota from Firestore)
           const rtdbPath = isDeveloper ? 'chapter_folders' : 'public_chapter_folders';
           const rtdbRes = await fetchImpl(`${rtdbBase(env)}/${rtdbPath}.json?access_token=${encodeURIComponent(tok)}`).catch(() => null);
@@ -304,6 +316,7 @@ export async function listFolders(env, { isDeveloper = false, chapterId = null }
             const rtdbObj = await rtdbRes.json().catch(() => null);
             all = rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : [];
             if (useCache) folderListCache = { key: cacheKey, ts: Date.now(), items: all };
+    }
             break;
           }
         }
@@ -318,6 +331,7 @@ export async function listFolders(env, { isDeveloper = false, chapterId = null }
       }
     } while (pageToken);
     if (useCache) folderListCache = { key: cacheKey, ts: Date.now(), items: all };
+    }
   }
   const map = new Map(all.map((x) => [String(x.folderId), x]));
   let list = all

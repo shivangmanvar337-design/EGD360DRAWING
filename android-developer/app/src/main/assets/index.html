@@ -22469,7 +22469,7 @@ window.handleAndroidBackPress = function() {
 
     const subHost = document.getElementById('egdV421Subfolders');
     if (subHost) {
-      const devMode = isDev();
+      const devMode = (typeof isServerVerifiedDeveloper === 'function' && isServerVerifiedDeveloper()) || window.__egdVerifiedDeveloper === true;
       const sortedSubs = [...subfolders].sort((a, b) => (Number(a.order) || 99) - (Number(b.order) || 99));
       sortedSubs.forEach(child => {
         const row = document.createElement('div');
@@ -22506,7 +22506,19 @@ window.handleAndroidBackPress = function() {
               ev.stopPropagation();
               menu.style.display = 'none';
               menu.dataset.egdV422FolderMenu = 'closed';
-              await doFolderAction(act, child);
+              try {
+                if (act === 'DELETE') {
+                  if (!window.confirm('Delete folder "' + (child.name || child.folderId) + '"?')) return;
+                  await api('/api/admin/folders/delete', 'POST', { folderId: child.folderId });
+                } else if (act === 'PUBLISH_ON' || act === 'UNPUBLISH') {
+                  await api('/api/admin/folders/publish', 'POST', { folderId: child.folderId, published: act === 'PUBLISH_ON' });
+                } else if (act === 'LOCK_ON' || act === 'UNLOCK') {
+                  await api('/api/admin/folders/lock', 'POST', { folderId: child.folderId, locked: act === 'LOCK_ON' });
+                }
+                if (typeof toast === 'function') toast('Updated ' + (child.name || 'folder'));
+              } catch (err) {
+                if (typeof toast === 'function') toast('Action failed: ' + (err && err.message ? err.message : 'Try again'));
+              }
               window.openCustomFirebaseFolder(id, { folderId: id, name: folderName, chapterId }, true);
             };
             menu.appendChild(it);
