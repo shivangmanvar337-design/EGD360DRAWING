@@ -53,22 +53,36 @@
         ? await window.refreshFirebaseIdTokenForFcm(false).catch(() => '')
         : String((window.STATE && STATE.user && STATE.user.idToken) || localStorage.getItem('egd_id_token') || '');
       if (!token) return previous ? previous.items : [];
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
-      let response;
-      try {
-        response = await fetch(WORKER() + '/api/content/list?chapterId=' + encodeURIComponent(key), {
-          headers: { Authorization:'Bearer ' + token, Accept:'application/json' },
-          cache:'no-store',
-          signal: controller ? controller.signal : undefined
-        });
-      } catch (err) {
-        if (err && err.name === 'AbortError') throw new Error('Timed out on slow internet.');
-        throw err;
-      } finally {
-        if (timer) clearTimeout(timer);
+      let response = null;
+      let lastErr = null;
+      const maxAttempts = 3;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+        try {
+          response = await fetch(WORKER() + '/api/content/list?chapterId=' + encodeURIComponent(key), {
+            headers: { Authorization:'Bearer ' + token, Accept:'application/json' },
+            cache:'no-store',
+            signal: controller ? controller.signal : undefined
+          });
+          if (response.ok) break;
+          if ((response.status === 429 || response.status >= 500) && attempt < maxAttempts - 1) {
+            await new Promise(r => setTimeout(r, 400 * Math.pow(3, attempt)));
+            continue;
+          }
+          break;
+        } catch (err) {
+          lastErr = (err && err.name === 'AbortError') ? new Error('Timed out on slow internet.') : err;
+          if (attempt < maxAttempts - 1) {
+            await new Promise(r => setTimeout(r, 400 * Math.pow(3, attempt)));
+            continue;
+          }
+          throw lastErr;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
       }
-      if (!response.ok) throw new Error(`Content sync failed (HTTP ${response.status}).`);
+      if (!response || !response.ok) throw new Error(`Content sync failed (HTTP ${response ? response.status : 0}).`);
       const data = await response.json().catch(() => ({}));
       const mapped = (Array.isArray(data.items) ? data.items : []).filter(x => !String(x.customFolderId || '').trim() && String(x.chapterId) === key && ['SHEET_QUESTION','ASSIGNMENT_QUESTION'].includes(String(x.category || '').toUpperCase())).map(x => ({
         questionId: String(x.contentId || ''), contentId: String(x.contentId || ''), id: String(x.contentId || ''),
