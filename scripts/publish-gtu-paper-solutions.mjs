@@ -25,6 +25,30 @@ const RTDB_URL = 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com
 const FS_BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/${DATABASE_ID}/documents`;
 const DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
 
+function normalizeGtuQCode(value) {
+  const m = String(value || '').match(/Q\s*\.?\s*(\d+)\s*\(\s*([a-z])\s*\)\s*(?:[-–—]\s*)?(OR)?/i);
+  return m ? `Q.${m[1]}(${m[2].toLowerCase()})${m[3] ? '|OR' : ''}` : '';
+}
+function resolveVerifiedPyq(records, session, year, qNo) {
+  const key = normalizeGtuQCode(qNo);
+  const found = records.find((r) => {
+    const occurrences = Array.isArray(r.sessions) && r.sessions.length ? r.sessions : [`${r.session} • ${r.qCode}`];
+    const sessionRaw = String(session || '').trim();
+    const sessionLabel = /\b20\d{2}\b/.test(sessionRaw) ? sessionRaw : `${sessionRaw} ${year}`;
+    return occurrences.some((occ) => {
+      const parts = String(occ).split('•');
+      const occSession = String(parts.shift() || '').trim().toLowerCase();
+      return occSession === sessionLabel.toLowerCase() && normalizeGtuQCode(parts.join('•').trim()) === key;
+    });
+  });
+  if (!found) throw new Error(`No authoritative PDF mapping for ${session} ${year} ${qNo}; refusing to publish unverified mapping.`);
+  return found;
+}
+function classifyPublishedQuestion(record) {
+  if (!record.requiresDrawing || !record.sheetId) return 'THEORY';
+  return /diagonal\s*scale|construct\s*a\s*scale|two\s*lemons|find\s+the\s+true\s+length|find\s+TL|find\s+its\s+inclination|determine\s+the\s+real\s+distance|determine\s+the\s+true\s+inclinations|distance between/i.test(record.text) ? 'NUMERICAL' : 'DRAWING';
+}
+
 const token = String(process.env.GOOGLE_OAUTH_ACCESS_TOKEN || '').trim();
 if (!token) {
   console.error('ERROR: Pass GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" when running this script.');
@@ -178,6 +202,8 @@ async function dispatchNotification(eventId, title, message, folderId, chapterId
 async function main() {
   const datasetPath = path.join(__dirname, 'gtu_paper_solutions_dataset.json');
   const papers = JSON.parse(fs.readFileSync(datasetPath, 'utf8'));
+  const verifiedPyqs = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'reports', 'BE01000061_VERIFIED_PYQS.json'), 'utf8'));
+  if (!Array.isArray(verifiedPyqs) || verifiedPyqs.length !== 94) throw new Error('Authoritative 94-record GTU PYQ report is missing or invalid.');
 
   const parentFolder = await findParentGtuPapersFolder();
   console.log(`✅ Found parent folder: "${parentFolder.name}" (${parentFolder.folderId}, chapterId=${parentFolder.chapterId})`);
@@ -204,6 +230,9 @@ async function main() {
 
     for (let i = 0; i < paper.questions.length; i++) {
       const [qNo, marks, hasCad, statement, solutionText, stepsText] = paper.questions[i];
+      const officialPyq = resolveVerifiedPyq(verifiedPyqs, paper.session, paper.year, qNo);
+      if (Boolean(hasCad) !== Boolean(officialPyq.requiresDrawing)) console.warn(`   ⚠️ Correcting stale dataset CAD flag from authoritative PDF map: ${paper.session} ${paper.year} ${qNo} (${officialPyq.id})`);
+      const questionType = classifyPublishedQuestion(officialPyq);
       const contentId = `GTU_${paper.session.toUpperCase()}_${paper.year}_Q${String(i + 1).padStart(2, '0')}`;
       const title = `${qNo} • GTU ${paper.session} ${paper.year}`;
       const itemPayload = {
@@ -229,7 +258,11 @@ async function main() {
         formulas: '',
         examples: '',
         attachmentUrl: '',
-        interactiveSheetEnabled: Boolean(hasCad),
+        interactiveSheetEnabled: Boolean(officialPyq.requiresDrawing),
+        interactiveSheetId: officialPyq.sheetId || '',
+        verifiedPyqId: officialPyq.id,
+        questionType,
+        requiresDrawing: Boolean(officialPyq.requiresDrawing),
         premiumOnly: false,
         published: true,
         isPublished: true,
@@ -263,7 +296,11 @@ async function main() {
         formulas: fsStr(''),
         examples: fsStr(''),
         attachmentUrl: fsStr(''),
-        interactiveSheetEnabled: fsBool(Boolean(hasCad)),
+        interactiveSheetEnabled: fsBool(Boolean(officialPyq.requiresDrawing)),
+        interactiveSheetId: fsStr(officialPyq.sheetId || ''),
+        verifiedPyqId: fsStr(officialPyq.id),
+        questionType: fsStr(questionType),
+        requiresDrawing: fsBool(Boolean(officialPyq.requiresDrawing)),
         premiumOnly: fsBool(false),
         published: fsBool(true),
         isPublished: fsBool(true),

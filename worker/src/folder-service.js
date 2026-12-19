@@ -288,12 +288,12 @@ export async function listFolders(env, { isDeveloper = false, chapterId = null }
       const rtdbRes = await fetchImpl(`${rtdbBase(env)}/${rtdbPath}.json?access_token=${encodeURIComponent(tok)}`).catch(() => null);
       if (rtdbRes && rtdbRes.ok) {
         const rtdbObj = await rtdbRes.json().catch(() => null);
-        all = (rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : []).map((f) => isDeveloper ? f : ({ ...f, published: true, locked: false, deleting: false, effectiveStudentVisible: true }));
+        all = rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : [];
         folderListCache = { key: cacheKey, ts: Date.now(), items: all };
       }
     }
     if (!all) {
-      all = [];
+    all = [];
     let pageToken = '';
     let pageCount = 0;
     do {
@@ -314,8 +314,9 @@ export async function listFolders(env, { isDeveloper = false, chapterId = null }
           const rtdbRes = await fetchImpl(`${rtdbBase(env)}/${rtdbPath}.json?access_token=${encodeURIComponent(tok)}`).catch(() => null);
           if (rtdbRes && rtdbRes.ok) {
             const rtdbObj = await rtdbRes.json().catch(() => null);
-            all = (rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : []).map((f) => isDeveloper ? f : ({ ...f, published: true, locked: false, deleting: false, effectiveStudentVisible: true }));
+            all = rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : [];
             if (useCache) folderListCache = { key: cacheKey, ts: Date.now(), items: all };
+    }
             break;
           }
         }
@@ -329,7 +330,7 @@ export async function listFolders(env, { isDeveloper = false, chapterId = null }
         throw new Error('Folder list exceeded the safe 100-page limit.');
       }
     } while (pageToken);
-      if (useCache) folderListCache = { key: cacheKey, ts: Date.now(), items: all };
+    if (useCache) folderListCache = { key: cacheKey, ts: Date.now(), items: all };
     }
   }
   const map = new Map(all.map((x) => [String(x.folderId), x]));

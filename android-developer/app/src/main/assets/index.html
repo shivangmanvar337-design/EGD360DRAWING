@@ -22383,19 +22383,57 @@ window.handleAndroidBackPress = function() {
     }
   }
 
+  function normalizeOfficialGtuQCodeV430(value) {
+    const m = String(value || '').match(/Q\s*\.?\s*(\d+)\s*\(\s*([a-z])\s*\)\s*(?:[-–—]\s*)?(OR)?/i);
+    return m ? `Q.${m[1]}(${m[2].toLowerCase()})${m[3] ? '|OR' : ''}` : '';
+  }
+
+  function resolveOfficialGtuPyqV430(item) {
+    const bank = Array.isArray(window.GTU_PYQ_BANK_2018_2026) ? window.GTU_PYQ_BANK_2018_2026 : [];
+    if (item && item.verifiedPyqId) {
+      const idMatch = bank.find(p => p && p.id === item.verifiedPyqId);
+      if (idMatch) return idMatch;
+    }
+    const sheetId = String(item && (item.interactiveSheetId || item.sheetId) || '').trim();
+    if (sheetId) {
+      const sheetMatch = bank.find(p => p && p.sheetId === sheetId);
+      if (sheetMatch) return sheetMatch;
+    }
+    const year = Number(item && (item.examYear || item.year));
+    const sessionRaw = String(item && (item.examSession || item.session) || '').trim();
+    const sessionLabel = /\b20\d{2}\b/.test(sessionRaw) ? sessionRaw : `${sessionRaw} ${year}`;
+    const qCode = normalizeOfficialGtuQCodeV430(item && (item.questionNumber || item.qCode));
+    if (!year || !sessionRaw || !qCode) return null;
+    return bank.find(p => {
+      if (!p) return false;
+      const occurrences = Array.isArray(p.sessions) && p.sessions.length ? p.sessions : [`${p.session} • ${p.qCode}`];
+      return occurrences.some(occ => {
+        const parts = String(occ).split('•');
+        const occSession = String(parts.shift() || '').trim().toLowerCase();
+        const occCode = parts.join('•').trim();
+        return occSession === sessionLabel.toLowerCase() && normalizeOfficialGtuQCodeV430(occCode) === qCode;
+      });
+    }) || null;
+  }
+
   function classifyGtuQuestionV429(item) {
     const catUp = String(item.category || '').toUpperCase();
     if (catUp === 'PDF') return 'PDF';
     if (catUp === 'IMAGE') return 'IMAGE';
+    const official = resolveOfficialGtuPyqV430(item);
+    // For the four official papers, the source-PDF audit is authoritative over stale Firebase flags.
+    if (official) {
+      if (official.requiresDrawing !== true || !official.sheetId) return 'THEORY';
+      const txtOfficial = String(official.text || item.statement || '').trim();
+      if (/diagonal\s*scale|construct\s*a\s*scale|two\s*lemons|find\s+the\s+true\s+length|find\s+TL|find\s+its\s+inclination|determine\s+the\s+real\s+distance|determine\s+the\s+true\s+inclinations|distance between/i.test(txtOfficial)) return 'NUMERICAL';
+      return 'DRAWING';
+    }
     if (catUp === 'THEORY' || item.interactiveSheetEnabled === false) return 'THEORY';
     const txt = String(item.statement || item.title || '').trim();
-    // Strictly classify pure theory / definition / classification / AutoCAD-text questions as THEORY (never Drawing!)
     const isPureTheory = /^(write\s+(three|four|the\s+comparison|name\s+of)|list\s+(different\s+conics|the\s+seven)|classify\s+|differentiate\s+between|enlist\s+|explain\s+|state\s+three\s+fundamental|give\s+(reasons|different\s+types|classification|illustration)|name\s+the\s+solid|define\s+)/i.test(txt)
       && !/draw\s+(diagonal|plain|an?\s+|the\s+projections|following|sketch|regular|involute|ellipse|spiral)/i.test(txt);
     if (isPureTheory) return 'THEORY';
-    if (/diagonal\s*scale|construct\s*a\s*scale|scale\s*1:50|two\s*lemons|find\s+the\s+true\s+length|find\s+TL|find\s+its\s+inclination|determine\s+the\s+real\s+distance|determine\s+the\s+true\s+inclinations/i.test(txt)) {
-      return 'NUMERICAL';
-    }
+    if (/diagonal\s*scale|construct\s*a\s*scale|scale\s*1:50|two\s*lemons|find\s+the\s+true\s+length|find\s+TL|find\s+its\s+inclination|determine\s+the\s+real\s+distance|determine\s+the\s+true\s+inclinations/i.test(txt)) return 'NUMERICAL';
     return 'DRAWING';
   }
 
@@ -22419,7 +22457,7 @@ window.handleAndroidBackPress = function() {
     const backAction = String(chapterId).toUpperCase() === 'ALL' ? 'openAllChapters()' : `openChapterDetail(${Number(chapterId) || 1})`;
 
     // Compute accurate counts for GTU Paper Solution reference filter tabs
-    const classifiedItems = items.map((it, idx) => ({ item: it, idx: idx + 1, qType: classifyGtuQuestionV429(it) }));
+    const classifiedItems = items.map((it, idx) => ({ item: it, idx: idx + 1, officialPyq: isGtuSolFolder ? resolveOfficialGtuPyqV430(it) : null, qType: classifyGtuQuestionV429(it) }));
     const cntAll = classifiedItems.length;
     const cntDraw = classifiedItems.filter(x => x.qType === 'DRAWING').length;
     const cntNum = classifiedItems.filter(x => x.qType === 'NUMERICAL').length;
@@ -22551,7 +22589,7 @@ window.handleAndroidBackPress = function() {
     let searchQuery = '';
 
     function buildItemCard(entry) {
-      const { item, idx: qIdx, qType } = entry;
+      const { item, idx: qIdx, qType, officialPyq } = entry;
       const card = document.createElement('div');
       card.className = 'q-card';
       card.style.cssText = 'background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:15px;box-shadow:0 4px 16px rgba(15,65,130,.06);';
@@ -22650,7 +22688,14 @@ window.handleAndroidBackPress = function() {
             statement: item.statement || item.title || '',
             questionText: item.statement || item.title || '',
             solutionText: item.solutionText || item.stepsText || '',
-            stepsText: item.stepsText || ''
+            stepsText: item.stepsText || '',
+            examYear: item.examYear || item.year || (officialPyq && officialPyq.year),
+            examSession: item.examSession || item.session || (officialPyq && officialPyq.session),
+            questionNumber: item.questionNumber || (officialPyq && officialPyq.qCode),
+            verifiedPyqId: officialPyq && officialPyq.id,
+            interactiveSheetId: officialPyq && officialPyq.sheetId,
+            officialRequiresDrawing: Boolean(officialPyq && officialPyq.requiresDrawing),
+            isOfficialGtuPyq: isGtuSolFolder
           });
         } else {
           toast('Interactive CAD engine is loading. Please try again.');

@@ -539,7 +539,69 @@
     };
   }
 
+  function normalizeOfficialQCode(value) {
+    const m = String(value || '').match(/Q\s*\.?\s*(\d+)\s*\(\s*([a-z])\s*\)\s*(?:[-–—]\s*)?(OR)?/i);
+    return m ? `Q.${m[1]}(${m[2].toLowerCase()})${m[3] ? '|OR' : ''}` : '';
+  }
+
+  function resolveOfficialGtuPyq(item) {
+    const bank = Array.isArray(window.GTU_PYQ_BANK_2018_2026) ? window.GTU_PYQ_BANK_2018_2026 : [];
+    if (item && item.verifiedPyqId) {
+      const byId = bank.find(p => p && p.id === item.verifiedPyqId);
+      if (byId) return byId;
+    }
+    const explicitSheet = String(item && (item.interactiveSheetId || item.sheetId) || '').trim();
+    if (explicitSheet) {
+      const bySheet = bank.find(p => p && p.sheetId === explicitSheet);
+      if (bySheet) return bySheet;
+    }
+    const year = Number(item && (item.examYear || item.year));
+    const sessionRaw = String(item && (item.examSession || item.session) || '').trim();
+    const sessionLabel = /\b20\d{2}\b/.test(sessionRaw) ? sessionRaw : `${sessionRaw} ${year}`;
+    const qCode = normalizeOfficialQCode(item && (item.questionNumber || item.qCode || item.questionId));
+    if (!year || !sessionRaw || !qCode) return null;
+    return bank.find(p => {
+      if (!p) return false;
+      const occurrences = Array.isArray(p.sessions) && p.sessions.length ? p.sessions : [`${p.session} • ${p.qCode}`];
+      return occurrences.some(occ => {
+        const parts = String(occ).split('•');
+        const occSession = String(parts.shift() || '').trim().toLowerCase();
+        const occCode = parts.join('•').trim();
+        return occSession === sessionLabel.toLowerCase() && normalizeOfficialQCode(occCode) === qCode;
+      });
+    }) || null;
+  }
+
   function buildGtuQuestionSpecificSheetModel(item) {
+    const officialPaperItem = Boolean(item && (item.examYear || item.examSession || item.verifiedPyqId || item.isOfficialGtuPyq));
+    const official = officialPaperItem ? resolveOfficialGtuPyq(item) : null;
+
+    // Fail closed for official papers: theory questions never receive a CAD sheet,
+    // and drawing questions must resolve to their dedicated registered builder.
+    if (officialPaperItem) {
+      if (!official) return null;
+      if (official.requiresDrawing !== true || !official.sheetId) return null;
+      const api = window.EGD_PYQ_DIAGRAMS_V414;
+      const exactModel = api && typeof api.getModel === 'function' ? api.getModel(official.sheetId) : null;
+      if (!exactModel || !Array.isArray(exactModel.steps) || exactModel.steps.length < 2) return null;
+      let model = JSON.parse(JSON.stringify(exactModel));
+      // Expand each official construction into cumulative object-by-object operations,
+      // matching the existing Sheet Studio's detailed step-by-step behaviour.
+      const objectStepEngine = window.EGD_OBJECT_STEP_ENGINE_V407;
+      if (objectStepEngine && typeof objectStepEngine.decomposeToObjectSteps === 'function') {
+        model = objectStepEngine.decomposeToObjectSteps(model, official.sheetId);
+      }
+      model.steps = (model.steps || []).map((st, i) => Object.assign({}, st, { sourceStage: Number(st.sourceStage) || (i + 1) }));
+      model.metrics = (Array.isArray(model.metrics) ? model.metrics : []).map(m => Array.isArray(m) ? m : [m && m.label || 'Measure', m && m.value != null ? m.value : '—']);
+      model.questionId = String(item.contentId || item.id || official.id);
+      model.officialPyqId = official.id;
+      model.sheetId = official.sheetId;
+      model.sourceQuestion = official.text;
+      model.solutionVersion = '4.2.11';
+      return model;
+    }
+
+    // Legacy/non-GTU questions retain their existing generator path.
     const txt = `${item.title || ''} ${item.questionText || item.statement || ''}`;
     let model;
     if (/diagonal\s*scale|construct\s*a\s*scale|scale\s*1:50/i.test(txt)) model = buildScaleModel(item, txt);
@@ -550,23 +612,33 @@
     else if (/projection\s*of\s*points|following\s*points/i.test(txt)) model = buildPointsModel(item, txt);
     else if (/line\s*(AB|PQ)|end\s*projectors|two\s*lemons/i.test(txt)) model = buildLineProjectionModel(item, txt);
     else model = buildPlaneOrSolidModel(item, txt);
-
-    // Attach question-specific metadata & ensure unique signature per question
     model.questionId = String(item.contentId || item.id || item.questionId || 'GTU_Q');
-    model.solutionVersion = '4.2.8';
+    model.solutionVersion = '4.2.11';
     return model;
   }
 
   function openForQuestion(item) {
+    const officialPaperItem = Boolean(item && (item.examYear || item.examSession || item.verifiedPyqId || item.isOfficialGtuPyq));
+    const official = officialPaperItem ? resolveOfficialGtuPyq(item) : null;
+    if (officialPaperItem && (!official || official.requiresDrawing !== true || !official.sheetId)) {
+      if (typeof window.toast === 'function') window.toast('આ પ્રશ્ન માટે Interactive Drawing ઉપલબ્ધ નથી. સાચો Answer ખોલો.');
+      return false;
+    }
     const q = {
       id: item.contentId || item.id || item.questionId || 'GTU_Q',
       questionId: item.questionNumber || item.title || item.questionId || 'GTU_Q',
       chapterId: item.chapterId || 'ALL',
-      title: item.title || 'Interactive Engineering Drawing',
-      questionText: item.questionText || item.statement || item.title || '',
+      title: item.title || (official ? `${official.session} • ${official.qCode}` : 'Interactive Engineering Drawing'),
+      questionText: item.questionText || item.statement || (official && official.text) || item.title || '',
       solutionText: item.solutionText || item.stepsText || ''
     };
-    const model = buildGtuQuestionSpecificSheetModel(item);
+    const model = buildGtuQuestionSpecificSheetModel(Object.assign({}, item, official ? {
+      verifiedPyqId: official.id, interactiveSheetId: official.sheetId, isOfficialGtuPyq: true
+    } : {}));
+    if (!model) {
+      if (typeof window.toast === 'function') window.toast('આ પ્રશ્નની dedicated verified Interactive Sheet મળતી નથી. Developer review જરૂરી છે.');
+      return false;
+    }
     if (window.EGD_INTERACTIVE_SHEET_V408 && typeof window.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408 === 'function') {
       window.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408(q, model, 1);
       return true;
@@ -575,8 +647,9 @@
   }
 
   window.egdInteractiveSheet = {
-    version: '4.2.8',
+    version: '4.2.11',
     buildGtuQuestionSpecificSheetModel,
+    resolveOfficialGtuPyq,
     openForQuestion
   };
 })();
