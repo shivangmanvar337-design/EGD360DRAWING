@@ -21574,6 +21574,11 @@ window.handleAndroidBackPress = function() {
         await window.openCustomFirebaseFolder(folderIdentifier, null, true);
         return true;
       }
+      // If a valid chapter (1-7) was targeted, open that chapter screen cleanly
+      if (/^[1-7]$/.test(String(ch || '')) && typeof window.openChapterDetail === 'function') {
+        window.openChapterDetail(Number(ch));
+        return true;
+      }
 
       if (typeof window.showToast === 'function') {
         window.showToast(

@@ -22489,33 +22489,99 @@ window.handleAndroidBackPress = function() {
       }
     } catch (_) {}
 
-    // Centralized Firestore content lookup. This endpoint returns only published,
-    // unlocked records. PYQ access is separately checked against premium entitlement.
+    // Centralized Firestore content lookup with retry, unfiltered chapter/folder resolution,
+    // duplicate-tap protection, and pending-login preservation.
     try {
-      const token = await getToken();
-      if (token) {
-        const qs = new URLSearchParams({ chapterId: ch, category: categoryValue || 'SHEET_QUESTION' });
-        const response = await fetch(workerBase() + '/api/content/list?' + qs.toString(), {
-          headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store'
-        });
-        const data = await response.json().catch(() => ({}));
-        const item = (data.items || []).find(x => String(x.contentId || '') === cid);
-        if (item) {
-          if (String(item.category || '').toUpperCase() === 'PYQ') {
-            const accessQ = new URLSearchParams({ chapterId: ch, category: 'PYQ', contentType: 'PYQ', questionId: cid, folderId: folderIdentifier });
-            const accessRes = await fetch(workerBase() + '/api/content/access-check?' + accessQ.toString(), { headers: { Authorization: 'Bearer ' + token } });
-            const access = await accessRes.json().catch(() => ({}));
-            if (!accessRes.ok || access.allowed !== true) {
-              if (typeof window.showToast === 'function') window.showToast(access.message || 'Premium access is required to open this PYQ.');
-              return false;
-            }
-          }
-          return window.openCentralizedContentNotificationDetail(item);
-        }
+      const dedupeKey = `${notifId || ''}:${cid || ''}:${folderIdentifier || ''}:${ch || ''}`;
+      const nowMs = Date.now();
+      if (window.__egdLastNotifNav && window.__egdLastNotifNav.key === dedupeKey && (nowMs - window.__egdLastNotifNav.ts) < 2500) {
+        return true;
       }
+      window.__egdLastNotifNav = { key: dedupeKey, ts: nowMs };
+
+      const token = await getToken();
+      if (!token) {
+        try {
+          sessionStorage.setItem('egd_pending_notif_deep_link', JSON.stringify({
+            notificationId: notifId, contentId: cid, folderId: folderIdentifier, chapterId: ch, category: categoryValue
+          }));
+        } catch (_) {}
+        return false;
+      }
+
+      // Query WITHOUT restrictive category filter first so Sheet, Assignment, PYQ, Theory, PDF & Image all resolve
+      const queryCandidates = [];
+      if (folderIdentifier) {
+        queryCandidates.push(new URLSearchParams({ chapterId: ch, folderId: folderIdentifier }));
+      }
+      queryCandidates.push(new URLSearchParams({ chapterId: ch }));
+      queryCandidates.push(new URLSearchParams({}));
+
+      let item = null;
+      let hadNetworkError = false;
+      for (const qs of queryCandidates) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const url = workerBase() + '/api/content/list' + (qs.toString() ? ('?' + qs.toString()) : '');
+            const response = await fetch(url, {
+              headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+              cache: 'no-store'
+            });
+            if (response.status === 429 || response.status >= 500) {
+              hadNetworkError = true;
+              if (attempt < 2) {
+                await new Promise(r => setTimeout(r, 350 * Math.pow(2, attempt)));
+                continue;
+              }
+              break;
+            }
+            const data = await response.json().catch(() => ({}));
+            const found = (data.items || []).find(x => String(x.contentId || x.id || '') === cid);
+            if (found) { item = found; break; }
+            break;
+          } catch (_) {
+            hadNetworkError = true;
+            if (attempt < 2) await new Promise(r => setTimeout(r, 350 * Math.pow(2, attempt)));
+          }
+        }
+        if (item) break;
+      }
+
+      if (item) {
+        if (String(item.category || '').toUpperCase() === 'PYQ') {
+          const accessQ = new URLSearchParams({ chapterId: ch, category: 'PYQ', contentType: 'PYQ', questionId: cid, folderId: folderIdentifier });
+          const accessRes = await fetch(workerBase() + '/api/content/access-check?' + accessQ.toString(), { headers: { Authorization: 'Bearer ' + token } });
+          const access = await accessRes.json().catch(() => ({}));
+          if (!accessRes.ok || access.allowed !== true) {
+            if (typeof window.showToast === 'function') window.showToast(access.message || 'Premium access is required to open this PYQ.');
+            return false;
+          }
+        }
+        return window.openCentralizedContentNotificationDetail(item);
+      }
+
+      // If content was inside a custom folder, open that folder directly instead of stranding the user
+      if (folderIdentifier && typeof window.openCustomFirebaseFolder === 'function') {
+        await window.openCustomFirebaseFolder(folderIdentifier, null, true);
+        return true;
+      }
+      // If a valid chapter (1-7) was targeted, open that chapter screen cleanly
+      if (/^[1-7]$/.test(String(ch || '')) && typeof window.openChapterDetail === 'function') {
+        window.openChapterDetail(Number(ch));
+        return true;
+      }
+
+      if (typeof window.showToast === 'function') {
+        window.showToast(
+          hadNetworkError
+            ? 'Could not reach the server to sync this notification. Check your internet connection and tap the notification again.'
+            : 'This content is no longer available or has been unpublished.'
+        );
+      }
+      return false;
     } catch (_) {}
 
-    if (typeof window.showToast === 'function') window.showToast('The requested content is not synced or is no longer available. Check your connection and reopen the notification.');
+    if (typeof window.showToast === 'function') window.showToast('Unable to open this notification right now. Please try again.');
     return false;
   };
 })();
