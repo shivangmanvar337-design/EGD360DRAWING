@@ -22605,9 +22605,21 @@ window.handleAndroidBackPress = function() {
         itemHost.innerHTML = '<div style="padding:18px;text-align:center;background:#FFFFFF;border:1px dashed #93C5FD;border-radius:14px;color:#475569;">No matching questions found.</div>';
         return;
       }
-      const frag = document.createDocumentFragment();
-      for (const entry of visible) frag.appendChild(buildItemCard(entry));
-      itemHost.appendChild(frag);
+      const BATCH = 12;
+      let idx = 0;
+      const renderSeq = activeFolderOpenSeq;
+      function appendBatch() {
+        if (renderSeq !== activeFolderOpenSeq || !itemHost.isConnected) return;
+        const frag = document.createDocumentFragment();
+        const end = Math.min(idx + BATCH, visible.length);
+        for (; idx < end; idx++) frag.appendChild(buildItemCard(visible[idx]));
+        itemHost.appendChild(frag);
+        if (idx < visible.length) {
+          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(appendBatch);
+          else setTimeout(appendBatch, 0);
+        }
+      }
+      appendBatch();
     }
 
     const searchInp = document.getElementById('egdGtuSearchInput');
