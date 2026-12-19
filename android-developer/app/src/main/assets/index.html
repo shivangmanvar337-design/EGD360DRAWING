@@ -22123,7 +22123,8 @@ window.handleAndroidBackPress = function() {
     const chapters = (window.EGD_DATA && Array.isArray(window.EGD_DATA.chapters) && window.EGD_DATA.chapters.length)
       ? window.EGD_DATA.chapters
       : ((typeof EGD_DATA !== 'undefined' && Array.isArray(EGD_DATA.chapters) && EGD_DATA.chapters.length) ? EGD_DATA.chapters : fallbackChapters);
-    const selectedCh = String(preselectedChapterId || (window.STATE && STATE.selectedChapterId) || '1');
+    const isAllChaptersScreen = String((window.STATE && STATE.screen) || '') === 'ALL_CHAPTERS';
+    const selectedCh = preselectedChapterId ? String(preselectedChapterId) : (isAllChaptersScreen ? 'ALL' : String((window.STATE && STATE.selectedChapterId) || '1'));
     const options = chapters.map(ch => `<option value="${safe(ch.id)}" ${String(ch.id) === selectedCh ? 'selected' : ''}>${safe(ch.title || `Chapter ${ch.id}`)}</option>`).join('');
     const overlay = document.createElement('div');
     overlay.id = 'egdV421CreateFolderModal';
@@ -22178,7 +22179,8 @@ window.handleAndroidBackPress = function() {
         const isStudentVisible = result.folder?.effectiveStudentVisible === true;
         toast(publish && isStudentVisible ? `✅ Folder “${name}” created, published and synced for students.` : (publish ? `⚠️ Folder “${name}” saved, but student visibility is blocked by its parent status.` : `✅ Folder “${name}” saved as a draft. Publish it to show students.`));
         if (typeof window.egdDevLoadFolders === 'function') window.egdDevLoadFolders();
-        if (String((window.STATE && STATE.selectedChapterId) || '') === chapterId && String((window.STATE && STATE.screen) || '') === 'CHAPTER_DETAIL') {
+        const curScr = String((window.STATE && STATE.screen) || '');
+        if ((curScr === 'ALL_CHAPTERS' && chapterId === 'ALL') || (curScr === 'CHAPTER_DETAIL' && String((window.STATE && STATE.selectedChapterId) || '') === chapterId)) {
           await window.loadEgdV421CustomFolders(chapterId, true);
         }
       } catch (error) {
@@ -22802,7 +22804,7 @@ window.handleAndroidBackPress = function() {
       menuButton.setAttribute('aria-label', 'Manage ' + String(folder.name || 'folder'));
       menuButton.style.cssText = 'width:40px;height:42px;border:1px solid #BFDBFE;border-radius:12px;background:#EFF6FF;color:#1D4ED8;font-size:27px;font-weight:900;cursor:pointer;';
       const menu = document.createElement('div');
-      menu.style.cssText = 'display:none;position:absolute;right:0;top:45px;z-index:10020;min-width:185px;padding:6px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:13px;box-shadow:0 14px 32px rgba(15,23,42,.2);';
+      menu.style.cssText = 'display:none;position:absolute;right:0;top:42px;z-index:10020;min-width:140px;max-height:70vh;overflow-y:auto;padding:4px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:11px;box-shadow:0 12px 28px rgba(15,23,42,.22);';
       const actionsList = [
         ['PUBLISH_ON', '✓ Publish', '#166534'],
         ['UNPUBLISH', '⊘ Unpublish', '#DC2626'],
@@ -22815,7 +22817,7 @@ window.handleAndroidBackPress = function() {
       actionsList.forEach(([action, label, color]) => {
         const item = document.createElement('button');
         item.type = 'button'; item.textContent = label;
-        item.style.cssText = `display:block;width:100%;padding:10px;text-align:left;border:0;border-radius:8px;background:#FFFFFF;color:${color};font-size:12.5px;font-weight:900;cursor:pointer;`;
+        item.style.cssText = `display:block;width:100%;padding:6px 9px;text-align:left;border:0;border-radius:7px;background:#FFFFFF;color:${color};font-size:11px;line-height:1.25;font-weight:800;cursor:pointer;`;
         item.onclick = async e => { e.stopPropagation(); menu.style.display = 'none'; await doFolderAction(action, folder); };
         menu.appendChild(item);
       });
@@ -22825,6 +22827,15 @@ window.handleAndroidBackPress = function() {
         const showing = menu.style.display === 'block';
         menu.style.display = showing ? 'none' : 'block';
         menu.dataset.egdV422FolderMenu = showing ? 'closed' : 'open';
+        if (!showing) {
+          menu.style.top = '42px';
+          menu.style.bottom = 'auto';
+          const rect = menu.getBoundingClientRect();
+          if (rect.bottom > window.innerHeight - 16) {
+            menu.style.top = 'auto';
+            menu.style.bottom = '46px';
+          }
+        }
       };
       actions.append(menuButton, menu);
       card.appendChild(actions);
@@ -22856,8 +22867,9 @@ window.handleAndroidBackPress = function() {
   }
 
   window.loadEgdV421CustomFolders = async function(chapterId, force = false) {
-    const id = String(chapterId || (window.STATE && STATE.selectedChapterId) || '').trim();
-    if (!id || !window.STATE || String(STATE.screen || '') !== 'CHAPTER_DETAIL') return [];
+    const scr = String((window.STATE && STATE.screen) || '');
+    const id = String(chapterId || (scr === 'ALL_CHAPTERS' ? 'ALL' : (window.STATE && STATE.selectedChapterId)) || '').trim();
+    if (!id || !window.STATE || (scr !== 'CHAPTER_DETAIL' && scr !== 'ALL_CHAPTERS')) return [];
     const host = ensureFolderHost(id);
     if (!host) return [];
     const developer = isDev();
@@ -22877,7 +22889,8 @@ window.handleAndroidBackPress = function() {
       }
       const data = await req;
       if (!Array.isArray(data.folders)) throw new Error('The folder service returned an invalid list.');
-      if (String((window.STATE && STATE.screen) || '') !== 'CHAPTER_DETAIL' || String(STATE.selectedChapterId || '') !== id) return [];
+      const nowScr = String((window.STATE && STATE.screen) || '');
+      if ((nowScr !== 'CHAPTER_DETAIL' && nowScr !== 'ALL_CHAPTERS') || (nowScr === 'CHAPTER_DETAIL' && String(STATE.selectedChapterId || '') !== id) || (nowScr === 'ALL_CHAPTERS' && id !== 'ALL')) return [];
       const folders = data.folders.filter(f => f && f.deleting !== true);
       chapterFoldersCache.set(cacheKey, { ts: Date.now(), folders });
       renderChapterFolderList(host, id, folders, developer);
@@ -22900,7 +22913,7 @@ window.handleAndroidBackPress = function() {
       window.setBreadcrumbs([{ label: '🏠 Home', action: 'navigateHome()' }, { label: '📘 ALL CHAPTERS', action: 'openAllChapters()' }]);
     }
     if (typeof window.renderAllChapters === 'function') window.renderAllChapters();
-    setTimeout(normalizeHeader, 60);
+    setTimeout(() => { normalizeHeader(); if (typeof window.loadEgdV421CustomFolders === 'function') window.loadEgdV421CustomFolders('ALL', false); }, 60);
   };
   if (window.EGDWeb && typeof window.EGDWeb.navigate === 'function' && !window.EGDWeb.navigate.__egdV422NativeChapters) {
     const legacyNavigate = window.EGDWeb.navigate.bind(window.EGDWeb);
