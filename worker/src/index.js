@@ -452,7 +452,7 @@ export default {
               folderId: String(res.folder.folderId),
               notificationType: 'FOLDER',
               title: '📚 New EGD Folder Published!',
-              message: `New study folder published in Chapter ${chId}: ${name}`,
+              message: chId === 'ALL' ? `New study folder published: ${name}` : `New study folder published in Chapter ${chId}: ${name}`,
               category: 'Content Update',
               targetChapterId: chId,
               targetFolder: name,

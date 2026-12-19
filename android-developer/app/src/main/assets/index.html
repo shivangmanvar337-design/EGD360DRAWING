@@ -21456,9 +21456,36 @@ window.handleAndroidBackPress = function() {
       if (typeof window.openSyllabusFolder === 'function') window.openSyllabusFolder();
     } else if (categoryValue === 'THEORY' && typeof window.openChapterTheory === 'function') {
       window.openChapterTheory(Number(ch) || 1);
-    } else if (notificationType === 'FOLDER') {
-      if (typeof window.openChapterDetail === 'function') window.openChapterDetail(Number(ch) || 1);
-      if (typeof window.showToast === 'function') window.showToast('Opened Chapter ' + ch + ' — Folder: ' + (folderValue || folderIdentifier));
+    } else if (notificationType === 'FOLDER' || (folderIdentifier && (!cid || cid === folderIdentifier || /^FLD_/i.test(cid)))) {
+      if (notifId) {
+        try {
+          const token = await getToken();
+          if (token) await fetch(workerBase() + '/api/notifications/read', {
+            method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ notificationId: notifId })
+          });
+        } catch (_) {}
+      }
+      const isRootFolder = String(ch || '').toUpperCase() === 'ALL';
+      if (isRootFolder && typeof window.openAllChapters === 'function') {
+        window.openAllChapters();
+        if (typeof window.loadEgdV421CustomFolders === 'function') {
+          await window.loadEgdV421CustomFolders('ALL', true).catch(() => {});
+        }
+      } else if (typeof window.openChapterDetail === 'function') {
+        window.openChapterDetail(Number(ch) || 1);
+        if (typeof window.loadEgdV421CustomFolders === 'function') {
+          await window.loadEgdV421CustomFolders(String(Number(ch) || 1), true).catch(() => {});
+        }
+      }
+      if (folderIdentifier && typeof window.openCustomFirebaseFolder === 'function') {
+        await window.openCustomFirebaseFolder(folderIdentifier, { folderId: folderIdentifier, name: folderValue || 'Study Folder', chapterId: ch }, true);
+        return true;
+      }
+      if (typeof window.showToast === 'function') {
+        window.showToast(isRootFolder ? ('Opened Folder: ' + (folderValue || folderIdentifier)) : ('Opened Chapter ' + ch + ' — Folder: ' + (folderValue || folderIdentifier)));
+      }
+      return true;
     } else if (typeof window.openQuestionList === 'function') {
       window.openQuestionList(Number(ch) || 1, categoryFolder);
     } else if (typeof window.openChapterDetail === 'function') {
