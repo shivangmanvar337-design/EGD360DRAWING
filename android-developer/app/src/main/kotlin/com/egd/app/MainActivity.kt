@@ -942,6 +942,35 @@ class MainActivity : AppCompatActivity() {
                 return false
             }
 
+            private var otaFallbackTriggered = false
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true && !otaFallbackTriggered &&
+                    (request.url?.toString()?.startsWith("https://egd360drawing.web.app/developer/") == true)) {
+                    otaFallbackTriggered = true
+                    view?.loadUrl("file:///android_asset/index.html?android_native_auth=1&app_channel=developer")
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request?.isForMainFrame == true && !otaFallbackTriggered &&
+                    (errorResponse?.statusCode ?: 200) >= 400 &&
+                    (request.url?.toString()?.startsWith("https://egd360drawing.web.app/developer/") == true)) {
+                    otaFallbackTriggered = true
+                    view?.loadUrl("file:///android_asset/index.html?android_native_auth=1&app_channel=developer")
+                }
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 injectRealTokenIntoWebView()
@@ -962,7 +991,7 @@ class MainActivity : AppCompatActivity() {
         Handler(Looper.getMainLooper()).postDelayed({
             if (this::appUpdateManager.isInitialized) appUpdateManager.checkForUpdates(manualTrigger = false)
         }, 3000L)
-        webView.loadUrl("file:///android_asset/index.html?android_native_auth=1&app_channel=developer")
+        webView.loadUrl("https://egd360drawing.web.app/developer/index.html?android_native_auth=1&app_channel=developer")
 
         Handler(Looper.getMainLooper()).postDelayed({
             requestNotificationPermissionIfNeeded()

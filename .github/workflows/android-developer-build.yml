@@ -195,6 +195,8 @@ jobs:
           rm -rf "$GITHUB_WORKSPACE/deploy_stage"
           mkdir -p "$GITHUB_WORKSPACE/deploy_stage/public"
           cp -a "$GITHUB_WORKSPACE/website/." "$GITHUB_WORKSPACE/deploy_stage/public/"
+          mkdir -p "$GITHUB_WORKSPACE/deploy_stage/public/developer"
+          cp -a "$GITHUB_WORKSPACE/android-developer/app/src/main/assets/." "$GITHUB_WORKSPACE/deploy_stage/public/developer/"
           mv "$GITHUB_WORKSPACE/deploy_stage/public/firebase.json" "$GITHUB_WORKSPACE/deploy_stage/firebase.json"
           mv "$GITHUB_WORKSPACE/deploy_stage/public/.firebaserc" "$GITHUB_WORKSPACE/deploy_stage/.firebaserc"
           [ -f "$GITHUB_WORKSPACE/deploy_stage/public/firestore.rules" ] && mv "$GITHUB_WORKSPACE/deploy_stage/public/firestore.rules" "$GITHUB_WORKSPACE/deploy_stage/firestore.rules"
