@@ -36,8 +36,8 @@ class AppUpdateManager(private val activity: FragmentActivity) {
     @Volatile private var lastAutoCheckMs: Long = 0L
 
     companion object {
-        private const val HOSTING_VERSION_URL = "https://egd360drawing.web.app/version.json?t="
-        private const val WORKER_VERSION_URL = "https://egd-pro-fcm-backend.shivangmanvar337.workers.dev/api/app/version?platform=android&current="
+        private const val HOSTING_VERSION_URL = "https://egd360drawing.web.app/developer-version.json?t="
+        private const val WORKER_VERSION_URL = "https://egd-pro-fcm-backend.shivangmanvar337.workers.dev/api/app/version?platform=android_developer&current="
         private val TRUSTED_HOSTS = setOf(
             "github.com",
             "objects.githubusercontent.com",
@@ -66,7 +66,7 @@ class AppUpdateManager(private val activity: FragmentActivity) {
 
     fun getStatusJson(): String {
         return JSONObject().apply {
-            put("appName", "EGD DRAFTING STUDIO")
+            put("appName", "EGD DRAFTING STUDIO DEVELOPER")
             put("installedVersion", "${getCurrentVersionName()} (${getCurrentVersionCode()})")
             put("latestVersion", "$latestVersionName ($latestVersionCode)")
             put("status", lastStatus)
@@ -104,7 +104,7 @@ class AppUpdateManager(private val activity: FragmentActivity) {
             activity.runOnUiThread {
                 if (!activity.isFinishing && !activity.isDestroyed) {
                     checkingDialog = AlertDialog.Builder(activity)
-                        .setTitle("App Update")
+                        .setTitle("Developer App Update")
                         .setMessage("Checking for updates...")
                         .setCancelable(false)
                         .show()

@@ -1,0 +1,28 @@
+{
+  "appName": "EGD Drafting Studio Developer",
+  "packageId": "com.egd360.app",
+  "websiteUrl": "https://egd360drawing.web.app",
+  "latestVersionName": "4.2.6",
+  "latestVersionCode": 420,
+  "minimumSupportedVersionCode": 419,
+  "forceUpdate": false,
+  "updateMessage": "EGD Drafting Studio Developer v4.2.6 (420) \u2014 Fixed Chapters + folder creation, compact three-dot menu, Firestore 429/502 resilience, and persistent release signing for in-place updates.",
+  "releaseNotes": [
+    "EGD Drafting Studio Developer v4.2.6 (420) \u2014 Fixed Chapters + folder creation, compact three-dot menu, Firestore 429/502 resilience, and persistent release signing for in-place updates."
+  ],
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.2.6/EGD-DEVELOPER-RELEASE.apk",
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.2.6/EGD-DEVELOPER-RELEASE.apk",
+  "sha256": "",
+  "versionName": "4.2.6",
+  "versionCode": 420,
+  "publishedAt": "2026-12-18T16:40:00Z",
+  "android": {
+    "latestVersionCode": 420,
+    "latestVersionName": "4.2.6",
+    "minSupportedVersionCode": 419,
+    "forceUpdate": false,
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.2.6/EGD-DEVELOPER-RELEASE.apk",
+    "sha256": "",
+    "releaseNotes": "EGD Drafting Studio Developer v4.2.6 (420) \u2014 Fixed Chapters + folder creation, compact three-dot menu, Firestore 429/502 resilience, and persistent release signing for in-place updates."
+  }
+}

@@ -264,7 +264,7 @@ function parseContentDoc(doc) {
   };
 }
 
-const CONTENT_LIST_CACHE_TTL_MS = 15000;
+const CONTENT_LIST_CACHE_TTL_MS = 120000;
 let contentListCache = { key: '', fetchRef: null, ts: 0, docs: null, pagesFetched: 0 };
 export function invalidateContentListCache() { contentListCache = { key: '', fetchRef: null, ts: 0, docs: null, pagesFetched: 0 }; }
 

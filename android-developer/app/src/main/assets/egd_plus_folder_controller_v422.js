@@ -440,7 +440,7 @@
       if (!isDev()) { plus.remove(); toast('Verified Developer only.'); return; }
       const current = screenContext();
       if (current.screen === 'ALL_CHAPTERS' || current.screen === 'CHAPTER_DETAIL') {
-        if (typeof window.openEgdV421CreateFolderDialog === 'function') window.openEgdV421CreateFolderDialog(current.screen === 'CHAPTER_DETAIL' ? current.chapterId : '');
+        if (typeof window.openEgdV421CreateFolderDialog === 'function') window.openEgdV421CreateFolderDialog(current.screen === 'ALL_CHAPTERS' ? 'ALL' : current.chapterId);
         else toast('Create Folder form is unavailable.');
         return;
       }

@@ -3,25 +3,14 @@ name: Android Developer App Build & Auto-Update (com.egd360.app)
 on:
   workflow_dispatch:
     inputs:
-      build_type:
-        description: 'Build mode (auto selects signed release when secrets exist, otherwise debug)'
+      build_mode:
+        description: 'Build mode (release or debug)'
         required: false
-        default: 'auto'
+        default: 'release'
         type: choice
         options:
-          - auto
           - release
           - debug
-      force_update:
-        description: 'Force mandatory update popup on all developer phones'
-        required: false
-        default: false
-        type: boolean
-      release_notes:
-        description: 'Release notes shown in the developer update popup'
-        required: false
-        default: 'EGD Drafting Studio Developer v4.2.5 (419) — Direct folder PDF/Image upload & rich BigPictureStyle notifications.'
-        type: string
   push:
     branches: [ main ]
     paths:
@@ -85,40 +74,29 @@ jobs:
         with:
           gradle-version: '8.2.1'
 
-      - name: Determine Signing Mode (auto/release/debug) & Decode Keystore
+      - name: Decode Keystore & Detect Firebase Secret
         id: signing
         shell: bash
         env:
-          KEYSTORE_B64: ${{ secrets.EGD_DEV_KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.EGD_DEV_KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.EGD_DEV_KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.EGD_DEV_KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.EGD_DEV_KEYSTORE_BASE64 || secrets.EGD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.EGD_DEV_KEYSTORE_PASSWORD || secrets.EGD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EGD_DEV_KEY_ALIAS || secrets.EGD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.EGD_DEV_KEY_PASSWORD || secrets.EGD_KEY_PASSWORD }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_GEN_LANG }}
-          REQ_MODE: ${{ github.event.inputs.build_type || 'auto' }}
         run: |
           if [ -n "$FIREBASE_SA" ]; then
             echo "has_firebase_sa=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_firebase_sa=false" >> "$GITHUB_OUTPUT"
           fi
-          HAS_KEYS="false"
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            HAS_KEYS="true"
-          fi
-          if [ "$REQ_MODE" = "release" ] && [ "$HAS_KEYS" != "true" ]; then
-            echo "ERROR: release mode selected, but keystore secrets are missing."
-            exit 1
-          fi
-          if [ "$REQ_MODE" != "debug" ] && [ "$HAS_KEYS" = "true" ]; then
+          if [ -n "$KEYSTORE_B64" ] && [ "${{ github.event.inputs.build_mode }}" != "debug" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/android-developer/app/developer-release.jks"
             printf 'storeFile=developer-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
               "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" \
               > "$GITHUB_WORKSPACE/android-developer/keystore.properties"
             echo "mode=release" >> "$GITHUB_OUTPUT"
-            echo "Selected build mode: release (signed)"
           else
             echo "mode=debug" >> "$GITHUB_OUTPUT"
-            echo "Selected build mode: debug"
           fi
 
       - name: Build Developer Release APK
@@ -168,9 +146,6 @@ jobs:
           fi
 
       - name: Generate Updated developer-version.json
-        env:
-          FORCE_UPDATE_IN: ${{ github.event.inputs.force_update || 'false' }}
-          RELEASE_NOTES_IN: ${{ github.event.inputs.release_notes || '' }}
         run: |
           python3 - << 'PY'
           import json, os, datetime
@@ -179,18 +154,17 @@ jobs:
           vcode = int("${{ steps.dev_ver.outputs.version_code }}")
           tag = "${{ steps.dev_ver.outputs.tag }}"
           sha = "${{ steps.apk_out.outputs.sha256 }}"
-          force_upd = str(os.environ.get('FORCE_UPDATE_IN', 'false')).lower() == 'true'
-          notes = str(os.environ.get('RELEASE_NOTES_IN', '')).strip() or f"EGD Drafting Studio Developer v{vname} ({vcode}) — Latest Developer build available."
           apk_url = f"https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/{tag}/EGD-DEVELOPER-RELEASE.apk"
           now_iso = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+          notes = f"EGD Drafting Studio Developer v{vname} ({vcode}) — Latest Developer build available."
           manifest = {
               "appName": "EGD Drafting Studio Developer",
               "packageId": "com.egd360.app",
               "websiteUrl": "https://egd360drawing.web.app",
               "latestVersionName": vname,
               "latestVersionCode": vcode,
-              "minimumSupportedVersionCode": vcode if force_upd else 419,
-              "forceUpdate": force_upd,
+              "minimumSupportedVersionCode": vcode,
+              "forceUpdate": False,
               "updateMessage": notes,
               "releaseNotes": [notes],
               "apkDownloadUrl": apk_url,
@@ -202,8 +176,8 @@ jobs:
               "android": {
                   "latestVersionCode": vcode,
                   "latestVersionName": vname,
-                  "minSupportedVersionCode": vcode if force_upd else 419,
-                  "forceUpdate": force_upd,
+                  "minSupportedVersionCode": vcode,
+                  "forceUpdate": False,
                   "apkUrl": apk_url,
                   "sha256": sha,
                   "releaseNotes": notes
@@ -212,7 +186,7 @@ jobs:
           for p in [os.path.join(ws, "website", "developer-version.json"), os.path.join(ws, "developer-version.json")]:
               with open(p, "w", encoding="utf-8") as f:
                   json.dump(manifest, f, indent=2)
-          print("Generated developer-version.json for", vname, vcode, "forceUpdate=", force_upd)
+          print("Generated developer-version.json for", vname, vcode)
           PY
 
       - name: Stage Website with Updated developer-version.json

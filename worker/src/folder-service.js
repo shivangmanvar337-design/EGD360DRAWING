@@ -22,7 +22,7 @@ const FORBIDDEN_NAME_RE = /[\x00-\x1f\x7f/\\]|\.\./;
 const recentOpCache = new Map();
 // Short-TTL folder snapshot cache (15s) to prevent full-collection Firestore rescans on rapid folder opens.
 // Automatically invalidated on any write and bypassed whenever a custom fetchImpl is injected.
-const FOLDER_LIST_CACHE_TTL_MS = 15000;
+const FOLDER_LIST_CACHE_TTL_MS = 120000;
 let folderListCache = { key: '', ts: 0, items: null };
 export function invalidateFolderCache() { folderListCache = { key: '', ts: 0, items: null }; }
 
@@ -291,7 +291,24 @@ export async function listFolders(env, { isDeveloper = false, chapterId = null }
       const r = await fetchImpl(`${firestoreBase(env)}/chapter_folders?${qs.toString()}`, {
         headers: { Authorization: `Bearer ${tok}` }
       });
-      if (!r.ok) throw new Error(`Unable to list Firebase folders (Firestore HTTP ${r.status}).`);
+      if (!r.ok) {
+        if ((r.status === 429 || r.status >= 500)) {
+          if (useCache && folderListCache.items && folderListCache.key === cacheKey) {
+            all = folderListCache.items;
+            break;
+          }
+          // Fallback to Firebase RTDB mirror (separate quota from Firestore)
+          const rtdbPath = isDeveloper ? 'chapter_folders' : 'public_chapter_folders';
+          const rtdbRes = await fetchImpl(`${rtdbBase(env)}/${rtdbPath}.json?access_token=${encodeURIComponent(tok)}`).catch(() => null);
+          if (rtdbRes && rtdbRes.ok) {
+            const rtdbObj = await rtdbRes.json().catch(() => null);
+            all = rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : [];
+            if (useCache) folderListCache = { key: cacheKey, ts: Date.now(), items: all };
+            break;
+          }
+        }
+        throw new Error(`Unable to list Firebase folders (Firestore HTTP ${r.status}).`);
+      }
       const j = await r.json().catch(() => ({}));
       if (Array.isArray(j.documents)) all.push(...j.documents.map(fromFsDoc));
       pageToken = String(j.nextPageToken || '');
