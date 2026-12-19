@@ -554,6 +554,29 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     }
   }
 
+  try {
+    const rtdbBaseUrl = String(env.FIREBASE_RTDB_URL || 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com').replace(/\/$/, '');
+    await fetch(`${rtdbBaseUrl}/published_content_mirror/${encodeURIComponent(contentId)}.json?access_token=${encodeURIComponent(t)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contentId, chapterId, folderId, customFolderId, category,
+        questionNumber: String(body.questionNumber || ''),
+        assignmentNumber: String(body.assignmentNumber || ''),
+        title, statement: String(body.statement || ''),
+        solutionText: String(body.solutionText || ''),
+        stepsText: String(body.stepsText || ''),
+        examYear: String(body.examYear || ''),
+        examSession: String(body.examSession || ''),
+        marks: String(body.marks || ''),
+        attachmentUrl: String(body.attachmentUrl || ''),
+        interactiveSheetEnabled: body.interactiveSheetEnabled !== false,
+        published: isPublished, isPublished, isLocked,
+        status: isPublished ? 'published' : 'draft',
+        createdBy: user.uid, createdAt: body.createdAt || now, updatedAt: now
+      })
+    });
+  } catch (_) {}
   return json({ ok: true, contentId, folderId, customFolderId, category, chapterId, status: isPublished ? 'published' : 'draft', notification: notifResult }, 200, hdrs);
 }
 

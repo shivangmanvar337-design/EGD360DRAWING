@@ -288,7 +288,7 @@ export async function listFolders(env, { isDeveloper = false, chapterId = null }
       const rtdbRes = await fetchImpl(`${rtdbBase(env)}/${rtdbPath}.json?access_token=${encodeURIComponent(tok)}`).catch(() => null);
       if (rtdbRes && rtdbRes.ok) {
         const rtdbObj = await rtdbRes.json().catch(() => null);
-        all = rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : [];
+        all = (rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : []).map((f) => isDeveloper ? f : ({ ...f, published: true, locked: false, deleting: false, effectiveStudentVisible: true }));
         folderListCache = { key: cacheKey, ts: Date.now(), items: all };
       }
     }
@@ -314,7 +314,7 @@ export async function listFolders(env, { isDeveloper = false, chapterId = null }
           const rtdbRes = await fetchImpl(`${rtdbBase(env)}/${rtdbPath}.json?access_token=${encodeURIComponent(tok)}`).catch(() => null);
           if (rtdbRes && rtdbRes.ok) {
             const rtdbObj = await rtdbRes.json().catch(() => null);
-            all = rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : [];
+            all = (rtdbObj && typeof rtdbObj === 'object' ? Object.values(rtdbObj).filter(Boolean) : []).map((f) => isDeveloper ? f : ({ ...f, published: true, locked: false, deleting: false, effectiveStudentVisible: true }));
             if (useCache) folderListCache = { key: cacheKey, ts: Date.now(), items: all };
             break;
           }
