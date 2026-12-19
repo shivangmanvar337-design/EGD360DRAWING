@@ -1268,6 +1268,7 @@ body.android-native-webview .main-container {
 <script src="egd_basic_concepts_diagrams_v405.js"></script>
 <script src="egd_object_step_engine_v407.js"></script>
 <script src="egd_interactive_sheet_v408.js"></script>
+<script src="egd_gtu_interactive_engine_v428.js"></script>
 <script id="egd-v425-payment-gateway-removed">
 window.EGD_PAYMENT_GATEWAY_DISABLED = true;
 window.egdSyncPremiumEntitlement = async function() { return { isPremium: true, disabled: true }; };
@@ -23427,7 +23428,7 @@ window.handleAndroidBackPress = function() {
                 <button type="button" data-egd-media-dl="img" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Download Image</button>
               ` : `
                 <button type="button" data-view-item="1" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">💡 View Answer</button>
-                ${!isTheoryItem ? `<button type="button" data-open-sheet="1" style="flex:1;min-width:140px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">☰ Interactive CAD</button>` : ''}
+                ${(!isTheoryItem && item.interactiveSheetEnabled !== false) ? `<button type="button" data-open-sheet="1" style="flex:1;min-width:140px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">☰ Interactive CAD</button>` : ''}
                 ${isPdfAtt ? `<button type="button" data-egd-media-view="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#E0F2FE;color:#075985;font-size:12.5px;font-weight:800;cursor:pointer;">📄 View PDF</button><button type="button" data-egd-media-dl="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#DCFCE7;color:#166534;font-size:12.5px;font-weight:800;cursor:pointer;">⬇️ Download</button>` : ''}
               `}
             </div>`;
@@ -23939,7 +23940,7 @@ window.handleAndroidBackPress = function() {
     const open = document.createElement('button');
     open.type = 'button';
     open.style.cssText = 'display:flex;align-items:center;gap:12px;min-width:0;flex:1;text-align:left;border:0;background:transparent;padding:5px;cursor:pointer;';
-    open.innerHTML = `<span style="font-size:32px;line-height:1;">📁</span><span style="display:block;min-width:0;flex:1;"><span style="display:block;font-size:15px;font-weight:900;color:#0F296B;overflow-wrap:anywhere;">${safe(folder.name || 'Untitled Folder')}</span><span style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">${statusPill(published ? 'Published' : 'Draft', published ? '#DCFCE7' : '#FEF3C7', published ? '#166534' : '#92400E')}${statusPill(locked ? 'Locked' : 'Unlocked', locked ? '#FEE2E2' : '#E0F2FE', locked ? '#991B1B' : '#075985')}${developer ? statusPill(visible ? 'Visible to students' : 'Hidden from students', visible ? '#DCFCE7' : '#F1F5F9', visible ? '#166534' : '#475569') : ''}</span></span><span style="font-size:22px;font-weight:900;color:#1D4ED8;">›</span>`;
+    open.innerHTML = `<span style="font-size:32px;line-height:1;">📁</span><span style="display:block;min-width:0;flex:1;"><span style="display:block;font-size:15px;font-weight:900;color:#0F296B;overflow-wrap:anywhere;">${safe(folder.name || 'Untitled Folder')}</span>${developer ? `<span style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">${statusPill(published ? 'Published' : 'Draft', published ? '#DCFCE7' : '#FEF3C7', published ? '#166534' : '#92400E')}${statusPill(locked ? 'Locked' : 'Unlocked', locked ? '#FEE2E2' : '#E0F2FE', locked ? '#991B1B' : '#075985')}${statusPill(visible ? 'Visible to students' : 'Hidden from students', visible ? '#DCFCE7' : '#F1F5F9', visible ? '#166534' : '#475569')}</span>` : ''}</span><span style="font-size:22px;font-weight:900;color:#1D4ED8;">›</span>`;
     open.onclick = () => {
       // Non-developer list is already filtered by the Worker to student-visible folders.
       if (developer && !visible) { toast('This folder is a draft or locked. Publish and unlock it before testing student access.'); return; }
@@ -24033,7 +24034,7 @@ window.handleAndroidBackPress = function() {
       const data = await req;
       if (!Array.isArray(data.folders)) throw new Error('The folder service returned an invalid list.');
       if (String((window.STATE && STATE.screen) || '') !== 'CHAPTER_DETAIL' || String(STATE.selectedChapterId || '') !== id) return [];
-      const folders = data.folders.filter(f => f && f.deleting !== true);
+      const folders = data.folders.filter(f => f && f.deleting !== true && !String(f.parentFolderId || '').trim());
       chapterFoldersCache.set(cacheKey, { ts: Date.now(), folders });
       renderChapterFolderList(host, id, folders, developer);
       return folders;
