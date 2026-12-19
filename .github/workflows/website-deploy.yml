@@ -64,6 +64,10 @@ jobs:
           python3 -c "import json; p='deploy_stage/firebase.json'; d=json.load(open(p)); d['hosting']['site']='egd360drawing'; d['hosting']['public']='public'; json.dump(d,open(p,'w'),indent=2)"
 
       - name: Deploy to Firebase Hosting (gen-lang-client-0312185195)
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/website/developer"
+          cp -a "$GITHUB_WORKSPACE/android-developer/app/src/main/assets/." "$GITHUB_WORKSPACE/website/developer/"
+      - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
