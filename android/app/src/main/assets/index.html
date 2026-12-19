@@ -22382,9 +22382,26 @@ window.handleAndroidBackPress = function() {
     }
   }
 
+  function classifyGtuQuestionV429(item) {
+    const catUp = String(item.category || '').toUpperCase();
+    if (catUp === 'PDF') return 'PDF';
+    if (catUp === 'IMAGE') return 'IMAGE';
+    if (catUp === 'THEORY' || item.interactiveSheetEnabled === false) return 'THEORY';
+    const txt = String(item.statement || item.title || '').trim();
+    // Strictly classify pure theory / definition / classification / AutoCAD-text questions as THEORY (never Drawing!)
+    const isPureTheory = /^(write\s+(three|four|the\s+comparison|name\s+of)|list\s+(different\s+conics|the\s+seven)|classify\s+|differentiate\s+between|enlist\s+|explain\s+|state\s+three\s+fundamental|give\s+(reasons|different\s+types|classification|illustration)|name\s+the\s+solid|define\s+)/i.test(txt)
+      && !/draw\s+(diagonal|plain|an?\s+|the\s+projections|following|sketch|regular|involute|ellipse|spiral)/i.test(txt);
+    if (isPureTheory) return 'THEORY';
+    if (/diagonal\s*scale|construct\s*a\s*scale|scale\s*1:50|two\s*lemons|find\s+the\s+true\s+length|find\s+TL|find\s+its\s+inclination|determine\s+the\s+real\s+distance|determine\s+the\s+true\s+inclinations/i.test(txt)) {
+      return 'NUMERICAL';
+    }
+    return 'DRAWING';
+  }
+
   function renderCustomFolderView(id, chapterId, folderName, subfolders, items, { loading = false, errorMsg = '' } = {}) {
     const chapter = (window.EGD_DATA && EGD_DATA.chapters || []).find(ch => String(ch.id) === String(chapterId));
-    const chapterTitle = chapter ? chapter.title : `Chapter ${chapterId}`;
+    const chapterTitle = String(chapterId).toUpperCase() === 'ALL' ? 'GTU Papers' : (chapter ? chapter.title : `Chapter ${chapterId}`);
+    const isGtuSolFolder = /GTU.*PAPER.*SOLUTION/i.test(String(folderName || ''));
     window.STATE.customFolderId = id;
     window.STATE.customFolderChapterId = String(chapterId);
     window.STATE.customFolderName = folderName;
@@ -22392,15 +22409,49 @@ window.handleAndroidBackPress = function() {
     if (typeof window.setBreadcrumbs === 'function') window.setBreadcrumbs([
       { label: '🏠 Home', action: 'navigateHome()' },
       { label: '📘 Chapters', action: 'openAllChapters()' },
-      { label: chapterTitle, action: `openChapterDetail(${Number(chapterId) || 1})` },
+      ...(String(chapterId).toUpperCase() === 'ALL' ? [] : [{ label: chapterTitle, action: `openChapterDetail(${Number(chapterId) || 1})` }]),
       { label: folderName, action: `openCustomFirebaseFolder('${safe(id)}')` }
     ]);
     const appView = document.getElementById('appView');
     if (!appView) return;
-    appView.innerHTML = `
+
+    const backAction = String(chapterId).toUpperCase() === 'ALL' ? 'openAllChapters()' : `openChapterDetail(${Number(chapterId) || 1})`;
+
+    // Compute accurate counts for GTU Paper Solution reference filter tabs
+    const classifiedItems = items.map((it, idx) => ({ item: it, idx: idx + 1, qType: classifyGtuQuestionV429(it) }));
+    const cntAll = classifiedItems.length;
+    const cntDraw = classifiedItems.filter(x => x.qType === 'DRAWING').length;
+    const cntNum = classifiedItems.filter(x => x.qType === 'NUMERICAL').length;
+    const cntTheory = classifiedItems.filter(x => x.qType === 'THEORY').length;
+
+    appView.innerHTML = isGtuSolFolder ? `
+      <div class="mob-frame" style="background:#F1F5F9;min-height:100vh;">
+        <div class="mob-appbar" style="background:linear-gradient(135deg,#0B3EA8,#1456CC);border-bottom:4px solid #FACC15;padding:12px 14px;display:flex;align-items:center;gap:10px;">
+          <button class="mob-appbar-btn" type="button" onclick="${backAction}" aria-label="Back" style="background:rgba(255,255,255,.16);color:#FFFFFF;border:1px solid rgba(255,255,255,.28);">←</button>
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:15.5px;font-weight:900;color:#FDE047;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe(folderName)}</div>
+            <div style="font-size:11.5px;color:#E2E8F0;font-weight:600;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">GTU BE01000061 • Official Exam Paper &amp; Interactive CAD</div>
+          </div>
+          <span style="background:#FACC15;color:#0F296B;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:900;white-space:nowrap;flex-shrink:0;">${cntAll} Qs</span>
+        </div>
+        <div class="mob-body" style="padding:14px 14px 96px;background:#F1F5F9;">
+          <input id="egdGtuSearchInput" type="search" placeholder="Search questions by number, topic, ID or type..." style="width:100%;box-sizing:border-box;padding:12px 16px;border-radius:14px;border:1.5px solid #93C5FD;background:#FFFFFF;color:#0F172A;font-size:13.5px;font-weight:600;outline:none;margin-bottom:12px;box-shadow:0 2px 6px rgba(15,65,130,.05);" />
+          <div id="egdGtuFilterTabs" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+            <button type="button" data-gtu-filter="ALL" style="padding:7px 14px;border-radius:999px;border:0;background:#1D4ED8;color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">All (${cntAll})</button>
+            <button type="button" data-gtu-filter="DRAWING" style="padding:7px 14px;border-radius:999px;border:0;background:#E0ECFF;color:#1E3A8A;font-size:12.5px;font-weight:800;cursor:pointer;">Drawing (${cntDraw})</button>
+            <button type="button" data-gtu-filter="NUMERICAL" style="padding:7px 14px;border-radius:999px;border:0;background:#E0ECFF;color:#1E3A8A;font-size:12.5px;font-weight:800;cursor:pointer;">Numerical (${cntNum})</button>
+            <button type="button" data-gtu-filter="THEORY" style="padding:7px 14px;border-radius:999px;border:0;background:#E0ECFF;color:#1E3A8A;font-size:12.5px;font-weight:800;cursor:pointer;">Theory (${cntTheory})</button>
+          </div>
+          ${loading ? `<div id="egdFolderLoadingBar" style="display:flex;align-items:center;gap:10px;padding:11px 14px;margin-bottom:12px;border-radius:12px;background:#EFF6FF;border:1px solid #BFDBFE;color:#1E40AF;font-size:12.5px;font-weight:800;"><span style="width:14px;height:14px;border:2.5px solid #93C5FD;border-top-color:#1D4ED8;border-radius:50%;display:inline-block;animation:spin 0.7s linear infinite;"></span><span>${items.length ? 'Updating latest GTU solutions…' : 'Loading GTU paper questions…'}</span></div>` : ''}
+          ${errorMsg ? `<div style="padding:13px;margin-bottom:12px;border-radius:13px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>⚠️ ${safe(errorMsg)}</span><button type="button" id="egdFolderRetryBtn" style="border:0;border-radius:9px;padding:8px 14px;background:#DC2626;color:#FFFFFF;font-weight:800;cursor:pointer;">↻ Retry</button></div>` : ''}
+          <div id="egdV421FolderItems" style="display:grid;gap:14px;"></div>
+          ${!loading && !errorMsg && items.length === 0 ? '<div style="padding:18px;text-align:center;background:#FFFFFF;border:1px dashed #93C5FD;border-radius:14px;color:#475569;">No questions published in this paper yet.</div>' : ''}
+        </div>
+        ${typeof window.renderBottomNav === 'function' ? window.renderBottomNav('PRACTICE') : ''}
+      </div>` : `
       <div class="mob-frame">
-        <div class="mob-appbar"><button class="mob-appbar-btn" type="button" onclick="${String(chapterId).toUpperCase() === 'ALL' ? 'openAllChapters()' : ('openChapterDetail(' + (Number(chapterId) || 1) + ')')}" aria-label="Back">←</button><div style="font-size:17px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe(folderName)}</div></div>
-        <div class="mob-body" style="padding:14px;background:#F5F9FF;">
+        <div class="mob-appbar"><button class="mob-appbar-btn" type="button" onclick="${backAction}" aria-label="Back">←</button><div style="font-size:17px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe(folderName)}</div></div>
+        <div class="mob-body" style="padding:14px 14px 96px;background:#F5F9FF;">
           <div style="background:linear-gradient(120deg,#0645B7,#168CE5);color:#FFFFFF;border-radius:18px;padding:16px;margin-bottom:14px;"><div style="font-size:18px;font-weight:900;">📁 ${safe(folderName)}</div><div style="font-size:12px;margin-top:4px;opacity:.9;">${safe(chapterTitle)} • Published study folder</div></div>
           ${loading ? `<div id="egdFolderLoadingBar" style="display:flex;align-items:center;gap:10px;padding:11px 14px;margin-bottom:12px;border-radius:12px;background:#EFF6FF;border:1px solid #BFDBFE;color:#1E40AF;font-size:12.5px;font-weight:800;"><span style="width:14px;height:14px;border:2.5px solid #93C5FD;border-top-color:#1D4ED8;border-radius:50%;display:inline-block;animation:spin 0.7s linear infinite;"></span><span>${items.length ? 'Updating latest folder content…' : 'Loading folder content…'}</span></div>` : ''}
           ${errorMsg ? `<div style="padding:13px;margin-bottom:12px;border-radius:13px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><span>⚠️ ${safe(errorMsg)}</span><button type="button" id="egdFolderRetryBtn" style="border:0;border-radius:9px;padding:8px 14px;background:#DC2626;color:#FFFFFF;font-weight:800;cursor:pointer;">↻ Retry</button></div>` : ''}
@@ -22411,185 +22462,171 @@ window.handleAndroidBackPress = function() {
         </div>
         ${typeof window.renderBottomNav === 'function' ? window.renderBottomNav('PRACTICE') : ''}
       </div>`;
+
     const retryBtn = document.getElementById('egdFolderRetryBtn');
     if (retryBtn) retryBtn.onclick = () => window.openCustomFirebaseFolder(id, { folderId: id, name: folderName, chapterId }, true);
 
     const subHost = document.getElementById('egdV421Subfolders');
-    if (subHost) subfolders.forEach(child => {
-      const b = document.createElement('button'); b.type = 'button';
-      b.style.cssText = 'text-align:left;border:1px solid #BFDBFE;border-radius:13px;background:#FFFFFF;padding:13px;font-weight:800;color:#0F296B;cursor:pointer;';
-      b.textContent = '📁 ' + String(child.name || 'Folder');
-      b.onclick = () => window.openCustomFirebaseFolder(child.folderId, child);
-      subHost.appendChild(b);
-    });
+    if (subHost) {
+      const sortedSubs = [...subfolders].sort((a, b) => (Number(a.order) || 99) - (Number(b.order) || 99));
+      sortedSubs.forEach(child => {
+        const b = document.createElement('button'); b.type = 'button';
+        b.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;border:1.5px solid #BFDBFE;border-radius:14px;background:#FFFFFF;padding:14px;font-size:14px;font-weight:900;color:#0F296B;cursor:pointer;box-shadow:0 3px 10px rgba(15,65,130,.05);';
+        b.innerHTML = `<span>📁 ${safe(child.name || 'Folder')}</span><span style="color:#1D4ED8;font-size:20px;">›</span>`;
+        b.onclick = () => window.openCustomFirebaseFolder(child.folderId, child);
+        subHost.appendChild(b);
+      });
+    }
 
     const itemHost = document.getElementById('egdV421FolderItems');
-    if (itemHost && items.length) {
-      // Progressive non-blocking chunk rendering so large folders never freeze the UI thread
-      const BATCH = 12;
-      let idx = 0;
-      const renderSeq = activeFolderOpenSeq;
-      function appendBatch() {
-        if (renderSeq !== activeFolderOpenSeq || !itemHost.isConnected) return;
-        const frag = document.createDocumentFragment();
-        const end = Math.min(idx + BATCH, items.length);
-        for (; idx < end; idx++) {
-          const item = items[idx];
-          const card = document.createElement('div');
-          card.className = 'q-card';
-          card.style.cssText = 'background:#FFFFFF;border:1.5px solid #DBEAFE;border-radius:16px;padding:14px;box-shadow:0 4px 14px rgba(15,65,130,.06);';
-          const catUpper = String(item.category || '').toUpperCase();
-          const isImgAtt = Boolean(item.attachmentUrl && (/^data:image\//i.test(item.attachmentUrl) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(item.attachmentUrl)));
-          const isPdfAtt = Boolean(item.attachmentUrl && !isImgAtt);
-          const isPdfOnly = catUpper === 'PDF';
-          const isImageOnly = catUpper === 'IMAGE';
-          const isMediaOnly = isPdfOnly || isImageOnly;
-          const badgeText = isPdfOnly ? '📄 PDF' : (isImageOnly ? '🖼️ IMAGE' : ([item.questionNumber || item.assignmentNumber, item.examSession, item.examYear].filter(Boolean).join(' • ') || String(item.category || 'QUESTION').replace(/_/g, ' ')));
-          const isTheoryItem = catUpper === 'THEORY';
-          const safeFileBase = String(item.title || item.contentId || 'EGD_Document').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'EGD_Document';
-          card.innerHTML = `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-              <span style="background:${isPdfOnly ? '#DC2626' : (isImageOnly ? '#7C3AED' : '#0038A8')};color:#FFFFFF;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:800;">${safe(badgeText)}</span>
-              ${item.marks ? `<span style="background:#FEF3C7;color:#92400E;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:800;">${safe(item.marks)} Marks</span>` : ''}
-            </div>
-            <div style="font-size:15px;font-weight:900;color:#0F172A;margin-bottom:6px;">${safe(item.title || 'Untitled')}</div>
-            ${item.statement ? `<div style="background:#F8FAFC;border-left:3.5px solid #2563EB;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.55;color:#0F172A;white-space:pre-wrap;margin-bottom:10px;">${safe(item.statement)}</div>` : ''}
-            ${item.englishOverview ? `<div style="font-size:12.5px;line-height:1.5;color:#334155;margin-bottom:8px;white-space:pre-wrap;">${safe(item.englishOverview)}</div>` : ''}
-            ${item.gujaratiOverview ? `<div style="font-size:12.5px;line-height:1.5;color:#1E40AF;margin-bottom:8px;white-space:pre-wrap;">${safe(item.gujaratiOverview)}</div>` : ''}
-            ${isImgAtt ? `<div style="margin-bottom:10px;"><img src="${safe(item.attachmentUrl)}" alt="${safe(item.title || 'Attachment')}" loading="lazy" style="width:100%;max-height:280px;object-fit:contain;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-              ${isPdfOnly ? `
-                <button type="button" data-egd-media-view="pdf" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:11px 12px;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">📄 View PDF</button>
-                <button type="button" data-egd-media-dl="pdf" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Download PDF</button>
-              ` : isImageOnly ? `
-                <button type="button" data-egd-media-view="img" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:11px 12px;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">🖼️ View Image</button>
-                <button type="button" data-egd-media-dl="img" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Download Image</button>
-              ` : `
-                <button type="button" data-view-item="1" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">💡 View Answer</button>
-                ${(!isTheoryItem && item.interactiveSheetEnabled !== false) ? `<button type="button" data-open-sheet="1" style="flex:1;min-width:140px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">☰ Interactive CAD</button>` : ''}
-                ${isPdfAtt ? `<button type="button" data-egd-media-view="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#E0F2FE;color:#075985;font-size:12.5px;font-weight:800;cursor:pointer;">📄 View PDF</button><button type="button" data-egd-media-dl="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#DCFCE7;color:#166534;font-size:12.5px;font-weight:800;cursor:pointer;">⬇️ Download</button>` : ''}
-              `}
-            </div>`;
-          const handleMediaAction = async (kind, downloadOnly) => {
-            const url = String(item.attachmentUrl || '').trim();
-            if (!url) { toast('File link is not available for this item.'); return; }
-            const mime = kind === 'img' ? 'image/png' : 'application/pdf';
-            const ext = kind === 'img' ? '.png' : '.pdf';
-            const fileName = safeFileBase.toLowerCase().endsWith(ext) ? safeFileBase : (safeFileBase + ext);
+    let activeFilter = 'ALL';
+    let searchQuery = '';
+
+    function buildItemCard(entry) {
+      const { item, idx: qIdx, qType } = entry;
+      const card = document.createElement('div');
+      card.className = 'q-card';
+      card.style.cssText = 'background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:15px;box-shadow:0 4px 16px rgba(15,65,130,.06);';
+      const catUpper = String(item.category || '').toUpperCase();
+      const isImgAtt = Boolean(item.attachmentUrl && (/^data:image\//i.test(item.attachmentUrl) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(item.attachmentUrl)));
+      const isPdfAtt = Boolean(item.attachmentUrl && !isImgAtt);
+      const isPdfOnly = catUpper === 'PDF';
+      const isImageOnly = catUpper === 'IMAGE';
+      const isTheoryOnly = qType === 'THEORY';
+      const typeLabel = qType === 'DRAWING' ? 'Drawing' : (qType === 'NUMERICAL' ? 'Numerical' : (qType === 'THEORY' ? 'Theory' : String(item.category || 'Item')));
+      const pillText = isPdfOnly ? '📄 PDF' : (isImageOnly ? '🖼️ IMAGE' : (isGtuSolFolder ? `#${qIdx} • ${item.questionNumber || 'Q.' + qIdx} • ${item.examSession || ''} ${item.examYear || ''}`.trim() : ([item.questionNumber || item.assignmentNumber, item.examSession, item.examYear].filter(Boolean).join(' • ') || String(item.category || 'QUESTION').replace(/_/g, ' '))));
+      const safeFileBase = String(item.title || item.contentId || 'EGD_Document').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'EGD_Document';
+
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <span style="background:${isPdfOnly ? '#DC2626' : (isImageOnly ? '#7C3AED' : '#0B3EA8')};color:#FFFFFF;padding:4px 12px;border-radius:999px;font-size:11.5px;font-weight:800;">${safe(pillText)}</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${(!isPdfOnly && !isImageOnly) ? `<span style="background:#FEF3C7;color:#92400E;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800;">${safe(typeLabel)}</span>` : ''}
+            ${item.marks ? `<span style="background:#EFF6FF;color:#1E40AF;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800;">${safe(item.marks)} Marks</span>` : ''}
+          </div>
+        </div>
+        ${(!isGtuSolFolder || isPdfOnly || isImageOnly) ? `<div style="font-size:15px;font-weight:900;color:#0F172A;margin-bottom:8px;">${safe(item.title || 'Untitled')}</div>` : ''}
+        ${item.statement ? `<div style="background:#F1F5F9;border-left:4px solid #1D4ED8;border-radius:10px;padding:12px 14px;font-size:13.5px;font-weight:600;line-height:1.58;color:#0F172A;white-space:pre-wrap;margin-bottom:12px;">${safe(item.statement)}</div>` : ''}
+        ${item.englishOverview && !isGtuSolFolder ? `<div style="font-size:12.5px;line-height:1.5;color:#334155;margin-bottom:8px;white-space:pre-wrap;">${safe(item.englishOverview)}</div>` : ''}
+        ${item.gujaratiOverview && !isGtuSolFolder ? `<div style="font-size:12.5px;line-height:1.5;color:#1E40AF;margin-bottom:8px;white-space:pre-wrap;">${safe(item.gujaratiOverview)}</div>` : ''}
+        ${isImgAtt ? `<div style="margin-bottom:10px;"><img src="${safe(item.attachmentUrl)}" alt="${safe(item.title || 'Attachment')}" loading="lazy" style="width:100%;max-height:280px;object-fit:contain;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
+          ${isPdfOnly ? `
+            <button type="button" data-egd-media-view="pdf" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">📄 View PDF</button>
+            <button type="button" data-egd-media-dl="pdf" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Download PDF</button>
+          ` : isImageOnly ? `
+            <button type="button" data-egd-media-view="img" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">🖼️ View Image</button>
+            <button type="button" data-egd-media-dl="img" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Download Image</button>
+          ` : `
+            <button type="button" data-view-item="1" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">💡 View Answer</button>
+            ${!isTheoryOnly ? `<button type="button" data-open-sheet="1" style="flex:1;min-width:140px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">☰ Interactive CAD</button>` : ''}
+            ${isPdfAtt ? `<button type="button" data-egd-media-view="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#E0F2FE;color:#075985;font-size:12.5px;font-weight:800;cursor:pointer;">📄 View PDF</button><button type="button" data-egd-media-dl="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#DCFCE7;color:#166534;font-size:12.5px;font-weight:800;cursor:pointer;">⬇️ Download</button>` : ''}
+          `}
+        </div>`;
+
+      const handleMediaAction = async (kind, downloadOnly) => {
+        const url = String(item.attachmentUrl || '').trim();
+        if (!url) { toast('File link is not available for this item.'); return; }
+        const mime = kind === 'img' ? 'image/png' : 'application/pdf';
+        const ext = kind === 'img' ? '.png' : '.pdf';
+        const fileName = safeFileBase.toLowerCase().endsWith(ext) ? safeFileBase : (safeFileBase + ext);
+        try {
+          if (url.startsWith('data:')) {
+            if (window.AndroidFileBridge && typeof window.AndroidFileBridge.saveAndOpenFile === 'function') {
+              window.AndroidFileBridge.saveAndOpenFile(url, fileName, mime, !downloadOnly);
+              toast(downloadOnly ? ('Saved ' + fileName + ' to Downloads!') : ('Opening ' + fileName + '…'));
+              return;
+            }
+            const a = document.createElement('a'); a.href = url; a.download = fileName; a.target = '_blank';
+            document.body.appendChild(a); a.click(); a.remove(); return;
+          }
+          if (downloadOnly && window.AndroidFileBridge && typeof window.AndroidFileBridge.saveAndOpenFile === 'function') {
+            toast('Downloading ' + fileName + '…');
             try {
-              if (url.startsWith('data:')) {
-                if (window.AndroidFileBridge && typeof window.AndroidFileBridge.saveAndOpenFile === 'function') {
-                  window.AndroidFileBridge.saveAndOpenFile(url, fileName, mime, !downloadOnly);
-                  toast(downloadOnly ? ('Saved ' + fileName + ' to Downloads!') : ('Opening ' + fileName + '…'));
-                  return;
-                }
-                if (!downloadOnly && kind === 'img') {
-                  const ov = document.createElement('div');
-                  ov.style.cssText = 'position:fixed;inset:0;z-index:12050;background:rgba(15,23,42,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;';
-                  ov.innerHTML = `<button type="button" style="position:fixed;top:14px;right:14px;width:40px;height:40px;border:0;border-radius:50%;background:#FFFFFF;color:#0F172A;font-size:24px;font-weight:900;cursor:pointer;">×</button><img src="${safe(url)}" style="max-width:96vw;max-height:84vh;object-fit:contain;border-radius:12px;" />`;
-                  ov.onclick = () => ov.remove();
-                  document.body.appendChild(ov);
-                  return;
-                }
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = fileName;
-                a.target = '_blank';
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                return;
-              }
-              // HTTPS URL handling (Firebase Storage / GitHub / Web URL)
-              if (downloadOnly) {
-                if (window.AndroidFileBridge && typeof window.AndroidFileBridge.saveAndOpenFile === 'function') {
-                  toast('Downloading ' + fileName + '…');
-                  try {
-                    const resp = await fetch(url);
-                    const blob = await resp.blob();
-                    const dataUrl = await new Promise((res, rej) => {
-                      const rd = new FileReader();
-                      rd.onload = () => res(String(rd.result || ''));
-                      rd.onerror = () => rej(new Error('Read failed'));
-                      rd.readAsDataURL(blob);
-                    });
-                    window.AndroidFileBridge.saveAndOpenFile(dataUrl, fileName, mime, false);
-                    toast('Downloaded ' + fileName + '!');
-                    return;
-                  } catch (_) {
-                    if (typeof window.AndroidFileBridge.openExternalUrl === 'function') {
-                      window.AndroidFileBridge.openExternalUrl(url);
-                      return;
-                    }
-                  }
-                }
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = fileName;
-                a.target = '_blank';
-                a.rel = 'noopener noreferrer';
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                return;
-              }
-              // View mode for HTTPS URL
-              if (kind === 'img') {
-                const ov = document.createElement('div');
-                ov.style.cssText = 'position:fixed;inset:0;z-index:12050;background:rgba(15,23,42,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;';
-                ov.innerHTML = `<button type="button" style="position:fixed;top:14px;right:14px;width:40px;height:40px;border:0;border-radius:50%;background:#FFFFFF;color:#0F172A;font-size:24px;font-weight:900;cursor:pointer;">×</button><img src="${safe(url)}" style="max-width:96vw;max-height:84vh;object-fit:contain;border-radius:12px;" />`;
-                ov.onclick = () => ov.remove();
-                document.body.appendChild(ov);
-                return;
-              }
-              if (window.AndroidFileBridge && typeof window.AndroidFileBridge.openExternalUrl === 'function') {
-                window.AndroidFileBridge.openExternalUrl(url);
-              } else {
-                window.open(url, '_blank', 'noopener,noreferrer');
-              }
-            } catch (e) {
-              toast('Unable to open file: ' + (e && e.message ? e.message : 'Please try again.'));
-            }
-          };
-          const mViewBtn = card.querySelector('[data-egd-media-view]');
-          if (mViewBtn) mViewBtn.onclick = () => handleMediaAction(mViewBtn.dataset.egdMediaView, false);
-          const mDlBtn = card.querySelector('[data-egd-media-dl]');
-          if (mDlBtn) mDlBtn.onclick = () => handleMediaAction(mDlBtn.dataset.egdMediaDl, true);
-          const viewBtn = card.querySelector('[data-view-item]');
-          if (viewBtn) viewBtn.onclick = () => {
-            if (typeof window.openCentralizedContentNotificationDetail === 'function') window.openCentralizedContentNotificationDetail(item);
-            else toast(item.solutionText || item.statement || item.title || 'Content details unavailable.');
-          };
-          const sheetBtn = card.querySelector('[data-open-sheet]');
-          if (sheetBtn) sheetBtn.onclick = () => {
-            const chNum = Number(item.chapterId || chapterId || 1);
-            const fallbackQid = `CH${chNum}-Q1`;
-            if (window.egdInteractiveSheet && typeof window.egdInteractiveSheet.openForQuestion === 'function') {
-              window.egdInteractiveSheet.openForQuestion({
-                id: item.contentId || fallbackQid,
-                questionId: item.questionNumber || item.contentId || fallbackQid,
-                chapterId: chNum,
-                title: item.title || 'Interactive Sheet',
-                questionText: item.statement || item.title || '',
-                solutionText: item.solutionText || item.stepsText || '',
-                givenData: { dimensions: item.dimensions ? [item.dimensions] : [], angles: item.angles ? [item.angles] : [] }
-              });
-            } else if (typeof window.openWorkspace === 'function') {
-              window.openWorkspace(fallbackQid);
-            } else {
-              toast('Interactive CAD sheet ready in chapter workspace.');
-            }
-          };
-          frag.appendChild(card);
+              const resp = await fetch(url);
+              const blob = await resp.blob();
+              const dataUrl = await new Promise((res, rej) => { const rd = new FileReader(); rd.onload = () => res(String(rd.result || '')); rd.onerror = rej; rd.readAsDataURL(blob); });
+              window.AndroidFileBridge.saveAndOpenFile(dataUrl, fileName, mime, false);
+              toast('Downloaded ' + fileName + '!');
+              return;
+            } catch (_) {}
+          }
+          if (window.AndroidFileBridge && typeof window.AndroidFileBridge.openExternalUrl === 'function') window.AndroidFileBridge.openExternalUrl(url);
+          else window.open(url, '_blank', 'noopener,noreferrer');
+        } catch (e) { toast('Unable to open file.'); }
+      };
+
+      const mViewBtn = card.querySelector('[data-egd-media-view]');
+      if (mViewBtn) mViewBtn.onclick = () => handleMediaAction(mViewBtn.dataset.egdMediaView, false);
+      const mDlBtn = card.querySelector('[data-egd-media-dl]');
+      if (mDlBtn) mDlBtn.onclick = () => handleMediaAction(mDlBtn.dataset.egdMediaDl, true);
+      const viewBtn = card.querySelector('[data-view-item]');
+      if (viewBtn) viewBtn.onclick = () => {
+        if (typeof window.openCentralizedContentNotificationDetail === 'function') window.openCentralizedContentNotificationDetail(item);
+        else toast(item.solutionText || item.statement || item.title || 'Content details unavailable.');
+      };
+      const sheetBtn = card.querySelector('[data-open-sheet]');
+      if (sheetBtn) sheetBtn.onclick = () => {
+        if (isTheoryOnly) {
+          if (typeof window.openCentralizedContentNotificationDetail === 'function') window.openCentralizedContentNotificationDetail(item);
+          return;
         }
-        itemHost.appendChild(frag);
-        if (idx < items.length) {
-          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(appendBatch);
-          else setTimeout(appendBatch, 0);
+        if (window.egdInteractiveSheet && typeof window.egdInteractiveSheet.openForQuestion === 'function') {
+          window.egdInteractiveSheet.openForQuestion({
+            id: item.contentId || `GTU_${qIdx}`,
+            contentId: item.contentId || `GTU_${qIdx}`,
+            questionId: item.questionNumber || item.contentId || `Q${qIdx}`,
+            questionNumber: item.questionNumber || `Q${qIdx}`,
+            chapterId: item.chapterId || chapterId,
+            title: item.title || 'Interactive Engineering Drawing',
+            statement: item.statement || item.title || '',
+            questionText: item.statement || item.title || '',
+            solutionText: item.solutionText || item.stepsText || '',
+            stepsText: item.stepsText || ''
+          });
+        } else {
+          toast('Interactive CAD engine is loading. Please try again.');
         }
-      }
-      appendBatch();
+      };
+      return card;
     }
+
+    function renderFilteredItems() {
+      if (!itemHost) return;
+      itemHost.innerHTML = '';
+      const q = searchQuery.trim().toLowerCase();
+      const visible = classifiedItems.filter(entry => {
+        if (activeFilter !== 'ALL' && entry.qType !== activeFilter) return false;
+        if (!q) return true;
+        const hay = `${entry.item.questionNumber || ''} ${entry.item.title || ''} ${entry.item.statement || ''} ${entry.item.contentId || ''} ${entry.qType}`.toLowerCase();
+        return hay.includes(q);
+      });
+      if (!visible.length && !loading) {
+        itemHost.innerHTML = '<div style="padding:18px;text-align:center;background:#FFFFFF;border:1px dashed #93C5FD;border-radius:14px;color:#475569;">No matching questions found.</div>';
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      for (const entry of visible) frag.appendChild(buildItemCard(entry));
+      itemHost.appendChild(frag);
+    }
+
+    const searchInp = document.getElementById('egdGtuSearchInput');
+    if (searchInp) searchInp.oninput = (e) => { searchQuery = String(e.target.value || ''); renderFilteredItems(); };
+    const filterHost = document.getElementById('egdGtuFilterTabs');
+    if (filterHost) {
+      filterHost.querySelectorAll('[data-gtu-filter]').forEach(btn => {
+        btn.onclick = () => {
+          activeFilter = btn.dataset.gtuFilter || 'ALL';
+          filterHost.querySelectorAll('[data-gtu-filter]').forEach(b => {
+            const on = b.dataset.gtuFilter === activeFilter;
+            b.style.background = on ? '#1D4ED8' : '#E0ECFF';
+            b.style.color = on ? '#FFFFFF' : '#1E3A8A';
+          });
+          renderFilteredItems();
+        };
+      });
+    }
+    if (itemHost && classifiedItems.length) renderFilteredItems();
     if (typeof window.syncEgdV422PlusUI === 'function') window.syncEgdV422PlusUI();
   }
 

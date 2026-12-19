@@ -162,48 +162,68 @@
     };
   }
 
-  // 3. INVOLUTE OF PENTAGON (50 mm side)
+  // 3. INVOLUTE OF PENTAGON (50 mm side) — Mathematically exact G1-continuous 5-arc construction (0.00px gap)
   function buildInvoluteModel(q, txt) {
     const side = numMatch(txt, /(\d+)\s*mm/i, 50);
-    const cx = 360, cy = 225, R = 42;
+    // Exact scale so 5*edgeLen = 130px fits comfortably inside 720x420 viewBox with full labels
+    const edgeLen = 26;
+    const Rpent = edgeLen / (2 * Math.sin(36 * DEG)); // exact circumradius for edgeLen
+    const cx = 365, cy = 220;
     const verts = [];
     for (let i = 0; i < 5; i++) {
       const a = (-90 + i * 72) * DEG;
-      verts.push([cx + R * Math.cos(a), cy + R * Math.sin(a)]);
+      verts.push([cx + Rpent * Math.cos(a), cy + Rpent * Math.sin(a)]);
     }
-    const edgeLen = Math.hypot(verts[1][0] - verts[0][0], verts[1][1] - verts[0][1]);
+
     const steps = [];
-    steps.push(makeStep(1, 'Base Pentagon', `Draw Regular Pentagon (Side ${side} mm)`,
-      `Draw regular pentagon 1-2-3-4-5 of side ${side} mm (perimeter = ${side * 5} mm).`,
-      `${side} mm બાજુનો નિયમિત પંચકોણ 1-2-3-4-5 દોરો.`, 'H', [
-        polyEl(verts, { strokeWidth: 2 }),
-        ...verts.map((v, i) => textEl(v[0] + 6, v[1] - 4, String(i + 1)))
+    steps.push(makeStep(1, 'Base Pentagon', `Draw Regular Pentagon 1-2-3-4-5 (Side ${side} mm)`,
+      `Draw a regular pentagon 1-2-3-4-5 of side ${side} mm (interior angle 108°, perimeter = ${side * 5} mm).`,
+      `${side} mm બાજુનો નિયમિત પંચકોણ 1-2-3-4-5 દોરો (પરિમિતિ = ${side * 5} mm).`, 'H', [
+        polyEl(verts, { strokeWidth: 2.1 }),
+        ...verts.map((v, i) => ptEl(v[0], v[1], { r: 2.4 })),
+        ...verts.map((v, i) => textEl(v[0] + (v[0] >= cx ? 6 : -14), v[1] + (v[1] >= cy ? 13 : -6), String(i + 1)))
       ]));
 
-    const extEls = [];
-    const arcPts = [verts[4]];
+    // Extend each side tangentially outward: ray i starts at verts[i] along direction (verts[i] - verts[(i+4)%5])
+    const rayEls = [];
+    const arcSpecs = [];
     for (let i = 0; i < 5; i++) {
-      const c = verts[i], prev = verts[(i + 4) % 5];
-      const ang0 = Math.atan2(prev[1] - c[1], prev[0] - c[0]);
-      const rad = (i + 1) * edgeLen * 0.65;
-      const ex = c[0] + rad * Math.cos(ang0 + 72 * DEG), ey = c[1] + rad * Math.sin(ang0 + 72 * DEG);
-      extEls.push(thinEl(c[0], c[1], ex, ey));
-      for (let t = 1; t <= 12; t++) {
-        const a = ang0 + (72 * DEG * t) / 12;
-        arcPts.push([c[0] + rad * Math.cos(a), c[1] + rad * Math.sin(a)]);
+      const center = verts[i];
+      const prev = verts[(i + 4) % 5];
+      // Start angle of unwinding string around vertex i: from center pointing back to prev (extended from previous arc!)
+      const startAng = Math.atan2(prev[1] - center[1], prev[0] - center[0]);
+      // Next tangent direction is from verts[(i+1)%5] -> center, which is startAng + 72°!
+      const endAng = startAng + 72 * DEG;
+      const rad = (i + 1) * edgeLen;
+      const endPt = [center[0] + rad * Math.cos(endAng), center[1] + rad * Math.sin(endAng)];
+      rayEls.push(thinEl(center[0], center[1], endPt[0], endPt[1], { stroke: '#94a3b8' }));
+      const pts = [];
+      const segs = 24;
+      for (let t = 0; t <= segs; t++) {
+        const a = startAng + (72 * DEG * t) / segs;
+        pts.push([center[0] + rad * Math.cos(a), center[1] + rad * Math.sin(a)]);
       }
+      arcSpecs.push({ idx: i + 1, center, rad, realRad: (i + 1) * side, pts, endPt });
     }
-    steps.push(makeStep(2, 'Extend Sides', 'Extend All 5 Sides Tangentially',
-      'Extend sides 5-1, 1-2, 2-3, 3-4, 4-5 outward in sequence.', 'પંચકોણની પાંચેય બાજુઓને ક્રમમાં બહાર લંબાવો.', '2H', extEls));
-    steps.push(makeStep(3, 'Involute Arcs', 'Draw Concentric Unwinding Arcs P1–P5',
-      `Draw circular arcs with radii ${side}, ${side * 2}, ${side * 3}, ${side * 4}, ${side * 5} mm centered at vertices 1 to 5.`,
-      `શિરોબિંદુ 1 થી 5 ને કેન્દ્ર રાખી ${side} થી ${side * 5} mm ત્રિજ્યાના ચાપ દોરી ઇન્વોલ્યુટ પૂર્ણ કરો.`, 'HB', [
-        curveEl(arcPts, { stroke: '#1d4ed8', strokeWidth: 2.3 }),
-        textEl(arcPts[arcPts.length - 1][0] + 6, arcPts[arcPts.length - 1][1], 'P5', { fill: '#dc2626' })
-      ]));
+
+    steps.push(makeStep(1, 'Tangent Extensions', 'Extend All 5 Sides Outward Tangentially',
+      'Extend sides 5-1, 1-2, 2-3, 3-4, and 4-5 outward to mark exact arc endpoints P1 to P5.',
+      'પાંચેય બાજુઓને બહારની તરફ લંબાવી ચાપના અંત્યબિંદુ P1 થી P5 નક્કી કરો.', '2H', rayEls));
+
+    for (const arc of arcSpecs) {
+      steps.push(makeStep(arc.idx <= 3 ? 2 : 3, `Arc P${arc.idx}`,
+        `Draw Arc ${arc.idx}: Center ${arc.idx}, Radius = ${arc.realRad} mm`,
+        `With vertex ${arc.idx} as center and radius ${arc.realRad} mm (${arc.idx} × ${side} mm), draw smooth 72° involute arc to P${arc.idx}.`,
+        `શિરોબિંદુ ${arc.idx} ને કેન્દ્ર અને ${arc.realRad} mm ત્રિજ્યા લઈ P${arc.idx} સુધી ચાપ દોરો.`, 'HB', [
+          curveEl(arc.pts, { stroke: '#1d4ed8', strokeWidth: 2.4 }),
+          ptEl(arc.endPt[0], arc.endPt[1], { fill: '#dc2626', r: 3.0 }),
+          textEl(arc.endPt[0] + 7, arc.endPt[1] + 4, `P${arc.idx} (R=${arc.realRad})`, { fill: '#dc2626', fontSize: 10.5 })
+        ]));
+    }
+
     return {
       viewBox: { minX: 0, minY: 0, width: 720, height: 420 },
-      metrics: [['Polygon', 'Pentagon'], ['Side', `${side} mm`], ['Perimeter', `${side * 5} mm`], ['Arcs', '5 (P1–P5)']],
+      metrics: [['Polygon', 'Regular Pentagon'], ['Side', `${side} mm`], ['Perimeter', `${side * 5} mm`], ['Arcs', '5 Continuous (P1–P5)']],
       steps
     };
   }
