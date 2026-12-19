@@ -1,0 +1,854 @@
+[
+  {
+    "folderId": "FLD_GTU_SUMMER_2026_SOL",
+    "name": "GTU SUMMER 2026 PAPER SOLUTION",
+    "session": "Summer",
+    "year": "2026",
+    "examDate": "22/06/2026",
+    "subjectCode": "BE01000061/BE01R00061",
+    "order": 1,
+    "notifFolderEventId": "gtu_folder_pub_summer_2026",
+    "notifFolderTitle": "GTU Summer 2026 — Folder Published",
+    "notifFolderMsg": "GTU SUMMER 2026 PAPER SOLUTION folder is now published under GTU PAPERS. Tap to open.",
+    "notifQEventId": "gtu_qsol_pub_summer_2026",
+    "notifQTitle": "GTU Summer 2026 — Questions and Solutions Available",
+    "notifQMsg": "All 26 original GTU Summer 2026 EGD questions, step-by-step answers and Interactive CAD solutions are now available.",
+    "questions": [
+      [
+        "Q.1 (a)",
+        "3",
+        false,
+        "List different conics and explain how to get them from a right circular cone.",
+        "Conic sections are curves obtained by intersecting a right circular cone with a cutting plane at different angles relative to the cone axis (semi-vertical angle α):\n1. Circle: Cutting plane is perpendicular to the axis (β = 90°).\n2. Ellipse: Cutting plane is inclined to the axis at angle β > α and cuts all generators on one nappe (e < 1).\n3. Parabola: Cutting plane is parallel to one generator (β = α, e = 1).\n4. Hyperbola: Cutting plane is inclined at β < α (or parallel to axis), cutting both nappes (e > 1).",
+        "Step 1: Draw front view of a right circular cone with apex O and axis vertical.\nStep 2: Mark semi-vertical angle α.\nStep 3: Show section planes for Circle (β=90°), Ellipse (β>α), Parabola (β=α), and Hyperbola (β<α)."
+      ],
+      [
+        "Q.1 (b)",
+        "4",
+        true,
+        "Draw involute of a regular pentagon of 50 mm side.",
+        "An involute of a pentagon is traced by the free end of a taut string unwound from the perimeter of a regular pentagon (side a = 50 mm, perimeter = 5 × 50 = 250 mm).",
+        "Step 1: Draw regular pentagon 1-2-3-4-5 of side 50 mm (interior angle 108°).\nStep 2: Extend sides 1-2, 2-3, 3-4, 4-5, and 5-1 outward in order.\nStep 3: With center 1 and radius 50 mm, draw arc from 5 to P1 on extended 2-1.\nStep 4: With center 2 and radius 100 mm, draw arc P1-P2; center 3 radius 150 mm to P3; center 4 radius 200 mm to P4; center 5 radius 250 mm to P5.\nStep 5: Darken smooth involute curve 5-P1-P2-P3-P4-P5."
+      ],
+      [
+        "Q.1 (c)",
+        "7",
+        true,
+        "On a map, the distance between two points is 14 cm. The real distance between them is 20 km. Draw the diagonal scale of this map to read kilometre and hectometre, and to measure up to 25 kilometre. Show a distance of 17.6 kilometre on this scale.",
+        "Given: Map length = 14 cm, Actual length = 20 km = 20 × 100,000 cm = 2,000,000 cm.\nR.F. = 14 / 2,000,000 = 7 / 1,000,000 (1 : 142,857.14).\nMaximum length to measure = 25 km.\nLength of Scale (LOS) = R.F. × Max Length = (7 / 1,000,000) × 25 × 100,000 cm = 17.5 cm = 175 mm.\nShow 17.6 km = 10 km (main) + 7 km (sub-division) + 6 hm (diagonal).",
+        "Step 1: Draw rectangle of length 175 mm and height 50 mm.\nStep 2: Divide 175 mm into 5 equal main parts (each = 5 km; or 5 parts of 5 km, or 25 parts — best: 5 main parts of 5 km, mark 0 at 1st division, 5, 10, 15, 20 km to right).\nStep 3: Divide first 5 km part into 5 equal sub-divisions (each = 1 km).\nStep 4: Divide vertical height (50 mm) into 10 equal horizontal divisions (each = 0.1 km = 1 hectometre) and draw diagonals.\nStep 5: Mark 17.6 km (15 km on right + 2 km on left + 6th horizontal line up) and dimension clearly."
+      ],
+      [
+        "Q.2 (a)",
+        "3",
+        true,
+        "Draw projections of the following points along a same reference line keeping 25 mm distance between projectors.\n(i) A in the HP, 20 behind VP.\n(ii) B 40 above HP, 25 in front of VP.\n(iii) C in the VP, 40 above HP.",
+        "(i) Point A (in HP, 20 mm behind VP): Front view a' lies on XY; Top view a lies 20 mm above XY.\n(ii) Point B (40 mm above HP, 25 mm in front of VP — 1st Quadrant): Front view b' is 40 mm above XY; Top view b is 25 mm below XY.\n(iii) Point C (in VP, 40 mm above HP): Front view c' is 40 mm above XY; Top view c lies on XY.",
+        "Step 1: Draw horizontal XY reference line.\nStep 2: Draw three vertical projectors spaced 25 mm apart.\nStep 3: On projector 1, mark a' on XY and a 20 mm above XY.\nStep 4: On projector 2, mark b' 40 mm above XY and b 25 mm below XY.\nStep 5: On projector 3, mark c' 40 mm above XY and c on XY."
+      ],
+      [
+        "Q.2 (b)",
+        "4",
+        true,
+        "A line AB 80 mm long has its end A 20 mm above HP and 25 mm in front of VP. The line is inclined at 45° to HP and 35° to VP. Draw its projections.",
+        "Given: True Length TL = 80 mm, θ = 45° (to HP), φ = 35° (to VP), end A is 20 mm above HP (a' 20 mm above XY) and 25 mm in front of VP (a 25 mm below XY).\nComputed lengths: Plan length (PL) = 80 cos 45° = 56.57 mm; Elevation length (EL) = 80 cos 35° = 65.53 mm.",
+        "Step 1: Draw XY; mark a' 20 mm above XY and a 25 mm below XY.\nStep 2: From a', draw true length a'b1' = 80 mm at θ = 45° to XY; draw locus of b'.\nStep 3: From a, draw true length ab2 = 80 mm at φ = 35° below XY; draw locus of b.\nStep 4: Project b1' down to horizontal line through a to get plan length ab1; rotate arc center a to cut locus of b at b. Join ab (Top View).\nStep 5: Project b2 up to horizontal line through a' to get elevation length a'b2'; rotate arc center a' to cut locus of b' at b'. Join a'b' (Front View)."
+      ],
+      [
+        "Q.2 (c)",
+        "7",
+        true,
+        "A line AB measuring 75 mm long has one of its ends 50 mm in front of VP and 15 mm above HP. The top view of the line is 50 mm long. Draw and measure the front view. The other end is 15 mm in front of VP and is above HP. Determine the true inclinations.",
+        "Given: TL = 75 mm, end A: 15 mm above HP (a' 15 mm above XY), 50 mm in front of VP (a 50 mm below XY). Plan length ab = 50 mm. End B is 15 mm in front of VP (locus of b is 15 mm below XY) and above HP.\nCalculations:\n• True inclination with HP: cos θ = PL / TL = 50 / 75 = 0.6667 ⇒ θ = 48.19°.\n• Difference in distance from VP: Δd = 50 - 15 = 35 mm.\n• True inclination with VP: sin φ = 35 / 75 = 0.4667 ⇒ φ = 27.82°.\n• Front View length (EL) = TL × cos φ = 75 × cos 27.82° = 66.33 mm.",
+        "Step 1: Draw XY; mark a' 15 mm above XY and a 50 mm below XY.\nStep 2: Draw locus of b 15 mm below XY.\nStep 3: With center a and radius PL = 50 mm, cut locus of b at b. Join ab (Top View).\nStep 4: Rotate ab to horizontal line through a to get b1; project b1 up to intersect arc (center a', radius TL = 75 mm) at b1'. Measure θ ≈ 48.2°.\nStep 5: Draw locus of b' through b1'; project b vertically up to cut locus of b' at b'. Join a'b' (Front View ≈ 66.3 mm) and measure φ ≈ 27.8°."
+      ],
+      [
+        "Q.2 (c) OR",
+        "7",
+        true,
+        "A line PQ of 80 mm is in first Quadrant, one end is situated at 10 mm above HP and 15 mm in front of VP. The line is inclined at 40° to HP and the top view makes 50° with VP. Draw line and find the true inclination of the line with VP.",
+        "Given: TL = 80 mm, p' 10 mm above XY, p 15 mm below XY, θ = 40°, apparent plan angle β = 50°.\nCalculations:\n• Plan length PL = TL × cos 40° = 80 × 0.7660 = 61.28 mm.\n• Δd (front of VP) = PL × sin 50° = 61.28 × 0.7660 = 46.94 mm.\n• True inclination with VP: sin φ = Δd / TL = 46.94 / 80 = 0.5868 ⇒ φ = 35.93° (≈ 36°).",
+        "Step 1: Draw XY; mark p' 10 mm above XY and p 15 mm below XY.\nStep 2: Draw p'q1' = 80 mm at 40° to XY; draw locus of q' through q1'.\nStep 3: Project q1' down to horizontal line through p to obtain plan length pq1 = 61.3 mm.\nStep 4: From p, draw line at β = 50° below XY and cut radius pq1 to locate q. Join pq (Top View) and draw locus of q.\nStep 5: With center p and radius TL = 80 mm, cut locus of q at q2 to measure true inclination φ ≈ 36°. Project q up to locus of q' to get q' and join p'q'."
+      ],
+      [
+        "Q.3 (a)",
+        "3",
+        true,
+        "Draw following plane figures: (i) regular triangle, (ii) regular quadrilateral and (iii) regular pentagon.",
+        "(i) Regular Triangle (Equilateral Triangle): 3 equal sides (e.g. 40 mm), each interior angle = 60°.\n(ii) Regular Quadrilateral (Square): 4 equal sides (e.g. 40 mm), each interior angle = 90°.\n(iii) Regular Pentagon: 5 equal sides (e.g. 30 mm), each interior angle = 108°.",
+        "Step 1: Draw equilateral triangle of side 40 mm using compass.\nStep 2: Draw square of side 40 mm with 90° corners.\nStep 3: Draw regular pentagon of side 30 mm using exterior angle 72° (interior 108°)."
+      ],
+      [
+        "Q.3 (b)",
+        "4",
+        true,
+        "A square lamina of size 40 mm is perpendicular to HP and inclined at 30° to VP. Draw the projections. One of the vertical edges is at 25 mm in front of VP and the bottom edge is 35 mm above HP.",
+        "Since the square lamina (40 × 40 mm) is perpendicular to HP and inclined at 30° to VP, its Top View is a straight line of true length 40 mm inclined at 30° to XY, starting 25 mm below XY. Front View is a foreshortened rectangle of height 40 mm (bottom edge 35 mm above XY) and width 40 cos 30° = 34.64 mm.",
+        "Step 1: Draw XY line.\nStep 2: Mark top view edge a(d) 25 mm below XY and draw line a(d)-b(c) = 40 mm inclined at 30° to XY.\nStep 3: Project verticals upward from a(d) and b(c).\nStep 4: Mark bottom edge a'b' 35 mm above XY and top edge d'c' 40 mm above a'b' (75 mm above XY).\nStep 5: Darken rectangle a'b'c'd' (Front View) and line ab (Top View)."
+      ],
+      [
+        "Q.3 (c)",
+        "7",
+        true,
+        "A pentagon of side 30 mm rests on the ground on one of its corners with the sides containing the corner being equally inclined to the ground. The side opposite to the corner on which it rests is inclined at 30° to VP and is parallel to HP. The surface of the pentagon makes 50° with the ground. Draw the projections of the pentagon.",
+        "3-Stage Plane Projection:\n• Stage 1: Assume regular pentagon (side 30 mm) lies flat on HP with corner A on left and opposite edge CD perpendicular to XY.\n• Stage 2: Tilt Front View line a'-c'd' at 50° to XY; project down to get apparent Top View.\n• Stage 3: Redraw Stage 2 Top View so edge cd (true length, parallel to HP) is inclined at 30° to XY; project up to obtain Final Front View.",
+        "Step 1: Draw regular pentagon abcde (side 30 mm) below XY with edge cd vertical; project Front View a'-b'(e')-c'(d') on XY.\nStep 2: Redraw Front View inclined at 50° to XY with a' on XY; project downward to get Stage 2 Top View.\nStep 3: Draw a construction line at 30° to XY and reproduce Stage 2 Top View with cd on the 30° line.\nStep 4: Project Stage 3 Top View upward and Stage 2 Front View horizontally to get final Front View a1'b1'c1'd1'e1'."
+      ],
+      [
+        "Q.3 (a) OR",
+        "3",
+        true,
+        "Draw sketch for each of the following: (i) irregular plane (ii) regular plane (iii) composite plane.",
+        "(i) Irregular plane: Polygon with unequal sides and unequal interior angles (e.g., scalene quadrilateral).\n(ii) Regular plane: Polygon with all equal sides and equal interior angles (e.g., regular hexagon).\n(iii) Composite plane: Plane formed by combining two or more basic shapes (e.g., rectangle + semicircle).",
+        "Step 1: Sketch an irregular 4-sided polygon with labeled unequal sides.\nStep 2: Sketch a regular hexagon with all sides equal.\nStep 3: Sketch a composite lamina combining a rectangle and semicircle."
+      ],
+      [
+        "Q.3 (b) OR",
+        "4",
+        true,
+        "A Triangular plate of base 40 mm and height 50 mm is in first quadrant in such a way that its surface is perpendicular to HP and inclined to VP at an angle of 30°. Draw the projections. The base of the triangle is perpendicular to HP.",
+        "Top View is a straight line of length 50 mm (altitude of triangle) inclined at 30° to XY in the 1st quadrant. Front View is an isosceles triangle of vertical base 40 mm and foreshortened altitude 50 cos 30° = 43.3 mm.",
+        "Step 1: Draw XY line.\nStep 2: Draw Top View line a(b)-c = 50 mm inclined at 30° below XY.\nStep 3: Project verticals upward from a(b) and c.\nStep 4: Mark vertical base a'b' = 40 mm above XY and midpoint projector to locate apex c'.\nStep 5: Join a'b'c' (Front View)."
+      ],
+      [
+        "Q.3 (c) OR",
+        "7",
+        true,
+        "A circular lamina of 50 mm diameter rests above HP on a point P on its circumference. If its plane is inclined at 45° to HP and the top view of the diameter PQ makes an angle of 50° with VP, draw the projections of the lamina.",
+        "3-Stage Projection of Circle (D = 50 mm):\n• Stage 1: Circle of diameter 50 mm parallel to HP, divided into 12 equal parts (P = 1, Q = 7).\n• Stage 2: Tilt Front View line 1'-7' at 45° to XY; project down to get ellipse (major axis 50 mm, minor axis 50 cos 45° = 35.36 mm).\n• Stage 3: Since the top view of diameter PQ makes 50° with VP (apparent angle given directly), redraw the Stage 2 ellipse with diameter pq at 50° to XY and project upward for Final Front View.",
+        "Step 1: Draw circle Ø50 mm below XY, divide into 12 parts, project horizontal Front View line above XY.\nStep 2: Tilt Front View line at 45° to XY; project down to construct Stage 2 ellipse.\nStep 3: Draw line at 50° to XY; transfer Stage 2 ellipse with pq along this 50° line.\nStep 4: Project upward from Stage 3 Top View and across from Stage 2 Front View to plot Final Front View ellipse."
+      ],
+      [
+        "Q.4 (a)",
+        "3",
+        false,
+        "Classify ‘solids’ in detail.",
+        "Solids are broadly classified into two main groups:\n1. Polyhedra (bounded by flat polygonal faces):\n   a) Regular Polyhedra: Tetrahedron (4 triangles), Cube/Hexahedron (6 squares), Octahedron (8 triangles), Dodecahedron (12 pentagons), Icosahedron (20 triangles).\n   b) Prisms: Triangular, Square, Pentagonal, Hexagonal (Right & Oblique).\n   c) Pyramids: Triangular, Square, Pentagonal, Hexagonal (Right & Oblique).\n2. Solids of Revolution (generated by revolving a plane figure about an axis):\n   a) Right Circular Cylinder (revolving a rectangle).\n   b) Right Circular Cone (revolving a right triangle).\n   c) Sphere (revolving a semicircle).",
+        "Step 1: Draw classification tree dividing Solids into Polyhedra and Solids of Revolution.\nStep 2: List Regular Polyhedra, Prisms, and Pyramids under Polyhedra.\nStep 3: List Cylinder, Cone, and Sphere under Solids of Revolution."
+      ],
+      [
+        "Q.4 (b)",
+        "4",
+        true,
+        "A square prism of 40 mm side and 70 mm height is resting on HP with one of its rectangular faces inclined at 60° to VP. If the nearest vertical edge is 20 mm in front of VP, draw its projections.",
+        "Since the square prism (base 40 mm, height 70 mm) rests with its base on HP, its Top View shows the true square (40 × 40 mm) with one edge inclined at 60° to XY and nearest corner 20 mm below XY. Front View shows vertical rectangular faces of height 70 mm with visible and hidden vertical edges.",
+        "Step 1: Draw XY; locate nearest corner a 20 mm below XY.\nStep 2: Draw square abcd of side 40 mm with side ab at 60° to XY (Top View).\nStep 3: Project all 4 corners upward to XY and draw height 70 mm.\nStep 4: Darken visible vertical edges and draw dashed line for the rear hidden edge."
+      ],
+      [
+        "Q.4 (c)",
+        "7",
+        true,
+        "A cone of base diameter 50 mm and 60 mm height has one of its generators on HP. If the axis of the cone is seen as 45° inclined to XY line in the top view and the apex is nearer to VP, draw the projections of the cone.",
+        "3-Stage Projection of Cone (Ø50 mm, axis 60 mm):\n• Stage 1: Cone rests on its base on HP (Top View: Ø50 circle divided into 12 generators; Front View: triangle of base 50 mm, height 60 mm).\n• Stage 2: Tilt Front View so extreme right generator o'7' lies on XY; project down to obtain Stage 2 Top View.\n• Stage 3: Since the axis is SEEN as 45° to XY in Top View (apparent angle given directly), redraw Stage 2 Top View with axis at 45° to XY and apex o nearer to XY; project up for Final Front View.",
+        "Step 1: Draw Top View Ø50 circle (12 divisions) and Front View triangle (height 60 mm).\nStep 2: Redraw Front View with generator o'7' resting on XY; project down to get Stage 2 Top View.\nStep 3: Draw axis line at 45° to XY with apex nearer to XY and reproduce Stage 2 Top View.\nStep 4: Project upward and horizontally to draw Final Front View with smooth tangent contour generators."
+      ],
+      [
+        "Q.4 (a) OR",
+        "3",
+        false,
+        "Differentiate between ‘polyhedra’ and ‘solids of revolution’.",
+        "1. Surface Geometry: Polyhedra are bounded entirely by flat plane polygonal faces; Solids of revolution are bounded by curved surfaces generated by revolving a 2D figure about an axis.\n2. Edges & Vertices: Polyhedra have straight edges and sharp vertices; Solids of revolution have circular bases/curved generators (cylinder, cone, sphere).\n3. Examples: Polyhedra — Cube, Tetrahedron, Prisms, Pyramids; Solids of revolution — Cylinder, Cone, Sphere.",
+        "Step 1: Create a 2-column comparison table: Polyhedra vs Solids of Revolution.\nStep 2: Compare definition, surfaces, edges/vertices, and examples."
+      ],
+      [
+        "Q.4 (b) OR",
+        "4",
+        true,
+        "A Hexagonal pyramid, side of base 30 mm and height 60 mm rests with its base on HP such that one of the edges of the base is parallel to and 10 mm in front of VP. Draw its projections.",
+        "Base rests on HP ⇒ Top View is a true regular hexagon (side 30 mm) with its rear edge parallel to and 10 mm below XY, with all 6 slant edges meeting at center o. Front View is a triangle of height 60 mm with base on XY and visible slant edges.",
+        "Step 1: Draw XY; draw horizontal edge ab = 30 mm parallel to and 10 mm below XY.\nStep 2: Complete regular hexagon abcdef (side 30 mm) and join all corners to center o.\nStep 3: Project all 6 corners upward to XY and apex o' 60 mm above XY.\nStep 4: Join all base corners on XY to apex o'."
+      ],
+      [
+        "Q.4 (c) OR",
+        "7",
+        true,
+        "A pentagonal pyramid side of base 30 mm and 60 mm height rests with its base on HP. One of the edges of its base is perpendicular to VP. A section plane perpendicular to VP and inclined at 45° to HP bisects the axis. Draw the sectional top view and front view. Also draw the true shape of the section.",
+        "Section of Pentagonal Pyramid (base 30 mm, height 60 mm):\n• Axis bisected ⇒ Section plane passes through midpoint of axis (30 mm above HP) at 45° to XY.\n• Project section points from Front View slant edges down to corresponding Top View slant edges and hatch at 45°.\n• Draw auxiliary line X1Y1 parallel to the 45° section plane and transfer Top View distances from XY to construct True Shape of section.",
+        "Step 1: Draw regular pentagon (side 30 mm) below XY with one edge perpendicular to XY; project Front View (height 60 mm).\nStep 2: Draw 45° section plane VT passing through axis midpoint (30 mm above XY).\nStep 3: Project cut points on slant edges down to Top View; join and hatch sectional Top View.\nStep 4: Draw X1Y1 parallel to VT, project perpendiculars from cut points, transfer distances from XY to draw hatched True Shape."
+      ],
+      [
+        "Q.5 (a)",
+        "3",
+        false,
+        "State three fundamental rules for 'Hatching' (Section Lining).",
+        "1. Angle & Line Type: Hatching lines are thin continuous lines drawn at 45° to the main outline or axis of symmetry of the section.\n2. Uniform Spacing: Lines must be equally spaced (typically 1.5 mm to 3 mm apart depending on section area).\n3. Adjacent Parts: Adjacent assembled components must be hatched in opposite directions (45° and 135°) or with different spacing; never cross dimensions/text without breaking the hatch.",
+        "Step 1: State angle (45°) and thin continuous line rule.\nStep 2: State uniform spacing rule (1.5–3 mm).\nStep 3: State opposite-direction hatching rule for adjacent parts."
+      ],
+      [
+        "Q.5 (b)",
+        "4",
+        false,
+        "Give reasons for not using Second and Fourth Angle projections in practice.",
+        "1. In Second Angle Projection, the object is above HP and behind VP. When HP is rotated 90° clockwise, both Front View and Top View fall ABOVE the XY line and overlap each other.\n2. In Fourth Angle Projection, the object is below HP and in front of VP. After rotating HP 90° clockwise, both Front View and Top View fall BELOW the XY line and overlap.\n3. Because overlapping views create severe ambiguity and make engineering drawings unreadable, only First Angle and Third Angle projections are used in practice.",
+        "Step 1: Show quadrant layout with clockwise HP rotation.\nStep 2: Explain overlap above XY in 2nd quadrant and below XY in 4th quadrant."
+      ],
+      [
+        "Q.5 (c)",
+        "7",
+        true,
+        "Draw the full sectional FV, TV and LHSV of the object shown in the Figure 1.",
+        "From Figure 1 (Summer 2026): Overall length = 100 mm + R35, base width = 50 mm, base thickness = 15 mm, rear lug height = 45 mm (width 30 mm), cylindrical boss R35 outer / R20 bore with 50 mm height and 12 mm rib (5 mm keyway/slot).\nUsing First Angle Projection: Draw Full Sectional Front View (hatching cut metal, leaving rib unhatched along its longitudinal plane), Top View below FV, and Left-Hand Side View to the right of FV.",
+        "Step 1: Draw XY and X1Y1 reference lines for First Angle Projection.\nStep 2: Draw Full Sectional Front View looking from arrow direction (cut along symmetry plane; hatch solid metal at 45°, do not hatch rib longitudinally).\nStep 3: Project vertically downward to draw Top View showing R35/R20 circular boss, 12 mm rib, and 50 mm base.\nStep 4: Project horizontally right and via 45° miter line to draw Left-Hand Side View."
+      ],
+      [
+        "Q.5 (a) OR",
+        "3",
+        false,
+        "Differentiate between First Angle and Third Angle projection methods.",
+        "1. Position of Object: First Angle — 1st Quadrant (between observer and plane); Third Angle — 3rd Quadrant (plane between observer and object).\n2. Top View Placement: First Angle — TV is below FV; Third Angle — TV is above FV.\n3. Side View Placement: First Angle — LHSV is on right of FV, RHSV on left; Third Angle — LHSV is on left of FV, RHSV on right.\n4. Standard Usage: First Angle — India (BIS), Europe; Third Angle — USA, Canada.",
+        "Step 1: Present 4-point comparison table for First vs Third Angle Projection.\nStep 2: Sketch standard BIS projection symbols for both."
+      ],
+      [
+        "Q.5 (b) OR",
+        "4",
+        false,
+        "Explain the purpose and need for Sectional Views.",
+        "1. Reveal Hidden Interior Details: Complex internal holes, bores, slots, and ribs create confusing networks of dashed hidden lines in normal orthographic views.\n2. Improve Clarity & Dimensioning: Cutting the object with an imaginary section plane exposes internal features as solid visible lines so they can be dimensioned clearly without ambiguity.\n3. Manufacturing Accuracy: Helps machinists and engineers accurately inspect wall thicknesses, cavities, and assembly fits.",
+        "Step 1: Explain limitation of hidden dashed lines in complex parts.\nStep 2: Explain how imaginary cutting plane + hatching clarifies interior geometry and dimensioning."
+      ],
+      [
+        "Q.5 (c) OR",
+        "7",
+        true,
+        "Draw the full sectional FV, TV and LHSV of the object shown in the Figure 2.",
+        "From Figure 2 (Summer 2026): Lower horizontal cylinder Ø60 mm outer, Ø30 mm through-bore, length 80 mm; upper bracket block width 40 mm, height 36 mm above cylinder axis, top rounded boss R30 with Ø30 mm vertical hole, flange thickness 20 mm, step 20 mm.\nDraw Full Sectional Front View, Top View below FV, and Left-Hand Side View to the right of FV in First Angle Projection.",
+        "Step 1: Draw centerlines and reference axes for First Angle Projection.\nStep 2: Construct Full Sectional Front View showing Ø60/Ø30 cylinder (80 mm) and upper Ø30 hole + 20 mm flange with 45° hatching.\nStep 3: Project downward to draw Top View showing R30 rounded top, Ø30 hole, and 80 × 60 cylinder.\nStep 4: Project rightward to draw LHSV showing concentric Ø60 & Ø30 circles and upper 40 mm bracket."
+      ]
+    ]
+  },
+  {
+    "folderId": "FLD_GTU_SUMMER_2025_SOL",
+    "name": "GTU SUMMER 2025 PAPER SOLUTION",
+    "session": "Summer",
+    "year": "2025",
+    "examDate": "10-06-2025",
+    "subjectCode": "BE01000061",
+    "order": 2,
+    "notifFolderEventId": "gtu_folder_pub_summer_2025",
+    "notifFolderTitle": "GTU Summer 2025 — Folder Published",
+    "notifFolderMsg": "GTU SUMMER 2025 PAPER SOLUTION folder is now published under GTU PAPERS. Tap to open.",
+    "notifQEventId": "gtu_qsol_pub_summer_2025",
+    "notifQTitle": "GTU Summer 2025 — Questions and Solutions Available",
+    "notifQMsg": "All 26 original GTU Summer 2025 EGD questions, step-by-step answers and Interactive CAD solutions are now available.",
+    "questions": [
+      [
+        "Q.1 (a)",
+        "3",
+        true,
+        "Draw regular pentagon and hexagon of 30 mm side using UNIVERSAL METHOD",
+        "Universal (General) Method for regular polygons of side AB = 30 mm:\n• Point 4 is center of circumscribed circle for square (at 45° from A & B on perpendicular bisector).\n• Point 6 is center for hexagon (radius = AB = 30 mm from A & B on perpendicular bisector).\n• Point 5 is exact midpoint of segment 4–6 ⇒ center of circumscribed circle for regular pentagon.",
+        "Step 1: Draw horizontal base AB = 30 mm and its perpendicular bisector.\nStep 2: Draw perpendicular BC = 30 mm at B; join AC to cut bisector at point 4.\nStep 3: With center B and radius 30 mm, draw arc AC to cut bisector at point 6.\nStep 4: Bisect 4–6 to get point 5. Draw circles with centers 5 and 6 passing through A and B.\nStep 5: Step off 30 mm chords around circle 5 (Pentagon) and circle 6 (Hexagon)."
+      ],
+      [
+        "Q.1 (b)",
+        "4",
+        true,
+        "The distance between two towns is 250 km and is represented by a line of length 50mm on a map. Construct a scale to read 600 km and indicate a distance of 530 km on it.",
+        "Given: Drawing length = 50 mm, Actual length = 250 km = 250 × 10⁶ mm.\nR.F. = 50 / (250 × 10⁶) = 1 / 5,000,000.\nMax length = 600 km.\nLength of Scale (LOS) = (1 / 5,000,000) × 600 × 10⁶ mm = 120 mm.\nDivide 120 mm into 6 equal main divisions (each = 100 km) and first division into 10 sub-divisions (each = 10 km). Show 530 km = 500 km + 30 km.",
+        "Step 1: Draw rectangle 120 mm × 15 mm.\nStep 2: Divide into 6 equal parts (20 mm each = 100 km); label 0 at first mark, then 100, 200, 300, 400, 500 km to right.\nStep 3: Divide left 20 mm part into 10 equal parts (2 mm each = 10 km).\nStep 4: Mark distance 530 km (from 30 on left to 500 on right) and write R.F. = 1 : 5,000,000."
+      ],
+      [
+        "Q.1 (c)",
+        "7",
+        true,
+        "Draw an Archemedian spiral of 1.5 convolutions, the largest & the smallest radius being 55 mm & 10 mm respectively. Draw tangent & normal to the spiral at a point 40 mm from the pole",
+        "Given: Convolutions n = 1.5 (540° = 18 divisions of 30°), R_max = 55 mm, R_min = 10 mm.\nTotal radial growth ΔR = 55 - 10 = 45 mm over 18 divisions ⇒ radial step per 30° = 45 / 18 = 2.5 mm.\nSpiral constant a = ΔR / (3π) = 45 / (3π) = 4.775 mm/rad. For Normal/Tangent at r = 40 mm: draw perpendicular of length a = 4.77 mm from pole O to radius OP; join end N to P for Normal, and draw perpendicular at P for Tangent.",
+        "Step 1: Draw circle R = 55 mm and divide into 12 radial lines (30° apart).\nStep 2: Starting from r0 = 10 mm on line 0, plot points increasing by 2.5 mm every 30° for 18 steps up to r18 = 55 mm.\nStep 3: Join points smoothly to form 1.5-convolution Archimedean spiral.\nStep 4: Locate point P on curve at radius 40 mm from pole O; construct Normal using constant a = 4.77 mm and perpendicular Tangent."
+      ],
+      [
+        "Q.2 (a)",
+        "3",
+        true,
+        "Draw following projection of points:\n(1) Point ‘A’ is 25 mm above HP and 20 mm Infront of VP.\n(2) Point ‘B’ is 35 mm behind VP and 40 mm above HP.\n(3) Point ‘C’ is in the HP and 10 mm Infront of VP",
+        "(1) A (1st Quad): a' 25 mm above XY, a 20 mm below XY.\n(2) B (2nd Quad): b' 40 mm above XY, b 35 mm above XY.\n(3) C (on HP, in front of VP): c' on XY, c 10 mm below XY.",
+        "Step 1: Draw XY line and three projectors 25 mm apart.\nStep 2: Mark a' (25 above), a (20 below); b' (40 above), b (35 above); c' (on XY), c (10 below)."
+      ],
+      [
+        "Q.2 (b)",
+        "4",
+        true,
+        "Draw projections of line AB=85 mm inclined to 60° HP & 30° VP",
+        "Notice θ + φ = 60° + 30° = 90°! When θ + φ = 90°, the line lies in a profile plane perpendicular to both HP and VP, so both Front View and Top View lie on the SAME vertical projector.\nElevation length = 85 cos 30° = 73.61 mm; Plan length = 85 cos 60° = 42.5 mm.",
+        "Step 1: Draw XY and mark a' (e.g. 15 mm above XY) and a (15 mm below XY).\nStep 2: Draw a'b1' = 85 mm at 60° to XY (locus of b' at height 85 sin 60° = 73.6 mm above a').\nStep 3: Draw ab2 = 85 mm at 30° below XY (locus of b at depth 85 sin 30° = 42.5 mm below a).\nStep 4: Rotating plan & elevation lengths lands both b' and b on the SAME vertical projector through a'a."
+      ],
+      [
+        "Q.2 (c)",
+        "7",
+        true,
+        "The distance between the end projectors of a straight-line PQ is 130mm. The end P is 40mm below HP and 25mm in front of the VP. Q is 75 mm above HP and 30 mm behind VP. Draw its projections. Find TL of the line",
+        "Given: End projectors distance d = 130 mm.\nEnd P (4th Quad): p' 40 mm below XY, p 25 mm below XY.\nEnd Q (2nd Quad): q' 75 mm above XY, q 30 mm above XY.\nExact Calculations:\n• Vertical difference Δz = 75 - (-40) = 115 mm.\n• Horizontal depth difference Δy = 25 - (-30) = 55 mm.\n• True Length TL = √(130² + 115² + 55²) = √(16900 + 13225 + 3025) = √33150 = 182.07 mm.",
+        "Step 1: Draw XY; draw two vertical projectors 130 mm apart.\nStep 2: On left projector, mark p' 40 mm below XY and p 25 mm below XY.\nStep 3: On right projector, mark q' 75 mm above XY and q 30 mm above XY. Join p'q' (FV) and pq (TV).\nStep 4: Rotate pq parallel to XY and project to locus of q' to measure True Length TL ≈ 182.1 mm."
+      ],
+      [
+        "Q.2 (c) OR",
+        "7",
+        true,
+        "The elevation of line AB, 80 mm long, measures 55 mm. The end A is 20 mm above H.P. and 10 mm in front of V.P. Draw the projection of the line and finds its true inclination with H.P. and V.P, if the end B is 25 mm below H.P. and is behind V.P",
+        "Given: TL = 80 mm, EL (Front View) = 55 mm, a' 20 mm above XY, a 10 mm below XY, b' 25 mm below XY (vertical drop Δz = 20 + 25 = 45 mm).\nCalculations:\n• True inclination with HP: sin θ = Δz / TL = 45 / 80 = 0.5625 ⇒ θ = 34.23°.\n• True inclination with VP: cos φ = EL / TL = 55 / 80 = 0.6875 ⇒ φ = 46.57°.",
+        "Step 1: Draw XY; mark a' 20 mm above XY, a 10 mm below XY, and locus of b' 25 mm below XY.\nStep 2: With center a' and radius EL = 55 mm, cut locus of b' at b'. Join a'b' (FV).\nStep 3: With center a' and radius TL = 80 mm, cut locus of b' at b1' to find θ ≈ 34.2°.\nStep 4: Rotate EL horizontally to find locus of b behind VP, locate b on projector from b', and measure φ ≈ 46.6°."
+      ],
+      [
+        "Q.3 (a)",
+        "3",
+        false,
+        "Enlist types of lines.",
+        "Standard BIS SP 46:2003 line types:\n1. Continuous Thick — Visible outlines & edges.\n2. Continuous Thin — Dimension, extension, leader & hatching lines.\n3. Continuous Thin Freehand / Zigzag — Short & long break lines.\n4. Dashed Thin/Medium — Hidden outlines & edges.\n5. Chain Thin (Long-dash dot) — Centerlines, axes & pitch circles.\n6. Chain Thin with Thick Ends — Cutting plane lines.\n7. Chain Double-Dashed Thin — Adjacent parts / extreme positions.",
+        "Step 1: List all 7 standard BIS line types with line pattern and application."
+      ],
+      [
+        "Q.3 (b)",
+        "4",
+        true,
+        "ABC is a triangle of sides AB = 75 mm, BC = 60 mm and CA = 45 mm. Its longest side is in H.P. Its surface makes an angle of 45° with the H.P. Draw its projections.",
+        "Notice 45² + 60² = 75² ⇒ ABC is a right triangle at C with longest side AB = 75 mm on HP.\nStage 1: Place triangle on HP with longest side AB perpendicular to XY.\nStage 2: Tilt Front View line a'(b')-c' at 45° to XY and project down to obtain Top View.",
+        "Step 1: Draw vertical side ab = 75 mm below XY; locate c using arcs BC = 60 mm and CA = 45 mm.\nStep 2: Project Front View a'(b')-c' on XY.\nStep 3: Tilt Front View at 45° to XY with a'(b') on XY.\nStep 4: Project downward to draw final Top View triangle."
+      ],
+      [
+        "Q.3 (c)",
+        "7",
+        true,
+        "A pentagonal plate, side 25 mm is resting on H.P. on one of its corners with opposite edge to the corner making 30° with V.P. The plate is inclined to H.P. by 45°. Draw the projections of regular pentagonal plate",
+        "3-Stage Plane Projection (Regular Pentagon, side 25 mm):\n• Stage 1: Flat on HP with corner A on left and opposite edge CD perpendicular to XY.\n• Stage 2: Tilt Front View at 45° to XY; project down for Stage 2 Top View.\n• Stage 3: Redraw Stage 2 Top View with edge cd (parallel to HP, true length) at 30° to XY; project up for Final Front View.",
+        "Step 1: Draw regular pentagon (side 25 mm) below XY with edge cd vertical; project FV on XY.\nStep 2: Tilt FV at 45° to XY; project down for Stage 2 Top View.\nStep 3: Reproduce Stage 2 Top View with edge cd at 30° to XY; project up to get Final Front View."
+      ],
+      [
+        "Q.3 (a) OR",
+        "3",
+        false,
+        "Define the following curves : involute, ellipse and cycloid.",
+        "1. Involute: Curve traced by the free end of a taut string as it is unwound from a circle or polygon.\n2. Ellipse: Locus of a point moving in a plane such that the ratio of its distance from focus to directrix is constant and less than 1 (e < 1), or sum of distances from two foci equals major axis.\n3. Cycloid: Curve generated by a point on the circumference of a circle rolling along a straight line without slipping.",
+        "Step 1: Write crisp engineering definitions for Involute, Ellipse, and Cycloid."
+      ],
+      [
+        "Q.3 (b) OR",
+        "4",
+        true,
+        "A hexagonal plane of 30 mm side, rests on the V.P. on an edge such that the surface is inclined at 45° to the V.P. Draw its projections",
+        "2-Stage Plane Projection on VP:\n• Stage 1: Regular hexagon (side 30 mm) lies on VP with one edge vertical (Front View = true hexagon; Top View = line on XY).\n• Stage 2: Tilt Top View line at 45° below XY keeping resting edge on XY; project upward to draw foreshortened Final Front View.",
+        "Step 1: Draw regular hexagon (side 30 mm) above XY with left edge vertical; project Top View line on XY.\nStep 2: Tilt Top View line at 45° below XY.\nStep 3: Project upward from Stage 2 Top View and horizontally from Stage 1 Front View to draw Final Front View."
+      ],
+      [
+        "Q.3 (c) OR",
+        "7",
+        true,
+        "A circular plane having the diameter 50 mm is resting with point A of its periphery on H.P. The surface of the plane is inclined to H.P. such that the plan of the plane becomes an ellipse with minor axis 30mm. Draw the projection of the plane when the plan of the diameter through point A is inclined at 30° to V.P. and the centre of the plane is 40mm from V.P. Find the inclination of the plane with H.P.",
+        "Given: Diameter D = 50 mm, Minor axis in plan = 30 mm.\nInclination with HP: cos θ = 30 / 50 = 0.6 ⇒ θ = 53.13°.\nRedraw Stage 2 ellipse (50 × 30 mm) with plan of diameter through A at 30° to XY and center 40 mm below XY, then project up for Final Front View.",
+        "Step 1: Draw circle Ø50 mm (12 parts) below XY; project FV line on XY.\nStep 2: Draw vertical projectors 30 mm apart in Stage 2 and cut radius 50 mm from a' to get FV tilted at θ = 53.1°; project down to form 50 × 30 ellipse.\nStep 3: Locate center 40 mm below XY, draw diameter line at 30° to XY, reproduce ellipse, and project upward for Final Front View."
+      ],
+      [
+        "Q.4 (a)",
+        "3",
+        false,
+        "Classify solids with shapes of drawings",
+        "Solids are classified into:\n1. Polyhedra: Regular Polyhedra (Tetrahedron, Cube, Octahedron), Prisms (Triangular, Square, Pentagonal, Hexagonal), Pyramids (Triangular, Square, Pentagonal, Hexagonal).\n2. Solids of Revolution: Cylinder, Cone, Sphere.",
+        "Step 1: Draw neat labeled sketches of Prism, Pyramid, Cylinder, Cone, and Sphere under their respective classes."
+      ],
+      [
+        "Q.4 (b)",
+        "4",
+        false,
+        "Differentiate between aligned system and unidirectional system of dimensioning",
+        "1. Text Orientation: Aligned — dimension figures are placed parallel to the dimension line and read from bottom or right; Unidirectional — all figures are placed vertically to read only from the bottom edge.\n2. Dimension Line Break: Aligned — continuous line with text above it; Unidirectional — dimension line is broken near the middle to insert the figure.\n3. Application: Aligned is common on small/mechanical drawings; Unidirectional is preferred on large sheets (aircraft/automobile).",
+        "Step 1: Compare both systems in a clear table and sketch a dimensioned block in each system."
+      ],
+      [
+        "Q.4 (c)",
+        "7",
+        true,
+        "A square pyramid, side of base 35 mm and axis length 50 mm is lying on the H.P. on one of its triangular faces. Draw the projections of the pyramid when the base edge contained by the triangular face on H.P. makes an angle of 45° on the V.P. keeping apex of the pyramid towards the observer",
+        "3-Stage Solid Projection (Square Pyramid, base 35 mm, axis 50 mm):\n• Stage 1: Base on HP with one edge perpendicular to XY.\n• Stage 2: Tilt Front View so right slant triangular face o'-b'c' lies flat on XY; project down for Stage 2 Top View.\n• Stage 3: Redraw Stage 2 Top View so resting base edge bc makes 45° with XY and apex o points downward (towards observer); project up for Final Front View.",
+        "Step 1: Draw square base (35 mm) with edge bc vertical and Front View triangle (height 50 mm).\nStep 2: Rotate Front View so triangular face o'b'c' lies on XY; project down for Stage 2 Top View.\nStep 3: Place edge bc at 45° to XY with apex towards observer, reproduce Stage 2 Top View, and project up for Final Front View."
+      ],
+      [
+        "Q.4 (a) OR",
+        "3",
+        false,
+        "Differentiate between\n1) Square pyramid and tetrahedron\n2) Cube and square prism",
+        "1) Square Pyramid vs Tetrahedron:\n• Base: Square pyramid has a square base (5 faces total); Tetrahedron has an equilateral triangular base (4 congruent equilateral triangular faces).\n• Edges/Vertices: Square pyramid has 8 edges & 5 vertices; Tetrahedron has 6 edges & 4 vertices.\n2) Cube vs Square Prism:\n• Dimensions: Cube has all 6 faces as equal squares (height = base side); Square prism has 2 square bases and 4 rectangular lateral faces (height ≠ base side).",
+        "Step 1: Present concise side-by-side differences for both pairs."
+      ],
+      [
+        "Q.4 (b) OR",
+        "4",
+        true,
+        "A cone 40 mm diameter and 50 mm axis is resting on one generator on HP. Draw it’s projections",
+        "2-Stage Projection of Cone (Ø40 mm, axis 50 mm):\n• Stage 1: Base on HP (Top View: Ø40 circle, 12 divisions; Front View: triangle base 40, height 50).\n• Stage 2: Tilt Front View so right extreme generator lies on XY; project downward to obtain Top View with elliptical base and tangent generators.",
+        "Step 1: Draw Top View Ø40 circle (12 parts) and Front View triangle (height 50 mm).\nStep 2: Redraw Front View with extreme generator resting on XY.\nStep 3: Project base points and apex down to construct Stage 2 Top View."
+      ],
+      [
+        "Q.4 (c) OR",
+        "7",
+        true,
+        "A hexagonal prism, edge of base 20 mm and axis 50 mm long, rests with its base on HP such that one of its rectangular faces is parallel to VP. It is cut by a plane perpendicular to VP, inclined at 45° to HP and passing through the right corner of the top face of the prism. (i) Draw the sectional top view.",
+        "Section of Hexagonal Prism (base 20 mm, height 50 mm):\n• Top View: Regular hexagon with two edges parallel to XY.\n• Front View: 3 rectangular faces of height 50 mm.\n• Cutting plane VT at 45° to XY passes through top-right corner of Front View; project cut points down to Top View hexagon and hatch the cut portion at 45°.",
+        "Step 1: Draw regular hexagon (side 20 mm) below XY with two horizontal edges; project Front View (height 50 mm).\nStep 2: Draw 45° section line VT through top-right corner of Front View.\nStep 3: Project intersection points down to Top View edges and hatch the sectional Top View."
+      ],
+      [
+        "Q.5 (a)",
+        "3",
+        false,
+        "Define Representative Fraction. With reference to Representative Fraction, classify the scales",
+        "Representative Fraction (R.F.) = (Length of object on drawing) / (Actual length of object) in the same units.\nClassification:\n1. Full Size Scale: R.F. = 1 (e.g., 1:1).\n2. Reducing Scale: R.F. < 1 (e.g., 1:10, 1:50 — buildings, bridges, maps).\n3. Enlarging Scale: R.F. > 1 (e.g., 2:1, 10:1 — watch parts, micro-components).",
+        "Step 1: Write R.F. formula and classify scales into Full, Reducing, and Enlarging with examples."
+      ],
+      [
+        "Q.5 (b)",
+        "4",
+        false,
+        "Differentiate between prism and pyramid",
+        "1. Ends: Prism has two congruent parallel polygonal bases; Pyramid has one polygonal base and a single apex.\n2. Lateral Faces: Prism has rectangular/parallelogram lateral faces; Pyramid has triangular lateral faces meeting at the apex.\n3. Parallelism: All lateral edges of a prism are parallel to the axis; slant edges of a pyramid converge to the apex.",
+        "Step 1: Compare Prism vs Pyramid across bases, lateral faces, edges, and sketches."
+      ],
+      [
+        "Q.5 (c)",
+        "7",
+        true,
+        "Fig. 1 shows pictorial view of an object. Draw Sectional Elevation from – X and Plan. In the figure 1, the arrow shows “X” direction.",
+        "From Figure 1 (Summer 2025): U-clevis bracket with two R15 lugs having Ø15 mm holes, inner slot width 38 mm, lug thickness 10 mm each, central web 30 mm, upper step 35 mm × 14 mm.\nDraw Sectional Front View looking from X (cut through the holes, hatching cut metal at 45°) and Top View (Plan) directly below in First Angle Projection.",
+        "Step 1: Draw XY line and centerlines for First Angle Projection.\nStep 2: Draw Sectional Elevation looking from X showing both R15 lugs, Ø15 holes, and 38 mm slot with hatching.\nStep 3: Project vertically downward to draw complete Plan (Top View)."
+      ],
+      [
+        "Q.5 (a) OR",
+        "3",
+        false,
+        "Enlist methods for drawing Ellipse.",
+        "Methods for constructing an Ellipse:\n1. Concentric Circles Method.\n2. Oblong (Rectangle / Parallelogram) Method.\n3. Arcs of Circles (Foci) Method.\n4. Eccentricity (General / Focus-Directrix) Method.\n5. Trammel Method.",
+        "Step 1: List all 5 standard engineering methods for constructing an ellipse."
+      ],
+      [
+        "Q.5 (b) OR",
+        "4",
+        false,
+        "Write the comparison between first angle projection method and third angle projection method",
+        "1. Quadrant: 1st vs 3rd.\n2. Arrangement: Observer–Object–Plane (1st) vs Observer–Plane–Object (3rd).\n3. Views: TV below FV & LHSV on right (1st) vs TV above FV & LHSV on left (3rd).\n4. Standard: BIS/ISO (1st) vs ANSI/US (3rd).",
+        "Step 1: Present 4-point comparison table with BIS projection symbols."
+      ],
+      [
+        "Q.5 (c) OR",
+        "7",
+        true,
+        "Draw the front view looking from X –direction and plan of a object shown in Figure 2 using first angle projection method",
+        "From Figure 2 (Summer 2025): Base plate 140 × 85 × 18 mm with central slot (35, 70, 50, 30, 16 mm), vertical column height 100 mm with top cylindrical boss R25 (width 36 mm, Ø30/55 mm), rib thickness 12 mm, front boss Ø18 mm at height 38 mm.\nDraw Front View from X and Top View (Plan) below FV in First Angle Projection.",
+        "Step 1: Draw XY and centerlines.\nStep 2: Draw Front View looking from X showing 140 mm base, 100 mm column, R25 top boss, 12 mm rib, and front Ø18 boss.\nStep 3: Project downward to construct full Plan (85 × 140 mm) with hidden lines for internal holes."
+      ]
+    ]
+  },
+  {
+    "folderId": "FLD_GTU_WINTER_2025_SOL",
+    "name": "GTU WINTER 2025 PAPER SOLUTION",
+    "session": "Winter",
+    "year": "2025",
+    "examDate": "26-12-2025",
+    "subjectCode": "BE01000061/BE01R00061",
+    "order": 3,
+    "notifFolderEventId": "gtu_folder_pub_winter_2025",
+    "notifFolderTitle": "GTU Winter 2025 — Folder Published",
+    "notifFolderMsg": "GTU WINTER 2025 PAPER SOLUTION folder is now published under GTU PAPERS. Tap to open.",
+    "notifQEventId": "gtu_qsol_pub_winter_2025",
+    "notifQTitle": "GTU Winter 2025 — Questions and Solutions Available",
+    "notifQMsg": "All 26 original GTU Winter 2025 EGD questions, step-by-step answers and Interactive CAD solutions are now available.",
+    "questions": [
+      [
+        "Q.1 (a)",
+        "3",
+        true,
+        "Divide 100 mm long line into 7 equal parts.",
+        "Geometrical line division (each part = 100 / 7 = 14.29 mm): Draw an acute ray from A, mark 7 equal compass divisions (1'–7'), join 7' to B, and draw parallel lines through 1'–6' to divide AB into 7 exact equal segments.",
+        "Step 1: Draw horizontal line AB = 100 mm.\nStep 2: Draw ray AC at ~30° below AB.\nStep 3: Step off 7 equal intervals (15 mm each) along AC: 1', 2', ..., 7'.\nStep 4: Join 7' to B and draw parallels through 6', 5', 4', 3', 2', 1' to divide AB into 7 equal parts."
+      ],
+      [
+        "Q.1 (b)",
+        "4",
+        false,
+        "Classify engineering curves. Give at least one application of each conic curve.",
+        "Classification: (1) Conic Sections (Ellipse, Parabola, Hyperbola), (2) Cycloidal Curves (Cycloid, Epicycloid, Hypocycloid), (3) Involutes, (4) Spirals (Archimedean, Logarithmic), (5) Helix.\nConic Applications:\n• Ellipse: Elliptical arches, gear wheels, manhole covers, planetary orbits.\n• Parabola: Headlight reflectors, satellite dish antennas, suspension bridge cables.\n• Hyperbola: Cooling towers, Boyle's law PV curves, hyperbolic gears.",
+        "Step 1: List engineering curve families.\nStep 2: State at least one practical engineering application for Ellipse, Parabola, and Hyperbola."
+      ],
+      [
+        "Q.1 (c)",
+        "7",
+        true,
+        "(1) Define Representative Fraction and State use of enlarged scales.\n(2) Draw diagonal scale of R.F. 1:2.5, showing centimeters and millimeters and long enough to measure up to 20 cm. Show the distance 13.4 cm on it.",
+        "(1) R.F. = Drawing Length / Actual Length. Enlarged scales (R.F. > 1, e.g. 5:1) are used to draw very small components like watch gears, electronic micro-parts, and precision screws clearly.\n(2) Given: R.F. = 1 / 2.5 = 0.4, Max Length = 20 cm = 200 mm.\nLength of Scale (LOS) = 0.4 × 200 mm = 80 mm.\nDivide 80 mm into 20 main divisions (or 2 parts of 10 cm → 10 sub-divisions of 1 cm → 10 diagonal divisions of 1 mm). Mark 13.4 cm = 10 cm + 3 cm + 4 mm.",
+        "Step 1: Draw rectangle 80 mm × 50 mm.\nStep 2: Divide 80 mm into 2 equal main parts (40 mm each = 10 cm); mark 0 at center and 10 cm on right.\nStep 3: Divide left 40 mm into 10 sub-divisions (4 mm each = 1 cm).\nStep 4: Divide 50 mm height into 10 horizontal lines (each = 1 mm) and draw diagonals.\nStep 5: Mark 13.4 cm (10 cm right + 3 cm left + 4th line up)."
+      ],
+      [
+        "Q.2 (a)",
+        "3",
+        true,
+        "Draw the projections of the following points on the same xy line keeping the projectors 25 mm apart.\n(1) Point A is in HP and 20 mm behind VP.\n(2) Point B is 40 mm above HP and 25 mm in front of VP.\n(3) Point C is in VP and 40 mm above HP.",
+        "(1) Point A: a' on XY, a 20 mm above XY.\n(2) Point B (1st Quad): b' 40 mm above XY, b 25 mm below XY.\n(3) Point C: c' 40 mm above XY, c on XY.",
+        "Step 1: Draw XY and three vertical projectors spaced 25 mm apart.\nStep 2: Plot (a', a), (b', b), and (c', c) with exact dimensions."
+      ],
+      [
+        "Q.2 (b)",
+        "4",
+        true,
+        "Draw the projections of a 100 mm long line PQ which is inclined at an angle of 45° to H.P. and 30° to V.P. One of its end point ‘P’ is in H.P. as well as in VP.",
+        "Given: TL = 100 mm, θ = 45°, φ = 30°, end P in both HP & VP ⇒ p' and p coincide on XY.\nPlan length = 100 cos 45° = 70.71 mm; Elevation length = 100 cos 30° = 86.60 mm.",
+        "Step 1: Mark p'(p) on XY.\nStep 2: Draw p'q1' = 100 mm at 45° above XY (locus of q'); draw pq2 = 100 mm at 30° below XY (locus of q).\nStep 3: Project q1' to XY for plan length and rotate to locus of q to get q; join pq (TV).\nStep 4: Project q2 to XY for elevation length and rotate to locus of q' to get q'; join p'q' (FV)."
+      ],
+      [
+        "Q.2 (c)",
+        "7",
+        true,
+        "Draw an ellipse by concentric circle method given the major and minor axis are 120 mm and 80 mm respectively.",
+        "Concentric Circles Method: Draw two concentric circles of diameters 120 mm (R = 60 mm) and 80 mm (R = 40 mm), divide into 12 radial sectors (30°), drop verticals from outer circle and horizontals from inner circle to locate 12 exact ellipse points.",
+        "Step 1: Draw perpendicular axes AB = 120 mm and CD = 80 mm intersecting at O.\nStep 2: Draw concentric circles of radii 60 mm and 40 mm.\nStep 3: Divide circles into 12 equal radial lines (30° apart).\nStep 4: From each outer circle intersection draw vertical toward major axis, and from inner intersection draw horizontal; mark intersections and join with smooth curve."
+      ],
+      [
+        "Q.2 (c) OR",
+        "7",
+        true,
+        "Construct logarithmic spiral for one convolution. Given the length of the shortest radius vector equal to 10 mm and the ratio of the lengths of the successive radius vectors equal to 7/5 for vectorial angle of 45°.",
+        "Given: r0 = 10 mm, ratio k = 7/5 = 1.4 per 45° (8 divisions in 1 convolution = 360°).\nSuccessive radii (mm):\n• r0 (0°) = 10.00\n• r1 (45°) = 14.00\n• r2 (90°) = 19.60\n• r3 (135°) = 27.44\n• r4 (180°) = 38.42\n• r5 (225°) = 53.78\n• r6 (270°) = 75.30\n• r7 (315°) = 105.41\n• r8 (360°) = 147.58.",
+        "Step 1: Mark pole O and draw 8 radial rays at 45° intervals.\nStep 2: Plot computed radii r0 = 10 mm through r8 = 147.6 mm (using scale 1:2 if sheet space requires).\nStep 3: Join points smoothly to form one full convolution of the logarithmic spiral."
+      ],
+      [
+        "Q.3 (a)",
+        "3",
+        true,
+        "The distance between the end projectors of line AB is 60 mm. Line AB has its end A 20 mm above H.P. and 25 mm in front of V.P. The other end B is 45 mm above H.P. and 55 mm in front of V.P. Draw projections of line AB.",
+        "End A: a' 20 mm above XY, a 25 mm below XY. End B (60 mm right): b' 45 mm above XY, b 55 mm below XY.\nFV length = √(60² + 25²) = 65 mm; TV length = √(60² + 30²) = 67.08 mm; TL = √(60² + 25² + 30²) = 71.59 mm.",
+        "Step 1: Draw XY and two vertical projectors 60 mm apart.\nStep 2: Mark a' (20 above), a (25 below) and b' (45 above), b (55 below).\nStep 3: Join a'b' (Front View) and ab (Top View)."
+      ],
+      [
+        "Q.3 (b)",
+        "4",
+        true,
+        "Draw the following 2D planes with given dimensions.\n(1) Circle with radius of 2.5 cm.\n(2) Regular pentagon with side X = 30 mm.\n(3) Regular hexagon with side 30 mm.",
+        "(1) Circle of radius 25 mm (Ø50 mm).\n(2) Regular pentagon of side 30 mm (interior angle 108°).\n(3) Regular hexagon of side 30 mm (circumradius = 30 mm, interior angle 120°).",
+        "Step 1: Draw circle R = 25 mm with centerlines.\nStep 2: Construct regular pentagon of side 30 mm.\nStep 3: Draw circle R = 30 mm and step off 6 equal chords of 30 mm for regular hexagon."
+      ],
+      [
+        "Q.3 (c)",
+        "7",
+        true,
+        "ABCD is a rhombus of diagonals AC = 110 mm and BD = 70 mm. Its corner A is in the H.P. and the plane is inclined to H.P. such that the plan appears to be a square. The plan of diagonal AC makes an angle of 20° to the V.P. Draw the projections of the plane and find its inclination with H.P. (Hint. Take a scale of 1:2)",
+        "Scale 1:2 ⇒ AC = 55 mm, BD = 35 mm.\nFor the plan to appear as a square, foreshortened AC must equal BD = 35 mm.\nInclination with HP: cos θ = 70 / 110 = 0.6364 ⇒ θ = 50.48° (≈ 50.5°).",
+        "Step 1: Draw rhombus abcd (AC = 55 mm horizontal, BD = 35 mm vertical) below XY; project FV on XY.\nStep 2: In Stage 2, make plan diagonal ac = 35 mm so plan is a square of diagonal 35 mm; project upward and cut FV radius 55 mm from a' to find θ ≈ 50.5°.\nStep 3: Redraw Stage 2 square with diagonal ac at 20° to XY and project up for Final Front View."
+      ],
+      [
+        "Q.3 (a) OR",
+        "3",
+        true,
+        "(1) Define 2nd quadrant.\n(2) Define Auxiliary Inclined Plane (AIP).\n(3) Draw F.V. and T.V. of 30 mm long line AB perpendicular to H.P. and parallel to V.P. Take point A at any distance from H.P. & V.P.",
+        "(1) 2nd Quadrant: Region above HP and behind VP.\n(2) Auxiliary Inclined Plane (AIP): A reference plane perpendicular to VP and inclined to HP.\n(3) Line AB = 30 mm ⊥ HP and ∥ VP: Front View a'b' is a vertical line of true length 30 mm above XY; Top View a(b) is a single point below XY.",
+        "Step 1: Write definitions of 2nd quadrant and AIP.\nStep 2: Draw XY; draw vertical line a'b' = 30 mm above XY (FV) and point a(b) on the same projector below XY (TV)."
+      ],
+      [
+        "Q.3 (b) OR",
+        "4",
+        true,
+        "A circular plate of diameter 50 mm is resting on H.P. on a point on the circumference with its surface inclined at 45° to H.P. and perpendicular to V.P. Draw its projections.",
+        "Front View is a straight line of length 50 mm inclined at 45° to XY with one end resting on XY. Top View is an ellipse of major axis 50 mm and minor axis 50 cos 45° = 35.36 mm.",
+        "Step 1: Draw Ø50 mm circle (12 divisions) below XY and horizontal FV line on XY.\nStep 2: Tilt FV line at 45° to XY with left end on XY.\nStep 3: Project down from Stage 2 FV and across from Stage 1 circle to draw Top View ellipse."
+      ],
+      [
+        "Q.3 (c) OR",
+        "7",
+        true,
+        "A square plate PQRS of side 35 mm is resting on corner P with diagonal PR making 30° with H.P. and diagonal QS inclined to V.P. by 60° and parallel to H.P. Draw the projections of the square plate PQRS.",
+        "3-Stage Plane Projection (Square side 35 mm, diagonal = 35√2 = 49.5 mm):\n• Stage 1: Square flat on HP with diagonal PR parallel to XY and QS perpendicular to XY.\n• Stage 2: Tilt FV line p'-r' at 30° to XY; project down for Stage 2 Top View.\n• Stage 3: Since diagonal QS is parallel to HP (true length in TV), redraw Stage 2 Top View with qs at 60° to XY; project up for Final Front View.",
+        "Step 1: Draw square pqrs (side 35 mm) with diagonal pr horizontal below XY; project FV on XY.\nStep 2: Tilt FV at 30° to XY; project down for Stage 2 Top View.\nStep 3: Redraw Stage 2 Top View with qs at 60° to XY and project upward for Final Front View."
+      ],
+      [
+        "Q.4 (a)",
+        "3",
+        false,
+        "Classify solids in detail.",
+        "1. Polyhedra: Regular Polyhedra (Tetrahedron, Cube, Octahedron, Dodecahedron, Icosahedron), Prisms (Triangular, Square, Pentagonal, Hexagonal), Pyramids (Triangular, Square, Pentagonal, Hexagonal).\n2. Solids of Revolution: Right Circular Cylinder, Right Circular Cone, Sphere.",
+        "Step 1: Draw complete hierarchical classification of engineering solids."
+      ],
+      [
+        "Q.4 (b)",
+        "4",
+        false,
+        "(1) Explain concept of orthographic projection.\n(2) Classify orthographic projections.",
+        "(1) Orthographic projection represents a 3D object in 2D using parallel projectors perpendicular to the projection planes (HP, VP, PP), showing true shapes and dimensions.\n(2) Classification: (a) Multi-view Orthographic Projection (First Angle & Third Angle), (b) Axonometric Projection (Isometric, Dimetric, Trimetric).",
+        "Step 1: Explain perpendicular parallel projectors onto HP/VP.\nStep 2: Classify into Multi-view (1st/3rd angle) and Axonometric."
+      ],
+      [
+        "Q.4 (c)",
+        "7",
+        true,
+        "A hexagonal pyramid, side of base 25 mm and axis 55 mm long, has one of its slant edges on the H.P. This slant edge is inclined at 45° to the V.P. Draw its projections when the apex is nearer to V.P.",
+        "3-Stage Solid Projection (Hexagonal Pyramid, base 25 mm, axis 55 mm):\n• Stage 1: Base on HP with one diagonal parallel to XY so extreme slant edge o'd' is in true length in FV.\n• Stage 2: Tilt FV so slant edge o'd' lies on XY; project down for Stage 2 Top View.\n• Stage 3: Since slant edge o'd' lies on HP (true length in TV), redraw Stage 2 Top View with od at 45° to XY and apex o nearer to XY; project up for Final Front View.",
+        "Step 1: Draw regular hexagon (side 25 mm) with diagonal ad horizontal; project FV (height 55 mm).\nStep 2: Rotate FV so slant edge o'd' rests on XY; project down for Stage 2 TV.\nStep 3: Place od at 45° to XY with apex nearer to XY, copy Stage 2 TV, and project up for Final FV."
+      ],
+      [
+        "Q.4 (a) OR",
+        "3",
+        false,
+        "Name the solid.\n(1) I am a pyramid with triangular base having all sides of base and faces are equal.\n(2) I am a prism with square base having all sides of bases and faces are equal.\n(3) I have two equal size circular bases.",
+        "(1) Regular Tetrahedron.\n(2) Cube (Regular Hexahedron).\n(3) Right Circular Cylinder.",
+        "Step 1: Identify each solid clearly: (1) Tetrahedron, (2) Cube, (3) Cylinder."
+      ],
+      [
+        "Q.4 (b) OR",
+        "4",
+        false,
+        "Write four differences between first angle and third angle projection methods.",
+        "1. Quadrant: 1st Quadrant vs 3rd Quadrant.\n2. Plane Position: Object between observer & plane (1st) vs Plane between observer & object (3rd).\n3. Top View: Below FV (1st) vs Above FV (3rd).\n4. Side View: LHSV on right of FV (1st) vs LHSV on left of FV (3rd).",
+        "Step 1: Present 4 structured differences between First Angle and Third Angle projection."
+      ],
+      [
+        "Q.4 (c) OR",
+        "7",
+        true,
+        "A cone, base diameter 80 mm and axis length 80 mm is resting on its base on the H.P. It is cut by an AIP inclined at 45° to the H.P. and cutting the axis at 30 mm from the apex. Draw front view, sectional top view and true shape of the section.",
+        "Section of Cone (Ø80 mm, height 80 mm):\n• Semi-vertical angle tan α = 40/80 = 0.5 ⇒ α = 26.57°. Cutting plane β = 45° > α ⇒ True shape is an Ellipse.\n• Draw 45° VT crossing axis 30 mm below apex (50 mm above base); project cut generator points to Top View and hatch; construct True Shape on auxiliary X1Y1 parallel to VT.",
+        "Step 1: Draw Ø80 circle (12 generators) below XY and FV triangle (height 80 mm).\nStep 2: Draw 45° section plane VT passing 30 mm below apex.\nStep 3: Project generator cut points down to TV (use horizontal circle method for vertical generators 4 & 10) and hatch.\nStep 4: Draw X1Y1 parallel to VT and transfer TV distances from XY to plot True Shape ellipse."
+      ],
+      [
+        "Q.5 (a)",
+        "3",
+        false,
+        "Write three industrial applications of AutoCAD.",
+        "1. Mechanical & Manufacturing Design: 2D orthographic drafting, assembly drawings, CNC/laser-cutting templates.\n2. Civil & Architectural Engineering: Building floor plans, structural layouts, site plans, plumbing/HVAC schematics.\n3. Electrical & Electronics Engineering: Circuit schematics, control panel layouts, wiring diagrams.",
+        "Step 1: State 3 concrete industrial applications across Mechanical, Civil/Architecture, and Electrical engineering."
+      ],
+      [
+        "Q.5 (b)",
+        "4",
+        true,
+        "Using first angle projection method, draw F.V. and T.V. of the object given in Figure 1.",
+        "From Figure 1 (Winter 2025): Stepped L-block, total length 60 mm (along X), width 50 mm, total height 80 mm, lower step height 40 mm, upper step depth 30 mm.\nFirst Angle Projection: Draw Front View looking from X (60 mm wide × 80 mm high with 40 mm step) above XY, and Top View (60 × 50 mm divided at 30 mm) directly below XY.",
+        "Step 1: Draw XY line.\nStep 2: Draw Front View (L-profile: base 60 mm, total height 80 mm, right step height 40 mm, top width 30 mm).\nStep 3: Project vertically down to draw Top View (60 × 50 mm rectangle with visible step edge at 30 mm)."
+      ],
+      [
+        "Q.5 (c)",
+        "7",
+        false,
+        "List the seven essential commands of modify panel in AutoCAD, state their usage and explain their execution in workspace.",
+        "Seven Essential Modify Panel Commands:\n1. MOVE (M): Relocates objects — type M → select objects → Enter → pick base point → pick destination.\n2. COPY (CO): Duplicates objects — type CO → select objects → Enter → pick base point → pick target point(s).\n3. ROTATE (RO): Rotates objects about a pivot — type RO → select → pick base point → enter angle.\n4. MIRROR (MI): Creates symmetrical reflection — type MI → select → pick 2 mirror-line points → choose Keep/Erase source.\n5. TRIM (TR): Cuts excess segments at boundaries — type TR → Enter → click segments to remove.\n6. OFFSET (O): Creates parallel lines/concentric arcs — type O → enter distance → select object → click side.\n7. FILLET (F): Rounds corners with arc of radius R — type F → R → enter radius → click two edges.",
+        "Step 1: List each of the 7 Modify commands with shortcut, purpose, and exact command-line execution steps."
+      ],
+      [
+        "Q.5 (a) OR",
+        "3",
+        false,
+        "Write three advantages of AutoCAD over conventional manual drawing.",
+        "1. High Accuracy & Precision: Coordinates, snaps, and dimensions are exact to fractions of a millimeter.\n2. Fast Editing & Reusability: Instant modify/copy/mirror/block reuse without redrawing entire sheets.\n3. Easy Storage, Sharing & Scaling: Digital DWG/PDF files can be plotted at any scale cleanly and shared globally.",
+        "Step 1: Present 3 clear engineering advantages of AutoCAD over manual drafting."
+      ],
+      [
+        "Q.5 (b) OR",
+        "4",
+        true,
+        "Using third angle projection method, draw F.V. and R.H.S.V. of the object given in Figure 2.",
+        "From Figure 2 (Winter 2025): Base plate 60 × 40 × 15 mm with front 25 mm step, central tapered column height 75 mm (top 40 × 20 mm, lower neck 20 mm, side step 20 mm).\nThird Angle Projection: Draw Front View looking from X and Right-Hand Side View to the RIGHT of Front View.",
+        "Step 1: Draw XY and vertical X1Y1 reference lines for Third Angle Projection.\nStep 2: Draw Front View looking from X (base 60 mm, height 75 mm, tapered column).\nStep 3: Project horizontally to the RIGHT of FV to draw Right-Hand Side View (width 40 mm, height 75 mm)."
+      ],
+      [
+        "Q.5 (c) OR",
+        "7",
+        false,
+        "Write name of the following AutoCAD command symbols, state their use and explain their execution.",
+        "Exact AutoCAD Modify Symbols from Page 3:\n(1) ERASE (E): Deletes selected objects — click Erase / type E → select objects → Enter.\n(2) MOVE (M): Moves objects to a new location — type M → select → pick base point → pick second point.\n(3) COPY (CO): Creates duplicates — type CO → select → pick base point → pick destination(s).\n(4) STRETCH (S): Stretches selected portion using crossing window — type S → crossing-select → base point → displacement.\n(5) MIRROR (MI): Creates mirrored copy — type MI → select → define 2-point mirror line → Y/N erase source.\n(6) ROTATE (RO): Rotates objects — type RO → select → base point → rotation angle.\n(7) SCALE (SC): Enlarges or reduces proportionally — type SC → select → base point → scale factor.",
+        "Step 1: Identify all 7 icons (Erase, Move, Copy, Stretch, Mirror, Rotate, Scale) with exact usage and execution steps."
+      ]
+    ]
+  },
+  {
+    "folderId": "FLD_GTU_WINTER_2024_SOL",
+    "name": "GTU WINTER 2024 PAPER SOLUTION",
+    "session": "Winter",
+    "year": "2024",
+    "examDate": "07-01-2025",
+    "subjectCode": "BE01000061",
+    "order": 4,
+    "notifFolderEventId": "gtu_folder_pub_winter_2024",
+    "notifFolderTitle": "GTU Winter 2024 — Folder Published",
+    "notifFolderMsg": "GTU WINTER 2024 PAPER SOLUTION folder is now published under GTU PAPERS. Tap to open.",
+    "notifQEventId": "gtu_qsol_pub_winter_2024",
+    "notifQTitle": "GTU Winter 2024 — Questions and Solutions Available",
+    "notifQMsg": "All 23 original GTU Winter 2024 EGD questions, step-by-step answers and Interactive CAD solutions are now available.",
+    "questions": [
+      [
+        "Q.1 (a)",
+        "3",
+        false,
+        "Give illustration and application of type of lines",
+        "Standard BIS SP 46:2003 line types with applications:\n1. Continuous Thick (─────): Visible outlines & edges.\n2. Continuous Thin (─────): Dimension, extension, hatching & leader lines.\n3. Dashed Thin (- - - -): Hidden edges & surfaces.\n4. Chain Thin (— · — ·): Centerlines, axes of symmetry.\n5. Chain Thick Ends (═ · — · ═): Cutting plane lines.",
+        "Step 1: Sketch each standard line type and state its engineering application."
+      ],
+      [
+        "Q.1 (b)",
+        "4",
+        true,
+        "A line PQ 70 mm long has its end P in VP and end Q in HP. Line is inclined to HP by 60° and VP by 30°. Draw the projections",
+        "Given: TL = 70 mm, θ = 60°, φ = 30° (θ + φ = 90° ⇒ profile line!), P in VP (p on XY), Q in HP (q' on XY).\nVertical height of p' above XY = 70 sin 60° = 60.62 mm; Depth of q below XY = 70 sin 30° = 35 mm. Both FV and TV lie on one vertical projector!",
+        "Step 1: Draw XY; mark q' and p on XY (same projector).\nStep 2: Draw vertical FV p'q' = 60.6 mm above XY and vertical TV pq = 35 mm below XY on the same projector (verified via 60° & 30° auxiliary triangles)."
+      ],
+      [
+        "Q.1 (c)",
+        "7",
+        true,
+        "Construct a diagonal scale of R.F. = 1/36 showing yard, foot and inch. Scale should be long enough to measure 5 yards. Indicate on it 3 yards 2 feet 9 inches",
+        "Given: R.F. = 1/36, 1 yard = 3 feet = 36 inches, Max length = 5 yards = 5 × 36 = 180 inches.\nLength of Scale (LOS) = (1/36) × 180 inches = 5 inches = 127 mm.\nDivide 127 mm into 5 main parts (1 yard each), left yard into 3 sub-parts (1 foot each), and vertical height into 12 horizontal lines (1 inch each). Show 3 yards 2 feet 9 inches.",
+        "Step 1: Draw rectangle 127 mm × 48 mm.\nStep 2: Divide 127 mm into 5 equal yards (25.4 mm each); label 0, 1, 2, 3, 4 yards.\nStep 3: Divide left yard into 3 feet and 48 mm height into 12 horizontal lines (1 inch each) with diagonals.\nStep 4: Mark 3 yards 2 feet 9 inches (3 yd right + 2 ft left + 9th horizontal line up)."
+      ],
+      [
+        "Q.2 (a)",
+        "3",
+        true,
+        "A 30°- 60° set square has its shortest side 50 mm long and is in the H.P. The Top view of the set square is isosceles triangle. Draw the projections of the set square find its inclination with the H.P.",
+        "In a 30°–60°–90° set square with shortest side AB = 50 mm: other leg BC = 50√3 = 86.60 mm, hypotenuse AC = 100 mm.\nFor the Top View to be an isosceles right triangle, foreshortened BC must equal AB = 50 mm.\nInclination with HP: cos θ = 50 / 86.60 = 0.5774 ⇒ θ = 54.74°.",
+        "Step 1: Draw 30°–60° set square flat on HP (AB = 50 mm vertical, BC = 86.6 mm horizontal); project FV on XY.\nStep 2: In Stage 2, make TV leg bc = 50 mm (isosceles triangle) and cut FV radius 86.6 mm from a'(b') to measure θ = 54.7°."
+      ],
+      [
+        "Q.2 (b)",
+        "4",
+        true,
+        "Construct a scale 1:50 to read up to 6 metres in meters and decimetres. Show on it a distance of 4.9 metres.",
+        "Given: R.F. = 1/50, Max length = 6 m = 6000 mm.\nLength of Scale (LOS) = (1/50) × 6000 = 120 mm.\nDivide 120 mm into 6 main parts (20 mm each = 1 m) and left 20 mm into 10 sub-parts (2 mm each = 1 dm). Mark 4.9 m = 4 m + 9 dm.",
+        "Step 1: Draw rectangle 120 mm × 15 mm.\nStep 2: Divide into 6 equal parts (20 mm each = 1 m); label 0, 1, 2, 3, 4, 5 m.\nStep 3: Divide left 20 mm into 10 decimetres and dimension 4.9 m clearly."
+      ],
+      [
+        "Q.2 (c)",
+        "7",
+        true,
+        "The major and minor axes of an ellipse measure 100 mm and 70 mm respectively. Draw an ellipse by the rectangle method",
+        "Rectangle (Oblong) Method: Draw rectangle 100 × 70 mm with axes AB = 100 mm, CD = 70 mm. Divide half-major axis AO and side AE into 4 equal parts; join rays from C and D to locate exact ellipse points in all 4 quadrants.",
+        "Step 1: Draw rectangle 100 × 70 mm with centerlines AB and CD.\nStep 2: Divide AO (50 mm) and half-height (35 mm) into 4 equal parts.\nStep 3: Join C to side divisions and D through axis divisions; mark intersections and repeat symmetrically in all 4 quadrants."
+      ],
+      [
+        "Q.2 (c) OR",
+        "7",
+        true,
+        "A line AB has a point P on it such that AP : PB = 1 : 2. The end A is in the first quadrant and it is 20 mm above H.P. while the end B is in the V.P. The point P is 35 mm from the H.P. The line is inclined at 30° to the H.P. and the elevation length of the line is 70 mm. Draw the projections of the line AB and the point P. Find the true length, the plan length and the inclination of the line with V.P.",
+        "Given: AP : PB = 1 : 2 ⇒ AP = (1/3) AB. Height rise from A (20 mm) to P (35 mm) = 15 mm ⇒ total height rise A to B = 3 × 15 = 45 mm ⇒ B is 20 + 45 = 65 mm above HP.\nExact Calculations:\n• True Length TL = Δz / sin 30° = 45 / 0.5 = 90 mm.\n• Plan Length PL = TL × cos 30° = 90 × 0.866 = 77.94 mm.\n• Inclination with VP: cos φ = EL / TL = 70 / 90 = 0.7778 ⇒ φ = 38.94°.",
+        "Step 1: Draw XY; mark a' 20 mm above XY, locus of p' 35 mm above XY, and locus of b' 65 mm above XY.\nStep 2: From a', draw 30° line to cut locus of b' at b1' (TL = 90 mm); cut EL = 70 mm on locus of b' at b' (FV).\nStep 3: Mark b on XY on projector from b'; find a below XY using PL = 77.9 mm; join ab (TV), locate p'(p) at 1/3 length, and measure φ ≈ 38.9°."
+      ],
+      [
+        "Q.3 (a)",
+        "3",
+        true,
+        "Draw following projection of points:\n(1) Point 'A' is 20 mm above HP and 25 mm In front of VP.\n(2) Point 'B' is 35 mm behind VP and 30 mm above HP.\n(3) Point 'C' is in the HP and 15 mm In front of VP.",
+        "(1) A (1st Quad): a' 20 mm above XY, a 25 mm below XY.\n(2) B (2nd Quad): b' 30 mm above XY, b 35 mm above XY.\n(3) C (on HP): c' on XY, c 15 mm below XY.",
+        "Step 1: Draw XY and 3 vertical projectors 25 mm apart; plot (a', a), (b', b), and (c', c)."
+      ],
+      [
+        "Q.3 (b)",
+        "4",
+        true,
+        "Give Conic Terminology with sketch",
+        "Key Conic Terms:\n1. Focus (F): Fixed point.\n2. Directrix (DD): Fixed straight line.\n3. Axis: Line through Focus perpendicular to Directrix.\n4. Vertex (V): Intersection of conic with axis.\n5. Eccentricity (e): Ratio PF / PM (e < 1 Ellipse, e = 1 Parabola, e > 1 Hyperbola).\n6. Latus Rectum: Chord through Focus perpendicular to axis.",
+        "Step 1: Sketch directrix DD, axis, focus F, vertex V, general point P, and perpendicular PM.\nStep 2: Label all 6 terms clearly."
+      ],
+      [
+        "Q.3 (c)",
+        "7",
+        true,
+        "An isosceles triangle ABC having its base AB = 40 mm and altitude 60 mm is resting on the H.P. on Its base AB. Draw the projections of the plane when its surface is inclined to H.P. at an angle of 45° and the base AB which is on the H.P. is making an angle of 50° to the V.P",
+        "3-Stage Plane Projection (Isosceles Triangle, base 40 mm, altitude 60 mm):\n• Stage 1: Flat on HP with base AB perpendicular to XY.\n• Stage 2: Tilt FV at 45° to XY; project down for Stage 2 Top View.\n• Stage 3: Redraw Stage 2 Top View with resting base ab (true length) at 50° to XY; project up for Final Front View.",
+        "Step 1: Draw triangle abc (base ab = 40 mm vertical, altitude 60 mm) below XY; project FV on XY.\nStep 2: Tilt FV at 45° to XY; project down for Stage 2 TV.\nStep 3: Place ab at 50° to XY, reproduce Stage 2 TV, and project up for Final FV."
+      ],
+      [
+        "Q.3 (a) OR",
+        "3",
+        false,
+        "Give classification of Engineering Curves",
+        "1. Conic Sections: Ellipse, Parabola, Hyperbola.\n2. Cycloidal Curves: Cycloid, Epicycloid, Hypocycloid, Trochoids.\n3. Involutes: Involute of Circle, Polygon, Straight Line.\n4. Spirals: Archimedean Spiral, Logarithmic Spiral.\n5. Helix: Cylindrical Helix, Conical Helix.",
+        "Step 1: Present clean classification chart of engineering curves."
+      ],
+      [
+        "Q.3 (b) OR",
+        "4",
+        true,
+        "A cylinder, diameter of base 60 mm and height 70 mm, is having a point of its periphery of base in V.P. with axis of cylinder inclined to V.P. by 45° and parallel to H.P. or ground. Draw the projections of the cylinder.",
+        "2-Stage Solid Projection (Cylinder Ø60 mm, height 70 mm):\n• Stage 1: Base on VP (FV = Ø60 circle divided into 12 parts; TV = 60 × 70 rectangle touching XY).\n• Stage 2: Tilt Top View rectangle so axis is at 45° to XY with one base periphery point on XY; project upward to construct Final Front View with elliptical ends.",
+        "Step 1: Draw FV Ø60 circle (12 parts) above XY and TV rectangle (60 × 70 mm) touching XY.\nStep 2: Redraw TV tilted at 45° to XY with corner on XY.\nStep 3: Project upward from Stage 2 TV and across from Stage 1 FV to draw Final FV."
+      ],
+      [
+        "Q.3 (c) OR",
+        "7",
+        true,
+        "A cone, diameter of base 60 mm and height 70 mm, has one of its generators in H.P. and making an angle of 45° with the V.P. Draw the projections of the cone when the apex is towards the observer.",
+        "3-Stage Solid Projection (Cone Ø60 mm, height 70 mm):\n• Stage 1: Base on HP.\n• Stage 2: Tilt FV so extreme generator rests on XY; project down for Stage 2 TV.\n• Stage 3: Since resting generator is in HP (true length in TV), place it at 45° to XY with apex pointing downward (towards observer); project up for Final FV.",
+        "Step 1: Draw Ø60 circle (12 parts) and FV triangle (height 70 mm).\nStep 2: Tilt FV with right generator on XY; project down for Stage 2 TV.\nStep 3: Place resting generator at 45° to XY with apex towards observer and project up for Final FV."
+      ],
+      [
+        "Q.4 (a)",
+        "3",
+        true,
+        "Draw the following sketches: Truncated Cylinder, Frustum of a cone and Frustum of a square pyramid.",
+        "1. Truncated Cylinder: Cylinder cut by a plane inclined to its base.\n2. Frustum of a Cone: Lower portion of a cone cut by a plane parallel to its base.\n3. Frustum of a Square Pyramid: Lower portion of a square pyramid cut parallel to its base.",
+        "Step 1: Sketch neatly labeled orthographic/pictorial views of all three cut solids."
+      ],
+      [
+        "Q.4 (b)",
+        "4",
+        true,
+        "A rectangular plate PQRS. 25 mm x 40 mm size, is in space with shorter edge parallel to H.P. and 15 mm above it. Plate PQRS is perpendicular to V.P. and inclined to H.P. by such an angle so that its plan becomes square. Draw the projections and find out its inclination with H.P.",
+        "For the 25 × 40 mm plate's plan to become a 25 × 25 mm square, the 40 mm side must foreshorten to 25 mm.\nInclination with HP: cos θ = 25 / 40 = 0.625 ⇒ θ = 51.32°.",
+        "Step 1: Draw XY; draw 25 × 25 mm square below XY (Plan).\nStep 2: Project verticals 25 mm apart upward; starting 15 mm above XY at p'(q'), cut radius 40 mm on right projector to get r'(s').\nStep 3: Join p'(q')-r'(s') and measure inclination θ = 51.3°."
+      ],
+      [
+        "Q.4 (c)",
+        "7",
+        true,
+        "A pentagonal pyramid, side of base 40 mm and height 80 mm, is resting on H.P. on its base with one of the edges of the base away from V.P. is parallel to VP. It is cut by an A.I.P. bisecting the axis, the distance of the section plane from the apex being 20 mm. Draw the elevation and sectional plan of the pyramid and draw the true shape of the section. Find the inclination of the section plane with the H.P",
+        "Given: Pentagonal pyramid base 40 mm, height 80 mm ⇒ axis midpoint M is 40 mm from apex. Perpendicular distance of AIP from apex O is d = 20 mm.\nInclination of section plane with HP: cos θ = d / OM = 20 / 40 = 0.5 ⇒ θ = 60° (Wait: sin(90°-θ) = 20/40 ⇒ angle between axis and plane = 30° ⇒ inclination with HP = 90° - 30° = 60°!).\nDraw VT tangent to R = 20 mm circle around apex o' passing through midpoint M (40 mm above base); project sectional plan and True Shape.",
+        "Step 1: Draw regular pentagon (side 40 mm) below XY with bottom edge parallel to XY; project FV (height 80 mm).\nStep 2: Draw circle R = 20 mm centered at apex o' and draw tangent VT from axis midpoint M (40 mm above XY) — measure θ = 60°.\nStep 3: Project cut points down to Top View and hatch; construct True Shape on X1Y1 parallel to VT."
+      ],
+      [
+        "Q.4 (a) OR",
+        "3",
+        false,
+        "Give different types of section planes",
+        "1. Section plane parallel to HP (perpendicular to VP).\n2. Section plane parallel to VP (perpendicular to HP).\n3. Auxiliary Inclined Plane (AIP — perpendicular to VP, inclined to HP).\n4. Auxiliary Vertical Plane (AVP — perpendicular to HP, inclined to VP).\n5. Section plane perpendicular to both HP & VP (Profile Plane).",
+        "Step 1: List all 5 types of section planes with their traces (HT/VT)."
+      ],
+      [
+        "Q.4 (b) OR",
+        "4",
+        true,
+        "ABCD is a rhombus of diagonals AC 110 mm and BD 70 mm. Its corner A is in the H.P. and the plane is inclined to the H.P. such that the plan appears to be a square. Draw the projections of the plane and find its inclination with H.P.",
+        "For the plan to appear as a square, diagonal AC (110 mm) foreshortens to equal BD (70 mm).\nInclination with HP: cos θ = 70 / 110 = 0.6364 ⇒ θ = 50.48° (≈ 50.5°).",
+        "Step 1: Draw rhombus abcd (AC = 110 mm, BD = 70 mm — use scale 1:2 if needed); project FV on XY.\nStep 2: Make plan diagonal ac = 70 mm (square of diagonal 70 mm), project up and cut radius 110 mm from a' to measure θ ≈ 50.5°."
+      ],
+      [
+        "Q.4 (c) OR",
+        "7",
+        true,
+        "Two lemons on a tree, planted near the compound wall of a bunglow, are 1.0 m and 1.25 m above the ground and 0.5 m and 0.75 m from a 15 cm thick compound wall but on the opposite sides of it. The distance between lemons measured along the ground and parallel to the wall is 1.0 m. Determine the real distance between centre of two lemons.",
+        "Application of Projection of Lines (Scale 1:20 or 1:25):\n• Along wall (end projector distance): Δx = 1.0 m.\n• Vertical height difference: Δz = 1.25 - 1.0 = 0.25 m.\n• Perpendicular distance across wall (opposite sides + 0.15 m wall thickness!): Δy = 0.5 + 0.15 + 0.75 = 1.40 m.\n• Exact Real Distance (True Length): TL = √(1.0² + 0.25² + 1.40²) = √(1.0 + 0.0625 + 1.96) = √3.0225 = 1.7385 m (≈ 1.74 m).",
+        "Step 1: Draw XY (ground/wall reference) using Scale 1:20 (1 m = 50 mm).\nStep 2: Plot lemon A (1.0 m above XY, 0.5 m below XY) and lemon B 1.0 m to the right (1.25 m above XY, 0.90 m above wall-face / opposite side total Δy = 1.40 m).\nStep 3: Construct FV & TV and find True Length by rotation method ⇒ Real distance = 1.74 m."
+      ],
+      [
+        "Q.5 (a)",
+        "4",
+        true,
+        "A semi-circular thin plate, of 60 mm diameter, rests on the H. P. on its diameter, the surface is inclined at 30° to the H. P. Draw the projections of the plate.",
+        "2-Stage Projection of Semicircle (Ø60 mm, R = 30 mm):\n• Stage 1: Flat on HP with straight diameter perpendicular to XY (TV = semicircle; FV = line of length 30 mm on XY).\n• Stage 2: Tilt FV line at 30° to XY keeping diameter end on XY; project down to obtain semi-elliptical Top View.",
+        "Step 1: Draw semicircle R = 30 mm (divide arc into 6 parts) with vertical diameter; project FV line (30 mm) on XY.\nStep 2: Tilt FV line at 30° to XY.\nStep 3: Project down from Stage 2 FV and horizontally from Stage 1 semicircle to draw Top View."
+      ],
+      [
+        "Q.5 (b)",
+        "10",
+        true,
+        "Fig-1 shows pictorial view of an object with using particular using any one dimensioning method. Draw following views by first angle projection method\n(a) Sectional elevation at AA (b) Top view (c) Right hand side view",
+        "From Fig.-1 (Winter 2024 Page 3): Base plate 75 × 56 × 12 mm (step 18 mm, two Ø12 holes), inclined arm with 12 mm web rising to total height 63 mm, top boss Ø36 outer / Ø22 bore (height 25 mm, center distance 100 mm).\nIn First Angle Projection: Draw (a) Sectional Elevation at AA (above XY), (b) Top View (below FV), and (c) Right-Hand Side View (to the LEFT of FV).",
+        "Step 1: Draw XY and X1Y1 reference lines (First Angle: RHSV on LEFT of FV).\nStep 2: Draw Sectional Elevation along plane AA showing Ø36/Ø22 top boss, 12 mm web, and base plate.\nStep 3: Project downward for Top View (75 × 56 base + two Ø12 holes + Ø36/Ø22 boss).\nStep 4: Project left for Right-Hand Side View."
+      ],
+      [
+        "Q.5 (a) OR",
+        "4",
+        true,
+        "(1) Give Symbols for Methods of Projection\n(2) Give difference between two dimensional method with drawing.",
+        "(1) Standard BIS Projection Symbols: Frustum of a cone shown with concentric circles on the RIGHT for First Angle Projection, and concentric circles on the LEFT for Third Angle Projection.\n(2) Aligned vs Unidirectional Dimensioning: Aligned places text parallel to dimension line (read from bottom/right); Unidirectional places all text horizontally (read only from bottom).",
+        "Step 1: Draw First Angle & Third Angle projection symbols with proper proportions.\nStep 2: Sketch Aligned vs Unidirectional dimensioning examples."
+      ],
+      [
+        "Q.5 (b) OR",
+        "10",
+        true,
+        "Fig-2 shows pictorial view of an object with using particular any one dimensioning method. Draw following views by first angle projection method\n(a) Sectional elevation at AA (b) Top view (c) Left hand side view",
+        "From Fig-2 (Winter 2024 Page 3): Base 70 × 50 × 12 mm with R20 rounded front and Ø12 hole, vertical column height 60 mm with R25 top boss (width 30 mm, Ø25 bore), central sloping rib thickness 10 mm.\nIn First Angle Projection: Draw (a) Sectional Elevation at AA (above XY, rib unhatched longitudinally), (b) Top View (below FV), and (c) Left-Hand Side View (to the RIGHT of FV).",
+        "Step 1: Draw XY and X1Y1 reference lines (First Angle: LHSV on RIGHT of FV).\nStep 2: Draw Sectional Elevation along AA showing R25/Ø25 boss, 10 mm rib, and R20/Ø12 base.\nStep 3: Project downward for Top View and rightward for Left-Hand Side View."
+      ]
+    ]
+  }
+]
