@@ -991,7 +991,7 @@ class MainActivity : AppCompatActivity() {
         Handler(Looper.getMainLooper()).postDelayed({
             if (this::appUpdateManager.isInitialized) appUpdateManager.checkForUpdates(manualTrigger = false)
         }, 3000L)
-        webView.loadUrl("https://egd360drawing.web.app/developer/index.html?android_native_auth=1&app_channel=developer")
+        webView.loadUrl("file:///android_asset/index.html?android_native_auth=1&app_channel=developer")
 
         Handler(Looper.getMainLooper()).postDelayed({
             requestNotificationPermissionIfNeeded()
