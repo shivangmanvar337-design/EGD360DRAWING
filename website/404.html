@@ -23750,14 +23750,14 @@ window.handleAndroidBackPress = function() {
   // ------------------------- Custom folder cards -------------------------
   function ensureFolderHost(chapterId) {
     const root = document.getElementById('appView');
-    const shell = root && root.querySelector('.photo-app-shell');
+    const shell = root && (root.querySelector('.photo-app-shell') || root.querySelector('.mob-body') || root.querySelector('.mob-frame') || root);
     if (!shell) return null;
     let host = document.getElementById('egdV422CustomFolderCards');
     if (!host) {
       host = document.createElement('section');
       host.id = 'egdV422CustomFolderCards';
       host.style.cssText = 'margin:10px 14px 18px;display:grid;gap:10px;';
-      const rows = Array.from(shell.querySelectorAll('.photo-folder-row-card'));
+      const rows = Array.from(shell.querySelectorAll('.photo-folder-row-card, .mob-ch-row'));
       const last = rows[rows.length - 1];
       if (last) last.insertAdjacentElement('afterend', host);
       else shell.appendChild(host);

@@ -295,7 +295,54 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
       const r = await fetch(`${fsBase(env)}/published_content?${qs.toString()}`, {
         headers: { Authorization: `Bearer ${t}` }
       });
-      if (!r.ok) return json({ ok: false, error: `Unable to load published content from Firestore (HTTP ${r.status}).`, items: [], counts: {} }, 502, hdrs);
+      if (!r.ok) {
+        if (r.status === 429 || r.status >= 500) {
+          if (contentListCache.docs && contentListCache.key === cacheKey) {
+            allDocs = contentListCache.docs;
+            break;
+          }
+          // Try RTDB mirror fallback (separate quota from Firestore)
+          try {
+            const rtdbBaseUrl = String(env.FIREBASE_RTDB_URL || 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com').replace(/\/$/, '');
+            const mr = await fetch(`${rtdbBaseUrl}/published_content_mirror.json?access_token=${encodeURIComponent(t)}`);
+            if (mr && mr.ok) {
+              const mObj = await mr.json().catch(() => null);
+              const mirrorItems = mObj && typeof mObj === 'object' ? Object.values(mObj).filter(Boolean) : [];
+              let fItems = mirrorItems;
+              if (chapterFilter) fItems = fItems.filter((it) => String(it.chapterId) === chapterFilter);
+              if (categoryFilter) fItems = fItems.filter((it) => String(it.category || '').toUpperCase() === categoryFilter);
+              if (customFolderFilter) fItems = fItems.filter((it) => String(it.customFolderId || '') === customFolderFilter);
+              if (!isDev) fItems = fItems.filter((it) => it.isPublished === true && it.status === 'published' && it.isLocked !== true);
+              return json({
+                ok: true,
+                isDeveloper: isDev,
+                rtdbFallback: true,
+                counts: {
+                  total: fItems.length,
+                  published: fItems.filter((x) => x.isPublished).length,
+                  SHEET_QUESTION: fItems.filter((x) => x.category === 'SHEET_QUESTION').length,
+                  ASSIGNMENT_QUESTION: fItems.filter((x) => x.category === 'ASSIGNMENT_QUESTION').length,
+                  PYQ: fItems.filter((x) => x.category === 'PYQ').length,
+                  THEORY: fItems.filter((x) => x.category === 'THEORY').length,
+                  PDF: fItems.filter((x) => x.category === 'PDF').length,
+                  IMAGE: fItems.filter((x) => x.category === 'IMAGE').length
+                },
+                items: fItems
+              }, 200, hdrs);
+            }
+          } catch (_) {}
+          // Graceful HTTP 200 fallback instead of crashing UI with HTTP 502 on Firestore quota limit
+          return json({
+            ok: true,
+            isDeveloper: isDev,
+            staleFallback: true,
+            quotaLimited: r.status === 429,
+            counts: { total: 0, published: 0, SHEET_QUESTION: 0, ASSIGNMENT_QUESTION: 0, PYQ: 0, THEORY: 0, PDF: 0, IMAGE: 0 },
+            items: []
+          }, 200, hdrs);
+        }
+        return json({ ok: false, error: `Unable to load published content from Firestore (HTTP ${r.status}).`, items: [], counts: {} }, 502, hdrs);
+      }
       const data = await r.json().catch(() => ({}));
       allDocs.push(...(Array.isArray(data.documents) ? data.documents : []));
       pageToken = String(data.nextPageToken || '');
