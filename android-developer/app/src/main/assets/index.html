@@ -22399,7 +22399,7 @@ window.handleAndroidBackPress = function() {
     if (!appView) return;
     appView.innerHTML = `
       <div class="mob-frame">
-        <div class="mob-appbar"><button class="mob-appbar-btn" type="button" onclick="openChapterDetail(${Number(chapterId) || 1})" aria-label="Back to chapter">←</button><div style="font-size:17px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe(folderName)}</div></div>
+        <div class="mob-appbar"><button class="mob-appbar-btn" type="button" onclick="${String(chapterId).toUpperCase() === 'ALL' ? 'openAllChapters()' : ('openChapterDetail(' + (Number(chapterId) || 1) + ')')}" aria-label="Back">←</button><div style="font-size:17px;font-weight:900;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe(folderName)}</div></div>
         <div class="mob-body" style="padding:14px;background:#F5F9FF;">
           <div style="background:linear-gradient(120deg,#0645B7,#168CE5);color:#FFFFFF;border-radius:18px;padding:16px;margin-bottom:14px;"><div style="font-size:18px;font-weight:900;">📁 ${safe(folderName)}</div><div style="font-size:12px;margin-top:4px;opacity:.9;">${safe(chapterTitle)} • Published study folder</div></div>
           ${loading ? `<div id="egdFolderLoadingBar" style="display:flex;align-items:center;gap:10px;padding:11px 14px;margin-bottom:12px;border-radius:12px;background:#EFF6FF;border:1px solid #BFDBFE;color:#1E40AF;font-size:12.5px;font-weight:800;"><span style="width:14px;height:14px;border:2.5px solid #93C5FD;border-top-color:#1D4ED8;border-radius:50%;display:inline-block;animation:spin 0.7s linear infinite;"></span><span>${items.length ? 'Updating latest folder content…' : 'Loading folder content…'}</span></div>` : ''}
@@ -22438,26 +22438,125 @@ window.handleAndroidBackPress = function() {
           const card = document.createElement('div');
           card.className = 'q-card';
           card.style.cssText = 'background:#FFFFFF;border:1.5px solid #DBEAFE;border-radius:16px;padding:14px;box-shadow:0 4px 14px rgba(15,65,130,.06);';
+          const catUpper = String(item.category || '').toUpperCase();
           const isImgAtt = Boolean(item.attachmentUrl && (/^data:image\//i.test(item.attachmentUrl) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(item.attachmentUrl)));
           const isPdfAtt = Boolean(item.attachmentUrl && !isImgAtt);
-          const badgeText = [item.questionNumber || item.assignmentNumber, item.examSession, item.examYear].filter(Boolean).join(' • ') || String(item.category || 'QUESTION').replace(/_/g, ' ');
-          const isTheoryItem = String(item.category || '').toUpperCase() === 'THEORY';
+          const isPdfOnly = catUpper === 'PDF';
+          const isImageOnly = catUpper === 'IMAGE';
+          const isMediaOnly = isPdfOnly || isImageOnly;
+          const badgeText = isPdfOnly ? '📄 PDF' : (isImageOnly ? '🖼️ IMAGE' : ([item.questionNumber || item.assignmentNumber, item.examSession, item.examYear].filter(Boolean).join(' • ') || String(item.category || 'QUESTION').replace(/_/g, ' ')));
+          const isTheoryItem = catUpper === 'THEORY';
+          const safeFileBase = String(item.title || item.contentId || 'EGD_Document').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'EGD_Document';
           card.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-              <span style="background:#0038A8;color:#FFFFFF;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:800;">${safe(badgeText)}</span>
+              <span style="background:${isPdfOnly ? '#DC2626' : (isImageOnly ? '#7C3AED' : '#0038A8')};color:#FFFFFF;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:800;">${safe(badgeText)}</span>
               ${item.marks ? `<span style="background:#FEF3C7;color:#92400E;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:800;">${safe(item.marks)} Marks</span>` : ''}
             </div>
             <div style="font-size:15px;font-weight:900;color:#0F172A;margin-bottom:6px;">${safe(item.title || 'Untitled')}</div>
             ${item.statement ? `<div style="background:#F8FAFC;border-left:3.5px solid #2563EB;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.55;color:#0F172A;white-space:pre-wrap;margin-bottom:10px;">${safe(item.statement)}</div>` : ''}
             ${item.englishOverview ? `<div style="font-size:12.5px;line-height:1.5;color:#334155;margin-bottom:8px;white-space:pre-wrap;">${safe(item.englishOverview)}</div>` : ''}
             ${item.gujaratiOverview ? `<div style="font-size:12.5px;line-height:1.5;color:#1E40AF;margin-bottom:8px;white-space:pre-wrap;">${safe(item.gujaratiOverview)}</div>` : ''}
-            ${isImgAtt ? `<div style="margin-bottom:10px;"><img src="${safe(item.attachmentUrl)}" alt="${safe(item.title || 'Attachment')}" loading="lazy" style="width:100%;max-height:260px;object-fit:contain;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
+            ${isImgAtt ? `<div style="margin-bottom:10px;"><img src="${safe(item.attachmentUrl)}" alt="${safe(item.title || 'Attachment')}" loading="lazy" style="width:100%;max-height:280px;object-fit:contain;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-              <button type="button" data-view-item="1" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">💡 View Answer</button>
-              ${!isTheoryItem ? `<button type="button" data-open-sheet="1" style="flex:1;min-width:140px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">☰ Interactive CAD</button>` : ''}
-              ${isPdfAtt ? `<a href="${safe(item.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;justify-content:center;border-radius:11px;padding:10px 12px;background:#E0F2FE;color:#075985;font-size:12.5px;font-weight:800;text-decoration:none;">📄 Open PDF</a>` : ''}
+              ${isPdfOnly ? `
+                <button type="button" data-egd-media-view="pdf" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:11px 12px;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">📄 View PDF</button>
+                <button type="button" data-egd-media-dl="pdf" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Download PDF</button>
+              ` : isImageOnly ? `
+                <button type="button" data-egd-media-view="img" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:11px 12px;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">🖼️ View Image</button>
+                <button type="button" data-egd-media-dl="img" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Download Image</button>
+              ` : `
+                <button type="button" data-view-item="1" style="flex:1;min-width:130px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">💡 View Answer</button>
+                ${!isTheoryItem ? `<button type="button" data-open-sheet="1" style="flex:1;min-width:140px;border:0;border-radius:11px;padding:10px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:12.5px;font-weight:800;cursor:pointer;">☰ Interactive CAD</button>` : ''}
+                ${isPdfAtt ? `<button type="button" data-egd-media-view="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#E0F2FE;color:#075985;font-size:12.5px;font-weight:800;cursor:pointer;">📄 View PDF</button><button type="button" data-egd-media-dl="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#DCFCE7;color:#166534;font-size:12.5px;font-weight:800;cursor:pointer;">⬇️ Download</button>` : ''}
+              `}
             </div>`;
-          card.querySelector('[data-view-item]').onclick = () => {
+          const handleMediaAction = async (kind, downloadOnly) => {
+            const url = String(item.attachmentUrl || '').trim();
+            if (!url) { toast('File link is not available for this item.'); return; }
+            const mime = kind === 'img' ? 'image/png' : 'application/pdf';
+            const ext = kind === 'img' ? '.png' : '.pdf';
+            const fileName = safeFileBase.toLowerCase().endsWith(ext) ? safeFileBase : (safeFileBase + ext);
+            try {
+              if (url.startsWith('data:')) {
+                if (window.AndroidFileBridge && typeof window.AndroidFileBridge.saveAndOpenFile === 'function') {
+                  window.AndroidFileBridge.saveAndOpenFile(url, fileName, mime, !downloadOnly);
+                  toast(downloadOnly ? ('Saved ' + fileName + ' to Downloads!') : ('Opening ' + fileName + '…'));
+                  return;
+                }
+                if (!downloadOnly && kind === 'img') {
+                  const ov = document.createElement('div');
+                  ov.style.cssText = 'position:fixed;inset:0;z-index:12050;background:rgba(15,23,42,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;';
+                  ov.innerHTML = `<button type="button" style="position:fixed;top:14px;right:14px;width:40px;height:40px;border:0;border-radius:50%;background:#FFFFFF;color:#0F172A;font-size:24px;font-weight:900;cursor:pointer;">×</button><img src="${safe(url)}" style="max-width:96vw;max-height:84vh;object-fit:contain;border-radius:12px;" />`;
+                  ov.onclick = () => ov.remove();
+                  document.body.appendChild(ov);
+                  return;
+                }
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                a.target = '_blank';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                return;
+              }
+              // HTTPS URL handling (Firebase Storage / GitHub / Web URL)
+              if (downloadOnly) {
+                if (window.AndroidFileBridge && typeof window.AndroidFileBridge.saveAndOpenFile === 'function') {
+                  toast('Downloading ' + fileName + '…');
+                  try {
+                    const resp = await fetch(url);
+                    const blob = await resp.blob();
+                    const dataUrl = await new Promise((res, rej) => {
+                      const rd = new FileReader();
+                      rd.onload = () => res(String(rd.result || ''));
+                      rd.onerror = () => rej(new Error('Read failed'));
+                      rd.readAsDataURL(blob);
+                    });
+                    window.AndroidFileBridge.saveAndOpenFile(dataUrl, fileName, mime, false);
+                    toast('Downloaded ' + fileName + '!');
+                    return;
+                  } catch (_) {
+                    if (typeof window.AndroidFileBridge.openExternalUrl === 'function') {
+                      window.AndroidFileBridge.openExternalUrl(url);
+                      return;
+                    }
+                  }
+                }
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                return;
+              }
+              // View mode for HTTPS URL
+              if (kind === 'img') {
+                const ov = document.createElement('div');
+                ov.style.cssText = 'position:fixed;inset:0;z-index:12050;background:rgba(15,23,42,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;';
+                ov.innerHTML = `<button type="button" style="position:fixed;top:14px;right:14px;width:40px;height:40px;border:0;border-radius:50%;background:#FFFFFF;color:#0F172A;font-size:24px;font-weight:900;cursor:pointer;">×</button><img src="${safe(url)}" style="max-width:96vw;max-height:84vh;object-fit:contain;border-radius:12px;" />`;
+                ov.onclick = () => ov.remove();
+                document.body.appendChild(ov);
+                return;
+              }
+              if (window.AndroidFileBridge && typeof window.AndroidFileBridge.openExternalUrl === 'function') {
+                window.AndroidFileBridge.openExternalUrl(url);
+              } else {
+                window.open(url, '_blank', 'noopener,noreferrer');
+              }
+            } catch (e) {
+              toast('Unable to open file: ' + (e && e.message ? e.message : 'Please try again.'));
+            }
+          };
+          const mViewBtn = card.querySelector('[data-egd-media-view]');
+          if (mViewBtn) mViewBtn.onclick = () => handleMediaAction(mViewBtn.dataset.egdMediaView, false);
+          const mDlBtn = card.querySelector('[data-egd-media-dl]');
+          if (mDlBtn) mDlBtn.onclick = () => handleMediaAction(mDlBtn.dataset.egdMediaDl, true);
+          const viewBtn = card.querySelector('[data-view-item]');
+          if (viewBtn) viewBtn.onclick = () => {
             if (typeof window.openCentralizedContentNotificationDetail === 'function') window.openCentralizedContentNotificationDetail(item);
             else toast(item.solutionText || item.statement || item.title || 'Content details unavailable.');
           };
