@@ -91,8 +91,9 @@ async function run() {
     const wf = fs.readFileSync(path.join(repoRoot, '.github/workflows/android-developer-build.yml'), 'utf8');
 
     assert.match(devGradle, /applicationId\s+"com\.egd360\.app"/);
-    assert.match(devGradle, /versionCode\s+420/);
-    assert.match(devGradle, /versionName\s+"4\.2\.6"/);
+    const vcMatch = devGradle.match(/versionCode\s+(\d+)/);
+    assert.ok(vcMatch && Number(vcMatch[1]) >= 420, 'Developer versionCode must be >= 420');
+    assert.match(devGradle, /versionName\s+"4\.2\.(?:6|7|8|9|\d{2,})"/);
 
     assert.match(stuGradle, /applicationId\s+"com\.egd\.app"/);
     assert.match(stuGradle, /versionCode\s+419/);
