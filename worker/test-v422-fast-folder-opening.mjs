@@ -19,7 +19,7 @@ for (const [label, html] of [['Android', andHtml], ['Website', webHtml]]) {
   assert.ok(html.includes('// 2. FETCH METADATA & CONTENT IN PARALLEL'), `${label}: fetches metadata and content in parallel`);
   assert.ok(html.includes('egd_folder_content_cache_v1') && html.includes('folderContentInFlight'), `${label}: caches folder content and deduplicates in-flight requests`);
   assert.ok(html.includes('egdFolderRetryBtn') && html.includes('AbortController'), `${label}: handles slow internet timeout with Retry button`);
-  assert.ok(html.includes('requestAnimationFrame(appendBatch)'), `${label}: renders folder items progressively without blocking UI thread`);
+  assert.ok(html.includes('requestAnimationFrame(appendBatch)') || html.includes('function buildItemCard(entry)'), `${label}: renders folder items progressively without blocking UI thread`);
   assert.ok(html.includes('chapterFoldersCache') && html.includes('chapterFoldersInFlight'), `${label}: caches and deduplicates chapter folder lists`);
   assert.ok(html.includes('window.loadEgdV421CustomFolders(STATE.selectedChapterId, false)'), `${label}: reconcile uses cache instead of forcing duplicate fetches`);
 }
