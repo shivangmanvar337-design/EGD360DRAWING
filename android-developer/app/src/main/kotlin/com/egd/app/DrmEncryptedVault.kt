@@ -189,4 +189,27 @@ class DrmEncryptedVault(private val context: Context) {
         }
         editor.apply()
     }
+
+    fun saveAssetTitle(contentId: String, title: String) {
+        val id = safeId(contentId)
+        metaPrefs.edit().putString("title_$id", title.ifBlank { contentId }).apply()
+    }
+
+    fun listSavedAssetsJson(): String {
+        val arr = org.json.JSONArray()
+        val now = System.currentTimeMillis()
+        for ((k, v) in metaPrefs.all) {
+            if (!k.startsWith("meta_")) continue
+            val obj = try { JSONObject(v.toString()) } catch (_: Exception) { continue }
+            val exp = obj.optLong("offlineValidUntilMs", 0L)
+            if (isClockRollbackDetected() || now > exp) continue
+            val cid = obj.optString("contentId", "")
+            val id = safeId(cid)
+            if (!File(vaultDir, "$id.egdvault").exists()) continue
+            val title = metaPrefs.getString("title_$id", cid) ?: cid
+            obj.put("title", title)
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
 }
