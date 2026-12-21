@@ -75,8 +75,8 @@ async function run() {
 
     // 2. Verify Developer client code fixes (Root '+' -> 'ALL', Notification deep-link retry/unfiltered lookup, Backoff retry)
     const devHtml = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/assets/index.html'), 'utf8');
-    const devPlus = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/assets/egd_plus_folder_controller_v421.js'), 'utf8');
-    const devQf = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/assets/egd_android_questions_folder_v421.js'), 'utf8');
+    const devPlus = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/assets/egd_plus_folder_controller_v422.js'), 'utf8');
+    const devQf = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/assets/egd_android_questions_folder_v422.js'), 'utf8');
 
     assert.ok(devPlus.includes("window.openEgdV421CreateFolderDialog(current.screen === 'ALL_CHAPTERS' ? 'ALL' : current.chapterId)"), 'Plus controller passes ALL on Chapters screen');
     assert.ok(devHtml.includes('egd_pending_notif_deep_link'), 'Notification deep-link preserves pending destination across login');
