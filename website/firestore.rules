@@ -36,6 +36,31 @@ service cloud.firestore {
         request.resource.data.completed is bool;
     }
 
+    // FREE educational items (GTU papers, Chapter questions, PYQ questions, Theory & Text Solutions)
+    match /study_items/{itemId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.isPublished == true && resource.data.accessTier == 'FREE');
+      allow create, update, delete: if isAdmin();
+    }
+    // PRO INTERACTIVE SHEET PAYLOADS — NEVER directly readable by Student App or Website; backend authorizeInteractiveSheet only
+    match /pro_payloads/{payloadId} {
+      allow read, write: if false;
+    }
+    // Promo codes & device challenges — strictly trusted backend only (zero student read/list/write)
+    match /promo_codes/{codeHash} {
+      allow read, write: if false;
+    }
+    match /device_challenges/{uid} {
+      allow read, write: if false;
+    }
+    match /admin_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /admin_migrations/{migrationId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /auth_otp_transactions/{txId} { allow read, write: if false; }
     match /auth_rate_limits/{key} { allow read, write: if false; }
     // DRM Device Binding Registry & Security Audit Events (Worker-only writes)
@@ -90,8 +115,8 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin();
-      allow create: if isOwner(uid) && !request.resource.data.keys().hasAny(['role','admin','subscriptionStatus','premiumStatus','premiumPlan','premiumStartDate','premiumExpiryDate','lastVerifiedPaymentId','isPremium','emailVerified','accountStatus','isLocked','failedAttempts','lockedUntil']);
-      allow update: if (isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','admin','subscriptionStatus','premiumStatus','premiumPlan','premiumStartDate','premiumExpiryDate','lastVerifiedPaymentId','isPremium','emailVerified','accountStatus','isLocked','failedAttempts','lockedUntil'])) || isAdmin();
+      allow create: if isOwner(uid) && !request.resource.data.keys().hasAny(['isPro','proExpiry','boundDeviceId','boundDeviceModel','boundDevicePublicKey','activatedCode','legacyResetAt','deviceRegisteredAt','lastDeviceVerificationAt','role','admin','subscriptionStatus','premiumStatus','premiumPlan','premiumStartDate','premiumExpiryDate','lastVerifiedPaymentId','isPremium','emailVerified','accountStatus','isLocked','failedAttempts','lockedUntil']);
+      allow update: if (isOwner(uid) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isPro','proExpiry','boundDeviceId','boundDeviceModel','boundDevicePublicKey','activatedCode','legacyResetAt','deviceRegisteredAt','lastDeviceVerificationAt','role','admin','subscriptionStatus','premiumStatus','premiumPlan','premiumStartDate','premiumExpiryDate','lastVerifiedPaymentId','isPremium','emailVerified','accountStatus','isLocked','failedAttempts','lockedUntil'])) || isAdmin();
       allow delete: if isAdmin();
 
       match /progress/{activityId} {

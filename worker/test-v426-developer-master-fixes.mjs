@@ -45,7 +45,7 @@ async function run() {
   const mockFetch429 = async (url) => {
     const u = String(url);
     if (u.includes('firestore.googleapis.com')) {
-      return new Response(JSON.stringify({ error: { code: 430, message: 'Quota exceeded' } }), { status: 429 });
+      return new Response(JSON.stringify({ error: { code: 429, message: 'Quota exceeded' } }), { status: 429 });
     }
     if (u.includes('firebaseio.com/chapter_folders.json')) {
       return new Response(JSON.stringify(mockRtdbFolders), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -85,18 +85,18 @@ async function run() {
     assert.ok(devQf.includes('const maxAttempts = 3;'), 'Questions folder sync implements 3-attempt exponential backoff');
     console.log('✅ Test 2: Developer client folder routing, notification deep-link sync, and backoff retry PASSED');
 
-    // 3. Verify Developer APK config, Version Bump (4.2.6 / 420), Student App preservation (4.2.5 / 426), and Workflow secrets
+    // 3. Verify Developer APK config, Version Bump (4.2.6 / 420), Student App preservation (4.2.5 / 419), and Workflow secrets
     const devGradle = fs.readFileSync(path.join(repoRoot, 'android-developer/app/build.gradle'), 'utf8');
     const stuGradle = fs.readFileSync(path.join(repoRoot, 'android/app/build.gradle'), 'utf8');
     const wf = fs.readFileSync(path.join(repoRoot, '.github/workflows/android-developer-build.yml'), 'utf8');
 
     assert.match(devGradle, /applicationId\s+"com\.egd360\.app"/);
-    assert.match(devGradle, /versionCode\s+430/);
-    assert.match(devGradle, /versionName\s+"4\.3\.5"/);
+    assert.match(devGradle, /versionCode\s+431/);
+    assert.match(devGradle, /versionName\s+"4\.4\.0"/);
 
     assert.match(stuGradle, /applicationId\s+"com\.egd\.app"/);
-    assert.match(stuGradle, /versionCode\s+426/);
-    assert.match(stuGradle, /versionName\s+"4\.3\.5"/);
+    assert.match(stuGradle, /versionCode\s+427/);
+    assert.match(stuGradle, /versionName\s+"4\.4\.0"/);
 
     assert.ok(wf.includes('secrets.EGD_KEYSTORE_BASE64'), 'Developer workflow uses persistent EGD_KEYSTORE_BASE64 secret');
     assert.ok(!wf.includes('secrets.ANDROID_KEYSTORE_BASE64'), 'No stale ANDROID_KEYSTORE_BASE64 secret name');

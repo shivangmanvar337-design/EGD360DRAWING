@@ -801,24 +801,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-
-        @JavascriptInterface
-        fun listOfflineAssetsJson(): String {
-            return try { drmVault.listSavedAssetsJson() } catch (_: Exception) { "[]" }
-        }
-
-        @JavascriptInterface
-        fun openOfflinePdf(contentId: String, title: String) {
-            runOnUiThread {
-                ProtectedPdfViewerDialog.openFromVault(this@MainActivity, contentId, title)
-            }
-        }
-
-        @JavascriptInterface
-        fun deleteOfflineAsset(contentId: String) {
-            try { drmVault.deleteAsset(contentId) } catch (_: Exception) {}
-        }
-
         @JavascriptInterface
         fun purgeExpiredOfflineAssets() {
             try { drmVault.purgeExpiredAssets() } catch (_: Exception) {}
@@ -835,41 +817,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    inner class AndroidFileBridge {
-        private fun buildUserWatermark(): String {
-            val u = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
-            val em = u?.email.orEmpty().trim()
-            val masked = if (em.contains("@")) {
-                val p = em.split("@")
-                val v = if (p[0].length <= 2) p[0].take(1) else p[0].take(2)
-                "$v***@${p[1]}"
-            } else "EGD Student"
-            return "EGD Drafting Studio • $masked • Protected"
-        }
 
+    inner class AndroidAdminProBridge {
+        @JavascriptInterface
+        fun openAdminProDashboard() {
+            runOnUiThread {
+                startActivity(Intent(this@MainActivity, DeveloperAdminDashboardActivity::class.java))
+            }
+        }
+    }
+
+    inner class AndroidFileBridge {
         @JavascriptInterface
         fun openExternalUrl(url: String) {
             val clean = url.trim()
             if (!clean.startsWith("http://") && !clean.startsWith("https://")) return
-            val lower = clean.lowercase()
-            val isAppUpdateApk = lower.contains(".apk") && lower.contains("github.com")
-            val isProtectedPdf = !isAppUpdateApk && (
-                lower.contains("firebasestorage.googleapis.com") ||
-                lower.contains("storage.googleapis.com") ||
-                lower.contains(".pdf")
-            )
-            if (isProtectedPdf) {
-                runOnUiThread {
-                    ProtectedPdfViewerDialog.showFromUrl(this@MainActivity, clean, "Protected EGD PDF", buildUserWatermark())
-                }
-                return
-            }
-            if (!isAppUpdateApk && (lower.contains(".jpg") || lower.contains(".jpeg") || lower.contains(".png"))) {
-                runOnUiThread {
-                    Toast.makeText(this@MainActivity, "🔒 Protected EGD images cannot be exported outside the app.", Toast.LENGTH_LONG).show()
-                }
-                return
-            }
             runOnUiThread {
                 try {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
@@ -879,29 +841,55 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: Exception) {}
             }
         }
-
         @JavascriptInterface
         fun saveAndOpenFile(dataUrl: String, fileName: String, mimeType: String, openViewer: Boolean) {
             runOnUiThread {
                 try {
                     val b64 = if (dataUrl.contains(",")) dataUrl.substringAfter(",") else dataUrl
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
-                    val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "EGD_Document.pdf" }
-                    val nowMs = System.currentTimeMillis()
-                    if (this@MainActivity::drmVault.isInitialized) {
-                        drmVault.storeEncryptedAsset(safeName, mimeType, bytes.copyOf(), nowMs + 72L * 3600L * 1000L, nowMs)
-                    }
-                    if (openViewer && mimeType.contains("pdf", ignoreCase = true)) {
-                        ProtectedPdfViewerDialog.showFromBytes(this@MainActivity, bytes, safeName, buildUserWatermark())
+                    val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "egd_document.pdf" }
+
+                    // 1. Save to Downloads folder (MediaStore on Android 10+)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val values = ContentValues().apply {
+                            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        }
+                        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        if (uri != null) {
+                            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        }
                     } else {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "🔒 Saved securely inside EGD private offline vault (sharing disabled).",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                        dir.mkdirs()
+                        FileOutputStream(File(dir, safeName)).use { it.write(bytes) }
                     }
-                } catch (_: Exception) {
-                    Toast.makeText(this@MainActivity, "🔒 Unable to open protected document.", Toast.LENGTH_SHORT).show()
+
+                    if (!openViewer) {
+                        Toast.makeText(this@MainActivity, "✅ Downloaded to Downloads/$safeName", Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+
+                    // 2. Open with Android's native PDF/Image viewer via FileProvider
+                    val cacheFile = File(cacheDir, safeName)
+                    FileOutputStream(cacheFile).use { it.write(bytes) }
+                    val contentUri = FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "${applicationContext.packageName}.fileprovider",
+                        cacheFile
+                    )
+                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(contentUri, mimeType)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    try {
+                        startActivity(Intent.createChooser(viewIntent, "Open $safeName"))
+                    } catch (_: Exception) {
+                        Toast.makeText(this@MainActivity, "✅ Saved to Downloads/$safeName", Toast.LENGTH_LONG).show()
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "File error: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -952,6 +940,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(AndroidGoogleAuthBridge(), "AndroidGoogleAuthBridge")
         webView.addJavascriptInterface(AndroidEmailMfaAuthBridge(), "AndroidEmailMfaAuthBridge")
         webView.addJavascriptInterface(AndroidDrmBridge(), "AndroidDrmBridge")
+        webView.addJavascriptInterface(AndroidAdminProBridge(), "AndroidAdminProBridge")
         DrmSecurityManager.hardenProtectedView(webView)
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(

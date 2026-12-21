@@ -56,8 +56,6 @@
     const style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = `
-      
-      [data-egd-media-dl], button[data-egd-media-dl] { display: none !important; }
       body.egd-drm-protected-active {
         -webkit-user-select: none;
         user-select: none;
@@ -118,7 +116,7 @@
     return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
   }
 
-  function renderWatermark(wmPayload) { return;
+  function renderWatermark(wmPayload) {
     if (!document.body) return;
     currentWatermark = wmPayload || currentWatermark;
     if (!currentWatermark) return;
@@ -136,7 +134,7 @@
     layer.style.backgroundPosition = `${offsetX}px ${offsetY}px`;
   }
 
-  function startWatermarkGuard() { return;
+  function startWatermarkGuard() {
     if (watermarkObserver || !document.body) return;
     watermarkObserver = new MutationObserver(() => {
       if (currentWatermark && !document.getElementById(WATERMARK_ID)) {
@@ -153,7 +151,7 @@
   }
 
   function installInteractionGuards() {
-    // DRM guards active across Student & Developer viewers
+    if (isDeveloperChannel()) return;
 
     document.addEventListener('contextmenu', (e) => {
       if (isEditableTarget(e.target)) return;
@@ -291,98 +289,12 @@
     startWatermarkGuard();
   }
 
-
-  function installOfflineDownloadsButton() {
-    if (!window.AndroidDrmBridge || typeof window.AndroidDrmBridge.listOfflineAssetsJson !== 'function') return;
-    if (document.getElementById('egd-offline-fab')) return;
-    const fab = document.createElement('button');
-    fab.id = 'egd-offline-fab';
-    fab.type = 'button';
-    fab.textContent = '📥 Offline';
-    fab.style.cssText = 'position:fixed;left:14px;bottom:76px;z-index:2147483000;border:0;border-radius:999px;padding:10px 15px;background:linear-gradient(135deg,#0F766E,#14B8A6);color:#FFFFFF;font-size:12.5px;font-weight:800;box-shadow:0 6px 18px rgba(15,118,110,0.35);cursor:pointer;';
-    fab.onclick = openOfflineDownloadsModal;
-    document.body.appendChild(fab);
-  }
-
-  function openOfflineDownloadsModal() {
-    const old = document.getElementById('egd-offline-modal');
-    if (old) old.remove();
-    let list = [];
-    try { list = JSON.parse(window.AndroidDrmBridge.listOfflineAssetsJson() || '[]'); } catch (_) {}
-
-    const overlay = document.createElement('div');
-    overlay.id = 'egd-offline-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483500;background:rgba(15,23,42,0.65);display:flex;align-items:center;justify-content:center;padding:16px;';
-
-    const box = document.createElement('div');
-    box.style.cssText = 'width:100%;max-width:420px;max-height:80vh;overflow-y:auto;background:#FFFFFF;border-radius:18px;padding:18px;box-shadow:0 16px 40px rgba(0,0,0,0.28);font-family:system-ui,-apple-system,sans-serif;';
-
-    const hdr = document.createElement('div');
-    hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;';
-    hdr.innerHTML = '<div style="font-size:16px;font-weight:900;color:#0F172A;">📥 Offline Downloads (' + list.length + ')</div>';
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.textContent = '✕';
-    closeBtn.style.cssText = 'border:0;border-radius:10px;padding:6px 12px;background:#EF4444;color:#FFFFFF;font-weight:800;cursor:pointer;';
-    closeBtn.onclick = () => overlay.remove();
-    hdr.appendChild(closeBtn);
-    box.appendChild(hdr);
-
-    if (!list.length) {
-      const empty = document.createElement('div');
-      empty.style.cssText = 'padding:22px 12px;text-align:center;color:#475569;font-size:13px;background:#F8FAFC;border-radius:12px;border:1px dashed #CBD5E1;';
-      empty.textContent = 'No offline PDFs saved yet. Open any PDF and tap "⬇ Offline" to read it without internet.';
-      box.appendChild(empty);
-    } else {
-      list.forEach((item) => {
-        const row = document.createElement('div');
-        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;margin-bottom:8px;border:1px solid #E2E8F0;border-radius:12px;background:#F8FAFC;';
-        const info = document.createElement('div');
-        info.style.cssText = 'flex:1;min-width:0;';
-        const titleEl = document.createElement('div');
-        titleEl.style.cssText = 'font-size:13px;font-weight:800;color:#0F172A;word-break:break-word;';
-        titleEl.textContent = '📄 ' + (item.title || item.contentId || 'Saved PDF');
-        const subEl = document.createElement('div');
-        subEl.style.cssText = 'font-size:11px;color:#64748B;margin-top:2px;';
-        subEl.textContent = '🔒 Private Encrypted Vault • Offline Ready';
-        info.appendChild(titleEl);
-        info.appendChild(subEl);
-
-        const openB = document.createElement('button');
-        openB.type = 'button';
-        openB.textContent = 'Open';
-        openB.style.cssText = 'border:0;border-radius:8px;padding:8px 12px;background:#0B3EA8;color:#FFFFFF;font-size:12px;font-weight:800;cursor:pointer;';
-        openB.onclick = () => {
-          overlay.remove();
-          window.AndroidDrmBridge.openOfflinePdf(item.contentId, item.title || 'Saved PDF');
-        };
-
-        const delB = document.createElement('button');
-        delB.type = 'button';
-        delB.textContent = '🗑';
-        delB.style.cssText = 'border:0;border-radius:8px;padding:8px 10px;background:#FEE2E2;color:#B91C1C;font-size:12px;font-weight:800;cursor:pointer;';
-        delB.onclick = () => {
-          window.AndroidDrmBridge.deleteOfflineAsset(item.contentId);
-          openOfflineDownloadsModal();
-        };
-
-        row.appendChild(info);
-        row.appendChild(openB);
-        row.appendChild(delB);
-        box.appendChild(row);
-      });
-    }
-    overlay.appendChild(box);
-    document.body.appendChild(overlay);
-  }
-
   function bootstrap() {
     injectProtectionStyles();
-    if (document.body) {
+    if (!isDeveloperChannel() && document.body) {
       document.body.classList.add('egd-drm-protected-active');
     }
     installInteractionGuards();
-    installOfflineDownloadsButton();
 
     try {
       if (window.AndroidDrmBridge && typeof window.AndroidDrmBridge.enforceScreenProtection === 'function') {

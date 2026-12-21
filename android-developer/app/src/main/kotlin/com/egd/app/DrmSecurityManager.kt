@@ -57,4 +57,3 @@ object DrmSecurityManager {
         return (flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
     }
 }
-// Trigger DRM APK build

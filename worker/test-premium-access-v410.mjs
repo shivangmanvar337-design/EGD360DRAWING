@@ -91,8 +91,8 @@ await test(4, 'Test A4: Firestore & Storage security rules enforce hasActiveEnti
   assert.ok(fsr.includes('function hasActiveEntitlement(productId)'));
   assert.ok(fsr.includes('isPremiumContentAllowed(chapterId, contentId)'));
   assert.ok(fsr.includes('match /entitlements/{productId}'));
-  assert.ok(st.includes('function hasActiveEntitlement(productId)'));
-  assert.ok(st.includes("hasActiveEntitlement('PYQ_CH' + chapterId)"));
+  assert.ok(st.includes('match /pro_payloads/{allPaths=**}'));
+  assert.ok(st.includes('allow read: if false;'));
 });
 
 // TEST B & C — SERVER-VERIFIED PREMIUM PURCHASE + CROSS-PLATFORM UID SYNC
@@ -159,24 +159,24 @@ await test(6, 'Test D: Expired entitlement is rejected (403) and Developer UID r
 // TEST E — v4.2.2 SOURCE TARGET WITH PUBLISHED APK MANIFEST SAFETY
 await test(7, 'Test E: v4.2.2 source target (416) and published APK manifest (4.2.0/414) remain correctly separated', () => {
   const gradle = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'build.gradle'), 'utf8');
-  assert.match(gradle, /versionName\s+"4\.3\.5"/);
-  assert.match(gradle, /versionCode\s+426/);
+  assert.match(gradle, /versionName\s+"4\.4\.0"/);
+  assert.match(gradle, /versionCode\s+427/);
   const vj = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'website', 'version.json'), 'utf8'));
   // The manifest must describe the APK that is actually published until 4.2.2 is signed and uploaded.
-  assert.equal(vj.versionName, '4.3.5');
-  assert.equal(vj.versionCode, 426);
-  assert.equal(vj.latestVersionName, '4.3.5');
-  assert.equal(vj.latestVersionCode, 426);
-  assert.equal(vj.website.latestVersion, '4.3.5');
+  assert.equal(vj.versionName, '4.4.0');
+  assert.equal(vj.versionCode, 427);
+  assert.equal(vj.latestVersionName, '4.4.0');
+  assert.equal(vj.latestVersionCode, 427);
+  assert.equal(vj.website.latestVersion, '4.4.0');
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'worker', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '4.3.5');
+  assert.equal(pkg.version, '4.4.0');
   const lock = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'worker', 'package-lock.json'), 'utf8'));
-  assert.equal(lock.version, '4.3.5');
-  assert.equal(lock.packages[''].version, '4.3.5');
+  assert.equal(lock.version, '4.4.0');
+  assert.equal(lock.packages[''].version, '4.4.0');
   const webPay = fs.readFileSync(path.join(REPO_ROOT, 'website', 'egd_upi_payment_v413.js'), 'utf8');
   const andPay = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'src', 'main', 'assets', 'egd_upi_payment_v413.js'), 'utf8');
   assert.equal(webPay, andPay, 'Website and Android APK payment gate JS must be byte-identical');
-  assert.ok(webPay.includes("version: '4.3.5'"));
+  assert.ok(webPay.includes("version: '4.4.0'"));
 });
 
 console.log(`\nPREMIUM_ACCESS_V410_SUITE: ${passed}/${passed + failed} PASSED, ${failed} FAILED`);

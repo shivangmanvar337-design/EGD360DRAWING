@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.3.5",
-  "latestVersionCode": 426,
-  "minimumSupportedVersionCode": 426,
+  "latestVersionName": "4.4.0",
+  "latestVersionCode": 427,
+  "minimumSupportedVersionCode": 427,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio v4.3.5 (426) \u2014 Dedicated Offline Downloads Manager (Works Without Internet), Vertical/Horizontal PDF Reader & FLAG_SECURE.",
+  "updateMessage": "EGD Drafting Studio v4.4.0 (427) \u2014 Mandatory Security Update: Free Education + EGD Pro (\u20b920/6 Months) Interactive Sheets, WhatsApp Activation, FLAG_SECURE & Offline PDF Reader.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.3.5 (426) \u2014 Dedicated Offline Downloads Manager (Works Without Internet), Vertical/Horizontal PDF Reader & FLAG_SECURE."
+    "EGD Drafting Studio v4.4.0 (427) \u2014 Mandatory Security Update: Free Education + EGD Pro (\u20b920/6 Months) Interactive Sheets, WhatsApp Activation, FLAG_SECURE & Offline PDF Reader."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.5/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.0/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-21T05:00:00Z",
+  "publishedAt": "2026-12-21T12:00:00Z",
   "android": {
-    "latestVersionCode": 426,
-    "latestVersionName": "4.3.5",
-    "minSupportedVersionCode": 426,
+    "latestVersionCode": 427,
+    "latestVersionName": "4.4.0",
+    "minSupportedVersionCode": 427,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.5/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.0/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.3.5 (426) \u2014 Dedicated Offline Downloads Manager (Works Without Internet), Vertical/Horizontal PDF Reader & FLAG_SECURE."
+    "releaseNotes": "EGD Drafting Studio v4.4.0 (427) \u2014 Mandatory Security Update: Free Education + EGD Pro (\u20b920/6 Months) Interactive Sheets, WhatsApp Activation, FLAG_SECURE & Offline PDF Reader."
   },
   "website": {
-    "latestVersion": "4.3.5",
-    "buildTimestamp": "2026-12-21T10:30:00+05:30",
+    "latestVersion": "4.4.0",
+    "buildTimestamp": "2026-12-21T17:30:00+05:30",
     "forceReload": true,
-    "releaseNotes": "EGD Drafting Studio v4.3.5 (426) \u2014 Dedicated Offline Downloads Manager (Works Without Internet), Vertical/Horizontal PDF Reader & FLAG_SECURE."
+    "releaseNotes": "EGD Drafting Studio v4.4.0 (427) \u2014 Mandatory Security Update: Free Education + EGD Pro (\u20b920/6 Months) Interactive Sheets, WhatsApp Activation, FLAG_SECURE & Offline PDF Reader."
   },
-  "versionName": "4.3.5",
-  "versionCode": 426,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.5/EGD-PRO-RELEASE.apk",
-  "buildTimestamp": "2026-12-21T10:30:00+05:30",
-  "updatedAt": "2026-12-21T05:00:00Z"
+  "versionName": "4.4.0",
+  "versionCode": 427,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.0/EGD-PRO-RELEASE.apk",
+  "buildTimestamp": "2026-12-21T17:30:00+05:30",
+  "updatedAt": "2026-12-21T12:00:00Z"
 }

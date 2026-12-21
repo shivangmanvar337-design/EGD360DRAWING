@@ -5,12 +5,6 @@ service firebase.storage {
     function isAdmin() {
       return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
     }
-    // Check trusted Worker-maintained public_folder_access sidecar in named Firestore DB
-    function hasActiveEntitlement(productId) {
-      return isSignedIn() &&
-        firestore.exists(/databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/users/$(request.auth.uid)/entitlements/$(productId)) &&
-        firestore.get(/databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/users/$(request.auth.uid)/entitlements/$(productId)).data.active == true;
-    }
     function folderMarker(folderId) {
       return firestore.get(
         /databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/public_folder_access/$(folderId)
@@ -24,21 +18,20 @@ service firebase.storage {
             /databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/public_folder_access/$(marker.data.customFolderId)
           ).data.visible == true);
     }
-    function canReadPremiumFolder(folderId, chapterId) {
-      let marker = folderMarker(folderId);
-      let category = marker.data.get('category', '');
-      let contentId = marker.data.get('contentId', '');
-      let premiumOnly = marker.data.get('premiumOnly', false) == true;
-      return category == 'PYQ'
-        ? (hasActiveEntitlement('PYQ_ALL') || hasActiveEntitlement('PYQ_CH' + chapterId))
-        : (!premiumOnly || hasActiveEntitlement('INTERACTIVE_SHEET_ALL') || hasActiveEntitlement('INTERACTIVE_SHEET_' + contentId));
-    }
 
+    // FREE educational files (GTU Papers, Chapter Questions, PYQ Questions, Theory & Text PDFs)
     match /chapters/{chapterId}/{folderId}/{fileName} {
-      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId) && canReadPremiumFolder(folderId, chapterId));
+      allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId));
       allow create, update, delete: if isAdmin() && (request.resource == null || request.resource.size < 25 * 1024 * 1024);
     }
 
+    // PRO INTERACTIVE SHEET ASSETS — Strictly blocked from direct Website/Student reads; server-mediated delivery only
+    match /pro_payloads/{allPaths=**} {
+      allow read: if false;
+      allow create, update, delete: if isAdmin() && (request.resource == null || request.resource.size < 25 * 1024 * 1024);
+    }
+
+    // Default deny
     match /{allPaths=**} {
       allow read, write: if false;
     }

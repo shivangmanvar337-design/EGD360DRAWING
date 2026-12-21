@@ -27,6 +27,16 @@ import { handleUnifiedAuthRoute, checkAndNormalizeAccountLock, trackTrustedDevic
 import { getUpdateManifest, publishUpdateManifest, evaluateClientUpdate } from './auto-update.js';
 import { handleAiSolve, handleAiSolveStream } from './ai-service.js';
 import {
+  handleGetAdminWhatsAppLink,
+  handleAdminGeneratePromoCode,
+  handleAdminGetRecentPromoCodes,
+  handleRedeemActivationCode,
+  handleAuthorizeInteractiveSheet,
+  handleAdminResetStudentDevice,
+  handleAdminRevokeStudentPro,
+  handleAdminLegacyMigration
+} from './pro-access-service.js';
+import {
   handleDrmDeviceRegister,
   handleDrmIssueLicense,
   handleAdminRevokeDrmDevice,
@@ -346,6 +356,31 @@ export default {
         return handleAdminMigrateExistingUsers(req, user, env, hdrs);
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/pro/whatsapp-link') {
+        return handleGetAdminWhatsAppLink(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/pro/redeem-code') {
+        return handleRedeemActivationCode(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/pro/authorize-interactive') {
+        return handleAuthorizeInteractiveSheet(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/pro/generate-code') {
+        return handleAdminGeneratePromoCode(req, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/pro/recent-codes') {
+        return handleAdminGetRecentPromoCodes(user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/pro/reset-device') {
+        return handleAdminResetStudentDevice(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/pro/revoke') {
+        return handleAdminRevokeStudentPro(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/pro/legacy-migration') {
+        return handleAdminLegacyMigration(req, user, env, hdrs);
+      }
+
       if (req.method === 'POST' && url.pathname === '/api/drm/device/register') {
         return handleDrmDeviceRegister(req, user, env, hdrs);
       }
@@ -427,26 +462,10 @@ export default {
         return handleContentAccessCheck(url, user, env, hdrs);
       }
       if (req.method === 'GET' && url.pathname === '/api/folders/content') {
+        // Content Access Policy: GTU Papers, Chapter Questions, PYQ Questions, Theory & Text Solutions are ALWAYS FREE.
+        // Only Interactive Sheet Step-by-Step Solutions require Pro via /api/pro/authorize-interactive.
         const fid = url.searchParams.get('folderId') || '';
-        const ch = url.searchParams.get('chapterId') || '';
-        const cat = url.searchParams.get('category') || '';
-        const isPyqReq = /pyq|previous.?year/i.test(`${fid} ${cat}`);
-        if (isPyqReq) {
-          const gate = await verifyPremiumContentAccess(user, env, { folderId: fid, chapterId: ch, category: 'PYQ', contentType: 'PYQ' });
-          if (!gate.allowed) {
-            return new Response(JSON.stringify({ ok: false, allowed: false, contents: [], ...gate }), { status: gate.status || 403, headers: hdrs });
-          }
-        }
         const res = await getStudentFolderContents(env, fid);
-        if (res.allowed && Array.isArray(res.contents)) {
-          const folderMetaCat = String(res.folder?.category || res.folder?.name || cat || '');
-          if (/pyq|previous.?year/i.test(folderMetaCat)) {
-            const gate = await verifyPremiumContentAccess(user, env, { folderId: fid, chapterId: res.folder?.chapterId || ch, category: 'PYQ', contentType: 'PYQ' });
-            if (!gate.allowed) {
-              return new Response(JSON.stringify({ ok: false, allowed: false, contents: [], ...gate }), { status: gate.status || 403, headers: hdrs });
-            }
-          }
-        }
         return new Response(JSON.stringify({ ok: res.allowed, ...res }), { status: res.status || 200, headers: hdrs });
       }
       if (req.method === 'GET' && url.pathname === '/api/admin/folders/preview') {

@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F8FAFC"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#0B3EA8"
+            android:padding="16dp"
+            android:text="EGD Developer — Admin Pro Dashboard (₹20 / 180 Days)"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/etAdminTargetUid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:hint="Student Firebase UID"
+            android:padding="12dp" />
+
+        <EditText
+            android:id="@+id/etAdminDurationDays"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="Duration Days (Default 180)"
+            android:inputType="number"
+            android:padding="12dp" />
+
+        <Button
+            android:id="@+id/btnAdminGenerateCode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:backgroundTint="#0B3EA8"
+            android:text="Generate UID-Assigned Pro Code"
+            android:textColor="#FFFFFF" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnAdminCopyCode"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Copy Code" />
+
+            <Button
+                android:id="@+id/btnAdminShareCode"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="Share Code" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnAdminRecentCodes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="View Last 5 Masked Codes" />
+
+        <Button
+            android:id="@+id/btnAdminResetDevice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#D97706"
+            android:text="Reset Student Device Lock"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btnAdminRevokePro"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#DC2626"
+            android:text="Revoke Student Pro"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btnAdminLegacyScan"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#475569"
+            android:text="Scan &amp; Reset Legacy Pro Users"
+            android:textColor="#FFFFFF" />
+
+        <TextView
+            android:id="@+id/tvAdminOutput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="#FFFFFF"
+            android:padding="12dp"
+            android:text="Ready."
+            android:textColor="#0F172A"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btnAdminClose"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="Close Admin Dashboard" />
+    </LinearLayout>
+</ScrollView>
