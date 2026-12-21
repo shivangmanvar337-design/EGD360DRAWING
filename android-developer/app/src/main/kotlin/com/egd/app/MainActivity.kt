@@ -818,26 +818,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class AndroidFileBridge {
+        private fun buildUserWatermark(): String {
+            val u = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+            val em = u?.email.orEmpty().trim()
+            val masked = if (em.contains("@")) {
+                val p = em.split("@")
+                val v = if (p[0].length <= 2) p[0].take(1) else p[0].take(2)
+                "$v***@${p[1]}"
+            } else "EGD Student"
+            return "EGD Drafting Studio • $masked • Protected"
+        }
+
         @JavascriptInterface
         fun openExternalUrl(url: String) {
             val clean = url.trim()
             if (!clean.startsWith("http://") && !clean.startsWith("https://")) return
             val lower = clean.lowercase()
-            // Block opening protected PDFs/images/Firebase Storage files in Chrome or external apps
-            val isProtectedDoc = lower.contains("firebasestorage.googleapis.com") ||
-                lower.contains("storage.googleapis.com") ||
-                lower.contains(".pdf") ||
-                lower.contains(".jpg") ||
-                lower.contains(".jpeg") ||
-                lower.contains(".png")
             val isAppUpdateApk = lower.contains(".apk") && lower.contains("github.com")
-            if (isProtectedDoc && !isAppUpdateApk) {
+            val isProtectedPdf = !isAppUpdateApk && (
+                lower.contains("firebasestorage.googleapis.com") ||
+                lower.contains("storage.googleapis.com") ||
+                lower.contains(".pdf")
+            )
+            if (isProtectedPdf) {
                 runOnUiThread {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "🔒 Protected EGD documents cannot be exported or shared outside the app.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    ProtectedPdfViewerDialog.showFromUrl(this@MainActivity, clean, "Protected EGD PDF", buildUserWatermark())
+                }
+                return
+            }
+            if (!isAppUpdateApk && (lower.contains(".jpg") || lower.contains(".jpeg") || lower.contains(".png"))) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "🔒 Protected EGD images cannot be exported outside the app.", Toast.LENGTH_LONG).show()
                 }
                 return
             }
@@ -850,26 +861,29 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: Exception) {}
             }
         }
+
         @JavascriptInterface
         fun saveAndOpenFile(dataUrl: String, fileName: String, mimeType: String, openViewer: Boolean) {
             runOnUiThread {
                 try {
-                    // DRM Policy: Protected EGD content is NEVER exported to public Downloads or shared via FileProvider.
                     val b64 = if (dataUrl.contains(",")) dataUrl.substringAfter(",") else dataUrl
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
-                    val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "egd_protected_doc.pdf" }
+                    val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "EGD_Document.pdf" }
                     val nowMs = System.currentTimeMillis()
-                    val saved = if (this@MainActivity::drmVault.isInitialized) {
-                        drmVault.storeEncryptedAsset(safeName, mimeType, bytes, nowMs + 72L * 3600L * 1000L, nowMs)
-                    } else false
-                    Toast.makeText(
-                        this@MainActivity,
-                        if (saved) "🔒 Saved securely inside EGD private offline vault (sharing disabled)."
-                        else "🔒 Protected content cannot be exported or shared outside EGD Drafting Studio.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    if (this@MainActivity::drmVault.isInitialized) {
+                        drmVault.storeEncryptedAsset(safeName, mimeType, bytes.copyOf(), nowMs + 72L * 3600L * 1000L, nowMs)
+                    }
+                    if (openViewer && mimeType.contains("pdf", ignoreCase = true)) {
+                        ProtectedPdfViewerDialog.showFromBytes(this@MainActivity, bytes, safeName, buildUserWatermark())
+                    } else {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "🔒 Saved securely inside EGD private offline vault (sharing disabled).",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 } catch (_: Exception) {
-                    Toast.makeText(this@MainActivity, "🔒 Protected content export is disabled.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "🔒 Unable to open protected document.", Toast.LENGTH_SHORT).show()
                 }
             }
         }
