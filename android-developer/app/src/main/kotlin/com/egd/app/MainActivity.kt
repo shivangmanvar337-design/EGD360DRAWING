@@ -822,6 +822,25 @@ class MainActivity : AppCompatActivity() {
         fun openExternalUrl(url: String) {
             val clean = url.trim()
             if (!clean.startsWith("http://") && !clean.startsWith("https://")) return
+            val lower = clean.lowercase()
+            // Block opening protected PDFs/images/Firebase Storage files in Chrome or external apps
+            val isProtectedDoc = lower.contains("firebasestorage.googleapis.com") ||
+                lower.contains("storage.googleapis.com") ||
+                lower.contains(".pdf") ||
+                lower.contains(".jpg") ||
+                lower.contains(".jpeg") ||
+                lower.contains(".png")
+            val isAppUpdateApk = lower.contains(".apk") && lower.contains("github.com")
+            if (isProtectedDoc && !isAppUpdateApk) {
+                runOnUiThread {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "🔒 Protected EGD documents cannot be exported or shared outside the app.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                return
+            }
             runOnUiThread {
                 try {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
@@ -835,51 +854,22 @@ class MainActivity : AppCompatActivity() {
         fun saveAndOpenFile(dataUrl: String, fileName: String, mimeType: String, openViewer: Boolean) {
             runOnUiThread {
                 try {
+                    // DRM Policy: Protected EGD content is NEVER exported to public Downloads or shared via FileProvider.
                     val b64 = if (dataUrl.contains(",")) dataUrl.substringAfter(",") else dataUrl
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
-                    val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "egd_document.pdf" }
-
-                    // 1. Save to Downloads folder (MediaStore on Android 10+)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        val values = ContentValues().apply {
-                            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                            put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                        }
-                        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        if (uri != null) {
-                            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                        }
-                    } else {
-                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                        dir.mkdirs()
-                        FileOutputStream(File(dir, safeName)).use { it.write(bytes) }
-                    }
-
-                    if (!openViewer) {
-                        Toast.makeText(this@MainActivity, "✅ Downloaded to Downloads/$safeName", Toast.LENGTH_LONG).show()
-                        return@runOnUiThread
-                    }
-
-                    // 2. Open with Android's native PDF/Image viewer via FileProvider
-                    val cacheFile = File(cacheDir, safeName)
-                    FileOutputStream(cacheFile).use { it.write(bytes) }
-                    val contentUri = FileProvider.getUriForFile(
+                    val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "egd_protected_doc.pdf" }
+                    val nowMs = System.currentTimeMillis()
+                    val saved = if (this@MainActivity::drmVault.isInitialized) {
+                        drmVault.storeEncryptedAsset(safeName, mimeType, bytes, nowMs + 72L * 3600L * 1000L, nowMs)
+                    } else false
+                    Toast.makeText(
                         this@MainActivity,
-                        "${applicationContext.packageName}.fileprovider",
-                        cacheFile
-                    )
-                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(contentUri, mimeType)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    try {
-                        startActivity(Intent.createChooser(viewIntent, "Open $safeName"))
-                    } catch (_: Exception) {
-                        Toast.makeText(this@MainActivity, "✅ Saved to Downloads/$safeName", Toast.LENGTH_LONG).show()
-                    }
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "File error: ${e.message}", Toast.LENGTH_SHORT).show()
+                        if (saved) "🔒 Saved securely inside EGD private offline vault (sharing disabled)."
+                        else "🔒 Protected content cannot be exported or shared outside EGD Drafting Studio.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "🔒 Protected content export is disabled.", Toast.LENGTH_SHORT).show()
                 }
             }
         }

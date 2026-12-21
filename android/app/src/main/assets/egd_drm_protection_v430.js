@@ -56,6 +56,8 @@
     const style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = `
+      
+      [data-egd-media-dl], button[data-egd-media-dl] { display: none !important; }
       body.egd-drm-protected-active {
         -webkit-user-select: none;
         user-select: none;
@@ -151,7 +153,7 @@
   }
 
   function installInteractionGuards() {
-    if (isDeveloperChannel()) return;
+    // DRM guards active across Student & Developer viewers
 
     document.addEventListener('contextmenu', (e) => {
       if (isEditableTarget(e.target)) return;
@@ -291,7 +293,7 @@
 
   function bootstrap() {
     injectProtectionStyles();
-    if (!isDeveloperChannel() && document.body) {
+    if (document.body) {
       document.body.classList.add('egd-drm-protected-active');
     }
     installInteractionGuards();

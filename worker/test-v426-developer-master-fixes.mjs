@@ -78,25 +78,25 @@ async function run() {
     const devPlus = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/assets/egd_plus_folder_controller_v422.js'), 'utf8');
     const devQf = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/assets/egd_android_questions_folder_v422.js'), 'utf8');
 
-    assert.ok(devPlus.includes("window.openEgdV421CreateFolderDialog(current.screen === 'ALL_CHAPTERS' ? 'ALL' : current.chapterId)"), 'Plus controller passes ALL on Chapters screen');
+    assert.ok(devPlus.includes("window.openEgdV422CreateFolderDialog(current.screen === 'ALL_CHAPTERS' ? 'ALL' : current.chapterId)"), 'Plus controller passes ALL on Chapters screen');
     assert.ok(devHtml.includes('egd_pending_notif_deep_link'), 'Notification deep-link preserves pending destination across login');
     assert.ok(devHtml.includes('__egdLastNotifNav'), 'Notification deep-link prevents duplicate taps');
     assert.ok(!devHtml.includes("new URLSearchParams({ chapterId: ch, category: categoryValue || 'SHEET_QUESTION' })"), 'Removed restrictive SHEET_QUESTION filter from notification content lookup');
     assert.ok(devQf.includes('const maxAttempts = 3;'), 'Questions folder sync implements 3-attempt exponential backoff');
     console.log('✅ Test 2: Developer client folder routing, notification deep-link sync, and backoff retry PASSED');
 
-    // 3. Verify Developer APK config, Version Bump (4.2.6 / 420), Student App preservation (4.2.5 / 421), and Workflow secrets
+    // 3. Verify Developer APK config, Version Bump (4.2.6 / 420), Student App preservation (4.2.5 / 422), and Workflow secrets
     const devGradle = fs.readFileSync(path.join(repoRoot, 'android-developer/app/build.gradle'), 'utf8');
     const stuGradle = fs.readFileSync(path.join(repoRoot, 'android/app/build.gradle'), 'utf8');
     const wf = fs.readFileSync(path.join(repoRoot, '.github/workflows/android-developer-build.yml'), 'utf8');
 
     assert.match(devGradle, /applicationId\s+"com\.egd360\.app"/);
-    assert.match(devGradle, /versionCode\s+425/);
-    assert.match(devGradle, /versionName\s+"4\.3\.0"/);
+    assert.match(devGradle, /versionCode\s+426/);
+    assert.match(devGradle, /versionName\s+"4\.3\.1"/);
 
     assert.match(stuGradle, /applicationId\s+"com\.egd\.app"/);
-    assert.match(stuGradle, /versionCode\s+421/);
-    assert.match(stuGradle, /versionName\s+"4\.3\.0"/);
+    assert.match(stuGradle, /versionCode\s+422/);
+    assert.match(stuGradle, /versionName\s+"4\.3\.1"/);
 
     assert.ok(wf.includes('secrets.EGD_KEYSTORE_BASE64'), 'Developer workflow uses persistent EGD_KEYSTORE_BASE64 secret');
     assert.ok(!wf.includes('secrets.ANDROID_KEYSTORE_BASE64'), 'No stale ANDROID_KEYSTORE_BASE64 secret name');

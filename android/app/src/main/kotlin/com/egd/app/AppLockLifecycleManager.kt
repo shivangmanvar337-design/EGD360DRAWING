@@ -175,7 +175,7 @@ class AppLockLifecycleManager(
         }
         val settings = prefs.loadSettings(uid)
         if (!settings.appLockEnabled) {
-            if (!isLocked) activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            DrmSecurityManager.protectActivity(activity)
             return
         }
         if (isLocked) {
@@ -190,7 +190,7 @@ class AppLockLifecycleManager(
                 return
             }
         }
-        activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        DrmSecurityManager.protectActivity(activity)
     }
 
     fun onUserAuthenticated(uid: String) {
@@ -253,7 +253,7 @@ class AppLockLifecycleManager(
         isLocked = false
         activity.runOnUiThread {
             lockOverlay?.visibility = View.GONE
-            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            DrmSecurityManager.protectActivity(activity)
         }
     }
 }

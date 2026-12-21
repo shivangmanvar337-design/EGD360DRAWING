@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.3.0",
-  "latestVersionCode": 421,
-  "minimumSupportedVersionCode": 421,
+  "latestVersionName": "4.3.1",
+  "latestVersionCode": 422,
+  "minimumSupportedVersionCode": 422,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio v4.3.0 (421) \u2014 Mandatory Security Update: Advanced DRM Content Protection, Android FLAG_SECURE Screen Protection, Encrypted Offline Vault & Hardware Device Binding.",
+  "updateMessage": "EGD Drafting Studio v4.3.1 (422) \u2014 Mandatory Security Update: Permanent FLAG_SECURE Screenshot/Recording Block & Protected Document Anti-Share Lock.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.3.0 (421) \u2014 Mandatory Security Update: Advanced DRM Content Protection, Android FLAG_SECURE Screen Protection, Encrypted Offline Vault & Hardware Device Binding."
+    "EGD Drafting Studio v4.3.1 (422) \u2014 Mandatory Security Update: Permanent FLAG_SECURE Screenshot/Recording Block & Protected Document Anti-Share Lock."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.0/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.1/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-21T04:20:00Z",
+  "publishedAt": "2026-12-21T04:45:00Z",
   "android": {
-    "latestVersionCode": 421,
-    "latestVersionName": "4.3.0",
-    "minSupportedVersionCode": 421,
+    "latestVersionCode": 422,
+    "latestVersionName": "4.3.1",
+    "minSupportedVersionCode": 422,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.0/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.1/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.3.0 (421) \u2014 Mandatory Security Update: Advanced DRM Content Protection, Android FLAG_SECURE Screen Protection, Encrypted Offline Vault & Hardware Device Binding."
+    "releaseNotes": "EGD Drafting Studio v4.3.1 (422) \u2014 Mandatory Security Update: Permanent FLAG_SECURE Screenshot/Recording Block & Protected Document Anti-Share Lock."
   },
   "website": {
-    "latestVersion": "4.3.0",
-    "buildTimestamp": "2026-12-21T09:50:00+05:30",
+    "latestVersion": "4.3.1",
+    "buildTimestamp": "2026-12-21T10:15:00+05:30",
     "forceReload": true,
-    "releaseNotes": "EGD Drafting Studio v4.3.0 (421) \u2014 Mandatory Security Update: Advanced DRM Content Protection, Android FLAG_SECURE Screen Protection, Encrypted Offline Vault & Hardware Device Binding."
+    "releaseNotes": "EGD Drafting Studio v4.3.1 (422) \u2014 Mandatory Security Update: Permanent FLAG_SECURE Screenshot/Recording Block & Protected Document Anti-Share Lock."
   },
-  "versionName": "4.3.0",
-  "versionCode": 421,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.0/EGD-PRO-RELEASE.apk",
-  "buildTimestamp": "2026-12-21T09:50:00+05:30",
-  "updatedAt": "2026-12-21T04:20:00Z"
+  "versionName": "4.3.1",
+  "versionCode": 422,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.1/EGD-PRO-RELEASE.apk",
+  "buildTimestamp": "2026-12-21T10:15:00+05:30",
+  "updatedAt": "2026-12-21T04:45:00Z"
 }
