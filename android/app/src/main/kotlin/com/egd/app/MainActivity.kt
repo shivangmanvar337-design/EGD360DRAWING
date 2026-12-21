@@ -745,6 +745,78 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    private lateinit var drmDeviceIdentity: DrmDeviceIdentityManager
+    private lateinit var drmVault: DrmEncryptedVault
+
+    inner class AndroidDrmBridge {
+        @JavascriptInterface
+        fun getDeviceIdentityJson(): String {
+            return try {
+                val obj = org.json.JSONObject().apply {
+                    put("installationId", drmDeviceIdentity.getOrCreateInstallationId())
+                    put("publicKeySpki", drmDeviceIdentity.getPublicKeySpkiBase64())
+                    put("deviceModel", drmDeviceIdentity.getDeviceModelLabel())
+                    put("packageName", applicationContext.packageName)
+                    put("flagSecureActive", DrmSecurityManager.isFlagSecureActive(this@MainActivity))
+                    put("integritySignals", DrmIntegrityHelper.collectSignalsJson(this@MainActivity))
+                }
+                obj.toString()
+            } catch (_: Exception) {
+                "{}"
+            }
+        }
+
+        @JavascriptInterface
+        fun signDeviceChallenge(challenge: String): String {
+            return try { drmDeviceIdentity.signChallenge(challenge) } catch (_: Exception) { "" }
+        }
+
+        @JavascriptInterface
+        fun storeOfflineAsset(contentId: String, mimeType: String, base64Data: String, offlineValidUntilMs: Long, serverNowMs: Long): Boolean {
+            return try {
+                val clean = if (base64Data.contains(",")) base64Data.substringAfter(",") else base64Data
+                val bytes = Base64.decode(clean, Base64.DEFAULT)
+                drmVault.storeEncryptedAsset(contentId, mimeType, bytes, offlineValidUntilMs, serverNowMs)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun readOfflineAssetJson(contentId: String): String {
+            return try {
+                val res = drmVault.decryptAssetToBase64(contentId)
+                if (res == null) {
+                    org.json.JSONObject().apply { put("ok", false); put("reason", "EXPIRED_OR_MISSING") }.toString()
+                } else {
+                    org.json.JSONObject().apply {
+                        put("ok", true)
+                        put("mimeType", res.first)
+                        put("base64", res.second)
+                    }.toString()
+                }
+            } catch (_: Exception) {
+                "{\"ok\":false,\"reason\":\"READ_ERROR\"}"
+            }
+        }
+
+        @JavascriptInterface
+        fun purgeExpiredOfflineAssets() {
+            try { drmVault.purgeExpiredAssets() } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun enforceScreenProtection() {
+            runOnUiThread {
+                DrmSecurityManager.protectActivity(this@MainActivity)
+                if (this@MainActivity::webView.isInitialized) {
+                    DrmSecurityManager.hardenProtectedView(webView)
+                }
+            }
+        }
+    }
+
     inner class AndroidFileBridge {
         @JavascriptInterface
         fun openExternalUrl(url: String) {
@@ -763,51 +835,30 @@ class MainActivity : AppCompatActivity() {
         fun saveAndOpenFile(dataUrl: String, fileName: String, mimeType: String, openViewer: Boolean) {
             runOnUiThread {
                 try {
+                    // DRM Policy (Student App): Protected EGD content is NEVER exported to public
+                    // Downloads or external apps via FileProvider. Store encrypted inside app-private vault.
                     val b64 = if (dataUrl.contains(",")) dataUrl.substringAfter(",") else dataUrl
                     val bytes = Base64.decode(b64, Base64.DEFAULT)
-                    val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "egd_document.pdf" }
-
-                    // 1. Save to Downloads folder (MediaStore on Android 10+)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        val values = ContentValues().apply {
-                            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                            put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                        }
-                        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        if (uri != null) {
-                            contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                        }
+                    val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "egd_protected_doc.pdf" }
+                    val nowMs = System.currentTimeMillis()
+                    val saved = if (this@MainActivity::drmVault.isInitialized) {
+                        drmVault.storeEncryptedAsset(safeName, mimeType, bytes, nowMs + 72L * 3600L * 1000L, nowMs)
+                    } else false
+                    if (saved) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "🔒 Saved securely inside EGD Drafting Studio private offline vault.",
+                            Toast.LENGTH_LONG
+                        ).show()
                     } else {
-                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                        dir.mkdirs()
-                        FileOutputStream(File(dir, safeName)).use { it.write(bytes) }
+                        Toast.makeText(
+                            this@MainActivity,
+                            "🔒 Protected content cannot be exported outside EGD Drafting Studio.",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
-
-                    if (!openViewer) {
-                        Toast.makeText(this@MainActivity, "✅ Downloaded to Downloads/$safeName", Toast.LENGTH_LONG).show()
-                        return@runOnUiThread
-                    }
-
-                    // 2. Open with Android's native PDF/Image viewer via FileProvider
-                    val cacheFile = File(cacheDir, safeName)
-                    FileOutputStream(cacheFile).use { it.write(bytes) }
-                    val contentUri = FileProvider.getUriForFile(
-                        this@MainActivity,
-                        "${applicationContext.packageName}.fileprovider",
-                        cacheFile
-                    )
-                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(contentUri, mimeType)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    try {
-                        startActivity(Intent.createChooser(viewIntent, "Open $safeName"))
-                    } catch (_: Exception) {
-                        Toast.makeText(this@MainActivity, "✅ Saved to Downloads/$safeName", Toast.LENGTH_LONG).show()
-                    }
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "File error: ${e.message}", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "Protected content save unavailable.", Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -816,6 +867,10 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DrmSecurityManager.protectActivity(this)
+        drmDeviceIdentity = DrmDeviceIdentityManager(this)
+        drmVault = DrmEncryptedVault(this)
+        drmVault.purgeExpiredAssets()
         NotificationChannelManager.ensureChannel(this)
         captureDeepLinkExtras(intent)
 
@@ -853,6 +908,8 @@ class MainActivity : AppCompatActivity() {
         credentialManager = CredentialManager.create(this)
         webView.addJavascriptInterface(AndroidGoogleAuthBridge(), "AndroidGoogleAuthBridge")
         webView.addJavascriptInterface(AndroidEmailMfaAuthBridge(), "AndroidEmailMfaAuthBridge")
+        webView.addJavascriptInterface(AndroidDrmBridge(), "AndroidDrmBridge")
+        DrmSecurityManager.hardenProtectedView(webView)
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 webView: WebView?,
@@ -988,6 +1045,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        DrmSecurityManager.protectActivity(this)
         if (::appUpdateManager.isInitialized) appUpdateManager.onActivityResumed()
         if (this::appLockManager.isInitialized) appLockManager.onActivityResumed()
     }

@@ -38,6 +38,16 @@ service cloud.firestore {
 
     match /auth_otp_transactions/{txId} { allow read, write: if false; }
     match /auth_rate_limits/{key} { allow read, write: if false; }
+    // DRM Device Binding Registry & Security Audit Events (Worker-only writes)
+    match /drm_devices/{uid}/installations/{installationId} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
+    match /drm_security_events/{eventId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /auth_audit_logs/{logId} {
       allow read: if isAdmin();
       allow write: if false;

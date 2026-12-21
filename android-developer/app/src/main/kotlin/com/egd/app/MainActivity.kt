@@ -745,6 +745,78 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    private lateinit var drmDeviceIdentity: DrmDeviceIdentityManager
+    private lateinit var drmVault: DrmEncryptedVault
+
+    inner class AndroidDrmBridge {
+        @JavascriptInterface
+        fun getDeviceIdentityJson(): String {
+            return try {
+                val obj = org.json.JSONObject().apply {
+                    put("installationId", drmDeviceIdentity.getOrCreateInstallationId())
+                    put("publicKeySpki", drmDeviceIdentity.getPublicKeySpkiBase64())
+                    put("deviceModel", drmDeviceIdentity.getDeviceModelLabel())
+                    put("packageName", applicationContext.packageName)
+                    put("flagSecureActive", DrmSecurityManager.isFlagSecureActive(this@MainActivity))
+                    put("integritySignals", DrmIntegrityHelper.collectSignalsJson(this@MainActivity))
+                }
+                obj.toString()
+            } catch (_: Exception) {
+                "{}"
+            }
+        }
+
+        @JavascriptInterface
+        fun signDeviceChallenge(challenge: String): String {
+            return try { drmDeviceIdentity.signChallenge(challenge) } catch (_: Exception) { "" }
+        }
+
+        @JavascriptInterface
+        fun storeOfflineAsset(contentId: String, mimeType: String, base64Data: String, offlineValidUntilMs: Long, serverNowMs: Long): Boolean {
+            return try {
+                val clean = if (base64Data.contains(",")) base64Data.substringAfter(",") else base64Data
+                val bytes = Base64.decode(clean, Base64.DEFAULT)
+                drmVault.storeEncryptedAsset(contentId, mimeType, bytes, offlineValidUntilMs, serverNowMs)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun readOfflineAssetJson(contentId: String): String {
+            return try {
+                val res = drmVault.decryptAssetToBase64(contentId)
+                if (res == null) {
+                    org.json.JSONObject().apply { put("ok", false); put("reason", "EXPIRED_OR_MISSING") }.toString()
+                } else {
+                    org.json.JSONObject().apply {
+                        put("ok", true)
+                        put("mimeType", res.first)
+                        put("base64", res.second)
+                    }.toString()
+                }
+            } catch (_: Exception) {
+                "{\"ok\":false,\"reason\":\"READ_ERROR\"}"
+            }
+        }
+
+        @JavascriptInterface
+        fun purgeExpiredOfflineAssets() {
+            try { drmVault.purgeExpiredAssets() } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun enforceScreenProtection() {
+            runOnUiThread {
+                DrmSecurityManager.protectActivity(this@MainActivity)
+                if (this@MainActivity::webView.isInitialized) {
+                    DrmSecurityManager.hardenProtectedView(webView)
+                }
+            }
+        }
+    }
+
     inner class AndroidFileBridge {
         @JavascriptInterface
         fun openExternalUrl(url: String) {
@@ -816,6 +888,10 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DrmSecurityManager.protectActivity(this)
+        drmDeviceIdentity = DrmDeviceIdentityManager(this)
+        drmVault = DrmEncryptedVault(this)
+        drmVault.purgeExpiredAssets()
         NotificationChannelManager.ensureChannel(this)
         captureDeepLinkExtras(intent)
 
@@ -853,6 +929,8 @@ class MainActivity : AppCompatActivity() {
         credentialManager = CredentialManager.create(this)
         webView.addJavascriptInterface(AndroidGoogleAuthBridge(), "AndroidGoogleAuthBridge")
         webView.addJavascriptInterface(AndroidEmailMfaAuthBridge(), "AndroidEmailMfaAuthBridge")
+        webView.addJavascriptInterface(AndroidDrmBridge(), "AndroidDrmBridge")
+        DrmSecurityManager.hardenProtectedView(webView)
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 webView: WebView?,
@@ -942,35 +1020,6 @@ class MainActivity : AppCompatActivity() {
                 return false
             }
 
-            private var otaFallbackTriggered = false
-
-            override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: android.webkit.WebResourceError?
-            ) {
-                super.onReceivedError(view, request, error)
-                if (request?.isForMainFrame == true && !otaFallbackTriggered &&
-                    (request.url?.toString()?.startsWith("https://egd360drawing.web.app/developer/") == true)) {
-                    otaFallbackTriggered = true
-                    view?.loadUrl("file:///android_asset/index.html?android_native_auth=1&app_channel=developer")
-                }
-            }
-
-            override fun onReceivedHttpError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                errorResponse: android.webkit.WebResourceResponse?
-            ) {
-                super.onReceivedHttpError(view, request, errorResponse)
-                if (request?.isForMainFrame == true && !otaFallbackTriggered &&
-                    (errorResponse?.statusCode ?: 200) >= 400 &&
-                    (request.url?.toString()?.startsWith("https://egd360drawing.web.app/developer/") == true)) {
-                    otaFallbackTriggered = true
-                    view?.loadUrl("file:///android_asset/index.html?android_native_auth=1&app_channel=developer")
-                }
-            }
-
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 injectRealTokenIntoWebView()
@@ -1017,6 +1066,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        DrmSecurityManager.protectActivity(this)
         if (::appUpdateManager.isInitialized) appUpdateManager.onActivityResumed()
         if (this::appLockManager.isInitialized) appLockManager.onActivityResumed()
     }

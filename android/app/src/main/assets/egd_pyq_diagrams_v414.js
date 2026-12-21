@@ -570,7 +570,7 @@
       const cen = verts[i];
       const rad = (i + 1) * s;
       const aStart = Math.atan2(cur[1] - cen[1], cur[0] - cen[0]) * R2D;
-      const aEnd = aStart + 72; // Unwind in the continuous tangent direction for the regular pentagon.
+      const aEnd = aStart - 72;
       const seg = arcPts(tf.x(cen[0]), tf.y(cen[1]), tf.len(rad), aStart, aEnd, 18);
       s3.push(PL(seg, COL.VIS, 2.4, false));
       const endPt = [cen[0] + rad * Math.cos(aEnd * D2R), cen[1] + rad * Math.sin(aEnd * D2R)];

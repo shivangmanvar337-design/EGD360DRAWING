@@ -38,6 +38,18 @@
         ".read": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')",
         ".write": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')"
       }
+    },
+    "drm_devices": {
+      ".read": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'",
+      ".write": false,
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1')",
+        ".write": false
+      }
+    },
+    "drm_security_events": {
+      ".read": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'",
+      ".write": false
     }
   }
 }

@@ -237,8 +237,9 @@
     };
 
     openModal(`${titleMap[category] || 'Add Content'} (Developer)`, `
-      <div style="padding:9px 11px;margin-bottom:10px;background:#EFF6FF;border:1.5px solid #93C5FD;border-radius:10px;color:#0F296B;font-size:12.5px;font-weight:900;">${customFolderId ? ('📂 Folder: ' + esc(targetFolderLabel || customFolderId)) : ('📂 Folder: ' + esc(targetFolderLabel || ('Chapter ' + defaultChapterId)))}</div>
-      ${customFolderId ? `<input type="hidden" id="v417CntCh" value="${esc(String(defaultChapterId || 'ALL'))}" />` : `<label style="display:block;font-size:12px;font-weight:800;margin-bottom:4px;">Chapter</label><select id="v417CntCh" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;">${chOpts}</select>`}
+      <div style="padding:8px 10px;margin-bottom:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;color:#1E40AF;font-size:12px;font-weight:800;">${customFolderId ? ('📂 Adding directly inside folder: ' + esc(targetFolderLabel || customFolderId)) : ('📂 Adding directly to: ' + esc(targetFolderLabel || 'Selected Chapter Folder'))}</div>
+      <label style="display:block;font-size:12px;font-weight:800;margin-bottom:4px;">Chapter</label>
+      <select id="v417CntCh" ${customFolderId ? 'disabled' : ''} style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;${customFolderId ? 'background:#F1F5F9;color:#334155;' : ''}">${chOpts}</select>
       ${isAssign ? '<input id="v417AssignNo" placeholder="Assignment Number (e.g. Assignment 1)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />' : ''}
       ${(!isTheory && !isMedia) ? '<input id="v417QNo" placeholder="Question Number (e.g. Q-7)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />' : ''}
       <input id="v417Title" placeholder="${isPdf ? 'PDF Title (e.g. Chapter 1 IMP Notes PDF)' : (isImage ? 'Image / Diagram Title' : (isTheory ? 'Topic Title' : 'Question Title'))}" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />

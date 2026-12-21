@@ -26,6 +26,12 @@ import { handleSecureAuthRoute } from './secure-auth.js';
 import { handleUnifiedAuthRoute, checkAndNormalizeAccountLock, trackTrustedDeviceAndAlert, BLOCK_PRIMARY_MESSAGE, BLOCK_SECONDARY_MESSAGE } from './unified-auth-security.js';
 import { getUpdateManifest, publishUpdateManifest, evaluateClientUpdate } from './auto-update.js';
 import { handleAiSolve, handleAiSolveStream } from './ai-service.js';
+import {
+  handleDrmDeviceRegister,
+  handleDrmIssueLicense,
+  handleAdminRevokeDrmDevice,
+  handleAdminListDrmSecurityEvents
+} from './drm-service.js';
 import { listFolders, upsertFolder, renameFolder, copyFolder, setFolderPublishState, setFolderLockState, getFolderPreview, getStudentFolderContents, deleteFolderCascade } from './folder-service.js';
 
 const UNIFIED_AUTH_PATHS = new Set([
@@ -338,6 +344,19 @@ export default {
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/users/migrate') {
         return handleAdminMigrateExistingUsers(req, user, env, hdrs);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/drm/device/register') {
+        return handleDrmDeviceRegister(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/drm/license/issue') {
+        return handleDrmIssueLicense(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/drm/devices/revoke') {
+        return handleAdminRevokeDrmDevice(req, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/drm/security-events') {
+        return handleAdminListDrmSecurityEvents(user, env, hdrs);
       }
 
       const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};

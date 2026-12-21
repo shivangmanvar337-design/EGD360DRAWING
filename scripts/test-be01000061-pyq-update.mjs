@@ -50,7 +50,7 @@ for (const t of htmlTargets) {
   const html = read(t.rel);
   if (t.needsScript) {
     assert(html.includes('<script src="egd_pyq_diagrams_v414.js"></script>'), `Missing script tag in ${t.rel}`);
-    // UPI is intentionally disabled by the existing payment-gateway guard in this release; verify its source file separately below.
+    assert(html.includes('<script src="egd_upi_payment_v413.js"></script>'), `Missing untouched UPI script in ${t.rel}`);
   }
   assert(html.includes('_pyqHit'), `Missing openWorkspace PYQ metadata lookup in ${t.rel}`);
   assert(html.includes('GTU BE01000061 • Official 2024–2026 Verified PYQs'), `Missing updated subtitle in ${t.rel}`);

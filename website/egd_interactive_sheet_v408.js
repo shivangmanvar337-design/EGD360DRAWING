@@ -499,51 +499,6 @@
     return null;
   }
 
-  // Expand only the SVG coordinate window when any step's geometry/labels would clip.
-  // Coordinates and engineering dimensions are never rescaled or modified.
-  function fitModelViewBoxV408(model) {
-    const base = model.viewBox || { minX: 0, minY: 0, width: 720, height: 420 };
-    let minX = Number(base.minX) || 0, minY = Number(base.minY) || 0;
-    let maxX = minX + Math.max(1, Number(base.width) || 720);
-    let maxY = minY + Math.max(1, Number(base.height) || 420);
-    let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
-    const add = (x0, y0, x1, y1) => {
-      if (![x0,y0,x1,y1].every(Number.isFinite)) return;
-      gx0 = Math.min(gx0, x0, x1); gy0 = Math.min(gy0, y0, y1);
-      gx1 = Math.max(gx1, x0, x1); gy1 = Math.max(gy1, y0, y1);
-    };
-    for (const st of (model.steps || [])) for (const el of (st.elements || [])) {
-      if (!el || typeof el !== 'object') continue;
-      const t = String(el.type || '').toLowerCase();
-      if (t === 'line' || t === 'dimension') add(+el.x1, +el.y1, +el.x2, +el.y2);
-      else if (t === 'point') { const r = Math.max(2, +el.r || 2); add(+el.x-r, +el.y-r, +el.x+r, +el.y+r); }
-      else if (t === 'circle' || t === 'arc') { const r = Math.max(0, +el.r || 0); add(+el.cx-r, +el.cy-r, +el.cx+r, +el.cy+r); }
-      else if (t === 'ellipse') { const r = Math.hypot(+el.rx || 0, +el.ry || 0); add(+el.cx-r, +el.cy-r, +el.cx+r, +el.cy+r); }
-      else if (t === 'rect') add(+el.x, +el.y, (+el.x)+(+el.width || 0), (+el.y)+(+el.height || 0));
-      else if (t === 'polyline' || t === 'polygon' || t === 'hatch') {
-        for (const pt of (el.points || [])) if (Array.isArray(pt) && pt.length >= 2) add(+pt[0], +pt[1], +pt[0], +pt[1]);
-      } else if (t === 'text') {
-        const size = Math.max(7, +el.size || 11), width = Math.max(size, String(el.text || '').length * size * 0.68);
-        const x = +el.x, y = +el.y, anchor = el.anchor || 'start';
-        const left = anchor === 'middle' ? x-width/2 : (anchor === 'end' ? x-width : x);
-        add(left-size*0.4, y-size*1.35, left+width+size*0.4, y+size*0.45);
-      } else if (t === 'path' && typeof el.d === 'string') {
-        const nums = el.d.match(/[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:e[-+]?\d+)?/ig) || [];
-        for (let i=0; i+1<nums.length; i+=2) add(+nums[i], +nums[i+1], +nums[i], +nums[i+1]);
-      }
-      if (el.extStart1 && Array.isArray(el.extStart1)) add(+el.extStart1[0], +el.extStart1[1], +el.extStart1[0], +el.extStart1[1]);
-      if (el.extStart2 && Array.isArray(el.extStart2)) add(+el.extStart2[0], +el.extStart2[1], +el.extStart2[0], +el.extStart2[1]);
-    }
-    if (![gx0,gy0,gx1,gy1].every(Number.isFinite)) return base;
-    const span = Math.max(100, gx1-gx0, gy1-gy0, maxX-minX, maxY-minY);
-    const pad = Math.max(12, span * 0.035);
-    const nMinX = Math.min(minX, gx0-pad), nMinY = Math.min(minY, gy0-pad);
-    const nMaxX = Math.max(maxX, gx1+pad), nMaxY = Math.max(maxY, gy1+pad);
-    const expanded = { minX: nMinX, minY: nMinY, width: nMaxX-nMinX, height: nMaxY-nMinY };
-    model.viewBox = expanded;
-    return expanded;
-  }
-
   // Mount the exact supplied HTML Interactive Drawing Sheet design for any question
   function mountExactSheetV408(q, model, startStep) {
     injectSheetStylesV408();
@@ -576,8 +531,7 @@
       fourMetrics.push(['Steps', `${total}`]);
     }
 
-    model.metrics = (Array.isArray(model.metrics) ? model.metrics : []).map(m => Array.isArray(m) ? m : [m && m.label || 'Measure', m && m.value != null ? m.value : '—']);
-    const vb = fitModelViewBoxV408(model);
+    const vb = model.viewBox || { minX: 0, minY: 0, width: 720, height: 420 };
     const gridMinor = vb.width < 420 ? 5 : 15;
     const gridMajor = gridMinor * 2;
 
@@ -1115,7 +1069,6 @@
 
   window.EGD_INTERACTIVE_SHEET_V408 = {
     version: '4.0.8',
-    fitModelViewBoxV408,
     mountExactSheetV408
   };
 })();
