@@ -45,7 +45,7 @@ async function run() {
   const mockFetch429 = async (url) => {
     const u = String(url);
     if (u.includes('firestore.googleapis.com')) {
-      return new Response(JSON.stringify({ error: { code: 430, message: 'Quota exceeded' } }), { status: 430 });
+      return new Response(JSON.stringify({ error: { code: 430, message: 'Quota exceeded' } }), { status: 429 });
     }
     if (u.includes('firebaseio.com/chapter_folders.json')) {
       return new Response(JSON.stringify(mockRtdbFolders), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -54,7 +54,7 @@ async function run() {
   };
 
   try {
-    // 1. Verify Firestore HTTP 430 -> RTDB mirror fallback + strict Root('ALL') vs Chapter 1..7 isolation
+    // 1. Verify Firestore HTTP 429 -> RTDB mirror fallback + strict Root('ALL') vs Chapter 1..7 isolation
     const rootFolders = await listFolders(mockEnv, { isDeveloper: true, chapterId: 'ALL' }, mockFetch429);
     assert.equal(rootFolders.length, 1, 'Root (ALL) must return only root folders');
     assert.equal(rootFolders[0].folderId, 'FLD_ROOT_1');
@@ -71,7 +71,7 @@ async function run() {
     const ch7Folders = await listFolders(mockEnv, { isDeveloper: true, chapterId: '7' }, mockFetch429);
     assert.equal(ch7Folders.length, 1);
     assert.equal(ch7Folders[0].folderId, 'FLD_CH7_1');
-    console.log('✅ Test 1: Firestore HTTP 430 -> RTDB mirror fallback & strict Root(ALL) vs Chapter 1..7 isolation PASSED');
+    console.log('✅ Test 1: Firestore HTTP 429 -> RTDB mirror fallback & strict Root(ALL) vs Chapter 1..7 isolation PASSED');
 
     // 2. Verify Developer client code fixes (Root '+' -> 'ALL', Notification deep-link retry/unfiltered lookup, Backoff retry)
     const devHtml = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/assets/index.html'), 'utf8');
