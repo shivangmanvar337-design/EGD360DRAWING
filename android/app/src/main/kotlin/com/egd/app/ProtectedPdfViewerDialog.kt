@@ -11,6 +11,7 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.widget.Button
@@ -28,6 +29,13 @@ import java.util.concurrent.Executors
 
 object ProtectedPdfViewerDialog {
 
+    private data class ViewerShell(
+        val dialog: Dialog,
+        val pagesContainer: LinearLayout,
+        val statusLabel: TextView,
+        val spinner: ProgressBar
+    )
+
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
     fun showFromDataUrl(activity: Activity, dataUrl: String, title: String, watermarkText: String = "EGD Drafting Studio • Protected") {
@@ -41,11 +49,8 @@ object ProtectedPdfViewerDialog {
     }
 
     fun showFromUrl(activity: Activity, pdfUrl: String, title: String, watermarkText: String = "EGD Drafting Studio • Protected") {
-        val dialog = createShellDialog(activity, title)
-        val bodyContainer = dialog.findViewWithTag<LinearLayout>("pdf_pages_container")
-        val statusLabel = dialog.findViewWithTag<TextView>("pdf_status_label")
-        val spinner = dialog.findViewWithTag<ProgressBar>("pdf_spinner")
-        dialog.show()
+        val shell = createShellDialog(activity, title)
+        shell.dialog.show()
 
         ioExecutor.execute {
             try {
@@ -57,29 +62,26 @@ object ProtectedPdfViewerDialog {
                 val bytes = conn.inputStream.use { it.readBytes() }
                 conn.disconnect()
                 if (bytes.isEmpty()) throw IllegalStateException("Empty PDF response")
-                renderBytesIntoDialog(activity, dialog, bodyContainer, statusLabel, spinner, bytes, watermarkText)
+                renderBytesIntoDialog(activity, shell, bytes, watermarkText)
             } catch (_: Exception) {
                 activity.runOnUiThread {
-                    spinner?.visibility = android.view.View.GONE
-                    statusLabel?.text = "Unable to load PDF. Check your internet connection."
+                    shell.spinner.visibility = View.GONE
+                    shell.statusLabel.text = "Unable to load PDF. Check your internet connection."
                 }
             }
         }
     }
 
     fun showFromBytes(activity: Activity, bytes: ByteArray, title: String, watermarkText: String = "EGD Drafting Studio • Protected") {
-        val dialog = createShellDialog(activity, title)
-        val bodyContainer = dialog.findViewWithTag<LinearLayout>("pdf_pages_container")
-        val statusLabel = dialog.findViewWithTag<TextView>("pdf_status_label")
-        val spinner = dialog.findViewWithTag<ProgressBar>("pdf_spinner")
-        dialog.show()
+        val shell = createShellDialog(activity, title)
+        shell.dialog.show()
 
         ioExecutor.execute {
-            renderBytesIntoDialog(activity, dialog, bodyContainer, statusLabel, spinner, bytes, watermarkText)
+            renderBytesIntoDialog(activity, shell, bytes, watermarkText)
         }
     }
 
-    private fun createShellDialog(activity: Activity, title: String): Dialog {
+    private fun createShellDialog(activity: Activity, title: String): ViewerShell {
         val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         DrmSecurityManager.protectDialog(dialog)
@@ -108,7 +110,6 @@ object ProtectedPdfViewerDialog {
         }
 
         val statusLabel = TextView(activity).apply {
-            tag = "pdf_status_label"
             text = "Loading…"
             setTextColor(Color.parseColor("#DBEAFE"))
             textSize = 12f
@@ -139,7 +140,6 @@ object ProtectedPdfViewerDialog {
         }
 
         val pagesContainer = LinearLayout(activity).apply {
-            tag = "pdf_pages_container"
             orientation = LinearLayout.VERTICAL
             setPadding(16, 16, 16, 40)
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -147,7 +147,6 @@ object ProtectedPdfViewerDialog {
         scroll.addView(pagesContainer)
 
         val spinner = ProgressBar(activity).apply {
-            tag = "pdf_spinner"
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -162,15 +161,12 @@ object ProtectedPdfViewerDialog {
         dialog.setContentView(root)
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         DrmSecurityManager.protectDialog(dialog)
-        return dialog
+        return ViewerShell(dialog, pagesContainer, statusLabel, spinner)
     }
 
     private fun renderBytesIntoDialog(
         activity: Activity,
-        dialog: Dialog,
-        pagesContainer: LinearLayout?,
-        statusLabel: TextView?,
-        spinner: ProgressBar?,
+        shell: ViewerShell,
         bytes: ByteArray,
         watermarkText: String
     ) {
@@ -185,12 +181,12 @@ object ProtectedPdfViewerDialog {
             val targetWidth = (displayWidth * 1.4f).toInt().coerceAtMost(1600)
 
             activity.runOnUiThread {
-                statusLabel?.text = "$pageCount pages • 🔒 Protected"
+                shell.statusLabel.text = "$pageCount pages • 🔒 Protected"
             }
 
             val bitmaps = ArrayList<Bitmap>(pageCount)
             for (i in 0 until pageCount) {
-                if (!dialog.isShowing) break
+                if (!shell.dialog.isShowing) break
                 val page = renderer.openPage(i)
                 val scale = targetWidth.toFloat() / page.width.coerceAtLeast(1).toFloat()
                 val bmpW = targetWidth
@@ -205,8 +201,8 @@ object ProtectedPdfViewerDialog {
 
                 val pageNum = i + 1
                 activity.runOnUiThread {
-                    if (!dialog.isShowing || pagesContainer == null) return@runOnUiThread
-                    if (pageNum == 1) spinner?.visibility = android.view.View.GONE
+                    if (!shell.dialog.isShowing) return@runOnUiThread
+                    if (pageNum == 1) shell.spinner.visibility = View.GONE
 
                     val badge = TextView(activity).apply {
                         text = "Page $pageNum / $pageCount"
@@ -224,8 +220,8 @@ object ProtectedPdfViewerDialog {
                             ViewGroup.LayoutParams.WRAP_CONTENT
                         ).apply { bottomMargin = 16 }
                     }
-                    pagesContainer.addView(badge)
-                    pagesContainer.addView(img)
+                    shell.pagesContainer.addView(badge)
+                    shell.pagesContainer.addView(img)
                 }
             }
 
@@ -233,8 +229,8 @@ object ProtectedPdfViewerDialog {
             pfd.close()
 
             activity.runOnUiThread {
-                spinner?.visibility = android.view.View.GONE
-                dialog.setOnDismissListener {
+                shell.spinner.visibility = View.GONE
+                shell.dialog.setOnDismissListener {
                     for (b in bitmaps) {
                         if (!b.isRecycled) b.recycle()
                     }
@@ -242,8 +238,8 @@ object ProtectedPdfViewerDialog {
             }
         } catch (_: Exception) {
             activity.runOnUiThread {
-                spinner?.visibility = android.view.View.GONE
-                statusLabel?.text = "Unable to render PDF."
+                shell.spinner.visibility = View.GONE
+                shell.statusLabel.text = "Unable to render PDF."
             }
         } finally {
             try { if (tmpFile.exists()) tmpFile.delete() } catch (_: Exception) {}
