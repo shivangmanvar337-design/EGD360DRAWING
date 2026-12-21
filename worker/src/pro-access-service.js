@@ -1,19 +1,8 @@
 /**
- * EGD Drafting Studio — Unified Free Education + Pro Interactive Sheets Service (v4.4.0)
- * Official Plan: EGD PRO — ₹20 / 6 Months (180 Days)
- *
- * Content Access Matrix:
- *   FREE (NEVER BLOCKED):
- *     - GTU Question Papers & GTU Text Solutions
- *     - All Chapters Questions & Chapter Text Solutions
- *     - Chapter-wise Theory
- *     - PYQ Questions & PYQ Text Solutions
- *     - AI Assistant text answers
- *   PRO ONLY (1 subscription unlocks ALL):
- *     - All Chapters Interactive Sheet Step-by-Step Solutions
- *     - GTU Papers Interactive Sheet Step-by-Step Solutions
- *     - PYQ Interactive Sheet Step-by-Step Solutions
- *     - AI Assistant Interactive Sheet Solutions
+ * EGD Drafting Studio — Unified Free Education + Pro Interactive Sheets Service (v4.4.2)
+ * Persists promo codes, student Pro entitlements, device bindings, and audit logs
+ * durably in Cloudflare KV (`env.AUTH_KV`) across all Worker isolates (with in-memory
+ * fallback strictly for local Node unit tests when `env.AUTH_KV` is not bound).
  */
 import { isAuthorizedAdmin } from './admin-service.js';
 
@@ -51,13 +40,83 @@ export const MSG_ACTIVATED =
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Excludes O, 0, I, 1
 
-// In-memory store for deterministic automated security testing (production uses Firestore/Cloud Functions)
+// In-memory fallback strictly for local Node tests when env.AUTH_KV is unbound
 const memUsers = new Map();
 const memPromoCodes = new Map();
-const memChallenges = new Map();
 const memAuditLogs = [];
 const memMigrations = [];
 const memRedemptionLocks = new Set();
+
+function hasKv(env) {
+  return Boolean(env?.AUTH_KV && typeof env.AUTH_KV.get === 'function' && typeof env.AUTH_KV.put === 'function');
+}
+
+async function kvGetJson(env, key) {
+  if (!hasKv(env)) return null;
+  const raw = await env.AUTH_KV.get(key);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (_) { return null; }
+}
+
+async function kvPutJson(env, key, value) {
+  if (!hasKv(env)) return;
+  await env.AUTH_KV.put(key, JSON.stringify(value));
+}
+
+async function loadPromo(env, codeHash) {
+  if (hasKv(env)) return await kvGetJson(env, `pro_code:${codeHash}`);
+  return memPromoCodes.get(codeHash) || null;
+}
+
+async function savePromo(env, codeHash, rec) {
+  if (hasKv(env)) {
+    await kvPutJson(env, `pro_code:${codeHash}`, rec);
+    // Keep index of last 20 recent code hashes for Admin history
+    const recent = (await kvGetJson(env, 'pro_recent_codes')) || [];
+    const filtered = recent.filter((x) => x.codeHash !== codeHash);
+    filtered.unshift({
+      codeHash,
+      codePreview: rec.codePreview || 'EGD-****-****-PRO',
+      assignedToUid: rec.assignedToUid || '',
+      durationDays: rec.durationDays || PRO_DURATION_DAYS,
+      isUsed: Boolean(rec.isUsed),
+      isRevoked: Boolean(rec.isRevoked),
+      usedByUid: rec.usedByUid || '',
+      createdAt: rec.createdAt || new Date().toISOString()
+    });
+    await kvPutJson(env, 'pro_recent_codes', filtered.slice(0, 20));
+  } else {
+    memPromoCodes.set(codeHash, rec);
+  }
+}
+
+async function loadUserPro(env, uid) {
+  if (hasKv(env)) return (await kvGetJson(env, `pro_user:${uid}`)) || {};
+  return memUsers.get(uid) || {};
+}
+
+async function saveUserPro(env, uid, data) {
+  if (hasKv(env)) {
+    await kvPutJson(env, `pro_user:${uid}`, { uid, ...data });
+    const idx = (await kvGetJson(env, 'pro_user_index')) || [];
+    if (!idx.includes(uid)) {
+      idx.push(uid);
+      await kvPutJson(env, 'pro_user_index', idx);
+    }
+  } else {
+    memUsers.set(uid, { uid, ...data });
+  }
+}
+
+async function appendAudit(env, entry) {
+  if (hasKv(env)) {
+    const logs = (await kvGetJson(env, 'pro_audit_logs')) || [];
+    logs.unshift(entry);
+    await kvPutJson(env, 'pro_audit_logs', logs.slice(0, 200));
+  } else {
+    memAuditLogs.unshift(entry);
+  }
+}
 
 function jsonResp(obj, status, hdrs) {
   return new Response(JSON.stringify(obj), { status, headers: hdrs });
@@ -86,16 +145,12 @@ export function evaluateContentAccessPolicy({ contentFormat, sourceType, platfor
   const fmt = String(contentFormat || '').trim().toUpperCase();
   const src = String(sourceType || '').trim().toUpperCase();
 
-  // ABSOLUTE RULE: Questions, Text Solutions, Theory, and AI Text Responses are ALWAYS FREE
   if (FREE_CONTENT_FORMATS.has(fmt)) {
     return { allowed: true, tier: 'FREE', reason: 'Free educational content' };
   }
-
   if (fmt !== 'INTERACTIVE_SHEET') {
     return { allowed: true, tier: 'FREE', reason: 'Non-interactive educational content' };
   }
-
-  // Website NEVER receives Pro Interactive Sheet payloads
   if (String(platform).toLowerCase() === 'web') {
     return {
       allowed: false,
@@ -105,15 +160,12 @@ export function evaluateContentAccessPolicy({ contentFormat, sourceType, platfor
       noticeGu: WEBSITE_PRO_NOTICE_GU
     };
   }
-
   if (!PRO_INTERACTIVE_SOURCES.has(src)) {
     return { allowed: false, tier: 'PRO_INTERACTIVE', code: 'INVALID_SOURCE_TYPE', error: 'Invalid Interactive Sheet source category.' };
   }
-
   if (isAdmin) {
     return { allowed: true, tier: 'PRO_INTERACTIVE', role: 'developer' };
   }
-
   if (!isPro || !proExpiryMs || proExpiryMs <= nowMs) {
     return {
       allowed: false,
@@ -124,16 +176,9 @@ export function evaluateContentAccessPolicy({ contentFormat, sourceType, platfor
       error: 'EGD Pro (₹20 / 6 Months) is required to open Interactive Sheet Step-by-Step Solutions.'
     };
   }
-
   if (!deviceAuthorized) {
-    return {
-      allowed: false,
-      tier: 'PRO_INTERACTIVE',
-      code: 'WRONG_DEVICE',
-      error: MSG_WRONG_DEVICE
-    };
+    return { allowed: false, tier: 'PRO_INTERACTIVE', code: 'WRONG_DEVICE', error: MSG_WRONG_DEVICE };
   }
-
   return { allowed: true, tier: 'PRO_INTERACTIVE', sourceType: src };
 }
 
@@ -143,53 +188,42 @@ export async function handleGetAdminWhatsAppLink(req, user, env, hdrs) {
   if (!/^91[6-9][0-9]{9}$/.test(adminNumber)) {
     return jsonResp({ ok: false, code: 'WHATSAPP_SECRET_UNAVAILABLE', error: 'Admin WhatsApp configuration is currently unavailable.' }, 503, hdrs);
   }
-
   const lang = String(body.language || 'en').toLowerCase();
   const phoneModel = String(body.phoneModel || 'Android Device').slice(0, 80);
   const name = String(user?.name || user?.displayName || (user?.email ? user.email.split('@')[0] : 'Student')).slice(0, 60);
   const email = String(user?.email || '');
 
   const en = [
-    'Hello EGD Admin,',
-    '',
+    'Hello EGD Admin,', '',
     'I want to purchase EGD Pro.',
     `Price: ₹${PRO_PRICE_INR} INR`,
-    `Validity: 6 Months (${PRO_DURATION_DAYS} Days)`,
-    '',
+    `Validity: 6 Months (${PRO_DURATION_DAYS} Days)`, '',
     'Pro Features Included:',
     '1. All Chapters Interactive Sheet Step-by-Step Solutions.',
     '2. GTU Papers Interactive Sheet Step-by-Step Solutions.',
-    '3. PYQ Interactive Sheet Step-by-Step Solutions.',
-    '',
+    '3. PYQ Interactive Sheet Step-by-Step Solutions.', '',
     `Student Name: ${name}`,
     `Student Email: ${email}`,
     `Student Firebase UID: ${user.uid}`,
-    `Phone Model: ${phoneModel}`,
-    '',
+    `Phone Model: ${phoneModel}`, '',
     'Please share the payment QR code / UPI instructions.',
-    'Thank you.',
-    'EGD Drafting Studio'
+    'Thank you.', 'EGD Drafting Studio'
   ].join('\n');
 
   const gu = [
-    'નમસ્તે EGD Admin,',
-    '',
+    'નમસ્તે EGD Admin,', '',
     'મારે EGD Pro ખરીદવું છે.',
     `કિંમત: ₹${PRO_PRICE_INR}`,
-    `સમયગાળો: 6 મહિના (${PRO_DURATION_DAYS} દિવસ)`,
-    '',
+    `સમયગાળો: 6 મહિના (${PRO_DURATION_DAYS} દિવસ)`, '',
     'Pro માં મળતી સુવિધાઓ:',
     '1. All Chapters Interactive Sheet Step-by-Step Solutions.',
     '2. GTU Papers Interactive Sheet Step-by-Step Solutions.',
-    '3. PYQ Interactive Sheet Step-by-Step Solutions.',
-    '',
+    '3. PYQ Interactive Sheet Step-by-Step Solutions.', '',
     `Student Name: ${name}`,
     `Student Email: ${email}`,
-    `Student Firebase UID: ${user.uid}`,
-    '',
+    `Student Firebase UID: ${user.uid}`, '',
     'કૃપા કરીને Payment QR Code અથવા UPI Payment Instructions મોકલશો.',
-    'આભાર.',
-    'EGD Drafting Studio'
+    'આભાર.', 'EGD Drafting Studio'
   ].join('\n');
 
   const message = lang === 'gu' ? gu : en;
@@ -223,7 +257,7 @@ export async function handleAdminGeneratePromoCode(req, user, env, hdrs) {
   for (let i = 0; i < 5; i++) {
     const candidate = generateSecurePromoCode();
     const h = await sha256Hex(candidate);
-    if (!memPromoCodes.has(h)) {
+    if (!(await loadPromo(env, h))) {
       code = candidate;
       codeHash = h;
       break;
@@ -243,8 +277,8 @@ export async function handleAdminGeneratePromoCode(req, user, env, hdrs) {
     createdBy: user.uid,
     codeVersion: 1
   };
-  memPromoCodes.set(codeHash, rec);
-  memAuditLogs.unshift({ action: 'GENERATE_PROMO_CODE', adminUid: user.uid, targetUid, result: 'OK', codePreview: rec.codePreview, createdAt: rec.createdAt });
+  await savePromo(env, codeHash, rec);
+  await appendAudit(env, { action: 'GENERATE_PROMO_CODE', adminUid: user.uid, targetUid, result: 'OK', codePreview: rec.codePreview, createdAt: rec.createdAt });
 
   return jsonResp({ ok: true, code, codePreview: rec.codePreview, assignedToUid: targetUid, durationDays }, 200, hdrs);
 }
@@ -252,6 +286,14 @@ export async function handleAdminGeneratePromoCode(req, user, env, hdrs) {
 export async function handleAdminGetRecentPromoCodes(user, env, hdrs) {
   if (!isAuthorizedAdmin(user, env)) {
     return jsonResp({ ok: false, code: 'ADMIN_FORBIDDEN', error: 'Authorized Developer UID is required.' }, 403, hdrs);
+  }
+  if (hasKv(env)) {
+    const recent = (await kvGetJson(env, 'pro_recent_codes')) || [];
+    const list = recent.slice(0, 5).map(({ codeHash, ...rest }) => ({
+      ...rest,
+      codePreview: rest.codePreview || 'EGD-****-****-PRO'
+    }));
+    return jsonResp({ ok: true, codes: list }, 200, hdrs);
   }
   const list = Array.from(memPromoCodes.values())
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
@@ -275,14 +317,13 @@ export async function handleRedeemActivationCode(req, user, env, hdrs) {
   }
 
   const codeHash = await sha256Hex(normalized);
-  // Atomic single-winner lock against simultaneous duplicate redemption
   if (memRedemptionLocks.has(codeHash)) {
     return jsonResp({ ok: false, code: 'CODE_ALREADY_USED', error: MSG_ALREADY_USED }, 409, hdrs);
   }
   memRedemptionLocks.add(codeHash);
 
   try {
-    const rec = memPromoCodes.get(codeHash);
+    const rec = await loadPromo(env, codeHash);
     if (!rec || rec.createdBy !== (env?.ADMIN_UID || ADMIN_FIREBASE_UID) || rec.isRevoked) {
       return jsonResp({ ok: false, code: 'INVALID_CODE', error: MSG_INVALID_CODE }, 403, hdrs);
     }
@@ -296,7 +337,7 @@ export async function handleRedeemActivationCode(req, user, env, hdrs) {
       return jsonResp({ ok: false, code: 'INVALID_DURATION', error: 'Invalid activation duration.' }, 400, hdrs);
     }
 
-    const curUser = memUsers.get(user.uid) || {};
+    const curUser = await loadUserPro(env, user.uid);
     if (curUser.boundDeviceId && curUser.boundDeviceId !== deviceId) {
       return jsonResp({ ok: false, code: 'WRONG_DEVICE', error: MSG_WRONG_DEVICE }, 403, hdrs);
     }
@@ -309,8 +350,9 @@ export async function handleRedeemActivationCode(req, user, env, hdrs) {
     rec.usedByUid = user.uid;
     rec.usedOnDeviceId = deviceId;
     rec.usedAt = new Date(nowMs).toISOString();
+    await savePromo(env, codeHash, rec);
 
-    memUsers.set(user.uid, {
+    await saveUserPro(env, user.uid, {
       ...curUser,
       uid: user.uid,
       isPro: true,
@@ -325,7 +367,7 @@ export async function handleRedeemActivationCode(req, user, env, hdrs) {
       lastDeviceVerificationAt: new Date(nowMs).toISOString()
     });
 
-    memAuditLogs.unshift({ action: 'REDEEM_PROMO_CODE', adminUid: user.uid, targetUid: user.uid, result: 'OK', createdAt: new Date(nowMs).toISOString() });
+    await appendAudit(env, { action: 'REDEEM_PROMO_CODE', adminUid: user.uid, targetUid: user.uid, result: 'OK', createdAt: new Date(nowMs).toISOString() });
     return jsonResp({ ok: true, isPro: true, proExpiry: new Date(newExpiryMs).toISOString(), message: MSG_ACTIVATED }, 200, hdrs);
   } finally {
     memRedemptionLocks.delete(codeHash);
@@ -335,7 +377,7 @@ export async function handleRedeemActivationCode(req, user, env, hdrs) {
 export async function handleAuthorizeInteractiveSheet(req, user, env, hdrs) {
   const body = await req.json().catch(() => ({}));
   const isAdmin = isAuthorizedAdmin(user, env);
-  const u = memUsers.get(user.uid) || {};
+  const u = await loadUserPro(env, user.uid);
   const deviceId = String(body.deviceId || '').trim();
   const deviceAuthorized = Boolean(deviceId && u.boundDeviceId && u.boundDeviceId === deviceId);
 
@@ -362,9 +404,9 @@ export async function handleAdminResetStudentDevice(req, user, env, hdrs) {
   if (!targetUid || body.confirmed !== true) {
     return jsonResp({ ok: false, error: 'Target UID and explicit confirmation are required.' }, 400, hdrs);
   }
-  const cur = memUsers.get(targetUid) || { uid: targetUid };
-  memUsers.set(targetUid, { ...cur, boundDeviceId: '', boundDeviceModel: '', boundDevicePublicKey: null });
-  memAuditLogs.unshift({ action: 'RESET_STUDENT_DEVICE', adminUid: user.uid, targetUid, result: 'OK', createdAt: new Date().toISOString() });
+  const cur = await loadUserPro(env, targetUid);
+  await saveUserPro(env, targetUid, { ...cur, boundDeviceId: '', boundDeviceModel: '', boundDevicePublicKey: null });
+  await appendAudit(env, { action: 'RESET_STUDENT_DEVICE', adminUid: user.uid, targetUid, result: 'OK', createdAt: new Date().toISOString() });
   return jsonResp({ ok: true, uid: targetUid }, 200, hdrs);
 }
 
@@ -375,8 +417,8 @@ export async function handleAdminRevokeStudentPro(req, user, env, hdrs) {
   if (!targetUid || body.confirmed !== true) {
     return jsonResp({ ok: false, error: 'Target UID and explicit confirmation are required.' }, 400, hdrs);
   }
-  const cur = memUsers.get(targetUid) || { uid: targetUid };
-  memUsers.set(targetUid, {
+  const cur = await loadUserPro(env, targetUid);
+  await saveUserPro(env, targetUid, {
     ...cur,
     isPro: false,
     isPremium: false,
@@ -387,7 +429,7 @@ export async function handleAdminRevokeStudentPro(req, user, env, hdrs) {
     boundDevicePublicKey: null,
     activatedCode: ''
   });
-  memAuditLogs.unshift({ action: 'REVOKE_STUDENT_PRO', adminUid: user.uid, targetUid, result: 'OK', createdAt: new Date().toISOString() });
+  await appendAudit(env, { action: 'REVOKE_STUDENT_PRO', adminUid: user.uid, targetUid, result: 'OK', createdAt: new Date().toISOString() });
   return jsonResp({ ok: true, uid: targetUid }, 200, hdrs);
 }
 
@@ -397,16 +439,27 @@ export async function handleAdminLegacyMigration(req, user, env, hdrs) {
   const action = String(body.action || 'scan').toLowerCase();
   const cutoffMs = body.cutoffIso ? Date.parse(body.cutoffIso) : Number.MAX_SAFE_INTEGER;
 
+  const entries = [];
+  if (hasKv(env)) {
+    const idx = (await kvGetJson(env, 'pro_user_index')) || [];
+    for (const uid of idx) {
+      const u = await loadUserPro(env, uid);
+      if (u && u.uid) entries.push([uid, u]);
+    }
+  } else {
+    for (const pair of memUsers.entries()) entries.push(pair);
+  }
+
   const targets = [];
   let legacyPro = 0;
   let legacyPrem = 0;
-  for (const [uid, u] of memUsers.entries()) {
+  for (const [uid, u] of entries) {
     const regMs = u.deviceRegisteredAt ? Date.parse(u.deviceRegisteredAt) : 0;
     if (u.activatedCode && regMs > cutoffMs) continue;
     if (u.isPro || u.isPremium) {
       if (u.isPro) legacyPro++;
       if (u.isPremium) legacyPrem++;
-      targets.push(uid);
+      targets.push([uid, u]);
     }
   }
 
@@ -417,9 +470,8 @@ export async function handleAdminLegacyMigration(req, user, env, hdrs) {
     return jsonResp({ ok: false, code: 'CONFIRMATION_REQUIRED', error: 'You must manually type RESET to execute legacy Pro migration.' }, 400, hdrs);
   }
 
-  for (const uid of targets) {
-    const cur = memUsers.get(uid);
-    memUsers.set(uid, {
+  for (const [uid, cur] of targets) {
+    await saveUserPro(env, uid, {
       ...cur,
       isPro: false,
       isPremium: false,
@@ -434,7 +486,7 @@ export async function handleAdminLegacyMigration(req, user, env, hdrs) {
   }
   const mig = { migrationId: `mig_${Date.now()}`, adminUid: user.uid, scannedCount: targets.length, updatedCount: targets.length, failedCount: 0, status: 'COMPLETED' };
   memMigrations.push(mig);
-  memAuditLogs.unshift({ action: 'LEGACY_PRO_RESET_MIGRATION', adminUid: user.uid, targetUid: 'BATCH', result: 'OK', createdAt: new Date().toISOString() });
+  await appendAudit(env, { action: 'LEGACY_PRO_RESET_MIGRATION', adminUid: user.uid, targetUid: 'BATCH', result: 'OK', createdAt: new Date().toISOString() });
   return jsonResp({ ok: true, ...mig }, 200, hdrs);
 }
 
@@ -443,7 +495,6 @@ export function __proTestHelpers() {
     reset() {
       memUsers.clear();
       memPromoCodes.clear();
-      memChallenges.clear();
       memAuditLogs.length = 0;
       memMigrations.length = 0;
       memRedemptionLocks.clear();
