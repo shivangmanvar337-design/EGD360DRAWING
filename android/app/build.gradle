@@ -25,8 +25,8 @@ android {
         applicationId "com.egd.app"
         minSdk 24
         targetSdk 34
-        versionCode 425
-        versionName "4.3.4"
+        versionCode 426
+        versionName "4.3.5"
     }
 
     signingConfigs {

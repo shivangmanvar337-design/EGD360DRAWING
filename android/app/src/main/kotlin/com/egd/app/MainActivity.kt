@@ -801,6 +801,24 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+
+        @JavascriptInterface
+        fun listOfflineAssetsJson(): String {
+            return try { drmVault.listSavedAssetsJson() } catch (_: Exception) { "[]" }
+        }
+
+        @JavascriptInterface
+        fun openOfflinePdf(contentId: String, title: String) {
+            runOnUiThread {
+                ProtectedPdfViewerDialog.openFromVault(this@MainActivity, contentId, title)
+            }
+        }
+
+        @JavascriptInterface
+        fun deleteOfflineAsset(contentId: String) {
+            try { drmVault.deleteAsset(contentId) } catch (_: Exception) {}
+        }
+
         @JavascriptInterface
         fun purgeExpiredOfflineAssets() {
             try { drmVault.purgeExpiredAssets() } catch (_: Exception) {}

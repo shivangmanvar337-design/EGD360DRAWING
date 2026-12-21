@@ -70,7 +70,7 @@ object ProtectedPdfViewerDialog {
                 val cachedBytes = try { Base64.decode(cached.second, Base64.DEFAULT) } catch (_: Exception) { null }
                 if (cachedBytes != null && cachedBytes.isNotEmpty()) {
                     activity.runOnUiThread { shell.offlineBtn.text = "✓ Offline" }
-                    renderBytesIntoDialog(activity, shell, cachedBytes, offlineKey)
+                    renderBytesIntoDialog(activity, shell, cachedBytes, offlineKey, title)
                     return@execute
                 }
             }
@@ -85,11 +85,29 @@ object ProtectedPdfViewerDialog {
                 val bytes = conn.inputStream.use { it.readBytes() }
                 conn.disconnect()
                 if (bytes.isEmpty()) throw IllegalStateException("Empty PDF response")
-                renderBytesIntoDialog(activity, shell, bytes, offlineKey)
+                renderBytesIntoDialog(activity, shell, bytes, offlineKey, title)
             } catch (_: Exception) {
                 activity.runOnUiThread {
                     shell.spinner.visibility = View.GONE
                     shell.statusLabel.text = "Offline: Save PDF first while online."
+                }
+            }
+        }
+    }
+
+    fun openFromVault(activity: Activity, contentId: String, title: String) {
+        val shell = createShellDialog(activity, title)
+        shell.offlineBtn.text = "✓ Offline"
+        shell.dialog.show()
+        ioExecutor.execute {
+            val cached = DrmEncryptedVault(activity).decryptAssetToBase64(contentId)
+            val bytes = cached?.second?.let { try { Base64.decode(it, Base64.DEFAULT) } catch (_: Exception) { null } }
+            if (bytes != null && bytes.isNotEmpty()) {
+                renderBytesIntoDialog(activity, shell, bytes, contentId, title)
+            } else {
+                activity.runOnUiThread {
+                    shell.spinner.visibility = View.GONE
+                    shell.statusLabel.text = "Offline file expired or unavailable."
                 }
             }
         }
@@ -100,7 +118,7 @@ object ProtectedPdfViewerDialog {
         shell.dialog.show()
 
         ioExecutor.execute {
-            renderBytesIntoDialog(activity, shell, bytes, offlineKey)
+            renderBytesIntoDialog(activity, shell, bytes, offlineKey, title)
         }
     }
 
@@ -222,7 +240,8 @@ object ProtectedPdfViewerDialog {
         activity: Activity,
         shell: ViewerShell,
         bytes: ByteArray,
-        offlineKey: String
+        offlineKey: String,
+        title: String = "Protected EGD PDF"
     ) {
         val vaultDir = File(activity.filesDir, "egd_drm_vault").apply { mkdirs() }
         val tmpFile = File(vaultDir, ".render_${System.currentTimeMillis()}.tmp")
@@ -233,7 +252,9 @@ object ProtectedPdfViewerDialog {
             shell.offlineBtn.setOnClickListener {
                 ioExecutor.execute {
                     val nowMs = System.currentTimeMillis()
-                    val ok = DrmEncryptedVault(activity).storeEncryptedAsset(
+                    val vlt = DrmEncryptedVault(activity)
+                    vlt.saveAssetTitle(offlineKey, title)
+                    val ok = vlt.storeEncryptedAsset(
                         offlineKey,
                         "application/pdf",
                         bytes.copyOf(),

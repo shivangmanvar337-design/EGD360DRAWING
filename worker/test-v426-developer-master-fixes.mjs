@@ -45,7 +45,7 @@ async function run() {
   const mockFetch429 = async (url) => {
     const u = String(url);
     if (u.includes('firestore.googleapis.com')) {
-      return new Response(JSON.stringify({ error: { code: 429, message: 'Quota exceeded' } }), { status: 429 });
+      return new Response(JSON.stringify({ error: { code: 430, message: 'Quota exceeded' } }), { status: 430 });
     }
     if (u.includes('firebaseio.com/chapter_folders.json')) {
       return new Response(JSON.stringify(mockRtdbFolders), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -54,7 +54,7 @@ async function run() {
   };
 
   try {
-    // 1. Verify Firestore HTTP 429 -> RTDB mirror fallback + strict Root('ALL') vs Chapter 1..7 isolation
+    // 1. Verify Firestore HTTP 430 -> RTDB mirror fallback + strict Root('ALL') vs Chapter 1..7 isolation
     const rootFolders = await listFolders(mockEnv, { isDeveloper: true, chapterId: 'ALL' }, mockFetch429);
     assert.equal(rootFolders.length, 1, 'Root (ALL) must return only root folders');
     assert.equal(rootFolders[0].folderId, 'FLD_ROOT_1');
@@ -71,7 +71,7 @@ async function run() {
     const ch7Folders = await listFolders(mockEnv, { isDeveloper: true, chapterId: '7' }, mockFetch429);
     assert.equal(ch7Folders.length, 1);
     assert.equal(ch7Folders[0].folderId, 'FLD_CH7_1');
-    console.log('✅ Test 1: Firestore HTTP 429 -> RTDB mirror fallback & strict Root(ALL) vs Chapter 1..7 isolation PASSED');
+    console.log('✅ Test 1: Firestore HTTP 430 -> RTDB mirror fallback & strict Root(ALL) vs Chapter 1..7 isolation PASSED');
 
     // 2. Verify Developer client code fixes (Root '+' -> 'ALL', Notification deep-link retry/unfiltered lookup, Backoff retry)
     const devHtml = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/assets/index.html'), 'utf8');
@@ -85,18 +85,18 @@ async function run() {
     assert.ok(devQf.includes('const maxAttempts = 3;'), 'Questions folder sync implements 3-attempt exponential backoff');
     console.log('✅ Test 2: Developer client folder routing, notification deep-link sync, and backoff retry PASSED');
 
-    // 3. Verify Developer APK config, Version Bump (4.2.6 / 420), Student App preservation (4.2.5 / 425), and Workflow secrets
+    // 3. Verify Developer APK config, Version Bump (4.2.6 / 420), Student App preservation (4.2.5 / 426), and Workflow secrets
     const devGradle = fs.readFileSync(path.join(repoRoot, 'android-developer/app/build.gradle'), 'utf8');
     const stuGradle = fs.readFileSync(path.join(repoRoot, 'android/app/build.gradle'), 'utf8');
     const wf = fs.readFileSync(path.join(repoRoot, '.github/workflows/android-developer-build.yml'), 'utf8');
 
     assert.match(devGradle, /applicationId\s+"com\.egd360\.app"/);
-    assert.match(devGradle, /versionCode\s+429/);
-    assert.match(devGradle, /versionName\s+"4\.3\.4"/);
+    assert.match(devGradle, /versionCode\s+430/);
+    assert.match(devGradle, /versionName\s+"4\.3\.5"/);
 
     assert.match(stuGradle, /applicationId\s+"com\.egd\.app"/);
-    assert.match(stuGradle, /versionCode\s+425/);
-    assert.match(stuGradle, /versionName\s+"4\.3\.4"/);
+    assert.match(stuGradle, /versionCode\s+426/);
+    assert.match(stuGradle, /versionName\s+"4\.3\.5"/);
 
     assert.ok(wf.includes('secrets.EGD_KEYSTORE_BASE64'), 'Developer workflow uses persistent EGD_KEYSTORE_BASE64 secret');
     assert.ok(!wf.includes('secrets.ANDROID_KEYSTORE_BASE64'), 'No stale ANDROID_KEYSTORE_BASE64 secret name');
