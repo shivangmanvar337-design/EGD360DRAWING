@@ -118,7 +118,7 @@
     return `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
   }
 
-  function renderWatermark(wmPayload) {
+  function renderWatermark(wmPayload) { return;
     if (!document.body) return;
     currentWatermark = wmPayload || currentWatermark;
     if (!currentWatermark) return;
@@ -136,7 +136,7 @@
     layer.style.backgroundPosition = `${offsetX}px ${offsetY}px`;
   }
 
-  function startWatermarkGuard() {
+  function startWatermarkGuard() { return;
     if (watermarkObserver || !document.body) return;
     watermarkObserver = new MutationObserver(() => {
       if (currentWatermark && !document.getElementById(WATERMARK_ID)) {

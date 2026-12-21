@@ -5,7 +5,6 @@ import android.app.Dialog
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -16,6 +15,7 @@ import android.view.ViewGroup
 import android.view.Window
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -31,28 +31,51 @@ object ProtectedPdfViewerDialog {
 
     private data class ViewerShell(
         val dialog: Dialog,
+        val frame: FrameLayout,
+        val vScroll: ScrollView,
+        val hScroll: HorizontalScrollView,
         val pagesContainer: LinearLayout,
         val statusLabel: TextView,
-        val spinner: ProgressBar
+        val spinner: ProgressBar,
+        val orientBtn: Button,
+        val offlineBtn: Button
     )
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
 
-    fun showFromDataUrl(activity: Activity, dataUrl: String, title: String, watermarkText: String = "EGD Drafting Studio • Protected") {
+    private fun makeOfflineKey(source: String): String {
+        return "pdf_" + source.hashCode().toUInt().toString(16)
+    }
+
+    fun showFromDataUrl(activity: Activity, dataUrl: String, title: String, watermarkText: String = "") {
         val clean = if (dataUrl.contains(",")) dataUrl.substringAfter(",") else dataUrl
         val bytes = try { Base64.decode(clean, Base64.DEFAULT) } catch (_: Exception) { null }
         if (bytes == null || bytes.isEmpty()) {
             Toast.makeText(activity, "Unable to decode PDF document.", Toast.LENGTH_SHORT).show()
             return
         }
-        showFromBytes(activity, bytes, title, watermarkText)
+        showFromBytes(activity, bytes, title, makeOfflineKey(title))
     }
 
-    fun showFromUrl(activity: Activity, pdfUrl: String, title: String, watermarkText: String = "EGD Drafting Studio • Protected") {
+    fun showFromUrl(activity: Activity, pdfUrl: String, title: String, watermarkText: String = "") {
+        val offlineKey = makeOfflineKey(pdfUrl)
         val shell = createShellDialog(activity, title)
         shell.dialog.show()
 
         ioExecutor.execute {
+            // 1. Try private encrypted offline vault first (works with ZERO internet!)
+            val vault = DrmEncryptedVault(activity)
+            val cached = vault.decryptAssetToBase64(offlineKey)
+            if (cached != null && cached.second.isNotBlank()) {
+                val cachedBytes = try { Base64.decode(cached.second, Base64.DEFAULT) } catch (_: Exception) { null }
+                if (cachedBytes != null && cachedBytes.isNotEmpty()) {
+                    activity.runOnUiThread { shell.offlineBtn.text = "✓ Offline" }
+                    renderBytesIntoDialog(activity, shell, cachedBytes, offlineKey)
+                    return@execute
+                }
+            }
+
+            // 2. Otherwise fetch from URL and allow saving into private encrypted vault
             try {
                 val conn = (URL(pdfUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000
@@ -62,22 +85,22 @@ object ProtectedPdfViewerDialog {
                 val bytes = conn.inputStream.use { it.readBytes() }
                 conn.disconnect()
                 if (bytes.isEmpty()) throw IllegalStateException("Empty PDF response")
-                renderBytesIntoDialog(activity, shell, bytes, watermarkText)
+                renderBytesIntoDialog(activity, shell, bytes, offlineKey)
             } catch (_: Exception) {
                 activity.runOnUiThread {
                     shell.spinner.visibility = View.GONE
-                    shell.statusLabel.text = "Unable to load PDF. Check your internet connection."
+                    shell.statusLabel.text = "Offline: Save PDF first while online."
                 }
             }
         }
     }
 
-    fun showFromBytes(activity: Activity, bytes: ByteArray, title: String, watermarkText: String = "EGD Drafting Studio • Protected") {
+    fun showFromBytes(activity: Activity, bytes: ByteArray, title: String, offlineKey: String = makeOfflineKey(title)) {
         val shell = createShellDialog(activity, title)
         shell.dialog.show()
 
         ioExecutor.execute {
-            renderBytesIntoDialog(activity, shell, bytes, watermarkText)
+            renderBytesIntoDialog(activity, shell, bytes, offlineKey)
         }
     }
 
@@ -97,45 +120,75 @@ object ProtectedPdfViewerDialog {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.parseColor("#0B3EA8"))
-            setPadding(24, 20, 24, 20)
+            setPadding(16, 16, 16, 16)
         }
 
+        val titleCol = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
         val titleView = TextView(activity).apply {
             text = title.ifBlank { "Protected EGD PDF" }
             setTextColor(Color.WHITE)
-            textSize = 15f
+            textSize = 14f
             setTypeface(null, Typeface.BOLD)
             maxLines = 1
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-
         val statusLabel = TextView(activity).apply {
             text = "Loading…"
             setTextColor(Color.parseColor("#DBEAFE"))
-            textSize = 12f
-            setPadding(12, 0, 16, 0)
+            textSize = 11f
+        }
+        titleCol.addView(titleView)
+        titleCol.addView(statusLabel)
+
+        val orientBtn = Button(activity).apply {
+            text = "⇅ Vertical"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#1E40AF"))
+            textSize = 11f
+            setPadding(14, 6, 14, 6)
+        }
+
+        val offlineBtn = Button(activity).apply {
+            text = "⬇ Offline"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#15803D"))
+            textSize = 11f
+            setPadding(14, 6, 14, 6)
         }
 
         val closeBtn = Button(activity).apply {
-            text = "✕ Close"
+            text = "✕"
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1D4ED8"))
+            setBackgroundColor(Color.parseColor("#DC2626"))
             textSize = 13f
-            setPadding(24, 8, 24, 8)
+            setPadding(16, 6, 16, 6)
             setOnClickListener { dialog.dismiss() }
         }
 
-        topBar.addView(titleView)
-        topBar.addView(statusLabel)
-        topBar.addView(closeBtn)
+        val btnLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = 8
+        }
+        topBar.addView(titleCol)
+        topBar.addView(orientBtn, btnLp)
+        topBar.addView(offlineBtn, btnLp)
+        topBar.addView(closeBtn, btnLp)
         root.addView(topBar)
 
         val frame = FrameLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
 
-        val scroll = ScrollView(activity).apply {
+        val vScroll = ScrollView(activity).apply {
             isFillViewport = true
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        val hScroll = HorizontalScrollView(activity).apply {
+            isFillViewport = true
+            visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
 
@@ -144,7 +197,7 @@ object ProtectedPdfViewerDialog {
             setPadding(16, 16, 16, 40)
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        scroll.addView(pagesContainer)
+        vScroll.addView(pagesContainer)
 
         val spinner = ProgressBar(activity).apply {
             layoutParams = FrameLayout.LayoutParams(
@@ -154,24 +207,80 @@ object ProtectedPdfViewerDialog {
             )
         }
 
-        frame.addView(scroll)
+        frame.addView(vScroll)
+        frame.addView(hScroll)
         frame.addView(spinner)
         root.addView(frame)
 
         dialog.setContentView(root)
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         DrmSecurityManager.protectDialog(dialog)
-        return ViewerShell(dialog, pagesContainer, statusLabel, spinner)
+        return ViewerShell(dialog, frame, vScroll, hScroll, pagesContainer, statusLabel, spinner, orientBtn, offlineBtn)
     }
 
     private fun renderBytesIntoDialog(
         activity: Activity,
         shell: ViewerShell,
         bytes: ByteArray,
-        watermarkText: String
+        offlineKey: String
     ) {
         val vaultDir = File(activity.filesDir, "egd_drm_vault").apply { mkdirs() }
         val tmpFile = File(vaultDir, ".render_${System.currentTimeMillis()}.tmp")
+        val pageCards = ArrayList<LinearLayout>()
+        var isHorizontal = false
+
+        activity.runOnUiThread {
+            shell.offlineBtn.setOnClickListener {
+                ioExecutor.execute {
+                    val nowMs = System.currentTimeMillis()
+                    val ok = DrmEncryptedVault(activity).storeEncryptedAsset(
+                        offlineKey,
+                        "application/pdf",
+                        bytes.copyOf(),
+                        nowMs + 72L * 3600L * 1000L,
+                        nowMs
+                    )
+                    activity.runOnUiThread {
+                        if (ok) {
+                            shell.offlineBtn.text = "✓ Offline"
+                            Toast.makeText(activity, "🔒 Saved offline inside EGD App (private encrypted vault).", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(activity, "Unable to save offline copy.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+
+            shell.orientBtn.setOnClickListener {
+                isHorizontal = !isHorizontal
+                val screenW = activity.resources.displayMetrics.widthPixels.coerceAtLeast(720)
+                (shell.pagesContainer.parent as? ViewGroup)?.removeView(shell.pagesContainer)
+                if (isHorizontal) {
+                    shell.orientBtn.text = "⇄ Horizontal"
+                    shell.pagesContainer.orientation = LinearLayout.HORIZONTAL
+                    shell.vScroll.visibility = View.GONE
+                    shell.hScroll.visibility = View.VISIBLE
+                    shell.hScroll.addView(shell.pagesContainer)
+                    for (card in pageCards) {
+                        card.layoutParams = LinearLayout.LayoutParams(screenW - 48, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                            marginEnd = 20
+                        }
+                    }
+                } else {
+                    shell.orientBtn.text = "⇅ Vertical"
+                    shell.pagesContainer.orientation = LinearLayout.VERTICAL
+                    shell.hScroll.visibility = View.GONE
+                    shell.vScroll.visibility = View.VISIBLE
+                    shell.vScroll.addView(shell.pagesContainer)
+                    for (card in pageCards) {
+                        card.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            bottomMargin = 18
+                        }
+                    }
+                }
+            }
+        }
+
         try {
             tmpFile.writeBytes(bytes)
             val pfd = ParcelFileDescriptor.open(tmpFile, ParcelFileDescriptor.MODE_READ_ONLY)
@@ -195,7 +304,6 @@ object ProtectedPdfViewerDialog {
                 val canvas = Canvas(bmp)
                 canvas.drawColor(Color.WHITE)
                 page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                drawWatermark(canvas, bmpW, bmpH, watermarkText)
                 page.close()
                 bitmaps.add(bmp)
 
@@ -204,11 +312,18 @@ object ProtectedPdfViewerDialog {
                     if (!shell.dialog.isShowing) return@runOnUiThread
                     if (pageNum == 1) shell.spinner.visibility = View.GONE
 
+                    val card = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = 18 }
+                    }
                     val badge = TextView(activity).apply {
                         text = "Page $pageNum / $pageCount"
                         setTextColor(Color.parseColor("#334155"))
                         textSize = 11f
-                        setPadding(8, 12, 8, 6)
+                        setPadding(8, 8, 8, 6)
                     }
                     val img = ImageView(activity).apply {
                         setImageBitmap(bmp)
@@ -218,10 +333,12 @@ object ProtectedPdfViewerDialog {
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply { bottomMargin = 16 }
+                        )
                     }
-                    shell.pagesContainer.addView(badge)
-                    shell.pagesContainer.addView(img)
+                    card.addView(badge)
+                    card.addView(img)
+                    pageCards.add(card)
+                    shell.pagesContainer.addView(card)
                 }
             }
 
@@ -244,22 +361,5 @@ object ProtectedPdfViewerDialog {
         } finally {
             try { if (tmpFile.exists()) tmpFile.delete() } catch (_: Exception) {}
         }
-    }
-
-    private fun drawWatermark(canvas: Canvas, width: Int, height: Int, text: String) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(38, 15, 23, 42)
-            textSize = (width * 0.032f).coerceIn(22f, 44f)
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        canvas.save()
-        canvas.rotate(-28f, width / 2f, height / 2f)
-        val stepY = (height / 4).coerceAtLeast(260)
-        var y = -height / 2
-        while (y < height * 1.5) {
-            canvas.drawText(text, width * 0.08f, y.toFloat(), paint)
-            y += stepY
-        }
-        canvas.restore()
     }
 }
