@@ -1,9 +1,11 @@
 /**
- * EGD Drafting Studio — Website Free Education Policy & Interactive Sheet Guard (v4.4.0)
+ * EGD Drafting Studio — Unified Free Education + Pro Interactive Sheets UI Controller (v4.4.1)
  * - Keeps GTU Papers, GTU Text Solutions, All Chapters Questions & Text Solutions,
- *   Chapter-wise Theory, PYQ Questions & Text Solutions, and AI Assistant 100% FREE.
- * - Website NEVER queries `pro_payloads` and NEVER delivers Pro Interactive Sheet payloads.
- * - Clicking any Pro Interactive Sheet feature on the Website opens the exact bilingual notice modal.
+ *   Chapter-wise Theory, PYQ Questions & Text Solutions, and AI Assistant TEXT answers 100% FREE.
+ * - Hooks Interactive Sheet entrypoints (`openWorkspace`, AI `'SHEET'` choice):
+ *   * On Website: blocks Pro Interactive Sheets with exact English + Gujarati modal + APK link.
+ *   * On Student Android App: verifies Pro via `AndroidProBridge.verifyOrPromptPro()` (opens `ProActivationActivity` ₹20 / 6 Months if not Pro).
+ *   * On Developer Android App: provides 1-tap `🛡️ Admin Pro` dashboard button (`DeveloperAdminDashboardActivity`).
  */
 (function initEgdWebsiteProPolicy() {
   'use strict';
@@ -16,8 +18,14 @@
   const NOTICE_GU =
     'પ્રો વર્ઝનનું કન્ટેન્ટ સુરક્ષિત છે! પ્રો કન્ટેન્ટ જોવા માટે અમારી ઓફિશિયલ Android એપ્લિકેશન ડાઉનલોડ કરો અને તમારા એકાઉન્ટથી લોગીન કરો.';
 
+  let pendingAuthorizedCallback = null;
+
   function isAndroidAppWebView() {
-    return Boolean(window.AndroidDrmBridge || window.AndroidFileBridge || window.AndroidProBridge);
+    return Boolean(window.AndroidDrmBridge || window.AndroidFileBridge || window.AndroidProBridge || window.AndroidAdminProBridge);
+  }
+
+  function isDeveloperApp() {
+    return Boolean(window.AndroidAdminProBridge && typeof window.AndroidAdminProBridge.openAdminProDashboard === 'function');
   }
 
   function showWebsiteProInteractiveModal() {
@@ -58,8 +66,90 @@
     overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
   }
 
+  function detectSourceType(qid) {
+    const s = String(qid || '').toUpperCase();
+    if (s.includes('GTU') || s.includes('PAPER')) return 'GTU_PAPER';
+    if (s.includes('PYQ')) return 'PYQ';
+    if (s.includes('AI')) return 'AI_ASSISTANT';
+    return 'CHAPTER';
+  }
+
+  function guardInteractiveSheetAction(sourceType, questionId, onAuthorized) {
+    if (isDeveloperApp()) {
+      if (typeof onAuthorized === 'function') onAuthorized();
+      return true;
+    }
+    if (!isAndroidAppWebView()) {
+      showWebsiteProInteractiveModal();
+      return false;
+    }
+    if (window.AndroidProBridge && typeof window.AndroidProBridge.verifyOrPromptPro === 'function') {
+      pendingAuthorizedCallback = typeof onAuthorized === 'function' ? onAuthorized : null;
+      window.AndroidProBridge.verifyOrPromptPro(String(sourceType || 'CHAPTER'), String(questionId || ''));
+      return true;
+    }
+    if (typeof onAuthorized === 'function') onAuthorized();
+    return true;
+  }
+
+  window.addEventListener('egd-pro-interactive-authorized', () => {
+    const cb = pendingAuthorizedCallback;
+    pendingAuthorizedCallback = null;
+    if (typeof cb === 'function') cb();
+  });
+
+  function installInteractiveSheetWrappers() {
+    // 1. Wrap openWorkspace(qid, step) -> guards ONLY Interactive Sheet studio (never Free questions/text/theory!)
+    if (typeof window.openWorkspace === 'function' && !window.openWorkspace.__egdProWrapped) {
+      const origOpenWorkspace = window.openWorkspace;
+      const wrapped = function (qid, step) {
+        return guardInteractiveSheetAction(detectSourceType(qid), String(qid || 'sheet'), () => {
+          origOpenWorkspace.call(window, qid, step);
+        });
+      };
+      wrapped.__egdProWrapped = true;
+      window.openWorkspace = wrapped;
+    }
+
+    // 2. Wrap AI Assistant view chooser -> 'TEXT' stays 100% FREE, ONLY 'SHEET' requires Pro!
+    if (typeof window.__egdAiChooseView === 'function' && !window.__egdAiChooseView.__egdProWrapped) {
+      const origChoose = window.__egdAiChooseView;
+      const wrappedAi = function (turnIdx, mode) {
+        if (String(mode || '').toUpperCase() === 'SHEET') {
+          return guardInteractiveSheetAction('AI_ASSISTANT', `AI_TURN_${turnIdx}`, () => {
+            origChoose.call(window, turnIdx, mode);
+          });
+        }
+        return origChoose.call(window, turnIdx, mode);
+      };
+      wrappedAi.__egdProWrapped = true;
+      window.__egdAiChooseView = wrappedAi;
+    }
+  }
+
+  function installProQuickAccessButton() {
+    if (!document.body || document.getElementById('egd-pro-quick-fab')) return;
+    if (isDeveloperApp()) {
+      const btn = document.createElement('button');
+      btn.id = 'egd-pro-quick-fab';
+      btn.type = 'button';
+      btn.textContent = '🛡️ Admin Pro';
+      btn.style.cssText = 'position:fixed;left:14px;bottom:122px;z-index:2147483000;border:0;border-radius:999px;padding:9px 14px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;font-size:12px;font-weight:800;box-shadow:0 6px 16px rgba(11,62,168,0.35);cursor:pointer;';
+      btn.onclick = () => window.AndroidAdminProBridge.openAdminProDashboard();
+      document.body.appendChild(btn);
+    } else if (window.AndroidProBridge && typeof window.AndroidProBridge.openProActivation === 'function') {
+      const btn = document.createElement('button');
+      btn.id = 'egd-pro-quick-fab';
+      btn.type = 'button';
+      btn.textContent = '👑 Pro ₹20';
+      btn.style.cssText = 'position:fixed;left:14px;bottom:122px;z-index:2147483000;border:0;border-radius:999px;padding:9px 14px;background:linear-gradient(135deg,#D97706,#F59E0B);color:#FFFFFF;font-size:12px;font-weight:800;box-shadow:0 6px 16px rgba(217,119,6,0.35);cursor:pointer;';
+      btn.onclick = () => window.AndroidProBridge.openProActivation();
+      document.body.appendChild(btn);
+    }
+  }
+
   window.EGD_PRO_POLICY = {
-    version: '4.4.0',
+    version: '4.4.1',
     priceInr: 20,
     durationDays: 180,
     officialAndroidApkUrl: OFFICIAL_ANDROID_APK_URL,
@@ -67,21 +157,18 @@
     noticeGu: NOTICE_GU,
     isAndroidAppWebView,
     showWebsiteProInteractiveModal,
-    /**
-     * Guards ONLY Interactive Sheet actions.
-     * Never call for Free GTU papers, Chapter questions, PYQ questions, Text Solutions, Theory, or AI text answers.
-     */
-    guardInteractiveSheetAction(sourceType, questionId, onAuthorized) {
-      if (!isAndroidAppWebView()) {
-        showWebsiteProInteractiveModal();
-        return false;
-      }
-      if (window.AndroidProBridge && typeof window.AndroidProBridge.openProActivation === 'function') {
-        window.AndroidProBridge.verifyOrPromptPro(String(sourceType || 'CHAPTER'), String(questionId || ''));
-        return true;
-      }
-      if (typeof onAuthorized === 'function') onAuthorized();
-      return true;
-    }
+    guardInteractiveSheetAction
   };
+
+  function boot() {
+    installInteractiveSheetWrappers();
+    installProQuickAccessButton();
+    setTimeout(installInteractiveSheetWrappers, 1200);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
 })();

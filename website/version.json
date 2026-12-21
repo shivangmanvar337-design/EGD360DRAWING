@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.4.0",
-  "latestVersionCode": 427,
-  "minimumSupportedVersionCode": 427,
+  "latestVersionName": "4.4.1",
+  "latestVersionCode": 428,
+  "minimumSupportedVersionCode": 428,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio v4.4.0 (427) \u2014 Mandatory Security Update: Free Education + EGD Pro (\u20b920/6 Months) Interactive Sheets, WhatsApp Activation, FLAG_SECURE & Offline PDF Reader.",
+  "updateMessage": "EGD Drafting Studio v4.4.1 (428) \u2014 Mandatory Update: Live Pro \u20b920/6-Month Interactive Sheets Gate, WhatsApp Activation, In-App Offline PDF Vault & Vertical/Horizontal Reader.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.4.0 (427) \u2014 Mandatory Security Update: Free Education + EGD Pro (\u20b920/6 Months) Interactive Sheets, WhatsApp Activation, FLAG_SECURE & Offline PDF Reader."
+    "EGD Drafting Studio v4.4.1 (428) \u2014 Mandatory Update: Live Pro \u20b920/6-Month Interactive Sheets Gate, WhatsApp Activation, In-App Offline PDF Vault & Vertical/Horizontal Reader."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.0/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.1/EGD-PRO-RELEASE.apk",
   "sha256": "",
   "publishedAt": "2026-12-21T12:00:00Z",
   "android": {
-    "latestVersionCode": 427,
-    "latestVersionName": "4.4.0",
-    "minSupportedVersionCode": 427,
+    "latestVersionCode": 428,
+    "latestVersionName": "4.4.1",
+    "minSupportedVersionCode": 428,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.0/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.1/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.4.0 (427) \u2014 Mandatory Security Update: Free Education + EGD Pro (\u20b920/6 Months) Interactive Sheets, WhatsApp Activation, FLAG_SECURE & Offline PDF Reader."
+    "releaseNotes": "EGD Drafting Studio v4.4.1 (428) \u2014 Mandatory Update: Live Pro \u20b920/6-Month Interactive Sheets Gate, WhatsApp Activation, In-App Offline PDF Vault & Vertical/Horizontal Reader."
   },
   "website": {
-    "latestVersion": "4.4.0",
+    "latestVersion": "4.4.1",
     "buildTimestamp": "2026-12-21T17:30:00+05:30",
     "forceReload": true,
-    "releaseNotes": "EGD Drafting Studio v4.4.0 (427) \u2014 Mandatory Security Update: Free Education + EGD Pro (\u20b920/6 Months) Interactive Sheets, WhatsApp Activation, FLAG_SECURE & Offline PDF Reader."
+    "releaseNotes": "EGD Drafting Studio v4.4.1 (428) \u2014 Mandatory Update: Live Pro \u20b920/6-Month Interactive Sheets Gate, WhatsApp Activation, In-App Offline PDF Vault & Vertical/Horizontal Reader."
   },
-  "versionName": "4.4.0",
-  "versionCode": 427,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.0/EGD-PRO-RELEASE.apk",
+  "versionName": "4.4.1",
+  "versionCode": 428,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.1/EGD-PRO-RELEASE.apk",
   "buildTimestamp": "2026-12-21T17:30:00+05:30",
   "updatedAt": "2026-12-21T12:00:00Z"
 }

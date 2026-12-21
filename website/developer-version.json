@@ -2,27 +2,27 @@
   "appName": "EGD Drafting Studio Developer",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.4.0",
-  "latestVersionCode": 431,
-  "minimumSupportedVersionCode": 431,
+  "latestVersionName": "4.4.1",
+  "latestVersionCode": 432,
+  "minimumSupportedVersionCode": 432,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio Developer v4.4.0 (431) \u2014 Mandatory Security Update: Admin Pro Dashboard, UID-Assigned Promo Codes, Device Lock Reset, Legacy Migration & FLAG_SECURE.",
+  "updateMessage": "EGD Drafting Studio Developer v4.4.1 (432) \u2014 Mandatory Update: 1-Tap Admin Pro Dashboard, Offline PDF Vault & Vertical/Horizontal Reader.",
   "releaseNotes": [
-    "EGD Drafting Studio Developer v4.4.0 (431) \u2014 Mandatory Security Update: Admin Pro Dashboard, UID-Assigned Promo Codes, Device Lock Reset, Legacy Migration & FLAG_SECURE."
+    "EGD Drafting Studio Developer v4.4.1 (432) \u2014 Mandatory Update: 1-Tap Admin Pro Dashboard, Offline PDF Vault & Vertical/Horizontal Reader."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.4.0/EGD-DEVELOPER-RELEASE.apk",
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.4.0/EGD-DEVELOPER-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.4.1/EGD-DEVELOPER-RELEASE.apk",
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.4.1/EGD-DEVELOPER-RELEASE.apk",
   "sha256": "",
-  "versionName": "4.4.0",
-  "versionCode": 431,
+  "versionName": "4.4.1",
+  "versionCode": 432,
   "publishedAt": "2026-12-18T16:40:00Z",
   "android": {
-    "latestVersionCode": 431,
-    "latestVersionName": "4.4.0",
-    "minSupportedVersionCode": 431,
+    "latestVersionCode": 432,
+    "latestVersionName": "4.4.1",
+    "minSupportedVersionCode": 432,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.4.0/EGD-DEVELOPER-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.4.1/EGD-DEVELOPER-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio Developer v4.4.0 (431) \u2014 Mandatory Security Update: Admin Pro Dashboard, UID-Assigned Promo Codes, Device Lock Reset, Legacy Migration & FLAG_SECURE."
+    "releaseNotes": "EGD Drafting Studio Developer v4.4.1 (432) \u2014 Mandatory Update: 1-Tap Admin Pro Dashboard, Offline PDF Vault & Vertical/Horizontal Reader."
   }
 }

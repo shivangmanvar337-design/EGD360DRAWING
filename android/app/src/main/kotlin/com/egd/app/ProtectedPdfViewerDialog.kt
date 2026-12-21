@@ -27,6 +27,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
+/**
+ * Full-screen, FLAG_SECURE protected in-app PDF viewer built on Android's native PdfRenderer.
+ * - Vertical & Horizontal scroll mode toggle.
+ * - In-app private encrypted offline download (DrmEncryptedVault, works without internet).
+ * - Never writes to public Downloads, never shares via FileProvider, never opens Chrome.
+ */
 object ProtectedPdfViewerDialog {
 
     private data class ViewerShell(
@@ -47,7 +53,7 @@ object ProtectedPdfViewerDialog {
         return "pdf_" + source.hashCode().toUInt().toString(16)
     }
 
-    fun showFromDataUrl(activity: Activity, dataUrl: String, title: String, watermarkText: String = "") {
+    fun showFromDataUrl(activity: Activity, dataUrl: String, title: String) {
         val clean = if (dataUrl.contains(",")) dataUrl.substringAfter(",") else dataUrl
         val bytes = try { Base64.decode(clean, Base64.DEFAULT) } catch (_: Exception) { null }
         if (bytes == null || bytes.isEmpty()) {
@@ -57,13 +63,12 @@ object ProtectedPdfViewerDialog {
         showFromBytes(activity, bytes, title, makeOfflineKey(title))
     }
 
-    fun showFromUrl(activity: Activity, pdfUrl: String, title: String, watermarkText: String = "") {
+    fun showFromUrl(activity: Activity, pdfUrl: String, title: String) {
         val offlineKey = makeOfflineKey(pdfUrl)
         val shell = createShellDialog(activity, title)
         shell.dialog.show()
 
         ioExecutor.execute {
-            // 1. Try private encrypted offline vault first (works with ZERO internet!)
             val vault = DrmEncryptedVault(activity)
             val cached = vault.decryptAssetToBase64(offlineKey)
             if (cached != null && cached.second.isNotBlank()) {
@@ -75,7 +80,6 @@ object ProtectedPdfViewerDialog {
                 }
             }
 
-            // 2. Otherwise fetch from URL and allow saving into private encrypted vault
             try {
                 val conn = (URL(pdfUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000
@@ -116,7 +120,6 @@ object ProtectedPdfViewerDialog {
     fun showFromBytes(activity: Activity, bytes: ByteArray, title: String, offlineKey: String = makeOfflineKey(title)) {
         val shell = createShellDialog(activity, title)
         shell.dialog.show()
-
         ioExecutor.execute {
             renderBytesIntoDialog(activity, shell, bytes, offlineKey, title)
         }
