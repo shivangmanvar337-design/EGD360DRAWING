@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.2.5",
-  "latestVersionCode": 419,
-  "minimumSupportedVersionCode": 396,
-  "forceUpdate": false,
-  "updateMessage": "EGD Drafting Studio v4.2.5 (419) \u2014 App Update notification with latest APK link, Chapter-wise Folder selector in Developer Notifications, and Payment Gateway removed.",
+  "latestVersionName": "4.3.0",
+  "latestVersionCode": 421,
+  "minimumSupportedVersionCode": 421,
+  "forceUpdate": true,
+  "updateMessage": "EGD Drafting Studio v4.3.0 (421) \u2014 Mandatory Security Update: Advanced DRM Content Protection, Android FLAG_SECURE Screen Protection, Encrypted Offline Vault & Hardware Device Binding.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.2.5 (419) \u2014 App Update notification with latest APK link, Chapter-wise Folder selector in Developer Notifications, and Payment Gateway removed."
+    "EGD Drafting Studio v4.3.0 (421) \u2014 Mandatory Security Update: Advanced DRM Content Protection, Android FLAG_SECURE Screen Protection, Encrypted Offline Vault & Hardware Device Binding."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.0/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-18T08:15:00Z",
+  "publishedAt": "2026-12-21T04:20:00Z",
   "android": {
-    "latestVersionCode": 419,
-    "latestVersionName": "4.2.5",
-    "minSupportedVersionCode": 396,
-    "forceUpdate": false,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk",
+    "latestVersionCode": 421,
+    "latestVersionName": "4.3.0",
+    "minSupportedVersionCode": 421,
+    "forceUpdate": true,
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.0/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.2.5 (419) \u2014 App Update notification with latest APK link, Chapter-wise Folder selector in Developer Notifications, and Payment Gateway removed."
+    "releaseNotes": "EGD Drafting Studio v4.3.0 (421) \u2014 Mandatory Security Update: Advanced DRM Content Protection, Android FLAG_SECURE Screen Protection, Encrypted Offline Vault & Hardware Device Binding."
   },
   "website": {
-    "latestVersion": "4.2.5",
-    "buildTimestamp": "2026-12-18T13:45:00+05:30",
-    "forceReload": false,
-    "releaseNotes": "EGD Drafting Studio v4.2.5 (419) \u2014 App Update notification with latest APK link, Chapter-wise Folder selector in Developer Notifications, and Payment Gateway removed."
+    "latestVersion": "4.3.0",
+    "buildTimestamp": "2026-12-21T09:50:00+05:30",
+    "forceReload": true,
+    "releaseNotes": "EGD Drafting Studio v4.3.0 (421) \u2014 Mandatory Security Update: Advanced DRM Content Protection, Android FLAG_SECURE Screen Protection, Encrypted Offline Vault & Hardware Device Binding."
   },
-  "versionName": "4.2.5",
-  "versionCode": 419,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk",
-  "buildTimestamp": "2026-12-18T13:45:00+05:30",
-  "updatedAt": "2026-12-18T08:15:00Z"
+  "versionName": "4.3.0",
+  "versionCode": 421,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.3.0/EGD-PRO-RELEASE.apk",
+  "buildTimestamp": "2026-12-21T09:50:00+05:30",
+  "updatedAt": "2026-12-21T04:20:00Z"
 }
