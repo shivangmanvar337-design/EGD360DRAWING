@@ -5,7 +5,7 @@ service cloud.firestore {
     function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
     // Strict single verified Developer UID
     function isAdmin() {
-      return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+      return isSignedIn() && (request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1' || request.auth.token.admin == true);
     }
     function hasCentralizedPremium() {
       return isSignedIn() &&

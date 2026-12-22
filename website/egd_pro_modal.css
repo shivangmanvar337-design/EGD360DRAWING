@@ -1,0 +1,57 @@
+#egd-website-pro-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483645;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+#egd-website-pro-modal[hidden] { display: none; }
+.egd-pro-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+}
+.egd-pro-modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  background: #FFFFFF;
+  color: #0F172A;
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 22px 50px rgba(15, 23, 42, 0.35);
+}
+.egd-pro-modal-card h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #0B3EA8;
+}
+.egd-pro-en { margin: 0 0 12px; font-size: 14px; line-height: 1.55; font-weight: 600; color: #0F172A; }
+.egd-pro-gu { margin: 0 0 18px; font-size: 13.5px; line-height: 1.65; color: #334155; }
+.egd-pro-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.egd-pro-btn-primary {
+  flex: 1;
+  min-width: 170px;
+  text-align: center;
+  text-decoration: none;
+  background: #0B3EA8;
+  color: #FFFFFF;
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-weight: 800;
+  font-size: 13.5px;
+}
+.egd-pro-btn-secondary {
+  border: 1px solid #CBD5E1;
+  background: #F8FAFC;
+  color: #0F172A;
+  padding: 12px 18px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+}

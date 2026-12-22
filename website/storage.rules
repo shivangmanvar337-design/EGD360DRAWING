@@ -3,7 +3,20 @@ service firebase.storage {
   match /b/{bucket}/o {
     function isSignedIn() { return request.auth != null; }
     function isAdmin() {
-      return isSignedIn() && request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+      return isSignedIn() && (
+        request.auth.uid == 'wndMxxj8LmOGBYkJX7gklU9J9ty1' ||
+        request.auth.token.admin == true
+      );
+    }
+    function isValidUpload() {
+      return request.resource != null &&
+        request.resource.size < 25 * 1024 * 1024 &&
+        (
+          request.resource.contentType.matches('application/pdf') ||
+          request.resource.contentType.matches('image/.*') ||
+          request.resource.contentType.matches('application/json') ||
+          request.resource.contentType.matches('application/octet-stream')
+        );
     }
     function folderMarker(folderId) {
       return firestore.get(
@@ -18,20 +31,35 @@ service firebase.storage {
             /databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/public_folder_access/$(marker.data.customFolderId)
           ).data.visible == true);
     }
+    function isActiveProUser() {
+      let dbPath = /databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents/users/$(request.auth.uid);
+      return isSignedIn() &&
+        firestore.exists(dbPath) &&
+        firestore.get(dbPath).data.isPro == true &&
+        firestore.get(dbPath).data.proExpiry is timestamp &&
+        firestore.get(dbPath).data.proExpiry > request.time;
+    }
 
-    // FREE educational files (GTU Papers, Chapter Questions, PYQ Questions, Theory & Text PDFs)
+    match /free_content/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() && isValidUpload();
+      allow delete: if isAdmin();
+    }
     match /chapters/{chapterId}/{folderId}/{fileName} {
       allow read: if isAdmin() || (isSignedIn() && isPublicFolderVisible(folderId));
-      allow create, update, delete: if isAdmin() && (request.resource == null || request.resource.size < 25 * 1024 * 1024);
+      allow create, update: if isAdmin() && isValidUpload();
+      allow delete: if isAdmin();
     }
-
-    // PRO INTERACTIVE SHEET ASSETS — Strictly blocked from direct Website/Student reads; server-mediated delivery only
+    match /pro_content/{allPaths=**} {
+      allow read: if isAdmin() || isActiveProUser();
+      allow create, update: if isAdmin() && isValidUpload();
+      allow delete: if isAdmin();
+    }
     match /pro_payloads/{allPaths=**} {
       allow read: if false;
-      allow create, update, delete: if isAdmin() && (request.resource == null || request.resource.size < 25 * 1024 * 1024);
+      allow create, update: if isAdmin() && isValidUpload();
+      allow delete: if isAdmin();
     }
-
-    // Default deny
     match /{allPaths=**} {
       allow read, write: if false;
     }

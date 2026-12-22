@@ -966,6 +966,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(AndroidGoogleAuthBridge(), "AndroidGoogleAuthBridge")
         webView.addJavascriptInterface(AndroidEmailMfaAuthBridge(), "AndroidEmailMfaAuthBridge")
         webView.addJavascriptInterface(AndroidDrmBridge(), "AndroidDrmBridge")
+        webView.addJavascriptInterface(SheetFileSaverBridge(this, drmVault), "EgdSheetBridge")
         webView.addJavascriptInterface(AndroidProBridge(), "AndroidProBridge")
         DrmSecurityManager.hardenProtectedView(webView)
         webView.webChromeClient = object : WebChromeClient() {

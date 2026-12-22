@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.4.1",
-  "latestVersionCode": 428,
-  "minimumSupportedVersionCode": 428,
+  "latestVersionName": "4.5.0",
+  "latestVersionCode": 431,
+  "minimumSupportedVersionCode": 431,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio v4.4.1 (428) \u2014 Mandatory Update: Live Pro \u20b920/6-Month Interactive Sheets Gate, WhatsApp Activation, In-App Offline PDF Vault & Vertical/Horizontal Reader.",
+  "updateMessage": "EGD Drafting Studio v4.5.0 (431) \u2014 Orthographic Projection Super-Studio, A2 & Sketchbook Builder, Exam Night Hub, 4-in-1 Tools, Smart AI Tutor & 6-Layer Anti-Piracy Shield.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.4.1 (428) \u2014 Mandatory Update: Live Pro \u20b920/6-Month Interactive Sheets Gate, WhatsApp Activation, In-App Offline PDF Vault & Vertical/Horizontal Reader."
+    "EGD Drafting Studio v4.5.0 (431) \u2014 Orthographic Projection Super-Studio, A2 & Sketchbook Builder, Exam Night Hub, 4-in-1 Tools, Smart AI Tutor & 6-Layer Anti-Piracy Shield."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.1/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.5.0/EGD-PRO-RELEASE.apk",
   "sha256": "",
   "publishedAt": "2026-12-21T12:00:00Z",
   "android": {
-    "latestVersionCode": 428,
-    "latestVersionName": "4.4.1",
-    "minSupportedVersionCode": 428,
+    "latestVersionCode": 431,
+    "latestVersionName": "4.5.0",
+    "minSupportedVersionCode": 431,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.1/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.5.0/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.4.1 (428) \u2014 Mandatory Update: Live Pro \u20b920/6-Month Interactive Sheets Gate, WhatsApp Activation, In-App Offline PDF Vault & Vertical/Horizontal Reader."
+    "releaseNotes": "EGD Drafting Studio v4.5.0 (431) \u2014 Orthographic Projection Super-Studio, A2 & Sketchbook Builder, Exam Night Hub, 4-in-1 Tools, Smart AI Tutor & 6-Layer Anti-Piracy Shield."
   },
   "website": {
-    "latestVersion": "4.4.1",
+    "latestVersion": "4.5.0",
     "buildTimestamp": "2026-12-21T17:30:00+05:30",
     "forceReload": true,
-    "releaseNotes": "EGD Drafting Studio v4.4.1 (428) \u2014 Mandatory Update: Live Pro \u20b920/6-Month Interactive Sheets Gate, WhatsApp Activation, In-App Offline PDF Vault & Vertical/Horizontal Reader."
+    "releaseNotes": "EGD Drafting Studio v4.5.0 (431) \u2014 Orthographic Projection Super-Studio, A2 & Sketchbook Builder, Exam Night Hub, 4-in-1 Tools, Smart AI Tutor & 6-Layer Anti-Piracy Shield."
   },
-  "versionName": "4.4.1",
-  "versionCode": 428,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.4.1/EGD-PRO-RELEASE.apk",
+  "versionName": "4.5.0",
+  "versionCode": 431,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.5.0/EGD-PRO-RELEASE.apk",
   "buildTimestamp": "2026-12-21T17:30:00+05:30",
   "updatedAt": "2026-12-21T12:00:00Z"
 }

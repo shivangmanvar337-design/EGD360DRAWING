@@ -127,29 +127,60 @@
     }
   }
 
-  function installProQuickAccessButton() {
-    if (!document.body || document.getElementById('egd-pro-quick-fab')) return;
+  function syncAuthScopedButtons() {
+    const user = (function () { try { return window.firebase?.auth?.()?.currentUser || null; } catch (_) { return null; } })();
+    const offlineBtn = document.getElementById('egd-offline-fab');
+    if (offlineBtn) offlineBtn.style.display = user ? '' : 'none';
+
+    const existingPro = document.getElementById('egd-pro-quick-fab');
+    if (!user) {
+      if (existingPro) existingPro.remove();
+      return;
+    }
     if (isDeveloperApp()) {
-      const btn = document.createElement('button');
-      btn.id = 'egd-pro-quick-fab';
-      btn.type = 'button';
-      btn.textContent = '🛡️ Admin Pro';
-      btn.style.cssText = 'position:fixed;left:14px;bottom:122px;z-index:2147483000;border:0;border-radius:999px;padding:9px 14px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;font-size:12px;font-weight:800;box-shadow:0 6px 16px rgba(11,62,168,0.35);cursor:pointer;';
-      btn.onclick = () => window.AndroidAdminProBridge.openAdminProDashboard();
-      document.body.appendChild(btn);
-    } else if (window.AndroidProBridge && typeof window.AndroidProBridge.openProActivation === 'function') {
-      const btn = document.createElement('button');
-      btn.id = 'egd-pro-quick-fab';
-      btn.type = 'button';
-      btn.textContent = '👑 Pro ₹20';
-      btn.style.cssText = 'position:fixed;left:14px;bottom:122px;z-index:2147483000;border:0;border-radius:999px;padding:9px 14px;background:linear-gradient(135deg,#D97706,#F59E0B);color:#FFFFFF;font-size:12px;font-weight:800;box-shadow:0 6px 16px rgba(217,119,6,0.35);cursor:pointer;';
-      btn.onclick = () => window.AndroidProBridge.openProActivation();
-      document.body.appendChild(btn);
+      // Render Admin Pro button ONLY inside Developer Dashboard/Settings container, never when logged out
+      if (existingPro) existingPro.remove();
+      const dashHost = document.querySelector('#devDashboard, .dev-dashboard, [data-dev-dashboard]');
+      if (dashHost && !document.getElementById('egd-dev-dash-admin-pro-btn')) {
+        const b = document.createElement('button');
+        b.id = 'egd-dev-dash-admin-pro-btn';
+        b.type = 'button';
+        b.textContent = '🛡️ Admin Pro Dashboard (₹20 / 180 Days)';
+        b.style.cssText = 'width:100%;margin:10px 0;border:0;border-radius:12px;padding:13px 16px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;';
+        b.onclick = () => window.AndroidAdminProBridge.openAdminProDashboard();
+        dashHost.prepend(b);
+      }
+      return;
+    }
+    if (window.AndroidProBridge && typeof window.AndroidProBridge.openProActivation === 'function') {
+      // Hide Pro ₹20 button automatically once Pro is active
+      if (window.__egdStudentIsProActive === true) {
+        if (existingPro) existingPro.remove();
+        return;
+      }
+      if (!existingPro && document.body) {
+        const btn = document.createElement('button');
+        btn.id = 'egd-pro-quick-fab';
+        btn.type = 'button';
+        btn.textContent = '👑 Pro ₹20';
+        btn.style.cssText = 'position:fixed;left:14px;bottom:122px;z-index:2147483000;border:0;border-radius:999px;padding:9px 14px;background:linear-gradient(135deg,#D97706,#F59E0B);color:#FFFFFF;font-size:12px;font-weight:800;box-shadow:0 6px 16px rgba(217,119,6,0.35);cursor:pointer;';
+        btn.onclick = () => window.AndroidProBridge.openProActivation();
+        document.body.appendChild(btn);
+      }
     }
   }
 
+  function installProQuickAccessButton() {
+    syncAuthScopedButtons();
+    setInterval(syncAuthScopedButtons, 1500);
+    window.addEventListener('egd-pro-interactive-authorized', () => {
+      window.__egdStudentIsProActive = true;
+      syncAuthScopedButtons();
+    });
+  }
+
   window.EGD_PRO_POLICY = {
-    version: '4.4.1',
+    version: '4.4.2',
     priceInr: 20,
     durationDays: 180,
     officialAndroidApkUrl: OFFICIAL_ANDROID_APK_URL,

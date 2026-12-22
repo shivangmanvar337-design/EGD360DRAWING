@@ -26,6 +26,7 @@ import { handleSecureAuthRoute } from './secure-auth.js';
 import { handleUnifiedAuthRoute, checkAndNormalizeAccountLock, trackTrustedDeviceAndAlert, BLOCK_PRIMARY_MESSAGE, BLOCK_SECONDARY_MESSAGE } from './unified-auth-security.js';
 import { getUpdateManifest, publishUpdateManifest, evaluateClientUpdate } from './auto-update.js';
 import { handleAiSolve, handleAiSolveStream } from './ai-service.js';
+import { handleEgdAiTutor } from './ai-egd-tutor-v450.js';
 import {
   handleGetAdminWhatsAppLink,
   handleAdminGeneratePromoCode,
@@ -359,7 +360,10 @@ export default {
       if (req.method === 'POST' && url.pathname === '/api/pro/whatsapp-link') {
         return handleGetAdminWhatsAppLink(req, user, env, hdrs);
       }
-      if (req.method === 'POST' && url.pathname === '/api/pro/redeem-code') {
+      if (req.method === 'POST' && url.pathname === '/api/ai/egd-tutor') {
+        return handleEgdAiTutor(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && (url.pathname === '/api/pro/redeem-code' || url.pathname === '/api/pro/redeem')) {
         return handleRedeemActivationCode(req, user, env, hdrs);
       }
       if (req.method === 'POST' && url.pathname === '/api/pro/authorize-interactive') {
