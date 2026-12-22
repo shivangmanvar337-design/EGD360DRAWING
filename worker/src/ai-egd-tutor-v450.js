@@ -15,8 +15,8 @@ import { isAuthorizedAdmin } from './admin-service.js';
 export const AI_MODEL_DEFAULT = 'gemini-2.5-flash';
 export const AI_CACHE_VERSION = 'v450-egd-tutor-1';
 export const AI_CACHE_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
-export const FREE_DAILY_AI_LIMIT = 10;
-export const PRO_DAILY_AI_LIMIT = 40;
+export const FREE_DAILY_AI_LIMIT = 15;
+export const PRO_DAILY_AI_LIMIT = 50;
 export const MAX_PHOTO_BYTES = 1_500_000; // ~1.5 MB compressed JPEG
 
 const memKv = new Map();

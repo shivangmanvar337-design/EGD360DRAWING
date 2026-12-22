@@ -27,3 +27,6 @@
 
 -keep class com.egd.app.SheetFileSaverBridge { *; }
 -keep class com.egd.app.MainActivity$AndroidEmailMfaAuthBridge { *; }
+-keep class com.egd.app.MainActivity$AndroidProBridge { *; }
+-keep class com.egd.app.MainActivity$AndroidDrmBridge { *; }
+-keep class com.egd.app.MainActivity$AndroidAdminProBridge { *; }

@@ -216,6 +216,25 @@
     showViva();
   }
 
+  function mountV450LauncherButton() {
+    if (!document.body) return;
+    const isAndroid = Boolean(window.AndroidDrmBridge || window.AndroidFileBridge || window.AndroidProBridge || window.AndroidAdminProBridge);
+    const loggedIn = !isAndroid || Boolean((window.STATE && window.STATE.isAuthenticated) || (typeof localStorage !== 'undefined' && localStorage.getItem('egd_auth_active') === '1') || window.firebase?.auth?.()?.currentUser);
+    const existing = document.getElementById('egd-v450-studio-fab');
+    if (!loggedIn) { if (existing) existing.style.display = 'none'; return; }
+    if (existing) { existing.style.display = ''; return; }
+    const btn = document.createElement('button');
+    btn.id = 'egd-v450-studio-fab';
+    btn.type = 'button';
+    btn.textContent = '📐 Studio & Tools';
+    btn.style.cssText = 'position:fixed !important;left:14px !important;bottom:168px !important;z-index:2147483600 !important;border:0;border-radius:999px;padding:9px 14px;background:linear-gradient(135deg,#059669,#0B3EA8);color:#FFFFFF;font-size:12px;font-weight:800;box-shadow:0 6px 16px rgba(11,62,168,0.35);cursor:pointer;';
+    btn.onclick = openToolsAndExamHub;
+    document.body.appendChild(btn);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountV450LauncherButton);
+  else mountV450LauncherButton();
+  setInterval(mountV450LauncherButton, 1500);
+
   window.EGD_EXAM_TOOLS = {
     version: '4.5.0',
     open: openToolsAndExamHub,

@@ -830,6 +830,9 @@ class MainActivity : AppCompatActivity() {
                 DrmSecurityManager.protectActivity(this@MainActivity)
                 if (this@MainActivity::webView.isInitialized) {
                     DrmSecurityManager.hardenProtectedView(webView)
+        webView.isLongClickable = false
+        webView.isHapticFeedbackEnabled = false
+        webView.setOnLongClickListener { true }
                 }
             }
         }
