@@ -22,12 +22,11 @@ import java.net.URLEncoder
 import java.util.concurrent.Executors
 
 /**
- * Automatic Scoped-Storage Android Payment Receipt Downloader (v4.6.0).
- * - Downloads authoritative PDF from authenticated backend (/api/receipts/<receiptNo>/pdf).
- * - Saves to Download/EGD Drafting Studio/Receipts/EGD_Pro_Payment_Receipt_<ReceiptNumber>.pdf
- *   using MediaStore.Downloads (API 29+) with zero unnecessary storage permissions.
- * - Prevents duplicate downloads / silent overwrites, tracks pending retries across restarts,
- *   confirms device download to backend, and supports Open & Share PDF actions.
+ * Automatic Phone-Device Downloader — STRICTLY FOR OFFICIAL PAYMENT RECEIPTS ONLY (v4.6.0).
+ * - Study PDFs / GTU Papers / Sheets remain 100% locked inside private DrmEncryptedVault (Offline Vault).
+ * - ONLY Official Payment Receipts save to Download/EGD Drafting Studio/Receipts/EGD_Pro_Payment_Receipt_<No>.pdf
+ *   using Android Scoped Storage (MediaStore.Downloads, API 29+) with zero unnecessary permissions.
+ * - Prevents duplicate downloads, confirms download to backend, posts notification, and recovers pending tasks.
  */
 class ReceiptDownloadManager(private val activity: Activity) {
 
@@ -65,11 +64,10 @@ class ReceiptDownloadManager(private val activity: Activity) {
         val cleanNo = safeReceiptNo(receiptNumber)
         if (cleanNo.isBlank() || idToken.isBlank()) return false
 
-        // Prevent duplicate download if already saved
         val existingUri = getSavedUri(cleanNo)
         if (existingUri != null && verifyUriReadable(existingUri)) {
             activity.runOnUiThread {
-                Toast.makeText(activity, "Receipt already downloaded: ${buildFileName(cleanNo)}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "Payment Receipt already saved: ${buildFileName(cleanNo)}", Toast.LENGTH_SHORT).show()
             }
             return true
         }
@@ -129,9 +127,7 @@ class ReceiptDownloadManager(private val activity: Activity) {
     fun syncPendingReceipts(idToken: String) {
         if (idToken.isBlank()) return
         val pending = prefs.getStringSet(KEY_PENDING, emptySet())?.toList() ?: return
-        for (no in pending) {
-            downloadReceiptPdf(no, idToken)
-        }
+        for (no in pending) downloadReceiptPdf(no, idToken)
     }
 
     @JavascriptInterface
@@ -204,9 +200,7 @@ class ReceiptDownloadManager(private val activity: Activity) {
                 val dir = File(activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), SUBFOLDER)
                 if (!dir.exists()) dir.mkdirs()
                 val outFile = File(dir, fileName)
-                if (!outFile.exists()) {
-                    FileOutputStream(outFile).use { it.write(pdfBytes) }
-                }
+                if (!outFile.exists()) FileOutputStream(outFile).use { it.write(pdfBytes) }
                 FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", outFile)
             }
         } catch (_: Exception) {

@@ -223,6 +223,8 @@ async function run() {
 
     const kt = fs.readFileSync(path.join(ROOT, 'android/app/src/main/kotlin/com/egd/app/ReceiptDownloadManager.kt'), 'utf8');
     assert.ok(kt.includes('MediaStore.Downloads') && kt.includes('EGD Drafting Studio/Receipts'));
+    const studyBridge = fs.readFileSync(path.join(ROOT, 'android/app/src/main/kotlin/com/egd/app/SheetFileSaverBridge.kt'), 'utf8');
+    assert.ok(studyBridge.includes('DrmEncryptedVault') && !studyBridge.includes('MediaStore.Downloads'));
 
     const stuVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/version.json'), 'utf8'));
     const devVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/developer-version.json'), 'utf8'));

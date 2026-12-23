@@ -296,7 +296,17 @@
           onPrimary: () => openProModuleSafely('ORTHO'),
         });
       } else {
-        openProCodeEntryWithPolicy();
+        try {
+          localStorage.setItem('egd_refund_policy_version', REFUND_POLICY_VERSION);
+          localStorage.setItem('egd_refund_policy_accepted_at', String(Date.now()));
+        } catch (_) {}
+        if (window.AndroidProBridge && typeof window.AndroidProBridge.openProActivation === 'function') {
+          window.AndroidProBridge.openProActivation();
+        } else if (window.AndroidAdminProBridge && typeof window.AndroidAdminProBridge.openAdminProDashboard === 'function') {
+          window.AndroidAdminProBridge.openAdminProDashboard();
+        } else {
+          openProCodeEntryWithPolicy();
+        }
       }
       return;
     }
@@ -311,7 +321,7 @@
   }
 
   function mountStudentBannerCarousel() {
-    if (!isStudentApp() && isAndroidApp()) return; // Developer app keeps its own header
+    // Enabled in BOTH Student App and Developer App
     const hero = document.querySelector('.mob-hero-banner');
     if (!hero || hero.dataset.egdCarouselMounted === '1') return;
 
@@ -452,8 +462,9 @@
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
                 <button type="button" data-rec-open="${r.receiptNumber}" style="border:0;border-radius:9px;padding:7px 10px;background:#0B3EA8;color:#fff;font-size:11.5px;font-weight:800;cursor:pointer;">📄 View PDF</button>
-                <button type="button" data-rec-dl="${r.receiptNumber}" style="border:0;border-radius:9px;padding:7px 10px;background:#059669;color:#fff;font-size:11.5px;font-weight:800;cursor:pointer;">⬇️ Download</button>
+                <button type="button" data-rec-dl="${r.receiptNumber}" style="border:0;border-radius:9px;padding:7px 10px;background:#059669;color:#fff;font-size:11.5px;font-weight:800;cursor:pointer;">⬇️ Download PDF</button>
                 <button type="button" data-rec-share="${r.receiptNumber}" style="border:1px solid #CBD5E1;border-radius:9px;padding:7px 10px;background:#fff;color:#0F172A;font-size:11.5px;font-weight:800;cursor:pointer;">📤 Share</button>
+                
                 <button type="button" data-rec-email="${r.receiptNumber}" style="border:1px solid #CBD5E1;border-radius:9px;padding:7px 10px;background:#fff;color:#0B3EA8;font-size:11.5px;font-weight:800;cursor:pointer;">✉️ Resend Email</button>
               </div>
             </div>
@@ -512,7 +523,17 @@
     }
   }
 
+  function hideDesktopHeaderInAndroidApps() {
+    if (!isAndroidApp()) return;
+    if (document.getElementById('egd-hide-desktop-header-style')) return;
+    const st = document.createElement('style');
+    st.id = 'egd-hide-desktop-header-style';
+    st.textContent = 'body > header, .app-header, .breadcrumb-bar { display: none !important; }';
+    (document.head || document.documentElement).appendChild(st);
+  }
+
   function syncNavigationAndModules() {
+    hideDesktopHeaderInAndroidApps();
     const authed = isAuthenticated();
 
     // 1. Remove old duplicate left-side floating shortcuts (relocated per Section 5)
