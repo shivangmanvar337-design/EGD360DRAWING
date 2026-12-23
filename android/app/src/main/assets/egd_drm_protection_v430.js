@@ -60,20 +60,17 @@
       html, body, body * {
         -webkit-user-select: none !important;
         -moz-user-select: none !important;
+        -ms-user-select: none !important;
         user-select: none !important;
         -webkit-touch-callout: none !important;
       }
-      input, textarea, select, [contenteditable="true"] {
-        -webkit-user-select: text !important;
-        -moz-user-select: text !important;
-        user-select: text !important;
-        -webkit-touch-callout: default !important;
-      }
+      input, textarea, select, [contenteditable="true"],
       body.egd-drm-protected-active input,
       body.egd-drm-protected-active textarea,
       body.egd-drm-protected-active select,
       body.egd-drm-protected-active [contenteditable="true"] {
         -webkit-user-select: text !important;
+        -moz-user-select: text !important;
         user-select: text !important;
         -webkit-touch-callout: default !important;
       }
@@ -166,8 +163,14 @@
       e.preventDefault();
     }, true);
 
-    document.addEventListener('selectstart', (e) => { if (!isEditableTarget(e.target)) e.preventDefault(); }, true);
-    document.addEventListener('cut', (e) => { if (!isEditableTarget(e.target)) e.preventDefault(); }, true);
+    document.addEventListener('selectstart', (e) => {
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+    }, true);
+    document.addEventListener('cut', (e) => {
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+    }, true);
     document.addEventListener('copy', (e) => {
       if (isEditableTarget(e.target)) return;
       e.preventDefault();

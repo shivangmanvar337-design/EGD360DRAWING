@@ -27,7 +27,7 @@
 4. **Module 5 — Smart Cloudflare Worker AI Tutor (`worker/src/ai-egd-tutor-v450.js`, `POST /api/ai/egd-tutor`):**
    - `gemini-2.5-flash` with deduplicated `GEMINI_API_KEYS` multi-key failover (`429`/`503` retry) + `GEMINI_API_KEY` fallback.
    - Smart SHA-256 30-day KV cache (`ai_ans_cache:<hash>`) for normalized text-only questions (never caches private photos).
-   - Server-verified Daily AI Quota (10/day Free, 40/day Active Pro; ignores client `isPro` spoofing; refunds quota if upstream Gemini fails; Durable Object `AI_QUOTA_DO` atomic path with `AUTH_KV` free-tier fallback).
+   - Server-verified Daily AI Quota (15/day Free, 50/day Active Pro; ignores client `isPro` spoofing; refunds quota if upstream Gemini fails; Durable Object `AI_QUOTA_DO` atomic path with `AUTH_KV` free-tier fallback).
    - Photo Sheet Checker: compressed JPEG only (<= 1.5 MB), English + Gujarati feedback, zero photo persistence.
 
 ---
@@ -37,7 +37,7 @@
 | # | Audit Area | Verification Result | Notes |
 |---|---|---|---|
 | 1 | **Identity & Privilege Isolation** | **PASS (Static + Unit)** | `com.egd.app` (Student), `com.egd360.app` (Developer), `egd360drawing` (Public Website) preserved; Developer UID `wndMxxj8LmOGBYkJX7gklU9J9ty1` enforced server-side; Website contains zero `pro_payloads` queries. |
-| 2 | **AI Quota & Key Failover Security** | **PASS (Unit Tests)** | Client `isPro` ignored; server checks `pro_user:<uid>` / Admin UID; 10 Free / 40 Pro enforced; failed Gemini calls refund quota; API keys remain in Cloudflare Worker Secrets only (never in client code). |
+| 2 | **AI Quota & Key Failover Security** | **PASS (Unit Tests)** | Client `isPro` ignored; server checks `pro_user:<uid>` / Admin UID; 15 Free / 50 Pro enforced; failed Gemini calls refund quota; API keys remain in Cloudflare Worker Secrets only (never in client code). |
 | 3 | **DRM & Android 12+ Backup Hardening** | **PASS (Static)** | `FLAG_SECURE`, `DrmEncryptedVault`, `ProtectedPdfViewerDialog`, `DrawingSafeWatermarkOverlay`, `AppSecurityShield`, `TrustedClockManager`, and `EgdApplication` App Check preserved; `android:allowBackup="false"`, `android:fullBackupContent="false"`, `data_extraction_rules.xml`, and `backup_rules.xml` added to both Student & Developer apps; `SheetFileSaverBridge` kept in `proguard-rules.pro`. |
 | 4 | **Photo Privacy & Input Validation** | **PASS (Unit Tests)** | Photo Sheet Checker enforces JPEG MIME & <= 1.5 MB limit, sends inline to Gemini, never stores in KV/Firestore/Storage, and never populates `ai_ans_cache:*`. |
 | 5 | **Pro Activation & Non-Destructive Preservation** | **PASS (Static + Unit)** | `/api/pro/redeem-code` + `/api/pro/redeem` alias active; `AUTH_KV` atomic code redemption preserved; all existing Chapters 1–7, GTU papers, PYQs, and v4.4.3 modules verified intact. |

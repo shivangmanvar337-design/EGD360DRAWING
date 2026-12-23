@@ -128,34 +128,44 @@
   }
 
   function syncAuthScopedButtons() {
-    const user = (function () { try { if (window.STATE && window.STATE.isAuthenticated === true) return { uid: window.STATE.uid || 'native_auth' }; if (typeof localStorage !== 'undefined' && localStorage.getItem('egd_auth_active') === '1') return { uid: 'local_auth' }; return window.firebase?.auth?.()?.currentUser || null; } catch (_) { return null; } })();
+    const user = (function () {
+      try {
+        if (window.STATE && window.STATE.isAuthenticated === true) return { uid: window.STATE.uid || 'native_auth' };
+        if (typeof localStorage !== 'undefined' && localStorage.getItem('egd_auth_active') === '1') return { uid: 'local_auth' };
+        return window.firebase?.auth?.()?.currentUser || null;
+      } catch (_) {
+        return null;
+      }
+    })();
     const offlineBtn = document.getElementById('egd-offline-fab');
     if (offlineBtn) offlineBtn.style.display = user ? '' : 'none';
 
     const existingPro = document.getElementById('egd-pro-quick-fab');
+    const existingDevFab = document.getElementById('egd-dev-admin-pro-fab');
     if (!user) {
       if (existingPro) existingPro.remove();
+      if (existingDevFab) existingDevFab.remove();
       return;
     }
     if (isDeveloperApp()) {
-      // Render Admin Pro button ONLY inside Developer Dashboard/Settings container, never when logged out
+      // Render Admin Pro Code Generator button inside Developer Dashboard AND as quick-access pill when signed in
       if (existingPro) existingPro.remove();
       const dashHost = document.querySelector('#devOnlyRegisteredStudentsCard, #devDashboard, .dev-dashboard, [data-dev-dashboard]');
       if (dashHost && !document.getElementById('egd-dev-dash-admin-pro-btn')) {
         const b = document.createElement('button');
         b.id = 'egd-dev-dash-admin-pro-btn';
         b.type = 'button';
-        b.textContent = '🛡️ Admin Pro Dashboard (₹20 / 180 Days)';
+        b.textContent = '🛡️ Admin Pro Codes & Dashboard (₹20 / 180 Days)';
         b.style.cssText = 'width:100%;margin:10px 0;border:0;border-radius:12px;padding:13px 16px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;';
         b.onclick = () => window.AndroidAdminProBridge.openAdminProDashboard();
         dashHost.prepend(b);
       }
-      if (!document.getElementById('egd-dev-admin-pro-fab') && document.body) {
+      if (!existingDevFab && document.body) {
         const fab = document.createElement('button');
         fab.id = 'egd-dev-admin-pro-fab';
         fab.type = 'button';
         fab.textContent = '🛡️ Pro Codes';
-        fab.style.cssText = 'position:fixed !important;left:14px !important;bottom:122px !important;z-index:2147483600 !important;border:0;border-radius:999px;padding:9px 14px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;font-size:12px;font-weight:800;box-shadow:0 6px 16px rgba(11,62,168,0.35);cursor:pointer;';
+        fab.style.cssText = 'position:fixed;left:14px;bottom:122px;z-index:2147483000;border:0;border-radius:999px;padding:9px 14px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;font-size:12px;font-weight:800;box-shadow:0 6px 16px rgba(11,62,168,0.35);cursor:pointer;';
         fab.onclick = () => window.AndroidAdminProBridge.openAdminProDashboard();
         document.body.appendChild(fab);
       }

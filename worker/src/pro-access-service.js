@@ -1,3 +1,4 @@
+import { issueOfficialPaymentReceipt, REFUND_POLICY_VERSION } from './receipt-service-v460.js';
 /**
  * EGD Drafting Studio — Unified Free Education + Pro Interactive Sheets Service (v4.4.2)
  * Persists promo codes, student Pro entitlements, device bindings, and audit logs
@@ -263,6 +264,10 @@ export async function handleAdminGeneratePromoCode(req, user, env, hdrs) {
       break;
     }
   }
+  const txId = String(body.transactionId || body.paymentRef || '').trim();
+  const isComplimentary = Boolean(body.isComplimentary);
+  const amountInr = isComplimentary ? 0 : Number(body.amountInr ?? PRO_PRICE_INR);
+  const paymentVerified = !isComplimentary && Boolean(body.paymentVerified && txId && amountInr > 0);
   const rec = {
     codeHash,
     codePreview: `EGD-****-${code.slice(-8)}`,
@@ -275,7 +280,13 @@ export async function handleAdminGeneratePromoCode(req, user, env, hdrs) {
     usedAt: null,
     createdAt: new Date().toISOString(),
     createdBy: user.uid,
-    codeVersion: 1
+    transactionId: txId,
+    paymentMethod: String(body.paymentMethod || 'UPI').trim(),
+    amountInr,
+    paymentVerified,
+    isComplimentary,
+    policyVersion: String(body.policyVersion || REFUND_POLICY_VERSION),
+    codeVersion: 2
   };
   await savePromo(env, codeHash, rec);
   await appendAudit(env, { action: 'GENERATE_PROMO_CODE', adminUid: user.uid, targetUid, result: 'OK', codePreview: rec.codePreview, createdAt: rec.createdAt });
@@ -367,8 +378,48 @@ export async function handleRedeemActivationCode(req, user, env, hdrs) {
       lastDeviceVerificationAt: new Date(nowMs).toISOString()
     });
 
-    await appendAudit(env, { action: 'REDEEM_PROMO_CODE', adminUid: user.uid, targetUid: user.uid, result: 'OK', createdAt: new Date(nowMs).toISOString() });
-    return jsonResp({ ok: true, isPro: true, proExpiry: new Date(newExpiryMs).toISOString(), message: MSG_ACTIVATED }, 200, hdrs);
+    let receiptPayload = null;
+    let activationConfirmation = null;
+    if (rec.paymentVerified && !rec.isComplimentary && rec.transactionId && Number(rec.amountInr || 0) > 0) {
+      const rOut = await issueOfficialPaymentReceipt(env, {
+        uid: user.uid,
+        studentName: String(body.studentName || user.name || 'Registered Student').trim(),
+        registeredEmail: String(user.email || '').trim(),
+        transactionId: rec.transactionId,
+        paymentMethod: rec.paymentMethod || 'UPI',
+        amountInr: Number(rec.amountInr),
+        paymentStatus: 'VERIFIED',
+        validityDays: rec.durationDays,
+        activatedAtMs: nowMs,
+        proExpiryMs: newExpiryMs,
+        policyAccepted: Boolean(body.policyAccepted),
+        policyVersion: String(body.policyVersion || rec.policyVersion || REFUND_POLICY_VERSION),
+        policyAcceptedAtMs: Number(body.policyAcceptedAtMs || nowMs)
+      });
+      if (rOut.ok && rOut.isPaidReceipt) {
+        receiptPayload = rOut.receipt;
+      }
+    } else {
+      activationConfirmation = 'Pro access activated (complimentary or non-paid code — no PAID payment receipt generated).';
+    }
+
+    await appendAudit(env, {
+      action: 'REDEEM_PROMO_CODE',
+      adminUid: user.uid,
+      targetUid: user.uid,
+      result: 'OK',
+      receiptNumber: receiptPayload?.receiptNumber || '',
+      createdAt: new Date(nowMs).toISOString()
+    });
+    return jsonResp({
+      ok: true,
+      isPro: true,
+      proExpiry: new Date(newExpiryMs).toISOString(),
+      message: MSG_ACTIVATED,
+      receipt: receiptPayload,
+      receiptDownloadPath: receiptPayload ? `/api/receipts/${encodeURIComponent(receiptPayload.receiptNumber)}/pdf` : null,
+      activationConfirmation
+    }, 200, hdrs);
   } finally {
     memRedemptionLocks.delete(codeHash);
   }

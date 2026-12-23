@@ -163,6 +163,10 @@ class ProActivationActivity : AppCompatActivity() {
                         put("deviceId", deviceHelper.getDeviceId())
                         put("deviceModel", deviceHelper.getDeviceModel())
                         put("publicKeySpki", deviceHelper.getPublicKeySpkiBase64())
+                        put("studentName", user.displayName ?: "Registered Student")
+                        put("policyAccepted", true)
+                        put("policyVersion", "v4.6.0-2026-12")
+                        put("policyAcceptedAtMs", System.currentTimeMillis())
                     }
                     conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
 
@@ -179,6 +183,10 @@ class ProActivationActivity : AppCompatActivity() {
                                 "message",
                                 "Congratulations! EGD Pro is activated for 6 months. All Chapters, GTU Papers and PYQ Interactive Sheet Solutions are now unlocked."
                             )
+                            val receiptNo = json.optJSONObject("receipt")?.optString("receiptNumber", "").orEmpty()
+                            if (receiptNo.isNotBlank()) {
+                                ReceiptDownloadManager(this).downloadReceiptPdf(receiptNo, idToken)
+                            }
                             statusText.text = okMsg
                             Toast.makeText(this, okMsg, Toast.LENGTH_LONG).show()
                             setResult(RESULT_OK)

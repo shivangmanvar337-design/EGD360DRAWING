@@ -175,7 +175,7 @@ async function runTests() {
 
     // 11th request must be blocked with 429
     const r11 = await handleEgdAiTutor(
-      makeReq({ question: 'Unique EGD question #11', isPro: true, lang: 'en' }),
+      makeReq({ question: 'Unique EGD question #16', isPro: true, lang: 'en' }),
       { uid: 'stu_free_quota', email: 'free@test.edu' },
       env,
       {},
@@ -218,7 +218,7 @@ async function runTests() {
     assert.equal(rPro.status, 200);
     const jPro = await rPro.json();
     assert.equal(jPro.maxLimit, PRO_DAILY_AI_LIMIT);
-    pass('4. Daily AI Quota enforces 10 Free / 40 Pro, ignores client isPro spoof, and refunds failed calls');
+    pass('4. Daily AI Quota enforces 15 Free / 50 Pro, ignores client isPro spoof, and refunds failed calls');
   }
 
   // 5. Photo Sheet Checker validation & zero-cache privacy
@@ -346,13 +346,13 @@ async function runTests() {
   {
     const stuVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/version.json'), 'utf8'));
     const devVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/developer-version.json'), 'utf8'));
-    assert.equal(stuVer.versionName, '4.5.0');
-    assert.equal(stuVer.versionCode, 431);
+    assert.equal(stuVer.versionName, '4.6.0');
+    assert.equal(stuVer.versionCode, 432);
     assert.equal(stuVer.forceUpdate, true);
-    assert.equal(devVer.versionName, '4.5.0');
-    assert.equal(devVer.versionCode, 435);
+    assert.equal(devVer.versionName, '4.6.0');
+    assert.equal(devVer.versionCode, 436);
     assert.equal(devVer.forceUpdate, true);
-    pass('9. Version manifests aligned to v4.5.0 (Student 431, Developer 435, forceUpdate: true)');
+    pass('9. Version manifests aligned to v4.5.0 (Student 432, Developer 436, forceUpdate: true)');
   }
 
   console.log(`\nALL ${passed}/9 v4.5.0 MASTER UPGRADE TESTS PASSED!`);

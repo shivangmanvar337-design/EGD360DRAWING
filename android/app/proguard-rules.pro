@@ -30,3 +30,4 @@
 -keep class com.egd.app.MainActivity$AndroidProBridge { *; }
 -keep class com.egd.app.MainActivity$AndroidDrmBridge { *; }
 -keep class com.egd.app.MainActivity$AndroidAdminProBridge { *; }
+-keep class com.egd.app.ReceiptDownloadManager { *; }

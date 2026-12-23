@@ -2,27 +2,27 @@
   "appName": "EGD Drafting Studio Developer",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.5.0",
-  "latestVersionCode": 435,
-  "minimumSupportedVersionCode": 435,
+  "latestVersionName": "4.6.0",
+  "latestVersionCode": 436,
+  "minimumSupportedVersionCode": 436,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio Developer v4.5.0 (435) \u2014 Complete Master Production Upgrade, Hardened Backup Extraction Rules, Admin Pro & Smart AI Tutor.",
+  "updateMessage": "EGD Drafting Studio Developer v4.6.0 (436) \u2014 Complete Master Production Upgrade, Hardened Backup Extraction Rules, Admin Pro & Smart AI Tutor.",
   "releaseNotes": [
-    "EGD Drafting Studio Developer v4.5.0 (435) \u2014 Complete Master Production Upgrade, Hardened Backup Extraction Rules, Admin Pro & Smart AI Tutor."
+    "EGD Drafting Studio Developer v4.6.0 (436) \u2014 Complete Master Production Upgrade, Hardened Backup Extraction Rules, Admin Pro & Smart AI Tutor."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.5.0/EGD-DEVELOPER-RELEASE.apk",
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.5.0/EGD-DEVELOPER-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.6.0/EGD-DEVELOPER-RELEASE.apk",
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.6.0/EGD-DEVELOPER-RELEASE.apk",
   "sha256": "",
-  "versionName": "4.5.0",
-  "versionCode": 435,
+  "versionName": "4.6.0",
+  "versionCode": 436,
   "publishedAt": "2026-12-18T16:40:00Z",
   "android": {
-    "latestVersionCode": 435,
-    "latestVersionName": "4.5.0",
-    "minSupportedVersionCode": 435,
+    "latestVersionCode": 436,
+    "latestVersionName": "4.6.0",
+    "minSupportedVersionCode": 436,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.5.0/EGD-DEVELOPER-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.6.0/EGD-DEVELOPER-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio Developer v4.5.0 (435) \u2014 Complete Master Production Upgrade, Hardened Backup Extraction Rules, Admin Pro & Smart AI Tutor."
+    "releaseNotes": "EGD Drafting Studio Developer v4.6.0 (436) \u2014 Complete Master Production Upgrade, Hardened Backup Extraction Rules, Admin Pro & Smart AI Tutor."
   }
 }

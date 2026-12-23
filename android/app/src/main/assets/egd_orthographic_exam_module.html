@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12325d">
+<title>EGD Drafting Studio — Exam Practice Verified Drawing Lessons</title>
+<style>
+:root{--navy:#12325d;--blue:#245db5;--teal:#0d9488;--ink:#172437;--muted:#64748b;--paper:#fff;--bg:#edf3f9;--line:#d6e0eb;--orange:#d97706;--green:#16835d;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,Roboto,Arial,sans-serif;line-height:1.45}
+header{background:linear-gradient(120deg,#102b50,#245db5 68%,#0f827e);color:white;padding:22px max(16px,calc((100vw - 1200px)/2));box-shadow:0 4px 18px #102b5025}
+header h1{margin:0;font-size:clamp(22px,3vw,32px);letter-spacing:-.02em}header p{margin:6px 0 0;color:#e5eefc;font-size:14px}
+main{max-width:1200px;margin:18px auto;padding:0 14px 40px}.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;box-shadow:0 5px 18px #203c5b0b;margin-bottom:14px;overflow:hidden}.pad{padding:16px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.section-title{font-size:18px;font-weight:800;color:#17365f;margin:0 0 8px}.muted{color:var(--muted);font-size:13px}.pill{display:inline-flex;align-items:center;border-radius:999px;padding:5px 10px;font-size:12px;font-weight:800;background:#eaf2ff;color:#1e4f94;border:1px solid #cdddf4}.pill.green{background:#e7f7ef;color:#176847;border-color:#c4ead6}.pill.amber{background:#fff5df;color:#8a5400;border-color:#f1d79b}.pill.red{background:#fff0ee;color:#a52a22;border-color:#f2c5bf}
+button,select{font:inherit}button{border:1px solid #cbd7e5;background:#fff;color:#23364f;border-radius:12px;padding:10px 13px;font-weight:750;cursor:pointer;transition:.15s}button:hover{border-color:#83a5d6;background:#f5f9ff}button.active{background:var(--blue);color:white;border-color:var(--blue)}button.primary{background:#143b71;color:white;border-color:#143b71}button:disabled{opacity:.45;cursor:not-allowed}select{border:1px solid #cbd7e5;border-radius:10px;padding:9px 12px;background:#fff;color:#23364f}
+.exercise-tabs{display:flex;gap:8px;flex-wrap:wrap}.exercise-tabs button{flex:1;min-width:210px;text-align:left;padding:13px 14px}.exercise-tabs strong{display:block;font-size:15px}.exercise-tabs small{display:block;font-size:12px;opacity:.8;font-weight:500;margin-top:3px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.controls .group-label{font-size:12px;font-weight:800;color:#61738a;text-transform:uppercase;letter-spacing:.06em;margin-right:2px}
+.view-tabs{display:flex;gap:7px;flex-wrap:wrap}.view-tabs button{font-size:13px;padding:9px 11px}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:13px;margin-top:13px}
+.diagram-wrap{background:#f7fafe;border:1px solid #d8e3ef;border-radius:16px;padding:9px;min-height:300px;display:flex;align-items:center;justify-content:center;overflow:auto}.diagram-wrap svg{width:100%;height:auto;max-height:680px;display:block;background:#fff;border:1px solid #dce4ed;border-radius:8px;touch-action:pan-y}.diagram-wrap canvas{width:100%;height:min(62vw,520px);min-height:300px;display:block;background:linear-gradient(#fdfefe,#f5f9fe);border:1px solid #dce4ed;border-radius:8px;touch-action:none}
+.lesson-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(270px,.85fr);gap:14px}.step-box{background:#f8fbff;border:1px solid #dce7f3;border-radius:14px;padding:15px}.step-box h3{margin:0 0 8px;color:#17365f;font-size:19px}.step-box p{margin:7px 0}.step-box .gu{border-left:3px solid #0f9488;padding-left:10px;color:#24554f}.step-box .mistake{background:#fff8e9;border:1px solid #f1dfb6;padding:9px 11px;border-radius:10px;font-size:13px;color:#77500e;margin-top:10px}.progress{height:8px;background:#e6edf5;border-radius:99px;overflow:hidden;margin:12px 0}.progress span{height:100%;display:block;background:linear-gradient(90deg,#245db5,#10a37f);width:0;transition:width .2s}.step-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;margin-top:12px}.step-list button{font-size:12px;padding:8px;text-align:left}.step-list button.selected{background:#e8f1ff;border-color:#8eafe0;color:#164986}
+#sheetPanel{overflow-x:auto;-webkit-overflow-scrolling:touch}.sheet-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-width:760px;grid-template-rows:repeat(3,minmax(155px,auto));gap:8px}.sheet-cell{min-width:0;border:1px solid #d9e3ee;background:#fbfdff;border-radius:10px;padding:6px;display:flex;flex-direction:column;align-items:stretch}.sheet-cell h4{font-size:11px;text-align:center;margin:0 0 3px;color:#3e526b}.sheet-cell svg{width:100%;height:145px;object-fit:contain;background:white}.sheet-note{font-size:12px;color:#60738a}.sheet-cell.iso-cell{background:#f4f8ff}.sheet-side{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.two-col{display:grid;grid-template-columns:1.2fr .8fr;gap:14px}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px 9px;border-bottom:1px solid #e4ebf3;vertical-align:top}th{background:#f4f8fc;color:#43566e;font-size:12px;text-transform:uppercase;letter-spacing:.04em}td small{display:block;color:#718198}.given{color:#146c49;font-weight:800}.calc{color:#255ca1;font-weight:800}.interp{color:#9b5a00;font-weight:800}
+.report{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.report-item{border:1px solid #dce7f0;border-radius:11px;padding:10px;font-size:13px;display:flex;gap:8px;align-items:flex-start}.check{font-weight:900;color:#16835d}.warn{font-weight:900;color:#b7791f}.danger{font-weight:900;color:#b42318}.callout{padding:12px 14px;border-radius:12px;border:1px solid #ead7a9;background:#fff9e9;color:#72500d;font-size:13px}.callout.blue{background:#eff6ff;border-color:#cdddf2;color:#274b79}.callout.green{background:#effaf4;border-color:#c5ead5;color:#225b43}.footer{font-size:12px;color:#718096;text-align:center;padding:12px}
+.hidden{display:none!important}.dimension-key{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:#506177}.key-line{display:inline-flex;align-items:center;gap:5px}.swatch{width:28px;border-top:3px solid #172437}.swatch.hidden-line{border-top:2px dashed #7b8797}.swatch.center-line{border-top:2px dashed #6879a7}.swatch.hatch-line{width:18px;height:10px;border:0;background:repeating-linear-gradient(45deg,#8996a8 0 1px,transparent 1px 5px)}
+@media(max-width:800px){.lesson-grid,.two-col{grid-template-columns:1fr}.sheet-grid{grid-template-rows:repeat(3,minmax(125px,auto));min-width:760px}.sheet-cell svg{height:120px}.report{grid-template-columns:1fr}.diagram-wrap{min-height:230px}.pad{padding:13px}}
+@media print{body{background:#fff}header{padding:12px 18px;box-shadow:none}.no-print,button,select{display:none!important}main{max-width:none;margin:0;padding:0}.card{box-shadow:none;break-inside:avoid;border:1px solid #aaa}.diagram-wrap{background:white;border:0}.diagram-wrap svg{max-height:none}.step-box{break-inside:avoid}.sheet-grid{grid-template-rows:repeat(3,180px)}.sheet-cell svg{height:150px}.footer{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>EGD Drafting Studio — Exam Practice</h1>
+  <p>Interactive Isometric + Orthographic Projection • Step-by-step construction • Dimension checking • First-angle / Third-angle</p>
+</header>
+<main>
+  <section class="card pad">
+    <div class="row between"><div><h2 class="section-title">Select drawing exercise</h2><div class="muted">Both supplied exercises are in one offline HTML file. Their dimensions and models remain separate.</div></div><span class="pill green">Student practice edition</span></div>
+    <div class="exercise-tabs" style="margin-top:12px">
+      <button id="exA" class="active"><strong>Exercise 1 — Stepped block with vertical hole</strong><small>80 × 45 × 55 mm • exact attached model parameters</small></button>
+      <button id="exB"><strong>Exercise 2 — Figure 2 cylinder + top bracket</strong><small>Ø60 / Ø30 tube • D-shaped plate • Y-arrow section study</small></button>
+    </div>
+  </section>
+
+  <section class="card pad">
+    <div class="row between">
+      <div><h2 class="section-title" id="lessonHeading">Exercise 1 — Stepped block with vertical through-hole</h2><div class="muted" id="lessonSub">All dimensions in millimetres • Front / Top / Bottom / LHS / RHS / Isometric</div></div>
+      <div class="controls no-print"><span class="group-label">Projection</span><button id="printBtn">Print / Save PDF</button><button id="firstBtn" class="active">1st Angle</button><button id="thirdBtn">3rd Angle</button></div>
+    </div>
+    <div class="callout blue" id="projectionNote" style="margin-top:12px">1st-angle: Top View is below Front View, Bottom View is above Front View, Right Side View is left of Front View, and Left Side View is right of Front View.</div>
+    <div class="toolbar no-print">
+      <div class="view-tabs" id="viewTabs">
+        <button data-view="ISO" class="active">ISOMETRIC / 3D</button><button data-view="FRONT">FRONT</button><button data-view="TOP">TOP</button><button data-view="LEFT">LEFT SIDE</button><button data-view="RIGHT">RIGHT SIDE</button><button data-view="BOTTOM">BOTTOM</button><button data-view="REAR">REAR</button><button data-view="SHEET">FULL SHEET</button>
+      </div>
+      <div class="controls">
+        <button id="gridBtn" class="active">Grid ✓</button><button id="dimBtn" class="active">Dimensions ✓</button><button id="completeBtn">Complete view</button>
+      </div>
+    </div>
+    <div class="row between" style="margin:12px 0 8px">
+      <div class="row"><span class="pill" id="viewBadge">ISOMETRIC VIEW</span><span class="pill" id="stepBadge">STEP 1 / 10</span><span class="pill">ALL DIMENSIONS IN mm</span></div>
+      <div class="dimension-key"><span class="key-line"><i class="swatch"></i>Visible</span><span class="key-line"><i class="swatch hidden-line"></i>Hidden</span><span class="key-line"><i class="swatch center-line"></i>Centre</span><span class="key-line"><i class="swatch hatch-line"></i>Section hatch</span></div>
+    </div>
+    <div id="diagramWrap" class="diagram-wrap"><svg id="diagram" viewBox="0 0 900 560" role="img" aria-label="Engineering drawing"></svg><canvas id="model3d" class="hidden" width="1000" height="620" aria-label="Interactive 3D object. Drag to rotate"></canvas></div>
+    <div id="sheetPanel" class="hidden" style="margin-top:12px">
+      <div class="callout blue" id="sheetCaption">Projection sheet arrangement.</div>
+      <div class="sheet-grid" id="sheetGrid" style="margin-top:10px"></div>
+      <div class="sheet-note" style="margin-top:8px">Isometric reference is shown beside the orthographic views. The sheet arrangement changes with the selected projection method; the physical object does not.</div>
+    </div>
+    <div id="modelControls" class="controls no-print hidden" style="margin-top:10px">
+      <button id="reset3d">Reset 3D</button><button id="auto3d">▶ Auto 360°</button><label class="muted"><input id="wire3d" type="checkbox"> Wireframe</label><label class="muted"><input id="dim3d" type="checkbox" checked> 3D labels</label><span class="muted">Drag to orbit • wheel / pinch to zoom</span>
+    </div>
+    <div class="lesson-grid" style="margin-top:14px">
+      <div class="step-box">
+        <div class="row between"><h3 id="stepTitle">Step 1 — Set the drawing axes</h3><span class="pill" id="stepCount">1 / 10</span></div>
+        <p id="stepEn">Follow the construction instruction. Each new step adds lines while retaining previous lines.</p>
+        <p class="gu" id="stepGu">દરેક step માં નવી રેખા ઉમેરાશે અને અગાઉની રેખાઓ જળવાઈ રહેશે.</p>
+        <div class="mistake"><strong>Exam check:</strong> <span id="stepMistake">Use thin construction lines first. Darken only the final visible outline.</span></div>
+        <div class="progress"><span id="progressBar"></span></div>
+        <div class="controls no-print">
+          <button id="prevBtn">◀ Previous line</button><button id="nextBtn" class="primary">Next line ▶</button><button id="replayBtn">↻ Replay</button><button id="restartBtn">⟲ Restart view</button>
+          <label class="muted">Speed <select id="speed"><option value="1600">Slow</option><option value="850" selected>Normal</option><option value="380">Fast</option></select></label>
+        </div>
+        <div class="step-list no-print" id="stepList"></div>
+      </div>
+      <aside class="step-box">
+        <h3>Student drawing checklist</h3>
+        <div class="report" id="quickChecks">
+          <div class="report-item"><span class="check">✓</span><span>Same scale and common projectors.</span></div>
+          <div class="report-item"><span class="check">✓</span><span>Correct visible / hidden / centre lines.</span></div>
+          <div class="report-item"><span class="check">✓</span><span>Dimensions written once and clearly.</span></div>
+          <div class="report-item"><span class="check">✓</span><span>Projection layout checked.</span></div>
+        </div>
+        <hr style="border:0;border-top:1px solid #dce6f0;margin:14px 0">
+        <h3>Line conventions</h3>
+        <p class="muted">Visible outline: thick continuous HB. Construction / dimension / extension: thin H or 2H. Hidden edge: thin dashed. Centre line: thin chain long–short–long. Section hatch: thin, evenly spaced 45° lines.</p>
+        <div class="callout green" id="viewCheckNote">This view is generated from the same dimension model as the other views.</div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="card pad">
+    <div class="two-col">
+      <div><h2 class="section-title">Dimension schedule & verification</h2><div class="muted" id="dimIntro">Given values are separated from calculated values.</div>
+        <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Feature</th><th>Dimension</th><th>Basis</th></tr></thead><tbody id="dimRows"></tbody></table></div>
+      </div>
+      <div><h2 class="section-title">Exam-readiness report</h2><div class="muted">Geometry and drawing conditions checked for this exercise.</div><div class="report" id="examReport" style="margin-top:9px"></div><div id="examCaveat" class="callout" style="margin-top:10px"></div></div>
+    </div>
+  </section>
+  <div class="footer">EGD Drafting Studio • Educational reconstruction • Dimensions marked “interpreted” must be confirmed against a clear original dimensioned question before final examination submission.</div>
+</main>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+const state={exercise:'A',angle:'FIRST',view:'ISO',step:0,grid:true,dimensions:true,auto:null,autoOrbit:null,yaw:-.72,pitch:.42,zoom:1,drag:false,lastX:0,lastY:0,auto3d:false,wire:false,labels3d:true};
+const A={L:80,W:45,H:55,step:36,deck:30.25,rise:24.75,holeD:14.4,holeR:7.2,holeX:58.88,holeY:22.5};
+const B={tubeL:80,OD:60,ID:30,plateStraight:40,plateR:30,plateW:60,plateT:20,topHole:30,webH:36,webT:20,webW:20,centerX:40,centerY:0,tubeZ:30,plateBottom:96,plateTop:116};
+const fmt=n=>Number(n.toFixed(2)).toString();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const line=(x1,y1,x2,y2,cls='vis',extra='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${cls}" ${extra}/>`;
+const path=(d,cls='vis',extra='')=>`<path d="${d}" class="${cls}" ${extra}/>`;
+const circle=(x,y,r,cls='vis',extra='')=>`<circle cx="${x}" cy="${y}" r="${r}" class="${cls}" ${extra}/>`;
+const rect=(x,y,w,h,cls='vis',extra='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" class="${cls}" ${extra}/>`;
+const txt=(x,y,t,cls='label',extra='')=>`<text x="${x}" y="${y}" class="${cls}" ${extra}>${esc(t)}</text>`;
+const poly=(points,cls='vis',extra='')=>`<polygon points="${points.map(p=>p.join(',')).join(' ')}" class="${cls}" ${extra}/>`;
+const D=(x1,y1,x2,y2,label,vertical=false)=>{
+ let s='';
+ if(!vertical){s+=line(x1,y1,x1,y1-7,'ext')+line(x2,y2,x2,y2-7,'ext')+line(x1,y1-2,x2,y2-2,'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt((x1+x2)/2,(y1+y2)/2-10,label,'dimtxt','text-anchor="middle"');}
+ else{s+=line(x1,y1,x1-8,y1,'ext')+line(x2,y2,x2-8,y2,'ext')+line(x1-3,y1,x2-3,y2,'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(x1-16,(y1+y2)/2,label,'dimtxt',`text-anchor="middle" transform="rotate(-90 ${x1-16} ${(y1+y2)/2})"`);}
+ return s;
+};
+const style=`<defs>
+ <marker id="arr" markerWidth="5" markerHeight="5" refX="2.5" refY="2.5" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L5 2.5 L0 5 Z" fill="#1f2f43"/></marker>
+ <pattern id="gridpat" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#edf1f5" stroke-width=".8"/></pattern>
+ <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V9" stroke="#7c8795" stroke-width="1"/></pattern>
+ <style>
+ .vis{fill:none;stroke:#172437;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.thin{fill:none;stroke:#718096;stroke-width:1.15}.guide{fill:none;stroke:#a6b4c4;stroke-width:1.1;stroke-dasharray:5 5}.hid{fill:none;stroke:#778392;stroke-width:1.5;stroke-dasharray:8 5}.cen{fill:none;stroke:#6878a6;stroke-width:1.35;stroke-dasharray:15 4 2 4}.dim{fill:none;stroke:#233247;stroke-width:1.1}.ext{fill:none;stroke:#78869a;stroke-width:.9}.dimtxt{font:700 13px Arial;fill:#1c293a}.label{font:800 16px Arial;fill:#19375f}.smalltxt{font:12px Arial;fill:#586a80}.fillTop{fill:#edf4ff;stroke:#172437;stroke-width:2.8;stroke-linejoin:round}.fillSide{fill:#d8e5f5;stroke:#172437;stroke-width:2.8;stroke-linejoin:round}.fillEnd{fill:#c3d5eb;stroke:#172437;stroke-width:2.8;stroke-linejoin:round}.section{fill:url(#hatch);stroke:#172437;stroke-width:2.4}.hole{fill:#fff;stroke:#172437;stroke-width:2.6}.plate{fill:#e5eefb;stroke:#172437;stroke-width:2.6}.mutedfill{fill:#f6f9fc;stroke:#172437;stroke-width:2.2}.tag{font:700 11px Arial;fill:#52657b}.hideDim .dim,.hideDim .dimtxt,.hideDim .ext{display:none}.gridbg{fill:url(#gridpat)}
+ </style></defs>`;
+function svgStart(label,content,grid=true,dimensions=true){return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" role="img" aria-label="${esc(label)}">${style}${grid?'<rect class="gridbg" width="900" height="560"/>':'<rect width="900" height="560" fill="#fff"/>'}<g class="${dimensions?'':'hideDim'}">${content}</g><rect x="14" y="14" width="872" height="532" fill="none" stroke="#d5dee8" stroke-width="1.3"/></svg>`;}
+function cAfront(stage=99){let x=240,s=4,y0=400,X=n=>x+n*s,Y=n=>y0-n*s;let p='';
+ if(stage>=0)p+=line(95,420,660,420,'guide')+txt(96,410,'X','smalltxt')+txt(650,410,'Y','smalltxt');
+ if(stage>=1)p+=line(X(0),Y(0),X(0),Y(55),'guide')+line(X(80),Y(0),X(80),Y(30.25),'guide')+line(X(36),Y(0),X(36),Y(55),'guide')+line(X(0),Y(30.25),X(80),Y(30.25),'guide');
+ if(stage>=2)p+=line(X(0),Y(0),X(80),Y(0))+line(X(80),Y(0),X(80),Y(30.25))+line(X(80),Y(30.25),X(36),Y(30.25))+line(X(36),Y(30.25),X(36),Y(55))+line(X(36),Y(55),X(0),Y(55))+line(X(0),Y(55),X(0),Y(0));
+ if(stage>=3)p+=line(X(51.68),Y(0),X(51.68),Y(30.25),'hid')+line(X(66.08),Y(0),X(66.08),Y(30.25),'hid');
+ if(stage>=4)p+=line(X(58.88),Y(0)-12,X(58.88),Y(30.25)+14,'cen')+txt(585,195,'Ø14.4 HOLE (HIDDEN)','smalltxt')+line(580,200,X(58.88)+8,Y(15)-8,'thin');
+ if(stage>=5)p+=D(X(0),480,X(80),480,'80')+D(X(0),450,X(36),450,'36')+D(X(36),450,X(80),450,'44');
+ if(stage>=6){p+=line(X(0)-28,Y(55),X(0)-28,Y(0),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(0)-42,(Y(55)+Y(0))/2,'55','dimtxt',`text-anchor="middle" transform="rotate(-90 ${X(0)-42} ${(Y(55)+Y(0))/2})"`)+line(X(80)+34,Y(30.25),X(80)+34,Y(0),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(80)+49,(Y(30.25)+Y(0))/2,'30.25','dimtxt',`text-anchor="middle" transform="rotate(-90 ${X(80)+49} ${(Y(30.25)+Y(0))/2})"`)+line(X(36)-15,Y(55),X(36)-15,Y(30.25),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(36)-30,(Y(55)+Y(30.25))/2,'24.75','dimtxt',`text-anchor="middle" transform="rotate(-90 ${X(36)-30} ${(Y(55)+Y(30.25))/2})"`);}
+ p+=txt(405,70,'FRONT VIEW','label','text-anchor="middle"');return svgStart('Front view stepped block',p);}
+function cAtop(stage=99){let x=240,y=150,s=4,X=n=>x+n*s,Y=n=>y+n*s,p='';
+ if(stage>=0)p+=line(X(0),Y(0),X(80),Y(0),'guide')+line(X(0),Y(45),X(80),Y(45),'guide')+line(X(0),Y(0),X(0),Y(45),'guide')+line(X(80),Y(0),X(80),Y(45),'guide');
+ if(stage>=1)p+=rect(X(0),Y(0),80*s,45*s,'vis');
+ if(stage>=2)p+=line(X(36),Y(0),X(36),Y(45),'vis');
+ if(stage>=3)p+=circle(X(58.88),Y(22.5),7.2*s,'hole')+line(X(58.88)-42,Y(22.5),X(58.88)+42,Y(22.5),'cen')+line(X(58.88),Y(22.5)-42,X(58.88),Y(22.5)+42,'cen');
+ if(stage>=4)p+=D(X(0),Y(45)+34,X(80),Y(45)+34,'80')+D(X(0),Y(45)+14,X(36),Y(45)+14,'36')+D(X(36),Y(45)+14,X(80),Y(45)+14,'44')+line(X(0)-26,Y(0),X(0)-26,Y(45),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(0)-40,Y(22.5),'45','dimtxt',`text-anchor="middle" transform="rotate(-90 ${X(0)-40} ${Y(22.5)})"`);
+ if(stage>=5)p+=txt(X(58.88)+44,Y(22.5)-12,'Ø14.4','dimtxt')+line(X(58.88)+38,Y(22.5)-8,X(58.88)+8,Y(22.5)-2,'thin')+txt(X(58.88),Y(45)+72,'CENTRE: 58.88 FROM LEFT • 22.5 FROM SIDE','smalltxt','text-anchor="middle"');
+ p+=txt(420,72,'TOP VIEW','label','text-anchor="middle"');return svgStart('Top view stepped block',p);}
+function cAbottom(stage=99){let x=240,y=150,s=4,X=n=>x+n*s,Y=n=>y+n*s,p='';
+ if(stage>=0)p+=line(X(0),Y(0),X(80),Y(0),'guide')+line(X(0),Y(45),X(80),Y(45),'guide');
+ if(stage>=1)p+=rect(X(0),Y(0),80*s,45*s,'vis');
+ if(stage>=2)p+=circle(X(58.88),Y(22.5),7.2*s,'hole')+line(X(58.88)-42,Y(22.5),X(58.88)+42,Y(22.5),'cen')+line(X(58.88),Y(22.5)-42,X(58.88),Y(22.5)+42,'cen')+D(X(0),Y(45)+40,X(80),Y(45)+40,'80')+line(X(0)-25,Y(0),X(0)-25,Y(45),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(0)-39,Y(22.5),'45','dimtxt',`text-anchor="middle" transform="rotate(-90 ${X(0)-39} ${Y(22.5)})"`);
+ if(stage>=3)p+=txt(X(58.88)+43,Y(22.5)-10,'Ø14.4','dimtxt')+txt(420,500,'THROUGH-HOLE CENTRE MATCHES TOP VIEW','smalltxt','text-anchor="middle"');
+ p+=txt(420,72,'BOTTOM VIEW','label','text-anchor="middle"');return svgStart('Bottom view stepped block',p);}
+function cAside(side,stage=99){let x=355,y=400,s=4,X=n=>x+n*s,Y=n=>y-n*s,p='';
+ if(stage>=0)p+=line(X(0),Y(0),X(0),Y(55),'guide')+line(X(45),Y(0),X(45),Y(55),'guide')+line(X(0),Y(55),X(45),Y(55),'guide');
+ if(stage>=1)p+=rect(X(0),Y(55),45*s,55*s,'vis');
+ if(stage>=2&&side==='RIGHT')p+=line(X(0),Y(30.25),X(45),Y(30.25),'vis');
+ if(stage>=2)p+=line(X(15.3),Y(0),X(15.3),Y(30.25),'hid')+line(X(29.7),Y(0),X(29.7),Y(30.25),'hid')+line(X(22.5),Y(-2),X(22.5),Y(33),'cen');
+ if(stage>=3)p+=line(X(0),450,X(45),450,'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(22.5),440,'45','dimtxt','text-anchor="middle"')+line(280,Y(55),280,Y(0),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(266,(Y(55)+Y(0))/2,'55','dimtxt',`text-anchor="middle" transform="rotate(-90 266 ${(Y(55)+Y(0))/2})"`);
+ if(stage>=4)p+=line(570,Y(30.25),570,Y(0),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(585,(Y(30.25)+Y(0))/2,'30.25','dimtxt',`text-anchor="middle" transform="rotate(-90 585 ${(Y(30.25)+Y(0))/2})"`)+txt(445,500,'Ø14.4 HOLE: HIDDEN LIMITS 15.3 / 29.7 • CENTRE 22.5','smalltxt','text-anchor="middle"');
+ p+=txt(445,72,(side==='LEFT'?'LEFT-HAND SIDE VIEW':'RIGHT-HAND SIDE VIEW'),'label','text-anchor="middle"');return svgStart(side+' side view stepped block',p);}
+function cArear(stage=99){let x=240,y=400,s=4,X=n=>x+n*s,Y=n=>y-n*s,p='';
+ if(stage>=0)p+=line(X(0),Y(0),X(80),Y(0),'guide');
+ if(stage>=1)p+=path(`M${X(0)} ${Y(0)} L${X(80)} ${Y(0)} L${X(80)} ${Y(55)} L${X(44)} ${Y(55)} L${X(44)} ${Y(30.25)} L${X(0)} ${Y(30.25)} Z`,'vis');
+ if(stage>=2)p+=D(X(0),480,X(80),480,'80')+txt(430,520,'REAR PROFILE • MIRRORED STEP • SAME HEIGHTS','smalltxt','text-anchor="middle"');
+ p+=txt(420,72,'REAR VIEW','label','text-anchor="middle"');return svgStart('Rear view stepped block',p);}
+function cAiso(stage=99){let p='';const O=[420,390],k=2.55;const P=(x,y,z)=>[O[0]+(x-y)*.866*k,O[1]+(x+y)*.5*k-z*k];const face=(a,c)=>poly(a.map(v=>P(...v)),c);const ln=(a,b,c='vis')=>{let A=P(...a),B=P(...b);return line(A[0],A[1],B[0],B[1],c)};
+ if(stage>=0){p+=ln([0,0,0],[80,0,0],'guide')+ln([0,0,0],[0,45,0],'guide')+ln([0,0,0],[0,0,55],'guide')+txt(555,520,'30°','smalltxt')+txt(250,460,'30°','smalltxt')+txt(408,220,'VERTICAL','smalltxt');}
+ if(stage>=1){p+=face([[0,0,0],[80,0,0],[80,45,0],[0,45,0]],'fillEnd')+face([[0,0,0],[80,0,0],[80,0,30.25],[0,0,30.25]],'fillSide')+face([[80,0,0],[80,45,0],[80,45,30.25],[80,0,30.25]],'fillEnd')+face([[0,45,0],[80,45,0],[80,45,30.25],[0,45,30.25]],'fillSide')+face([[0,0,30.25],[80,0,30.25],[80,45,30.25],[0,45,30.25]],'fillTop');}
+ if(stage>=2){p+=face([[0,0,30.25],[36,0,30.25],[36,0,55],[0,0,55]],'fillSide')+face([[0,0,30.25],[0,45,30.25],[0,45,55],[0,0,55]],'fillEnd')+face([[0,45,30.25],[36,45,30.25],[36,45,55],[0,45,55]],'fillSide')+face([[0,0,55],[36,0,55],[36,45,55],[0,45,55]],'fillTop');}
+ if(stage>=3){p+=face([[36,0,30.25],[36,45,30.25],[36,45,55],[36,0,55]],'fillEnd')+face([[36,0,30.25],[80,0,30.25],[80,45,30.25],[36,45,30.25]],'fillTop')+ln([0,45,55],[36,45,55])+ln([36,45,55],[36,0,55])+ln([80,45,30.25],[36,45,30.25]);}
+ if(stage>=4){let a=[];for(let i=0;i<=72;i++){let t=i*Math.PI/36;a.push(P(58.88+7.2*Math.cos(t),22.5+7.2*Math.sin(t),30.25));}p+=path('M'+a.map((q,i)=>(i?'L':'')+q[0]+','+q[1]).join(' ')+' Z','hole');}
+ if(stage>=5){let cc=P(58.88,22.5,30.25);p+=line(cc[0]-31,cc[1],cc[0]+31,cc[1],'cen')+line(cc[0],cc[1]-24,cc[0],cc[1]+24,'cen');}
+ if(stage>=6){p+=txt(700,115,'L = 80 mm','smalltxt')+txt(700,135,'W = 45 mm','smalltxt')+txt(700,155,'H = 55 mm','smalltxt')+txt(700,175,'STEP = 36 mm','smalltxt')+txt(700,195,'DECK = 30.25 mm','smalltxt')+txt(700,215,'RISE = 24.75 mm','smalltxt')+txt(700,235,'HOLE = Ø14.4 mm','smalltxt');}
+ p+=txt(430,60,'ISOMETRIC VIEW — CLOSED STEPPED SOLID','label','text-anchor="middle"');return svgStart('Isometric view stepped solid',p);}
+const AViews={ISO:{title:'ISOMETRIC',steps:[['Set isometric axes','Draw two 30° axes and one vertical axis. Use one consistent scale on all axes.','30° ના બે axis અને એક vertical axis દોરો. ત્રણેય axis પર સમાન scale રાખો.','Do not draw separate open panels; the model is one closed solid.'],['Construct 80 × 45 footprint','Draw the complete 80 × 45 mm base footprint.','સંપૂર્ણ 80 × 45 mm base footprint દોરો.','Keep the entire rectangular base.'],['Raise the base deck','Construct the lower solid prism up to 30.25 mm.','Lower solid prism ને 30.25 mm સુધી ઊંચો કરો.','Deck height is not the 55 mm total height.'],['Add raised 36 mm block','Build the raised block over the full 45 mm width for 36 mm of length.','45 mm સંપૂર્ણ width પર 36 mm length નો raised block ઉમેરો.','Measure 36 mm from the same left datum.'],['Close the step faces','Join the riser and top faces so the body is watertight and closed.','Riser અને top face જોડીને solid બંધ કરો.','There must be no open vertical panels.'],['Locate the vertical hole','Mark hole centre at x=58.88 mm and y=22.5 mm on the low deck.','Low deck પર x=58.88 અને y=22.5 mm પર hole centre લો.','Hole centre belongs to the lower deck.'],['Draw Ø14.4 isometric ellipse','Show the round opening as an ellipse on the horizontal deck.','Horizontal deck પર Ø14.4 hole ને ellipse તરીકે બતાવો.','Isometric circles are ellipses, not true circles.'],['Finish visible edges and dimensions','Darken visible edges and add all major dimensions and centre marks.','Visible edge ગાઢ કરો અને બધા મુખ્ય dimension તથા centre mark આપો.','Keep hidden and centre lines thin.']],render:cAiso},FRONT:{title:'FRONT VIEW',steps:[['Draw XY datum and projectors','Set the 80 mm overall length and draw thin end and step projectors.','80 mm overall length લો અને end તથા step projector દોરો.','Use the 36 mm step location, not an estimated location.'],['Set vertical levels','Mark 30.25 mm deck, 24.75 mm rise and 55 mm total height.','30.25 deck, 24.75 rise અને 55 mm total height લો.','30.25 + 24.75 must equal 55.'],['Draw the stepped visible outline','Join the six profile edges with a clean thick continuous line.','છ profile edge ને સ્વચ્છ thick continuous line થી જોડો.','The profile has a vertical riser; no sloping edge.'],['Add hidden hole boundaries','Draw hidden vertical edges at 51.68 and 66.08 mm through the lower deck.','Lower deck માં 51.68 અને 66.08 mm પર hidden line દોરો.','These are 58.88 ± 7.2 mm.'],['Add the hole centre line','Draw a chain centre line at x=58.88 mm.','x=58.88 mm પર chain centre line દોરો.','Use long-short-long centre convention.'],['Dimension length chain','Add 36, 44 and overall 80 mm dimensions below the profile.','Profile નીચે 36, 44 અને કુલ 80 mm dimension આપો.','36 + 44 = 80 mm.'],['Dimension heights and finish','Add 55, 30.25 and 24.75 mm vertical dimensions.','55, 30.25 અને 24.75 mm vertical dimension આપો.','Do not overlap dimension labels or extension lines.']],render:cAfront},TOP:{title:'TOP VIEW',steps:[['Project the 80 × 45 footprint','Draw a rectangle 80 mm long and 45 mm wide.','80 × 45 mm rectangle દોરો.','The length must match the Front View.'],['Mark the 36 mm step edge','Project the step junction at 36 mm from the left datum.','ડાબેથી 36 mm પર step junction દોરો.','The step line runs across the complete 45 mm width.'],['Locate the hole centre','Measure 58.88 mm along length and 22.5 mm across width.','Length માં 58.88 અને width માં 22.5 mm માપો.','Use the same centre as the Front and Side views.'],['Draw Ø14.4 circle','Draw the true circle and centre lines in Top View.','Top View માં સાચો circle અને centre line દોરો.','Only Top and Bottom show the hole as a circle.'],['Dimension overall and step lengths','Add 80, 36, 44 and 45 mm.','80, 36, 44 અને 45 mm dimension આપો.','Avoid duplicate or crossing dimensions.'],['Dimension hole location','Label hole Ø14.4 and centre offsets 58.88 and 22.5 mm.','Hole Ø14.4 અને centre offset 58.88 તથા 22.5 mm આપો.','Centre coordinates must agree in all views.']],render:cAtop},BOTTOM:{title:'BOTTOM VIEW',steps:[['Draw the underside footprint','Draw the same 80 × 45 mm bottom outline.','એ જ 80 × 45 mm bottom outline દોરો.','The underside is a flat rectangular base.'],['Project the through-hole','Mark the hole centre at 58.88 × 22.5 mm.','58.88 × 22.5 mm પર hole centre લો.','The bottom opening is aligned with the top opening.'],['Draw bottom opening and centre','Draw Ø14.4 circle with horizontal and vertical centre lines.','Ø14.4 circle અને centre line દોરો.','Do not shift the hole when changing views.'],['Add dimensions','Add 80, 45, Ø14.4 and hole centre coordinates.','80, 45, Ø14.4 અને hole centre coordinate આપો.','Use the same values as Top View.']],render:cAbottom},LEFT:{title:'LEFT-HAND SIDE VIEW',steps:[['Set side-view axes','Side width is 45 mm and overall height is 55 mm.','Side width 45 mm અને height 55 mm લો.','Do not use 80 mm as the side-view width.'],['Draw the end silhouette','Draw the 45 × 55 mm left-end rectangle.','45 × 55 mm left end rectangle દોરો.','The left end face is coplanar across the step.'],['Add hidden through-hole edges','Project the hole boundaries at 15.3 and 29.7 mm across width.','Width માં 15.3 અને 29.7 mm પર hidden edge દોરો.','They represent 22.5 ± 7.2 mm.'],['Add centre line','Add the centre line at 22.5 mm across the width.','Width માં 22.5 mm પર centre line આપો.','Align the centre with Top View.'],['Dimension width and height','Add 45 mm width and 55 mm height.','45 mm width અને 55 mm height dimension આપો.','Dimension outside the object.']],render:()=>cAside('LEFT')},RIGHT:{title:'RIGHT-HAND SIDE VIEW',steps:[['Set side-view axes','Side width is 45 mm and total projected height is 55 mm.','Side width 45 mm અને projected height 55 mm લો.','The right side sees the lower deck edge first.'],['Draw right-end silhouette','Draw the 45 × 55 mm projected outline.','45 × 55 mm projected outline દોરો.','The upper raised block remains visible behind the deck.'],['Show the deck edge','Add the visible horizontal edge at 30.25 mm above base.','Base થી 30.25 mm પર visible horizontal deck edge આપો.','This edge is visible from the right-hand side.'],['Add hidden hole edges','Add dashed hole boundaries at 15.3 and 29.7 mm.','15.3 અને 29.7 mm પર dashed hole boundary આપો.','Use hidden line, not visible line.'],['Dimension view','Add 45, 55 and 30.25 mm dimensions.','45, 55 અને 30.25 mm dimension આપો.','Use clear arrowheads and extension lines.']],render:()=>cAside('RIGHT')},REAR:{title:'REAR VIEW',steps:[['Project the rear end','Reverse the Front View profile direction.','Front View ની દિશા ઉલટી કરીને rear profile દોરો.','Keep all heights and lengths unchanged.'],['Draw rear stepped outline','Draw the 80 mm mirrored stepped profile.','80 mm mirrored stepped profile દોરો.','Rear view is not a different size.'],['Finish dimensions','Retain 80, 36, 44, 55, 30.25 and 24.75 mm.','બધા dimension યથાવત રાખો.','Do not invent new dimensions.']],render:cArear}};
+// Exercise B helpers: drawing model interpreted only where photo does not dimension every support edge.
+function bFront(stage=99){let p='',cx=450,sc=2.2,cy=470-30*sc,ro=30*sc,ri=15*sc,zY=z=>470-z*sc;
+ if(stage>=0)p+=line(cx-ro-35,cy,cx+ro+35,cy,'guide')+line(cx,cy-ro-35,cx,cy+ro+35,'guide')+txt(450,65,'FULL SECTIONAL FRONT VIEW — SECTION A–A (LOOK FROM Y ARROW)','label','text-anchor="middle"');
+ if(stage>=1)p+=circle(cx,cy,ro,'vis');
+ if(stage>=2)p+=circle(cx,cy,ri,'hole');
+ if(stage>=3)p+=circle(cx,cy,ro,'section')+circle(cx,cy,ri,'hole');
+ if(stage>=4)p+=rect(cx-10*sc,zY(96),20*sc,36*sc,'section');
+ if(stage>=5)p+=rect(cx-ro,zY(116),ro-ri,20*sc,'section')+rect(cx+ri,zY(116),ro-ri,20*sc,'section')+line(cx-ro,zY(116),cx-ro,zY(96),'vis')+line(cx+ro,zY(116),cx+ro,zY(96),'vis')+line(cx-ro,zY(96),cx+ro,zY(96),'vis')+line(cx-ro,zY(116),cx-ri,zY(116),'vis')+line(cx+ri,zY(116),cx+ro,zY(116),'vis');
+ if(stage>=6){p+=line(180,zY(60),720,zY(60),'guide')+line(cx-ro-10,cy,cx+ro+10,cy,'cen')+line(cx,cy-ro-20,cx,cy+ro+20,'cen')+txt(cx+ro+38,cy-18,'Ø60','dimtxt')+line(cx+ro+30,cy-14,cx+ro-15,cy-14,'thin')+txt(cx+ri+34,cy+35,'Ø30','dimtxt')+line(cx+ri+28,cy+29,cx+ri-10,cy+20,'thin')+line(cx-ro,zY(116)-20,cx+ro,zY(116)-20,'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(cx,zY(116)-30,'60','dimtxt','text-anchor="middle"')+line(325,zY(96),325,zY(60),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(309,(zY(96)+zY(60))/2,'36','dimtxt',`text-anchor="middle" transform="rotate(-90 309 ${(zY(96)+zY(60))/2})"`)+line(575,zY(116),575,zY(96),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(592,(zY(116)+zY(96))/2,'20','dimtxt',`text-anchor="middle" transform="rotate(-90 592 ${(zY(116)+zY(96))/2})"`)+txt(cx+72, zY(116)+18, 'Ø30 VERTICAL HOLE', 'smalltxt')+line(cx+66, zY(116)+20, cx+ri-3, zY(116)+20, 'thin')+line(cx-10*sc,zY(96)+18,cx+10*sc,zY(96)+18,'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(cx+72,zY(96)+36,'20* WEB WIDTH','smalltxt')+line(cx+65,zY(96)+32,cx+12,zY(96)+20,'thin')+txt(450,cy+ro+35,'Ø60 OUTSIDE • Ø30 AXIAL BORE • Ø30 VERTICAL HOLE','smalltxt','text-anchor="middle"');}
+ return svgStart('Exercise 2 full sectional front view',p);}
+function bTop(stage=99){let p='',x=190,y=240,s=4.5,X=n=>x+n*s,Y=n=>y+n*s;
+ if(stage>=0)p+=line(X(0),Y(-30),X(80),Y(-30),'guide')+line(X(0),Y(30),X(80),Y(30),'guide');
+ if(stage>=1)p+=rect(X(0),Y(-30),80*s,60*s,'vis');
+ if(stage>=2){const pts=[[0,-30],[40,-30]];for(let i=0;i<=36;i++){let a=-Math.PI/2+Math.PI*i/36;pts.push([40+30*Math.cos(a),30*Math.sin(a)]);}pts.push([0,30]);p+=path('M'+pts.map((q,i)=>(i?'L':'')+X(q[0])+','+Y(q[1])).join(' ')+' Z','plate');}
+ if(stage>=3)p+=circle(X(40),Y(0),15*s,'hole')+line(X(40)-85,Y(0),X(40)+85,Y(0),'cen')+line(X(40),Y(0)-85,X(40),Y(0)+85,'cen');
+ if(stage>=4)p+=line(X(0),Y(-15),X(80),Y(-15),'hid')+line(X(0),Y(15),X(80),Y(15),'hid')+rect(X(30),Y(-10),20*s,20*s,'hid')+line(X(40),Y(-38),X(40),Y(38),'cen')+txt(X(40)-10,Y(-40),'A','dimtxt')+txt(X(40)-10,Y(43),'A','dimtxt');
+ if(stage>=5)p+=D(X(0),Y(30)+48,X(80),Y(30)+48,'80')+D(X(0),Y(-30)-30,X(40),Y(-30)-30,'40')+txt(X(40)+77,Y(0)-8,'Ø30','dimtxt')+line(X(40)+65,Y(0)-5,X(40)+18,Y(0)-3,'thin')+txt(X(69),Y(0)-64,'R30','dimtxt')+line(X(65),Y(0)-60,X(57),Y(0)-32,'thin')+txt(X(5),Y(-30)-12,'PLATE WIDTH 60','smalltxt')+line(X(0)-24,Y(-30),X(0)-24,Y(30),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(0)-38,Y(0),'60','dimtxt',`text-anchor="middle" transform="rotate(-90 ${X(0)-38} ${Y(0)})"`);
+ p+=txt(450,485,'SECTION A–A PASSES THROUGH THE Ø30 TOP HOLE AND TUBE AXIS','smalltxt','text-anchor="middle"')+txt(450,45,'TOP VIEW — D-SHAPED PLATE + CYLINDER PLAN','label','text-anchor="middle"');return svgStart('Exercise 2 top view',p);}
+function bSide(side,stage=99){let p='',x=190,y=440,s=3.4,X=n=>x+n*s,Y=z=>y-z*s;
+ if(stage>=0)p+=line(X(0),Y(60),X(80),Y(60),'guide')+line(X(0),Y(0),X(80),Y(0),'guide');
+ if(stage>=1)p+=rect(X(0),Y(60),80*s,60*s,'vis');
+ if(stage>=2)p+=line(X(0),Y(45),X(80),Y(45),'hid')+line(X(0),Y(15),X(80),Y(15),'hid');
+ if(stage>=3)p+=rect(X(30),Y(96),20*s,36*s,'vis');
+ if(stage>=4)p+=rect(X(0),Y(116),70*s,20*s,'plate')+line(X(40),Y(116)-15,X(40),Y(96)+12,'cen')+D(X(0),Y(0)+46,X(80),Y(0)+46,'80')+line(X(0)-27,Y(60),X(0)-27,Y(0),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(0)-42,(Y(60)+Y(0))/2,'60','dimtxt',`text-anchor="middle" transform="rotate(-90 ${X(0)-42} ${(Y(60)+Y(0))/2})"`)+line(X(70)+22,Y(116),X(70)+22,Y(96),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(70)+38,(Y(116)+Y(96))/2,'20','dimtxt',`text-anchor="middle" transform="rotate(-90 ${X(70)+38} ${(Y(116)+Y(96))/2})"`)+line(X(50)+10,Y(96),X(50)+10,Y(60),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(50)+24,(Y(96)+Y(60))/2,'36','dimtxt',`text-anchor="middle" transform="rotate(-90 ${X(50)+24} ${(Y(96)+Y(60))/2})"`)+txt(450,500,'HIDDEN LINES = Ø30 AXIAL BORE • SUPPORT WIDTH 20 IS INTERPRETED','smalltxt','text-anchor="middle"');
+ p+=txt(450,35,(side==='LEFT'?'LEFT-HAND SIDE VIEW':'RIGHT-HAND SIDE VIEW'),'label','text-anchor="middle"');return svgStart('Exercise 2 '+side+' side view',p);}
+function bBottom(stage=99){let p='',x=190,y=220,s=4.5,X=n=>x+n*s,Y=n=>y+n*s;
+ if(stage>=0)p+=line(X(0),Y(-30),X(80),Y(-30),'guide')+line(X(0),Y(30),X(80),Y(30),'guide');
+ if(stage>=1)p+=rect(X(0),Y(-30),80*s,60*s,'vis');
+ if(stage>=2)p+=line(X(0),Y(-15),X(80),Y(-15),'hid')+line(X(0),Y(15),X(80),Y(15),'hid')+line(X(40),Y(-34),X(40),Y(34),'cen');
+ if(stage>=3)p+=D(X(0),Y(30)+45,X(80),Y(30)+45,'80')+line(X(0)-28,Y(-30),X(0)-28,Y(30),'dim','marker-start="url(#arr)" marker-end="url(#arr)"')+txt(X(0)-42,Y(0),'60','dimtxt',`text-anchor="middle" transform="rotate(-90 ${X(0)-42} ${Y(0)})"`)+txt(450,500,'AXIAL Ø30 BORE SHOWN BY HIDDEN LINES','smalltxt','text-anchor="middle"');
+ p+=txt(450,35,'BOTTOM VIEW','label','text-anchor="middle"');return svgStart('Exercise 2 bottom view',p);}
+function bRear(stage=99){let p='',cx=450,cy=350;if(stage>=0)p+=circle(cx,cy,105,'vis');if(stage>=1)p+=circle(cx,cy,52.5,'vis')+line(cx-130,cy,cx+130,cy,'cen')+line(cx,cy-130,cx,cy+130,'cen');if(stage>=2)p+=rect(cx-105,115,210,70,'plate')+rect(cx-35,185,70,126,'vis');if(stage>=3)p+=txt(450,490,'REAR CIRCULAR FACE: Ø60 / Ø30','smalltxt','text-anchor="middle"');p+=txt(450,65,'REAR VIEW — OPPOSITE CIRCULAR END','label','text-anchor="middle"');return svgStart('Exercise 2 rear view',p);}
+function bISOStatic(){let p='';const O=[330,405],k=2.75;const P=(x,y,z)=>[O[0]+(x-y)*.866*k,O[1]+(x+y)*.5*k-z*k];const pts=a=>a.map(v=>P(...v).map(n=>n.toFixed(1)).join(',')).join(' ');const face=(a,fill,stroke='#1b2b40',width=2)=>`<polygon points="${pts(a)}" fill="${fill}" stroke="${stroke}" stroke-width="${width}" stroke-linejoin="round"/>`;
+ const loop=(x,r,z0,reverse=false)=>{let a=[];for(let i=0;i<=72;i++){let t=2*Math.PI*i/72*(reverse?-1:1);a.push(P(x,r*Math.cos(t),z0+r*Math.sin(t)));}return 'M'+a.map((q,i)=>(i?'L':'')+q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ')+' Z';};
+ // Smooth outer shell and inner bore mesh strips (thin strokes, not a wireframe).
+ for(let i=0;i<48;i++){let a=2*Math.PI*i/48,b=2*Math.PI*(i+1)/48;let col=Math.sin((a+b)/2)>0?'#c6d7e8':'#d9e5f0';p+=face([[0,30*Math.cos(a),30+30*Math.sin(a)],[80,30*Math.cos(a),30+30*Math.sin(a)],[80,30*Math.cos(b),30+30*Math.sin(b)],[0,30*Math.cos(b),30+30*Math.sin(b)]],col,'none',0);p+=face([[0,15*Math.cos(a),30+15*Math.sin(a)],[0,15*Math.cos(b),30+15*Math.sin(b)],[80,15*Math.cos(b),30+15*Math.sin(b)],[80,15*Math.cos(a),30+15*Math.sin(a)]],'#aebfd2','none',0);}
+ p+=`<path d="${loop(80,30,30)} ${loop(80,15,30,true)}" fill="#c2d3e5" fill-rule="evenodd" stroke="#1b2b40" stroke-width="2.2"/>`;
+ // Support web — interpreted 20 × 20 footprint with a curved saddle matching the Ø60 tube crown.
+ const saddle=z=>30+Math.sqrt(Math.max(0,900-z*z));
+ const endWeb=x=>{let a=[];for(let i=0;i<=20;i++){let yy=-10+i; a.push([x,yy,saddle(yy)]);}a.push([x,10,96],[x,-10,96]);return a;};
+ p+=face([[30,-10,saddle(-10)],[50,-10,saddle(-10)],[50,-10,96],[30,-10,96]],'#b9cde2')
+   +face([[50,10,saddle(10)],[30,10,saddle(10)],[30,10,96],[50,10,96]],'#a9bfd6')
+   +face(endWeb(30),'#d0deed')+face(endWeb(50),'#a9bfd6')
+   +face([[30,-10,96],[50,-10,96],[50,10,96],[30,10,96]],'#e2edf8');
+ // D-shaped plate, with central vertical Ø30 through-hole.
+ let out=[[0,-30],[40,-30]];for(let i=0;i<=48;i++){let a=-Math.PI/2+Math.PI*i/48;out.push([40+30*Math.cos(a),30*Math.sin(a)]);}out.push([0,30]);
+ const topD='M'+out.map((q,i)=>(i?'L':'')+P(q[0],q[1],116).map(n=>n.toFixed(1)).join(',')).join(' ')+' Z';
+ const hole=loop(40,15,116,true).replace(/M/,'M');p+=`<path d="${topD} ${hole}" fill="#e8f0fa" fill-rule="evenodd" stroke="#1b2b40" stroke-width="2.2"/>`;
+ for(let i=0;i<out.length-1;i++){p+=face([[out[i][0],out[i][1],96],[out[i+1][0],out[i+1][1],96],[out[i+1][0],out[i+1][1],116],[out[i][0],out[i][1],116]],'#b2c8df','none',0);}
+ for(let i=0;i<48;i++){let a=2*Math.PI*i/48,b=2*Math.PI*(i+1)/48;p+=face([[40+15*Math.cos(a),15*Math.sin(a),96],[40+15*Math.cos(b),15*Math.sin(b),96],[40+15*Math.cos(b),15*Math.sin(b),116],[40+15*Math.cos(a),15*Math.sin(a),116]],'#9db2ca','none',0);}
+ p+=txt(690,130,'TUBE: 80 × Ø60','smalltxt')+txt(690,150,'AXIAL BORE: Ø30','smalltxt')+txt(690,170,'PLATE: R30 / Ø30 HOLE','smalltxt')+txt(690,190,'PLATE THICKNESS: 20','smalltxt')+txt(690,210,'WEB HEIGHT: 36','smalltxt')+txt(690,230,'WEB WIDTH: 20*','smalltxt')+txt(440,65,'ISOMETRIC VIEW — HOLLOW CYLINDER + TOP BRACKET','label','text-anchor="middle"');return svgStart('Exercise 2 isometric view',p);}
+const BViews={ISO:{title:'INTERACTIVE 3D ISOMETRIC',steps:[['Identify the main cylinder','The main body is a hollow horizontal cylinder: length 80 mm, outside Ø60 mm and bore Ø30 mm.','મુખ્ય body hollow horizontal cylinder છે: length 80, outside Ø60 અને bore Ø30 mm.','Keep both concentric circles centred on the tube axis.'],['Locate the top plate','The top plate is D-shaped: straight length 40 mm to the Ø30 hole centre, with rounded end R30.','Top plate D-shaped છે: straight edge થી hole centre 40 mm અને rounded end R30.','R30 is the outside rounded end, not the hole radius.'],['Construct the web','Use 36 mm vertical support height between cylinder top and plate underside.','Cylinder top અને plate underside વચ્ચે 36 mm support height લો.','This 36 mm is a vertical height.'],['Set plate thickness','The top plate thickness is 20 mm.','Top plate thickness 20 mm છે.','Do not add the 20 mm to the support height twice.'],['Add vertical top hole','Draw Ø30 vertical hole at the centre of the rounded R30 end.','R30 rounded end ના centre પર Ø30 vertical hole દોરો.','The Ø30 top hole and Ø30 axial bore are different directions.'],['Check the assembled solid','Confirm tube, web and top plate intersect with no gaps. Rotate the 3D model to inspect all sides.','Tube, web અને top plate gap વગર જોડાયેલા છે તેની 3D rotation થી ચકાસણી કરો.','Support footprint and one 20 mm callout are inferred from the photograph.']],render:bISOStatic},FRONT:{title:'FULL SECTIONAL FRONT VIEW (Y ARROW)',steps:[['Set section plane A–A','Use the Y-arrow direction for Front View. Section plane A–A passes through tube axis and the top-hole centre.','Y arrow મુજબ Front View લો. A–A section plane tube axis અને top-hole centre માંથી પસાર થાય છે.','Do not reverse the indicated viewing direction.'],['Draw tube outer section Ø60','Draw the outside circle of the tube, diameter 60 mm.','Tube નો outer circle Ø60 mm દોરો.','This is a transverse cut through the cylinder.'],['Draw axial bore Ø30','Draw the concentric Ø30 opening inside the tube.','Tube ની અંદર concentric Ø30 opening દોરો.','Outer and inner circles share the same centre.'],['Hatch tube material','Hatch only the annular material between Ø60 and Ø30, using thin 45° lines.','Ø60 અને Ø30 વચ્ચેના annular material માં 45° hatch કરો.','Never hatch the hollow bore.'],['Add support section','Draw and hatch the 20 mm interpreted web width over the 36 mm height.','36 mm height પર 20 mm interpreted web width દોરી hatch કરો.','20 mm web width is interpreted from the blurred callout.'],['Section the top plate','Show 20 mm plate thickness with the Ø30 vertical hole as an unhatched gap.','20 mm plate માં Ø30 vertical hole ને ખાલી gap તરીકે બતાવો.','Do not hatch the hole.'],['Add centre lines and dimensions','Add centre lines, Ø60, Ø30, 36 and 20 mm labels.','Centre line, Ø60, Ø30, 36 અને 20 mm dimension આપો.','The section is a teaching reconstruction; confirm web footprint on the original sheet.']],render:bFront},TOP:{title:'TOP VIEW',steps:[['Draw cylinder plan','Draw the 80 × 60 mm projected outer rectangle.','80 × 60 mm cylinder plan rectangle દોરો.','Tube axis length is 80 mm; plan width is its outside diameter 60.'],['Draw D-shaped top plate','From the back datum, draw 40 mm straight portion and an R30 semicircular end.','Back datum થી 40 mm straight અને R30 semicircular end દોરો.','Plate width equals 60 mm.'],['Draw vertical Ø30 hole','Place Ø30 circle at the centre of the R30 rounded end (40 mm from the straight edge).','R30 rounded end ના centre પર Ø30 circle દોરો.','This is the top hole, not the axial tube bore.'],['Add axial bore hidden edges','Draw two dashed lines 15 mm either side of the tube axis.','Tube axis થી 15 mm બંને બાજુ dashed line દોરો.','These are the hidden edges of the Ø30 axial bore.'],['Mark section plane A–A','Draw cutting plane through x=40 and label A at both ends.','x=40 પર cutting plane દોરી બંને છેડે A લખો.','The section plane passes through both central holes.'],['Dimension plan','Add 80, 40, R30, plate width 60, Ø30 top hole and Ø30 axial bore note.','80, 40, R30, width 60 અને બંને Ø30 hole નોંધો.','Keep hole-centre and curved-end dimensions distinct.']],render:bTop},LEFT:{title:'LEFT-HAND SIDE VIEW',steps:[['Project the cylinder side silhouette','Draw an 80 × 60 mm side rectangle for the horizontal tube.','Horizontal tube માટે 80 × 60 mm side rectangle દોરો.','The cylinder appears as a rectangle when viewed from the side.'],['Add axial bore hidden edges','Draw two hidden lines at 15 mm from the top and bottom of the tube centre.','Tube centre થી 15 mm પર બે hidden line દોરો.','Hidden edges are parallel to the tube axis.'],['Add the vertical web','Draw the 20 × 36 mm interpreted support, rising from z=60 to z=96.','z=60 થી z=96 સુધી 20 × 36 mm interpreted support દોરો.','Web plan footprint is not fully dimensioned in the photo.'],['Add top plate side profile','Draw the plate as 70 mm projected length and 20 mm thickness.','Plate નો projected length 70 અને thickness 20 mm દોરો.','70 = 40 + R30 radius.'],['Add hole centre and dimensions','Show Ø30 top-hole axis and add 80, 60, 36 and 20 mm dimensions.','Ø30 top-hole axis અને 80, 60, 36, 20 mm dimension આપો.','The two 20 mm values need original-sheet confirmation.']],render:()=>bSide('LEFT')},RIGHT:{title:'RIGHT-HAND SIDE VIEW',steps:[['Project the opposite side','The opposite side is symmetric across the tube centre plane.','વિપરીત side tube centre plane પ્રમાણે symmetric છે.','Do not change the object dimensions.'],['Draw tube outer profile','Draw the same 80 × 60 mm tube side silhouette.','એ જ 80 × 60 mm tube side silhouette દોરો.','Side outline remains the same.'],['Show axial bore hidden lines','Add hidden parallel lines for the Ø30 bore.','Ø30 bore માટે hidden parallel line આપો.','Use dashed lines, not visible edges.'],['Project support and plate','Project the 36 mm support and 20 mm thick top plate.','36 mm support અને 20 mm plate project કરો.','Keep all heights aligned with LHSV.'],['Dimension the right view','Add 80, 60, 36 and 20 mm dimensions.','80, 60, 36 અને 20 mm dimension આપો.','Use same datums as other views.']],render:()=>bSide('RIGHT')},BOTTOM:{title:'BOTTOM VIEW',steps:[['Draw bottom tube outline','Draw the 80 × 60 mm projected outline.','80 × 60 mm bottom outline દોરો.','The tube axis remains 80 mm long.'],['Show axial bore hidden edges','Add hidden lines 15 mm either side of axis.','Axis થી 15 mm બંને બાજુ hidden line આપો.','These represent Ø30 bore.'],['Add bottom centre/reference','Show the axial centre line and end-face reference.','Axial centre line અને end reference આપો.','Do not show the vertical top hole as a visible underside circle.'],['Dimension bottom view','Add 80 mm length and 60 mm outside width.','80 mm length અને 60 mm outside width આપો.','Diameter callouts may be referenced from front/section view.']],render:bBottom},REAR:{title:'REAR VIEW',steps:[['Set the rear viewing direction','Look at the opposite end of the horizontal cylinder.','Horizontal cylinder ના વિરુદ્ધ છેડેથી જુઓ.','Rear is opposite the Y-arrow Front.'],['Draw the outer Ø60 circle','Draw the rear tube outside circle Ø60.','Rear tube નો Ø60 outer circle દોરો.','Keep centre on the same axis.'],['Draw the bore Ø30','Add the concentric Ø30 bore and centre lines.','Concentric Ø30 bore અને centre line દોરો.','Do not reverse or offset the bore.'],['Project the support and plate','Add the top plate and support silhouette above the tube.','Tube ઉપર top plate અને support silhouette ઉમેરો.','Check the overall vertical arrangement.']],render:bRear}};
+function dimensionsA(){return [['Overall length','80 mm','Given'],['Overall width','45 mm','Given'],['Overall height','55 mm','Given'],['Raised block length','36 mm','Given'],['Lower deck length','44 mm','Calculated','80 − 36'],['Lower deck height','30.25 mm','Calculated','55 × 0.55'],['Step rise','24.75 mm','Calculated','55 − 30.25'],['Hole diameter','Ø14.4 mm','Calculated','2 × (0.16 × min(80,45))'],['Hole centre from left','58.88 mm','Calculated','36 + 44 × 0.52'],['Hole centre across width','22.5 mm','Calculated','45 ÷ 2'],['Hole hidden limits, Front','51.68 / 66.08 mm','Calculated','58.88 ± 7.2'],['Hole hidden limits, Side','15.3 / 29.7 mm','Calculated','22.5 ± 7.2']];}
+function dimensionsB(){return [['Cylinder length','80 mm','Given'],['Cylinder outside diameter','Ø60 mm','Given'],['Axial bore','Ø30 mm','Given'],['Top plate straight-to-hole centre','40 mm','Given'],['Top plate rounded end','R30 mm','Given'],['Vertical top hole','Ø30 mm','Given'],['Support vertical height','36 mm','Given'],['Top plate thickness','20 mm','Given'],['Support width / thickness','20 mm','Interpreted'],['Top plate overall projected length','70 mm','Calculated','40 + R30'],['Top plate width','60 mm','Calculated','2 × R30'],['Overall height','116 mm','Calculated / model','60 + 36 + 20']];}
+function renderSheet(){let map;if(state.angle==='FIRST')map={BOTTOM:[2,1],RIGHT:[1,2],FRONT:[2,2],LEFT:[3,2],TOP:[2,3],REAR:[4,2],ISO:[4,1]};else map={TOP:[2,1],LEFT:[1,2],FRONT:[2,2],RIGHT:[3,2],BOTTOM:[2,3],REAR:[4,2],ISO:[4,1]};
+ const grid=$('sheetGrid');grid.innerHTML='';grid.style.gridTemplateColumns='repeat(4,minmax(0,1fr))';grid.style.gridTemplateRows='repeat(3,minmax(150px,auto))';
+ const order=['BOTTOM','RIGHT','FRONT','LEFT','TOP','REAR','ISO'];for(const v of order){let [c,r]=map[v];let box=document.createElement('div');box.className='sheet-cell'+(v==='ISO'?' iso-cell':'');box.style.gridColumn=c;box.style.gridRow=r;let h=document.createElement('h4');h.textContent=v==='ISO'?'ISOMETRIC REFERENCE':(v==='FRONT'&&state.exercise==='B'?'SECTIONAL FRONT (Y) ':v+' VIEW');box.appendChild(h);let mini=document.createElement('div');mini.style.flex='1';mini.style.minHeight='120px';let miniSvg=renderViewSVG(v,true);if(!state.dimensions)miniSvg=miniSvg.replace('<g class="">','<g class="hideDim">');if(!state.grid)miniSvg=miniSvg.replace('<rect class="gridbg" width="900" height="560"/>','<rect width="900" height="560" fill="#fff"/>');mini.innerHTML=miniSvg;box.appendChild(mini);grid.appendChild(box);}
+ $('sheetCaption').textContent=state.angle==='FIRST'?'FIRST ANGLE: Bottom above Front • Top below Front • RHS left of Front • LHS right of Front.':'THIRD ANGLE: Top above Front • Bottom below Front • LHS left of Front • RHS right of Front.';
+}
+function renderViewSVG(v,mini=false){let data=(state.exercise==='A'?AViews:BViews)[v];if(!data){return '<svg viewBox="0 0 500 300"><text x="250" y="150" text-anchor="middle">View unavailable</text></svg>';}
+ if(state.exercise==='A')return data.render();
+ if(v==='ISO')return bISOStatic();return data.render();}
+function currentData(){return (state.exercise==='A'?AViews:BViews)[state.view];}
+function render(){const isB=state.exercise==='B';$('lessonHeading').textContent=isB?'Exercise 2 — Figure 2: Hollow cylinder and top bracket':'Exercise 1 — Stepped block with vertical through-hole';$('lessonSub').textContent=isB?'Y-arrow Front • Full Section A–A • Top / LHS / RHS / Bottom / Rear • Interactive 360°':'80 × 45 × 55 mm • Front / Top / Bottom / LHS / RHS / Rear • Closed-solid isometric';
+ $('firstBtn').classList.toggle('active',state.angle==='FIRST');$('thirdBtn').classList.toggle('active',state.angle==='THIRD');$('projectionNote').textContent=state.angle==='FIRST'?'1st-angle: Top View below Front; Bottom View above Front; Right Side View left of Front; Left Side View right of Front.':'3rd-angle: Top View above Front; Bottom View below Front; Left Side View left of Front; Right Side View right of Front.';
+ document.querySelectorAll('#viewTabs button').forEach(b=>b.classList.toggle('active',b.dataset.view===state.view));$('sheetPanel').classList.toggle('hidden',state.view!=='SHEET');$('diagramWrap').classList.toggle('hidden',state.view==='SHEET');document.querySelector('.lesson-grid').classList.toggle('hidden',state.view==='SHEET');$('modelControls').classList.toggle('hidden',!(isB&&state.view==='ISO'));$('diagram').classList.toggle('hidden',isB&&state.view==='ISO');$('model3d').classList.toggle('hidden',!(isB&&state.view==='ISO'));
+ $('viewBadge').textContent=state.view==='SHEET'?'FULL PROJECTION SHEET':state.view==='FRONT'&&isB?'FULL SECTIONAL FRONT VIEW (Y)':state.view==='ISO'?'ISOMETRIC / 3D':(state.view+' VIEW');
+ if(state.view==='SHEET'){renderSheet();$('stepBadge').textContent='ALL VIEWS';$('stepTitle').textContent='Projection sheet — all views together';$('stepCount').textContent='Complete';$('stepEn').textContent='Use the view cells to compare the same geometry in each direction. The first-angle / third-angle selector changes only view placement.';$('stepGu').textContent='એક જ object ના બધા view સરખાવો. First-angle / Third-angle બદલવાથી drawing placement બદલાય છે, object geometry નહીં.';$('stepMistake').textContent='Never move or resize individual views independently. Align the projectors and keep the same scale.';$('progressBar').style.width='100%';$('stepList').innerHTML='';$('prevBtn').disabled=true;$('nextBtn').disabled=true;$('replayBtn').disabled=true;$('restartBtn').disabled=true;return;}
+ const data=currentData();state.step=Math.max(0,Math.min(state.step,data.steps.length-1));$('stepBadge').textContent=`STEP ${state.step+1} / ${data.steps.length}`;$('stepCount').textContent=`${state.step+1} / ${data.steps.length}`;
+ const st=data.steps[state.step];$('stepTitle').textContent=`Step ${state.step+1} — ${st[0]}`;$('stepEn').textContent=st[1];$('stepGu').textContent=st[2];$('stepMistake').textContent=st[3];$('progressBar').style.width=((state.step+1)/data.steps.length*100)+'%';
+ $('prevBtn').disabled=state.step===0;$('nextBtn').disabled=state.step===data.steps.length-1;$('replayBtn').disabled=false;$('restartBtn').disabled=false;
+ $('stepList').innerHTML=data.steps.map((x,i)=>`<button data-step="${i}" class="${i===state.step?'selected':''}">${i+1}. ${esc(x[0])}</button>`).join('');
+ $('stepList').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{state.step=+b.dataset.step;render();}));
+ if(!(isB&&state.view==='ISO')){let sv=data.render(state.step).replace('<svg xmlns="http://www.w3.org/2000/svg"','<svg id="diagram" xmlns="http://www.w3.org/2000/svg"');if(state.dimensions===false)sv=sv.replace('<g class="">','<g class="hideDim">');if(!state.grid)sv=sv.replace('<rect class="gridbg" width="900" height="560"/>','<rect width="900" height="560" fill="#fff"/>');let old=$('diagramWrap').querySelector('svg');if(old)old.outerHTML=sv;else $('diagramWrap').insertAdjacentHTML('afterbegin',sv);}
+ if(isB&&state.view==='ISO')draw3D();
+ updateTables();
+}
+function updateTables(){let rows=state.exercise==='A'?dimensionsA():dimensionsB();$('dimIntro').textContent=state.exercise==='A'?'Main model values and formula-derived dimensions from the attached HTML design.':'Clearly printed dimensions are separated from photograph-based interpretation and model-derived dimensions.';$('dimRows').innerHTML=rows.map(r=>`<tr><td>${esc(r[0])}${r[3]?`<small>${esc(r[3])}</small>`:''}</td><td><strong>${esc(r[1])}</strong></td><td class="${r[2]==='Given'?'given':r[2].startsWith('Interpreted')?'interp':'calc'}">${esc(r[2])}</td></tr>`).join('');
+ let checks=state.exercise==='A'?[['✓','Dimension arithmetic: 36 + 44 = 80; 30.25 + 24.75 = 55.'],['✓','Hole limits: x=51.68–66.08; width=15.3–29.7.'],['✓','Top / Bottom share the same Ø14.4 hole centre.'],['✓','1st / 3rd angle placements follow projection convention.']]:[['✓','Y arrow is used as the circular-end Front viewing direction.'],['✓','Ø60 and Ø30 tube circles are concentric in section.'],['✓','Top-hole Ø30 is shown perpendicular to axial Ø30 bore.'],['!','20 mm support footprint and its exact plan position are interpreted.']];$('examReport').innerHTML=checks.map(c=>`<div class="report-item"><span class="${c[0]==='✓'?'check':'warn'}">${c[0]}</span><span>${esc(c[1])}</span></div>`).join('');
+ $('examCaveat').className='callout '+(state.exercise==='A'?'green':'');$('examCaveat').textContent=state.exercise==='A'?'Exercise 1 has a fully defined model from the attached HTML parameters. The calculated dimensions are shown with their formulas; confirm whether the instructor expects those formulas or a different original question dimension set.':'Exercise 2: the printed dimensions are read from the supplied photograph. The support 20 mm footprint and exact web placement are not unambiguously dimensioned in the photo. This version is an exam-practice reconstruction, not a certified exact answer until the original clear dimensioned question is checked.';
+ $('viewCheckNote').textContent=state.exercise==='A'?'All views are projected from one stepped-prism model. The hole centre and dimensions are consistent across Front, Top, Bottom and side views.':'All B views use the same tube axis, Ø60 outer diameter, Ø30 axial bore, top-hole centre and support assumptions. Verify the interpreted support footprint.';
+}
+function selectView(v){stopAuto();state.view=v;state.step=0;render();}
+function setExercise(x){stopAuto();state.exercise=x;state.view='ISO';state.step=0;state.yaw=-.72;state.pitch=.42;$('exA').classList.toggle('active',x==='A');$('exB').classList.toggle('active',x==='B');render();}
+function stopAuto(){if(state.auto){clearInterval(state.auto);state.auto=null;}if(state.autoOrbit){clearInterval(state.autoOrbit);state.autoOrbit=null;state.auto3d=false;$('auto3d').textContent='▶ Auto 360°';}}
+function next(){let d=currentData();if(state.step<d.steps.length-1){state.step++;render();}else stopAuto();}
+function startAuto(){stopAuto();let d=currentData();state.auto=setInterval(()=>{if(state.step>=d.steps.length-1){stopAuto();return;}state.step++;render();},+$('speed').value);}
+// Dimension/grid toggle modifies only the SVG display; content labels remain in the report.
+$('printBtn').onclick=()=>window.print();$('exA').onclick=()=>setExercise('A');$('exB').onclick=()=>setExercise('B');$('firstBtn').onclick=()=>{state.angle='FIRST';render();};$('thirdBtn').onclick=()=>{state.angle='THIRD';render();};
+$('viewTabs').onclick=e=>{let b=e.target.closest('button[data-view]');if(b)selectView(b.dataset.view);};
+$('prevBtn').onclick=()=>{stopAuto();state.step=Math.max(0,state.step-1);render();};$('nextBtn').onclick=()=>{stopAuto();next();};$('restartBtn').onclick=()=>{stopAuto();state.step=0;render();};$('replayBtn').onclick=()=>{state.step=0;render();startAuto();};$('completeBtn').onclick=()=>{if(state.view==='SHEET')return;state.step=currentData().steps.length-1;render();};
+$('gridBtn').onclick=()=>{state.grid=!state.grid;$('gridBtn').classList.toggle('active',state.grid);$('gridBtn').textContent=state.grid?'Grid ✓':'Grid';render();};$('dimBtn').onclick=()=>{state.dimensions=!state.dimensions;$('dimBtn').classList.toggle('active',state.dimensions);$('dimBtn').textContent=state.dimensions?'Dimensions ✓':'Dimensions';render();};
+$('speed').onchange=()=>{if(state.auto)startAuto();};
+// Canvas 3D renderer for Exercise 2; polygons are sorted by camera depth for a simple offline orbit view.
+const canvas=$('model3d'),ctx=canvas.getContext('2d');
+function draw3D(){
+ if(!(state.exercise==='B'&&state.view==='ISO'))return;
+ const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#fbfdff';ctx.fillRect(0,0,w,h);
+ const yaw=state.yaw,pitch=state.pitch,cp=Math.cos(pitch),sp=Math.sin(pitch),cy=Math.cos(yaw),sy=Math.sin(yaw),scale=3.25*state.zoom,stage=state.step;
+ const project=p=>{let x=p[0]-40,y=p[1],z=p[2],u=x*cy-y*sy,v=x*sy+y*cy;return [w/2+u*scale,h*.68-(z*cp-v*sp)*scale,v*cp+z*sp];};
+ const faces=[];
+ const add=(pts,fill,stroke=null,width=0)=>{const q=pts.map(project);faces.push({q,depth:q.reduce((a,b)=>a+b[2],0)/q.length,fill,stroke,width});};
+ const pointTube=(x,r,t)=>[x,r*Math.cos(t),30+r*Math.sin(t)];
+ const N=72;
+ // Hollow cylinder: smooth outer skin, inner bore wall and annular end faces.
+ for(let i=0;i<N;i++){
+  const a=2*Math.PI*i/N,b=2*Math.PI*(i+1)/N,mid=(a+b)/2;
+  const shade=Math.round(207+17*Math.sin(mid));
+  add([pointTube(0,30,a),pointTube(80,30,a),pointTube(80,30,b),pointTube(0,30,b)],`rgb(${shade},${Math.min(231,shade+9)},${Math.min(246,shade+22)})`);
+  add([pointTube(0,15,a),pointTube(0,15,b),pointTube(80,15,b),pointTube(80,15,a)],'#c7d7e9');
+ }
+ // Curved saddle web: its underside follows the cylindrical crown rather than floating above it.
+ const box=(x0,x1,y0,y1,z0,z1)=>{
+  const crown=y=>30+Math.sqrt(Math.max(0,900-y*y));
+  const endFace=x=>{let pts=[];for(let i=0;i<=20;i++){let yy=y0+(y1-y0)*i/20;pts.push([x,yy,crown(yy)]);}pts.push([x,y1,z1],[x,y0,z1]);return pts;};
+  add([[x0,y0,crown(y0)],[x1,y0,crown(y0)],[x1,y0,z1],[x0,y0,z1]],'#b4c9df','#526b86',1.35);
+  add([[x1,y0,crown(y0)],[x1,y1,crown(y1)],[x1,y1,z1],[x1,y0,z1]],'#9eb6cf','#526b86',1.35);
+  add([[x0,y1,crown(y1)],[x1,y1,crown(y1)],[x1,y1,z1],[x0,y1,z1]],'#a9c0d9','#526b86',1.35);
+  add(endFace(x0),'#c7d8e9','#526b86',1.35);add(endFace(x1),'#9eb6cf','#526b86',1.35);
+  add([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],'#d8e6f4','#526b86',1.35);
+ };
+ // D-shaped plate perimeter points: 40 mm straight to hole centre + R30 semicircle.
+ const outline=[[0,-30],[40,-30]];
+ for(let i=0;i<=72;i++){const a=-Math.PI/2+Math.PI*i/72;outline.push([40+30*Math.cos(a),30*Math.sin(a)]);}
+ outline.push([0,30]);
+ const top=outline.map(p=>[p[0],p[1],116]),bottom=outline.map(p=>[p[0],p[1],96]);
+ const addDface=(z,withHole,fill)=>{
+  const out=outline.map(p=>project([p[0],p[1],z]));
+  const inner=[];for(let i=0;i<=N;i++){const a=2*Math.PI*i/N;inner.push(project([40+15*Math.cos(a),15*Math.sin(a),z]));}
+  const all=[...out,...(withHole?inner:[])];
+  faces.push({depth:all.reduce((a,b)=>a+b[2],0)/all.length,custom:()=>{
+   ctx.beginPath();ctx.moveTo(out[0][0],out[0][1]);for(let i=1;i<out.length;i++)ctx.lineTo(out[i][0],out[i][1]);ctx.closePath();
+   if(withHole){ctx.moveTo(inner[0][0],inner[0][1]);for(let i=1;i<inner.length;i++)ctx.lineTo(inner[i][0],inner[i][1]);ctx.closePath();}
+   ctx.fillStyle=fill;ctx.fill(withHole?'evenodd':'nonzero');
+   ctx.strokeStyle='#1b2b40';ctx.lineWidth=1.9;ctx.stroke();
+   if(withHole){ctx.beginPath();ctx.moveTo(inner[0][0],inner[0][1]);for(let i=1;i<inner.length;i++)ctx.lineTo(inner[i][0],inner[i][1]);ctx.stroke();}
+  }});
+ };
+ // Step 1: show the hollow main cylinder. Step 2: place the D-shaped plate.
+ if(stage>=1){addDface(116,stage>=4,'#e6effb');}
+ // Step 3: construct the central support/web (20 x 20 x 36, interpreted).
+ if(stage>=2)box(30,50,-10,10,60,96);
+ // Step 4: add the 20 mm plate thickness as perimeter faces.
+ if(stage>=3){
+  for(let i=0;i<outline.length-1;i++)add([[outline[i][0],outline[i][1],96],[outline[i+1][0],outline[i+1][1],96],[outline[i+1][0],outline[i+1][1],116],[outline[i][0],outline[i][1],116]],'#b7cce3');
+ }
+ // Step 5: cut the vertical Ø30 through-hole and show its cylindrical wall.
+ if(stage>=4){
+  // The D-shaped top face was constructed with an actual opening at this stage.
+  for(let i=0;i<N;i++){
+   const a=2*Math.PI*i/N,b=2*Math.PI*(i+1)/N;
+   add([[40+15*Math.cos(a),15*Math.sin(a),96],[40+15*Math.cos(b),15*Math.sin(b),96],[40+15*Math.cos(b),15*Math.sin(b),116],[40+15*Math.cos(a),15*Math.sin(a),116]],'#a9bfd7');
+  }
+ }
+ faces.sort((a,b)=>b.depth-a.depth);
+ for(const f of faces){
+  if(f.custom){f.custom();continue;}
+  ctx.beginPath();ctx.moveTo(f.q[0][0],f.q[0][1]);for(let i=1;i<f.q.length;i++)ctx.lineTo(f.q[i][0],f.q[i][1]);ctx.closePath();
+  ctx.fillStyle=f.fill;ctx.fill();if(f.stroke){ctx.strokeStyle=f.stroke;ctx.lineWidth=f.width||1;ctx.stroke();}
+ }
+ if(state.wire){ctx.save();ctx.strokeStyle='#60758c';ctx.lineWidth=.65;ctx.globalAlpha=.7;for(const f of faces){if(!f.q)continue;ctx.beginPath();ctx.moveTo(f.q[0][0],f.q[0][1]);for(let i=1;i<f.q.length;i++)ctx.lineTo(f.q[i][0],f.q[i][1]);ctx.closePath();ctx.stroke();}ctx.restore();}
+ // Crisp outline of the visible cylinder end; avoid drawing faceted radial seams.
+ const drawRing=(x,r,style,width)=>{let q=[];for(let i=0;i<=N;i++){const a=2*Math.PI*i/N;q.push(project([x,r*Math.cos(a),30+r*Math.sin(a)]));}ctx.beginPath();ctx.moveTo(q[0][0],q[0][1]);q.slice(1).forEach(v=>ctx.lineTo(v[0],v[1]));ctx.closePath();ctx.strokeStyle=style;ctx.lineWidth=width;ctx.stroke();};
+ drawRing(80,30,'#1b2b40',2.4);drawRing(80,15,'#1b2b40',2.2);
+ // Outer D boundary and top-hole rim are drawn as smooth projected curves.
+ if(stage>=1){let q=top.map(project);ctx.beginPath();ctx.moveTo(q[0][0],q[0][1]);q.slice(1).forEach(v=>ctx.lineTo(v[0],v[1]));ctx.closePath();ctx.strokeStyle='#1b2b40';ctx.lineWidth=2;ctx.stroke();}
+ if(stage>=4){let q=[];for(let i=0;i<=N;i++){const a=2*Math.PI*i/N;q.push(project([40+15*Math.cos(a),15*Math.sin(a),116]));}ctx.beginPath();ctx.moveTo(q[0][0],q[0][1]);q.slice(1).forEach(v=>ctx.lineTo(v[0],v[1]));ctx.closePath();ctx.strokeStyle='#1b2b40';ctx.lineWidth=2;ctx.stroke();}
+ if(stage>=5&&state.labels3d){ctx.fillStyle='#203c5c';ctx.font='bold 18px Arial';ctx.fillText('L = 80 mm   Ø60 / Ø30 tube',28,35);ctx.font='15px Arial';ctx.fillText('Top plate: R30 • Ø30 hole • 20 mm thick',28,58);ctx.fillText('Support height 36 mm • support footprint interpreted as 20 × 20',28,80);}
+}
+const activePointers=new Map();let pinchDistance=0;
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(activePointers.size===1){state.drag=true;state.lastX=e.clientX;state.lastY=e.clientY;}else if(activePointers.size===2){state.drag=false;const q=[...activePointers.values()];pinchDistance=Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y);}});
+canvas.addEventListener('pointermove',e=>{if(!activePointers.has(e.pointerId))return;const prev=activePointers.get(e.pointerId);activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(activePointers.size>=2){const q=[...activePointers.values()],d=Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y);if(pinchDistance>0)state.zoom=Math.max(.65,Math.min(1.5,state.zoom*d/pinchDistance));pinchDistance=d;draw3D();return;}if(!state.drag)return;let dx=e.clientX-prev.x,dy=e.clientY-prev.y;state.yaw+=dx*.008;state.pitch=Math.max(-.1,Math.min(1.05,state.pitch+dy*.006));state.lastX=e.clientX;state.lastY=e.clientY;draw3D();});
+const releasePointer=e=>{activePointers.delete(e.pointerId);if(activePointers.size===1){const q=[...activePointers.values()][0];state.drag=true;state.lastX=q.x;state.lastY=q.y;}else{state.drag=false;pinchDistance=0;}};
+canvas.addEventListener('pointerup',releasePointer);canvas.addEventListener('pointercancel',releasePointer);canvas.addEventListener('wheel',e=>{e.preventDefault();state.zoom=Math.max(.65,Math.min(1.5,state.zoom*(e.deltaY<0?1.07:.93)));draw3D();},{passive:false});
+$('reset3d').onclick=()=>{state.yaw=-.72;state.pitch=.42;state.zoom=1;draw3D();};$('auto3d').onclick=()=>{state.auto3d=!state.auto3d;$('auto3d').textContent=state.auto3d?'■ Stop 360°':'▶ Auto 360°';if(state.auto3d){state.autoOrbit=setInterval(()=>{state.yaw+=.018;draw3D();},35);}else{clearInterval(state.autoOrbit);state.autoOrbit=null;}};$('wire3d').onchange=e=>{state.wire=e.target.checked;draw3D();};$('dim3d').onchange=e=>{state.labels3d=e.target.checked;draw3D();};
+// Start with Exercise 1 isometric; update the canvas after initial layout.
+render();
+})();
+</script>
+</body></html>

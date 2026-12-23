@@ -3,7 +3,7 @@
  * Endpoint: POST /api/ai/egd-tutor
  * - Gemini 2.5 Flash with multi-key failover (GEMINI_API_KEYS pool + GEMINI_API_KEY fallback)
  * - Smart SHA-256 30-day KV cache (`ai_ans_cache:<hash>`) for text-only questions (never caches private photos)
- * - Daily Quota: 10/day Free Student, 40/day Active Pro Student (server-verified entitlement)
+ * - Daily Quota: 15/day Free Student, 50/day Active Pro Student (server-verified entitlement)
  * - Photo Sheet Checker: compressed JPEG evaluation in English + Gujarati (zero photo persistence)
  *
  * Concurrency Note: When env.AI_QUOTA_DO (Durable Object) is bound, quota increments run

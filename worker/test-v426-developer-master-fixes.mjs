@@ -45,7 +45,7 @@ async function run() {
   const mockFetch429 = async (url) => {
     const u = String(url);
     if (u.includes('firestore.googleapis.com')) {
-      return new Response(JSON.stringify({ error: { code: 431, message: 'Quota exceeded' } }), { status: 429 });
+      return new Response(JSON.stringify({ error: { code: 432, message: 'Quota exceeded' } }), { status: 429 });
     }
     if (u.includes('firebaseio.com/chapter_folders.json')) {
       return new Response(JSON.stringify(mockRtdbFolders), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -91,12 +91,12 @@ async function run() {
     const wf = fs.readFileSync(path.join(repoRoot, '.github/workflows/android-developer-build.yml'), 'utf8');
 
     assert.match(devGradle, /applicationId\s+"com\.egd360\.app"/);
-    assert.match(devGradle, /versionCode\s+435/);
-    assert.match(devGradle, /versionName\s+"4\.5\.0"/);
+    assert.match(devGradle, /versionCode\s+436/);
+    assert.match(devGradle, /versionName\s+"4\.6\.0"/);
 
     assert.match(stuGradle, /applicationId\s+"com\.egd\.app"/);
-    assert.match(stuGradle, /versionCode\s+431/);
-    assert.match(stuGradle, /versionName\s+"4\.5\.0"/);
+    assert.match(stuGradle, /versionCode\s+432/);
+    assert.match(stuGradle, /versionName\s+"4\.6\.0"/);
 
     assert.ok(wf.includes('secrets.EGD_KEYSTORE_BASE64'), 'Developer workflow uses persistent EGD_KEYSTORE_BASE64 secret');
     assert.ok(!wf.includes('secrets.ANDROID_KEYSTORE_BASE64'), 'No stale ANDROID_KEYSTORE_BASE64 secret name');

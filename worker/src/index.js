@@ -27,6 +27,7 @@ import { handleUnifiedAuthRoute, checkAndNormalizeAccountLock, trackTrustedDevic
 import { getUpdateManifest, publishUpdateManifest, evaluateClientUpdate } from './auto-update.js';
 import { handleAiSolve, handleAiSolveStream } from './ai-service.js';
 import { handleEgdAiTutor } from './ai-egd-tutor-v450.js';
+import { handleReceiptRoutes } from './receipt-service-v460.js';
 import {
   handleGetAdminWhatsAppLink,
   handleAdminGeneratePromoCode,
@@ -365,6 +366,10 @@ export default {
       }
       if (req.method === 'POST' && (url.pathname === '/api/pro/redeem-code' || url.pathname === '/api/pro/redeem')) {
         return handleRedeemActivationCode(req, user, env, hdrs);
+      }
+      if (url.pathname.startsWith('/api/receipts/')) {
+        const receiptResp = await handleReceiptRoutes(req, url, user, env, hdrs);
+        if (receiptResp) return receiptResp;
       }
       if (req.method === 'POST' && url.pathname === '/api/pro/authorize-interactive') {
         return handleAuthorizeInteractiveSheet(req, user, env, hdrs);
