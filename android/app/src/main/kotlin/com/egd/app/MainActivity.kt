@@ -67,6 +67,11 @@ import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
+    private var inAppUpdateManager: InAppUpdateManager? = null
+    private val unknownSourcesLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { inAppUpdateManager?.onUnknownSourcesResult() }
+
     private lateinit var webView: WebView
     private lateinit var secureLockPrefs: SecureLockPrefs
     private lateinit var biometricAuthManager: BiometricAuthManager
@@ -927,6 +932,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        inAppUpdateManager = InAppUpdateManager(this, unknownSourcesLauncher, 0L).also { it.checkForUpdate() }
         DrmSecurityManager.protectActivity(this)
         drmDeviceIdentity = DrmDeviceIdentityManager(this)
         drmVault = DrmEncryptedVault(this)

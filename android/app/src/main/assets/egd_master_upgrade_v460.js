@@ -75,6 +75,13 @@
 
   async function getAuthIdToken(forceRefresh = false) {
     try {
+      if (window.EgdReceiptBridge && typeof window.EgdReceiptBridge.getFreshIdToken === 'function') {
+        const nt = String(window.EgdReceiptBridge.getFreshIdToken() || '').trim();
+        if (nt && nt.split('.').length === 3) return nt;
+      }
+    } catch (_) {}
+
+    try {
       const auth = window.firebase?.auth?.();
       if (auth) {
         let u = auth.currentUser;
