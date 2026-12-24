@@ -92,11 +92,11 @@ async function run() {
 
     assert.match(devGradle, /applicationId\s+"com\.egd360\.app"/);
     assert.match(devGradle, /versionCode\s+438/);
-    assert.match(devGradle, /versionName\s+"4\.6\.0"/);
+    assert.match(devGradle, /versionName\s+"4\.6\.2"/);
 
     assert.match(stuGradle, /applicationId\s+"com\.egd\.app"/);
     assert.match(stuGradle, /versionCode\s+434/);
-    assert.match(stuGradle, /versionName\s+"4\.6\.0"/);
+    assert.match(stuGradle, /versionName\s+"4\.6\.2"/);
 
     assert.ok(wf.includes('secrets.EGD_KEYSTORE_BASE64'), 'Developer workflow uses persistent EGD_KEYSTORE_BASE64 secret');
     assert.ok(!wf.includes('secrets.ANDROID_KEYSTORE_BASE64'), 'No stale ANDROID_KEYSTORE_BASE64 secret name');

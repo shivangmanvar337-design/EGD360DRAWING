@@ -303,3 +303,22 @@ export function __resetAiTutorStoreForTests() {
   inFlightCache.clear();
   quotaLocks.clear();
 }
+
+export async function reserveUserAiQuota(env, user) {
+  const isPro = await isServerVerifiedPro(env, user);
+  const maxLimit = isPro ? PRO_DAILY_AI_LIMIT : FREE_DAILY_AI_LIMIT;
+  const reservation = await reserveQuotaAtomically(env, user.uid, maxLimit);
+  return {
+    allowed: reservation.allowed,
+    isPro,
+    tier: isPro ? 'PRO' : 'FREE',
+    usedQuota: reservation.used,
+    remainingQuota: Math.max(0, maxLimit - reservation.used),
+    maxLimit
+  };
+}
+
+export async function refundUserAiQuota(env, uid) {
+  if (!uid) return;
+  await refundQuotaAtomically(env, uid);
+}

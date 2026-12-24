@@ -26,7 +26,7 @@ import { handleSecureAuthRoute } from './secure-auth.js';
 import { handleUnifiedAuthRoute, checkAndNormalizeAccountLock, trackTrustedDeviceAndAlert, BLOCK_PRIMARY_MESSAGE, BLOCK_SECONDARY_MESSAGE } from './unified-auth-security.js';
 import { getUpdateManifest, publishUpdateManifest, evaluateClientUpdate } from './auto-update.js';
 import { handleAiSolve, handleAiSolveStream } from './ai-service.js';
-import { handleEgdAiTutor } from './ai-egd-tutor-v450.js';
+import { handleEgdAiTutor, reserveUserAiQuota, refundUserAiQuota } from './ai-egd-tutor-v450.js';
 import { handleReceiptRoutes } from './receipt-service-v460.js';
 import {
   handleGetAdminWhatsAppLink,
@@ -406,12 +406,59 @@ export default {
       const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
 
       if (req.method === 'POST' && url.pathname === '/api/ai/solve-stream') {
-        return handleAiSolveStream(body, env, hdrs);
+        const quota = await reserveUserAiQuota(env, user);
+        if (!quota.allowed) {
+          return new Response(JSON.stringify({
+            ok: false,
+            errorCode: 'DAILY_QUOTA_EXCEEDED',
+            error: quota.isPro
+              ? `Today's Pro AI limit reached (${quota.usedQuota}/${quota.maxLimit}). Resets tomorrow (UTC).`
+              : `Today's Free AI limit reached (${quota.usedQuota}/${quota.maxLimit}). Upgrade to Pro for 50 AI questions/day!`,
+            tier: quota.tier,
+            usedQuota: quota.usedQuota,
+            remainingQuota: 0,
+            maxLimit: quota.maxLimit
+          }), { status: 429, headers: hdrs });
+        }
+        const qHdrs = {
+          ...hdrs,
+          'X-AI-Quota-Tier': quota.tier,
+          'X-AI-Quota-Used': String(quota.usedQuota),
+          'X-AI-Quota-Remaining': String(quota.remainingQuota),
+          'X-AI-Quota-Limit': String(quota.maxLimit)
+        };
+        const streamResp = await handleAiSolveStream(body, env, qHdrs);
+        if (streamResp.status >= 400) await refundUserAiQuota(env, user.uid);
+        return streamResp;
       }
 
       if (req.method === 'POST' && url.pathname === '/api/ai/solve') {
+        const quota = await reserveUserAiQuota(env, user);
+        if (!quota.allowed) {
+          return new Response(JSON.stringify({
+            ok: false,
+            errorCode: 'DAILY_QUOTA_EXCEEDED',
+            error: quota.isPro
+              ? `Today's Pro AI limit reached (${quota.usedQuota}/${quota.maxLimit}). Resets tomorrow (UTC).`
+              : `Today's Free AI limit reached (${quota.usedQuota}/${quota.maxLimit}). Upgrade to Pro for 50 AI questions/day!`,
+            tier: quota.tier,
+            usedQuota: quota.usedQuota,
+            remainingQuota: 0,
+            maxLimit: quota.maxLimit
+          }), { status: 429, headers: hdrs });
+        }
         const result = await handleAiSolve(body, env);
-        return new Response(JSON.stringify(result.data), { status: result.status, headers: hdrs });
+        if (result.status >= 400) {
+          await refundUserAiQuota(env, user.uid);
+          return new Response(JSON.stringify(result.data), { status: result.status, headers: hdrs });
+        }
+        return new Response(JSON.stringify({
+          ...(result.data || {}),
+          tier: quota.tier,
+          usedQuota: quota.usedQuota,
+          remainingQuota: quota.remainingQuota,
+          maxLimit: quota.maxLimit
+        }), { status: result.status, headers: hdrs });
       }
 
       if ((req.method === 'GET' || req.method === 'POST') && url.pathname === '/api/auth/verify-role') {

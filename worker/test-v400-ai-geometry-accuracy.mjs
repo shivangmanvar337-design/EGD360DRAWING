@@ -593,7 +593,7 @@ await runTest('E', '01', 'Android build.gradle preserves com.egd.app, v4.2.2 sou
   const gradle = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'build.gradle'), 'utf-8');
   assert.match(gradle, /applicationId\s+"com\.egd\.app"/);
   assert.match(gradle, /versionCode\s+434/);
-  assert.match(gradle, /versionName\s+"4\.6\.0"/);
+  assert.match(gradle, /versionName\s+"4\.6\.2"/);
   assert.match(gradle, /GradleException/);
 });
 
