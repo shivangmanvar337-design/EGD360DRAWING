@@ -91,11 +91,11 @@ async function run() {
     const wf = fs.readFileSync(path.join(repoRoot, '.github/workflows/android-developer-build.yml'), 'utf8');
 
     assert.match(devGradle, /applicationId\s+"com\.egd360\.app"/);
-    assert.match(devGradle, /versionCode\s+436/);
+    assert.match(devGradle, /versionCode\s+438/);
     assert.match(devGradle, /versionName\s+"4\.6\.0"/);
 
     assert.match(stuGradle, /applicationId\s+"com\.egd\.app"/);
-    assert.match(stuGradle, /versionCode\s+432/);
+    assert.match(stuGradle, /versionCode\s+434/);
     assert.match(stuGradle, /versionName\s+"4\.6\.0"/);
 
     assert.ok(wf.includes('secrets.EGD_KEYSTORE_BASE64'), 'Developer workflow uses persistent EGD_KEYSTORE_BASE64 secret');
