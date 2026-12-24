@@ -28,7 +28,7 @@ async function run() {
   let passed = 0;
   const pass = (msg) => { passed++; console.log(`  [PASS] ${msg}`); };
 
-  console.log('=== EGD Drafting Studio v4.6.0 Master Production QA Suite ===');
+  console.log('=== EGD Drafting Studio v4.6.2 Master Production QA Suite ===');
 
   // 1. Paid receipt generation, PDF integrity & automatic registered-email delivery
   {
@@ -209,7 +209,7 @@ async function run() {
     pass('6. Exact supplied Orthographic & AutoCAD HTML modules (Android-only) + 3 individual PNG banners verified');
   }
 
-  // 7. v4.6.0 Controller rules, Refund Policy wording, Native ReceiptDownloadManager & Versions
+  // 7. v4.6.2 Controller rules, Refund Policy wording, Native ReceiptDownloadManager & Versions
   {
     const ctrl = fs.readFileSync(path.join(ROOT, 'android/app/src/main/assets/egd_master_upgrade_v460.js'), 'utf8');
     assert.ok(ctrl.includes('Please buy Pro version to see'));
@@ -232,10 +232,10 @@ async function run() {
     assert.equal(stuVer.versionCode, 434);
     assert.equal(devVer.versionName, '4.6.2');
     assert.equal(devVer.versionCode, 438);
-    pass('7. v4.6.0 UI rules, Refund Policy, scoped-storage ReceiptDownloadManager, and v4.6.0 versions verified');
+    pass('7. v4.6.2 UI rules, Refund Policy, scoped-storage ReceiptDownloadManager, and v4.6.2 versions verified');
   }
 
-  console.log(`\nALL ${passed}/7 v4.6.0 MASTER PRODUCTION QA TESTS PASSED!`);
+  console.log(`\nALL ${passed}/7 v4.6.2 MASTER PRODUCTION QA TESTS PASSED!`);
 }
 
 run().catch((err) => {
