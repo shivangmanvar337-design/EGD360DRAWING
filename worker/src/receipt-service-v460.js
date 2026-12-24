@@ -272,19 +272,25 @@ export async function deliverReceiptEmail(env, receipt, pdfBytes, fetchImpl = fe
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           secret: gasSecret,
+          appName: 'EGD Drafting Studio',
           to: email,
           subject,
           text: textBody,
           body: textBody,
+          htmlBody: `<div style="font-family:Inter,Arial,sans-serif;line-height:1.6;color:#0f172a;">${textBody.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')}</div>`,
           attachmentName: filename,
           attachmentMimeType: 'application/pdf',
           attachmentBase64: pdfBase64,
         }),
       });
-      if (resp.ok) {
+      const rawTxt = await resp.text().catch(() => '');
+      let gasJson = null;
+      try { gasJson = JSON.parse(rawTxt); } catch (_) {}
+      if (resp.ok && (!gasJson || gasJson.ok !== false)) {
         return { sent: true, status: 'SENT', provider: 'GMAIL_GAS', sentAtMs: Date.now() };
       }
-      return { sent: false, status: 'FAILED', provider: 'GMAIL_GAS', error: `Email relay HTTP ${resp.status}` };
+      const gasErr = (gasJson && gasJson.error) ? gasJson.error : `Email relay HTTP ${resp.status}`;
+      return { sent: false, status: 'FAILED', provider: 'GMAIL_GAS', error: gasErr };
     } catch (err) {
       return { sent: false, status: 'FAILED', provider: 'GMAIL_GAS', error: String(err?.message || err) };
     }

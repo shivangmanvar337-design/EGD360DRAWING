@@ -73,12 +73,33 @@
     }
   }
 
-  async function getAuthIdToken() {
+  async function getAuthIdToken(forceRefresh = false) {
     try {
-      const u = window.firebase?.auth?.()?.currentUser;
-      if (u && typeof u.getIdToken === 'function') {
-        return await u.getIdToken(false);
+      const auth = window.firebase?.auth?.();
+      if (auth) {
+        let u = auth.currentUser;
+        if (!u && typeof auth.onAuthStateChanged === 'function') {
+          u = await new Promise((resolve) => {
+            let done = false;
+            const timer = setTimeout(() => { if (!done) { done = true; resolve(auth.currentUser || null); } }, 1800);
+            const unsub = auth.onAuthStateChanged((user) => {
+              if (!done) { done = true; clearTimeout(timer); try { unsub(); } catch (_) {} resolve(user || null); }
+            });
+          });
+        }
+        if (u && typeof u.getIdToken === 'function') {
+          const tok = await u.getIdToken(forceRefresh);
+          if (tok) {
+            try { localStorage.setItem('egd_fb_id_token', tok); } catch (_) {}
+            return tok;
+          }
+        }
       }
+    } catch (_) {}
+    try {
+      if (window.STATE?.user?.idToken) return String(window.STATE.user.idToken);
+      const saved = localStorage.getItem('egd_fb_id_token') || '';
+      if (saved && saved.split('.').length === 3) return saved;
     } catch (_) {}
     return '';
   }
@@ -444,9 +465,17 @@
     }
 
     try {
-      const resp = await fetch(`${WORKER_BASE}/api/receipts/my`, {
+      let resp = await fetch(`${WORKER_BASE}/api/receipts/my`, {
         headers: { Authorization: `Bearer ${idToken}` },
       });
+      if (resp.status === 401) {
+        const refreshed = await getAuthIdToken(true);
+        if (refreshed) {
+          resp = await fetch(`${WORKER_BASE}/api/receipts/my`, {
+            headers: { Authorization: `Bearer ${refreshed}` },
+          });
+        }
+      }
       const data = await resp.json().catch(() => ({}));
       const list = Array.isArray(data.receipts) ? data.receipts : [];
       if (!list.length) {
