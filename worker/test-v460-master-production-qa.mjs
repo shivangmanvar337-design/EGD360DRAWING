@@ -46,7 +46,7 @@ async function run() {
     };
 
     const res = await issueOfficialPaymentReceipt(env, {
-      uid: 'student_uid_987654321',
+      uid: 'student_uid_987654341',
       studentName: 'Aarav Patel',
       registeredEmail: 'aarav.patel@gecrajkot.ac.in',
       transactionId: 'UTR202612230001',
@@ -77,7 +77,7 @@ async function run() {
     assert.ok(pdfStr.includes('Aarav Patel'));
     assert.ok(pdfStr.includes('aarav.patel@gecrajkot.ac.in'));
     assert.ok(pdfStr.includes('UTR202612230001'));
-    assert.ok(!pdfStr.includes('student_uid_987654321'), 'Must not expose full raw Firebase UID in PDF');
+    assert.ok(!pdfStr.includes('student_uid_987654341'), 'Must not expose full raw Firebase UID in PDF');
     assert.ok(!pdfStr.includes('GSTIN'), 'Must never invent GSTIN');
 
     // Verify email subject, destination, body, and exact PDF attachment
@@ -91,7 +91,7 @@ async function run() {
 
     // 2. Idempotency: duplicate transaction callback returns existing receipt without creating a duplicate
     const dup = await issueOfficialPaymentReceipt(env, {
-      uid: 'student_uid_987654321',
+      uid: 'student_uid_987654341',
       studentName: 'Aarav Patel',
       registeredEmail: 'aarav.patel@gecrajkot.ac.in',
       transactionId: 'UTR202612230001',
@@ -104,7 +104,7 @@ async function run() {
     pass('2. Idempotency prevents duplicate receipts for repeated transaction callbacks');
 
     // 3. Authenticated endpoints: owner access OK, other student 403 Forbidden, download confirmation OK
-    const owner = { uid: 'student_uid_987654321', email: 'aarav.patel@gecrajkot.ac.in' };
+    const owner = { uid: 'student_uid_987654341', email: 'aarav.patel@gecrajkot.ac.in' };
     const other = { uid: 'attacker_uid_000000', email: 'other@test.edu' };
     const pdfUrl = new URL(`https://egd.test/api/receipts/${res.receipt.receiptNumber}/pdf`);
 
@@ -228,10 +228,10 @@ async function run() {
 
     const stuVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/version.json'), 'utf8'));
     const devVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/developer-version.json'), 'utf8'));
-    assert.equal(stuVer.versionName, '4.6.0');
-    assert.equal(stuVer.versionCode, 432);
-    assert.equal(devVer.versionName, '4.6.0');
-    assert.equal(devVer.versionCode, 436);
+    assert.equal(stuVer.versionName, '4.6.2');
+    assert.equal(stuVer.versionCode, 434);
+    assert.equal(devVer.versionName, '4.6.2');
+    assert.equal(devVer.versionCode, 438);
     pass('7. v4.6.0 UI rules, Refund Policy, scoped-storage ReceiptDownloadManager, and v4.6.0 versions verified');
   }
 

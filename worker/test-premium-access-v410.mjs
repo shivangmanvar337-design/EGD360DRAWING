@@ -160,23 +160,23 @@ await test(6, 'Test D: Expired entitlement is rejected (403) and Developer UID r
 await test(7, 'Test E: v4.2.2 source target (416) and published APK manifest (4.2.0/414) remain correctly separated', () => {
   const gradle = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'build.gradle'), 'utf8');
   assert.match(gradle, /versionName\s+"4\.6\.0"/);
-  assert.match(gradle, /versionCode\s+432/);
+  assert.match(gradle, /versionCode\s+434/);
   const vj = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'website', 'version.json'), 'utf8'));
   // The manifest must describe the APK that is actually published until 4.2.2 is signed and uploaded.
-  assert.equal(vj.versionName, '4.6.0');
-  assert.equal(vj.versionCode, 432);
-  assert.equal(vj.latestVersionName, '4.6.0');
-  assert.equal(vj.latestVersionCode, 432);
-  assert.equal(vj.website.latestVersion, '4.6.0');
+  assert.equal(vj.versionName, '4.6.2');
+  assert.equal(vj.versionCode, 434);
+  assert.equal(vj.latestVersionName, '4.6.2');
+  assert.equal(vj.latestVersionCode, 434);
+  assert.equal(vj.website.latestVersion, '4.6.2');
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'worker', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '4.6.0');
+  assert.equal(pkg.version, '4.6.2');
   const lock = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'worker', 'package-lock.json'), 'utf8'));
-  assert.equal(lock.version, '4.6.0');
-  assert.equal(lock.packages[''].version, '4.6.0');
+  assert.equal(lock.version, '4.6.2');
+  assert.equal(lock.packages[''].version, '4.6.2');
   const webPay = fs.readFileSync(path.join(REPO_ROOT, 'website', 'egd_upi_payment_v413.js'), 'utf8');
   const andPay = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'src', 'main', 'assets', 'egd_upi_payment_v413.js'), 'utf8');
   assert.equal(webPay, andPay, 'Website and Android APK payment gate JS must be byte-identical');
-  assert.ok(webPay.includes("version: '4.6.0'"));
+  assert.ok(webPay.includes("version: '4.6.2'"));
 });
 
 console.log(`\nPREMIUM_ACCESS_V410_SUITE: ${passed}/${passed + failed} PASSED, ${failed} FAILED`);
