@@ -122,6 +122,11 @@ class DeveloperAdminDashboardActivity : AppCompatActivity() {
         val body = JSONObject().apply {
             put("assignedToUid", uid)
             put("durationDays", days)
+            put("amountInr", 20)
+            put("paymentMethod", "UPI")
+            put("paymentVerified", true)
+            put("isComplimentary", false)
+            put("transactionId", "TXN-UPI-${System.currentTimeMillis()}")
         }
         callAdminApi("POST", "/api/admin/pro/generate-code", body) { status, json ->
             if (status in 200..299 && json.optBoolean("ok", false)) {

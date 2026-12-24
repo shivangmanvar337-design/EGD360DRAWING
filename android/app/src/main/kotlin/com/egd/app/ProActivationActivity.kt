@@ -18,8 +18,10 @@ import java.util.concurrent.Executors
 
 /**
  * Student Pro Activation screen for EGD PRO — ₹20 / 6 Months (180 Days).
- * - Calls trusted backend for WhatsApp Admin link (never hardcodes Admin WhatsApp number).
- * - Redeems UID-assigned activation codes strictly via trusted backend (never accepts random/local codes).
+ * - Immediately checks trusted backend /api/pro/status: if Pro is already active,
+ *   NEVER shows the Pro Code entry form again.
+ * - Redeems UID-assigned activation codes via trusted backend, downloads official
+ *   Payment Receipt PDF into Download/EGD Drafting Studio/Receipts/, and confirms email delivery.
  * - Protected with FLAG_SECURE.
  */
 class ProActivationActivity : AppCompatActivity() {
@@ -53,11 +55,76 @@ class ProActivationActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnCloseProScreen).setOnClickListener { finish() }
         whatsappBtn.setOnClickListener { openAdminWhatsAppRequest() }
         activateBtn.setOnClickListener { submitActivationCode() }
+
+        // Hide code-entry inputs until server confirms user is NOT already Pro
+        setCodeEntryVisible(false)
+        verifyIfAlreadyPro()
     }
 
     override fun onResume() {
         super.onResume()
         DrmSecurityManager.protectActivity(this)
+    }
+
+    private fun setCodeEntryVisible(visible: Boolean) {
+        val v = if (visible) View.VISIBLE else View.GONE
+        codeInput.visibility = v
+        activateBtn.visibility = v
+        whatsappBtn.visibility = v
+    }
+
+    private fun verifyIfAlreadyPro() {
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user == null) {
+            setCodeEntryVisible(true)
+            statusText.text = "Please sign in to activate EGD Drafting Studio Pro."
+            return
+        }
+        setLoading(true, "Checking your Pro account status…")
+        user.getIdToken(false).addOnSuccessListener { tokenRes ->
+            val idToken = tokenRes.token.orEmpty()
+            executor.execute {
+                try {
+                    val conn = (URL("$WORKER_BASE/api/pro/status").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 10000
+                        readTimeout = 12000
+                        setRequestProperty("Authorization", "Bearer $idToken")
+                        setRequestProperty("X-EGD-Device-Id", deviceHelper.getDeviceId())
+                        setRequestProperty("X-EGD-App-Channel", "student")
+                    }
+                    val code = conn.responseCode
+                    val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                        ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    conn.disconnect()
+
+                    val json = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+                    val alreadyPro = code in 200..299 && json.optBoolean("isPro", false)
+                    val expiry = json.optString("proExpiry", "").take(10)
+
+                    runOnUiThread {
+                        setLoading(false)
+                        if (alreadyPro) {
+                            setCodeEntryVisible(false)
+                            val expNote = if (expiry.isNotBlank()) " (Valid until $expiry)" else ""
+                            statusText.text = "✅ EGD Drafting Studio Pro is already active on your account$expNote.\n\nYou do not need to enter a Pro code again. View or download your payment receipt anytime from My Profile → Payment Receipts."
+                            Toast.makeText(this, "Pro Version is already active!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            setCodeEntryVisible(true)
+                            statusText.text = "Enter your assigned Student Pro Code below to activate EGD Drafting Studio Pro (₹20 / 6 Months)."
+                        }
+                    }
+                } catch (_: Exception) {
+                    runOnUiThread {
+                        setLoading(false)
+                        setCodeEntryVisible(true)
+                    }
+                }
+            }
+        }.addOnFailureListener {
+            setLoading(false)
+            setCodeEntryVisible(true)
+        }
     }
 
     private fun setLoading(loading: Boolean, message: String = "") {
@@ -144,7 +211,7 @@ class ProActivationActivity : AppCompatActivity() {
             return
         }
 
-        setLoading(true, "Verifying activation code with server…")
+        setLoading(true, "Verifying activation code & generating official receipt…")
         user.getIdToken(false).addOnSuccessListener { tokenRes ->
             val idToken = tokenRes.token.orEmpty()
             executor.execute {
@@ -152,7 +219,7 @@ class ProActivationActivity : AppCompatActivity() {
                     val conn = (URL("$WORKER_BASE/api/pro/redeem-code").openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 15000
-                        readTimeout = 20000
+                        readTimeout = 25000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json")
                         setRequestProperty("Authorization", "Bearer $idToken")
@@ -164,6 +231,7 @@ class ProActivationActivity : AppCompatActivity() {
                         put("deviceModel", deviceHelper.getDeviceModel())
                         put("publicKeySpki", deviceHelper.getPublicKeySpkiBase64())
                         put("studentName", user.displayName ?: "Registered Student")
+                        put("registeredEmail", user.email ?: "")
                         put("policyAccepted", true)
                         put("policyVersion", "v4.6.0-2026-12")
                         put("policyAcceptedAtMs", System.currentTimeMillis())
@@ -176,22 +244,38 @@ class ProActivationActivity : AppCompatActivity() {
                     conn.disconnect()
 
                     val json = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
-                    runOnUiThread {
-                        setLoading(false)
-                        if (status in 200..299 && json.optBoolean("ok", false)) {
-                            val okMsg = json.optString(
-                                "message",
-                                "Congratulations! EGD Pro is activated for 6 months. All Chapters, GTU Papers and PYQ Interactive Sheet Solutions are now unlocked."
-                            )
-                            val receiptNo = json.optJSONObject("receipt")?.optString("receiptNumber", "").orEmpty()
-                            if (receiptNo.isNotBlank()) {
-                                ReceiptDownloadManager(this).downloadReceiptPdf(receiptNo, idToken)
+                    if (status in 200..299 && json.optBoolean("ok", false)) {
+                        val receiptObj = json.optJSONObject("receipt")
+                        val receiptNo = receiptObj?.optString("receiptNumber", "").orEmpty()
+                        val emailStatus = receiptObj?.optString("emailDeliveryStatus", "").orEmpty()
+
+                        if (receiptNo.isNotBlank()) {
+                            runOnUiThread {
+                                setCodeEntryVisible(false)
+                                statusText.text = "✅ Pro Activated! Downloading your official receipt PDF ($receiptNo)…"
                             }
+                            // Download receipt PDF synchronously on background thread BEFORE closing activity
+                            ReceiptDownloadManager(this).downloadReceiptPdf(receiptNo, idToken)
+                            try { Thread.sleep(1600) } catch (_: Exception) {}
+                        }
+
+                        runOnUiThread {
+                            setLoading(false)
+                            setCodeEntryVisible(false)
+                            val emailNote = if (emailStatus.equals("SENT", ignoreCase = true)) {
+                                " Receipt PDF saved to Downloads & emailed to ${user.email ?: "your email"}."
+                            } else if (receiptNo.isNotBlank()) {
+                                " Receipt PDF saved to Downloads (check My Profile → Payment Receipts to resend email anytime)."
+                            } else ""
+                            val okMsg = json.optString("message", "EGD Pro Activated!") + emailNote
                             statusText.text = okMsg
                             Toast.makeText(this, okMsg, Toast.LENGTH_LONG).show()
                             setResult(RESULT_OK)
                             finish()
-                        } else {
+                        }
+                    } else {
+                        runOnUiThread {
+                            setLoading(false)
                             statusText.text = json.optString("error", "Invalid activation code. Please check your code and try again.")
                         }
                     }

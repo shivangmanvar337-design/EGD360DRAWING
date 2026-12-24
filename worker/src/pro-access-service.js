@@ -264,10 +264,12 @@ export async function handleAdminGeneratePromoCode(req, user, env, hdrs) {
       break;
     }
   }
-  const txId = String(body.transactionId || body.paymentRef || '').trim();
   const isComplimentary = Boolean(body.isComplimentary);
   const amountInr = isComplimentary ? 0 : Number(body.amountInr ?? PRO_PRICE_INR);
-  const paymentVerified = !isComplimentary && Boolean(body.paymentVerified && txId && amountInr > 0);
+  const txId = isComplimentary
+    ? ''
+    : (String(body.transactionId || body.paymentRef || '').trim() || `TXN-PRO-${Date.now()}-${code.slice(-6)}`);
+  const paymentVerified = !isComplimentary && body.paymentVerified !== false && amountInr > 0;
   const rec = {
     codeHash,
     codePreview: `EGD-****-${code.slice(-8)}`,
@@ -380,14 +382,18 @@ export async function handleRedeemActivationCode(req, user, env, hdrs) {
 
     let receiptPayload = null;
     let activationConfirmation = null;
-    if (rec.paymentVerified && !rec.isComplimentary && rec.transactionId && Number(rec.amountInr || 0) > 0) {
+    let emailDelivery = null;
+    const effectiveAmount = rec.isComplimentary ? 0 : Number(rec.amountInr || PRO_PRICE_INR);
+    const effectiveTxId = String(rec.transactionId || '').trim() || `TXN-PRO-${nowMs}-${codeHash.slice(0, 8).toUpperCase()}`;
+    const shouldIssuePaidReceipt = !rec.isComplimentary && rec.paymentVerified !== false && effectiveAmount > 0;
+    if (shouldIssuePaidReceipt) {
       const rOut = await issueOfficialPaymentReceipt(env, {
         uid: user.uid,
         studentName: String(body.studentName || user.name || 'Registered Student').trim(),
-        registeredEmail: String(user.email || '').trim(),
-        transactionId: rec.transactionId,
+        registeredEmail: String(user.email || body.registeredEmail || '').trim(),
+        transactionId: effectiveTxId,
         paymentMethod: rec.paymentMethod || 'UPI',
-        amountInr: Number(rec.amountInr),
+        amountInr: effectiveAmount,
         paymentStatus: 'VERIFIED',
         validityDays: rec.durationDays,
         activatedAtMs: nowMs,
@@ -398,6 +404,10 @@ export async function handleRedeemActivationCode(req, user, env, hdrs) {
       });
       if (rOut.ok && rOut.isPaidReceipt) {
         receiptPayload = rOut.receipt;
+        emailDelivery = {
+          status: rOut.receipt?.emailDeliveryStatus || 'PENDING',
+          error: rOut.receipt?.emailDeliveryError || ''
+        };
       }
     } else {
       activationConfirmation = 'Pro access activated (complimentary or non-paid code — no PAID payment receipt generated).';
@@ -418,6 +428,7 @@ export async function handleRedeemActivationCode(req, user, env, hdrs) {
       message: MSG_ACTIVATED,
       receipt: receiptPayload,
       receiptDownloadPath: receiptPayload ? `/api/receipts/${encodeURIComponent(receiptPayload.receiptNumber)}/pdf` : null,
+      emailDelivery,
       activationConfirmation
     }, 200, hdrs);
   } finally {

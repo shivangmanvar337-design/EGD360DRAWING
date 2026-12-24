@@ -152,7 +152,18 @@
     }
   }
 
-  function openProCodeEntryWithPolicy() {
+  async function openProCodeEntryWithPolicy() {
+    const st = await checkServerProStatus();
+    if (st.isPro) {
+      showStyledModal({
+        title: '👑 Pro Version Active',
+        bodyHtml: `<div style="padding:12px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#065F46;font-weight:800;">Your EGD Drafting Studio Pro is already active${st.proExpiry ? ' until ' + String(st.proExpiry).slice(0, 10) : ''}.</div>
+          <p style="margin:8px 0 0;font-size:12.5px;color:#475569;">You do not need to enter a Pro code again. View or download your official payment receipt anytime.</p>`,
+        primaryLabel: '🧾 Payment Receipts',
+        onPrimary: () => openStudentPaymentReceiptsModal(),
+      });
+      return;
+    }
     showStyledModal({
       title: '👑 EGD Drafting Studio Pro — ₹20',
       bodyHtml: `
@@ -528,7 +539,7 @@
     if (document.getElementById('egd-hide-desktop-header-style')) return;
     const st = document.createElement('style');
     st.id = 'egd-hide-desktop-header-style';
-    st.textContent = 'body > header, .app-header, .breadcrumb-bar { display: none !important; }';
+    st.textContent = 'body > header, .app-header, .breadcrumb-bar, #egd-v450-studio-fab, #egd-offline-fab, #egd-pro-quick-fab, #egd-dev-admin-pro-fab { display: none !important; }';
     (document.head || document.documentElement).appendChild(st);
   }
 
@@ -537,7 +548,7 @@
     const authed = isAuthenticated();
 
     // 1. Remove old duplicate left-side floating shortcuts (relocated per Section 5)
-    ['egd-v450-studio-fab', 'egd-offline-fab', 'egd-dev-admin-pro-fab'].forEach((id) => {
+    ['egd-v450-studio-fab', 'egd-offline-fab', 'egd-pro-quick-fab', 'egd-dev-admin-pro-fab'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.remove();
     });

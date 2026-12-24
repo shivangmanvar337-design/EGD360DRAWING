@@ -304,7 +304,8 @@
 
 
   function installOfflineDownloadsButton() {
-    if (!window.AndroidDrmBridge || typeof window.AndroidDrmBridge.listOfflineAssetsJson !== 'function') return;
+    // v4.6.2: Duplicate floating button disabled (original Home Screen Offline button is preserved).
+    const oldFab = document.getElementById('egd-offline-fab'); if (oldFab) oldFab.remove(); return;
     if (document.getElementById('egd-offline-fab')) return;
     const fab = document.createElement('button');
     fab.id = 'egd-offline-fab';

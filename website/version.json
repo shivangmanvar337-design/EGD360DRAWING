@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.6.0",
-  "latestVersionCode": 432,
-  "minimumSupportedVersionCode": 432,
+  "latestVersionName": "4.6.2",
+  "latestVersionCode": 434,
+  "minimumSupportedVersionCode": 434,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio v4.6.0 (432) \u2014 Orthographic Projection Super-Studio, A2 & Sketchbook Builder, Exam Night Hub, 4-in-1 Tools, Smart AI Tutor & 6-Layer Anti-Piracy Shield.",
+  "updateMessage": "EGD Drafting Studio v4.6.2 (434) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.6.0 (432) \u2014 Orthographic Projection Super-Studio, A2 & Sketchbook Builder, Exam Night Hub, 4-in-1 Tools, Smart AI Tutor & 6-Layer Anti-Piracy Shield."
+    "EGD Drafting Studio v4.6.2 (434) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.0/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.2/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-21T12:00:00Z",
+  "publishedAt": "2026-12-24T02:25:00Z",
   "android": {
-    "latestVersionCode": 432,
-    "latestVersionName": "4.6.0",
-    "minSupportedVersionCode": 432,
+    "latestVersionCode": 434,
+    "latestVersionName": "4.6.2",
+    "minSupportedVersionCode": 434,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.0/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.2/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.6.0 (432) \u2014 Orthographic Projection Super-Studio, A2 & Sketchbook Builder, Exam Night Hub, 4-in-1 Tools, Smart AI Tutor & 6-Layer Anti-Piracy Shield."
+    "releaseNotes": "EGD Drafting Studio v4.6.2 (434) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter."
   },
   "website": {
-    "latestVersion": "4.6.0",
-    "buildTimestamp": "2026-12-21T17:30:00+05:30",
+    "latestVersion": "4.6.2",
+    "buildTimestamp": "2026-12-24T07:55:00+05:30",
     "forceReload": true,
-    "releaseNotes": "EGD Drafting Studio v4.6.0 (432) \u2014 Orthographic Projection Super-Studio, A2 & Sketchbook Builder, Exam Night Hub, 4-in-1 Tools, Smart AI Tutor & 6-Layer Anti-Piracy Shield."
+    "releaseNotes": "EGD Drafting Studio v4.6.2 (434) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter."
   },
-  "versionName": "4.6.0",
-  "versionCode": 432,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.0/EGD-PRO-RELEASE.apk",
-  "buildTimestamp": "2026-12-21T17:30:00+05:30",
-  "updatedAt": "2026-12-21T12:00:00Z"
+  "versionName": "4.6.2",
+  "versionCode": 434,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.2/EGD-PRO-RELEASE.apk",
+  "buildTimestamp": "2026-12-24T07:55:00+05:30",
+  "updatedAt": "2026-12-24T02:25:00Z"
 }

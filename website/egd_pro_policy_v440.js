@@ -160,7 +160,7 @@
         b.onclick = () => window.AndroidAdminProBridge.openAdminProDashboard();
         dashHost.prepend(b);
       }
-      if (!existingDevFab && document.body) {
+      if (false && !existingDevFab && document.body) { // v4.6.2: duplicate floating button removed
         const fab = document.createElement('button');
         fab.id = 'egd-dev-admin-pro-fab';
         fab.type = 'button';
@@ -177,7 +177,7 @@
         if (existingPro) existingPro.remove();
         return;
       }
-      if (!existingPro && document.body) {
+      if (false && !existingPro && document.body) { // v4.6.2: duplicate floating Pro button removed
         const btn = document.createElement('button');
         btn.id = 'egd-pro-quick-fab';
         btn.type = 'button';

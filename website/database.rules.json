@@ -50,6 +50,12 @@
     "drm_security_events": {
       ".read": "auth != null && auth.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'",
       ".write": false
+    },
+    "site_stats": {
+      "total_visitors": {
+        ".read": true,
+        ".write": "newData.isNumber() && ((data.exists() && newData.val() === data.val() + 1) || (!data.exists() && newData.val() === 1))"
+      }
     }
   }
 }

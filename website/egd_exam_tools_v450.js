@@ -229,6 +229,8 @@
   }
 
   function mountV450LauncherButton() {
+    // v4.6.2: Duplicate floating Studio & Tools button disabled (preserved inside Chapter-wise Drawing).
+    const dup = document.getElementById('egd-v450-studio-fab'); if (dup) dup.remove(); return;
     if (!document.body) return;
     const existing = document.getElementById('egd-v450-studio-fab');
     const visible = isSignedInOrPublicWebsite();
