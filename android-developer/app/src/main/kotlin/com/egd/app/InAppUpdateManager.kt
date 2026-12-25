@@ -80,7 +80,7 @@ class InAppUpdateManager(
         const val STAGE_COMPLETED = "COMPLETED"
         const val STAGE_FAILED = "FAILED"
 
-        private const val RELEASE_FETCH_INTERVAL_SEC = 6L * 3600L
+        private const val RELEASE_FETCH_INTERVAL_SEC = 300L
         private const val MIN_REQUIRED_STORAGE_BYTES = 25L * 1024L * 1024L
 
         fun markInstallSucceeded(appContext: Context, targetVersionCode: Long) {
@@ -214,7 +214,7 @@ class InAppUpdateManager(
                 .build()
             rc.setConfigSettingsAsync(settings)
             rc.setDefaultsAsync(mapOf(RC_LATEST_VERSION_CODE to BuildConfig.VERSION_CODE.toLong(), RC_APK_DOWNLOAD_URL to ""))
-            rc.fetchAndActivate().addOnCompleteListener {
+            rc.fetch(if (manualTrigger) 0L else if (BuildConfig.DEBUG) 0L else RELEASE_FETCH_INTERVAL_SEC).continueWithTask { rc.activate() }.addOnCompleteListener {
                 isCheckingRc.set(false)
                 lastCheckedAt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
                 evaluateRemoteConfig(rc)
@@ -356,7 +356,7 @@ class InAppUpdateManager(
                 .setTitle("EGD Drafting Studio Update")
                 .setDescription("Downloading version $targetVersionCode")
                 .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                 .setDestinationInExternalFilesDir(appContext, Environment.DIRECTORY_DOWNLOADS, fileName)
                 .setAllowedOverMetered(true).setAllowedOverRoaming(true)
             val dlId = dm.enqueue(req)
