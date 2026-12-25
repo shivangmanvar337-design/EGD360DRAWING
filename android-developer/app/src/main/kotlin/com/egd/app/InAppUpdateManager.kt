@@ -14,6 +14,8 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -21,6 +23,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -53,6 +56,7 @@ class InAppUpdateManager(
 ) : InstallStatusReceiver.Companion.StatusListener {
 
     companion object {
+        private const val TAG = "InAppUpdateManager"
         const val PREFS_NAME = "egd_hybrid_in_app_update_prefs"
         const val KEY_DOWNLOAD_ID = "active_download_id"
         const val KEY_TARGET_VERSION_CODE = "target_version_code"
@@ -82,6 +86,7 @@ class InAppUpdateManager(
 
         private const val RELEASE_FETCH_INTERVAL_SEC = 300L
         private const val MIN_REQUIRED_STORAGE_BYTES = 25L * 1024L * 1024L
+        private const val ZERO_BYTE_STALL_TIMEOUT_MS = 25_000L
 
         fun markInstallSucceeded(appContext: Context, targetVersionCode: Long) {
             val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -113,6 +118,7 @@ class InAppUpdateManager(
     private val isCheckingRc = AtomicBoolean(false)
     private val isInstallingNow = AtomicBoolean(false)
     private var downloadReceiverRegistered = false
+    private var downloadStartedAtMs: Long = 0L
 
     private var mandatoryDialog: AlertDialog? = null
     private var permissionDialog: AlertDialog? = null
@@ -122,6 +128,7 @@ class InAppUpdateManager(
     private var tvBytesInfo: TextView? = null
     private var progressBar: ProgressBar? = null
     private var btnActionPrimary: Button? = null
+    private var btnActionSecondary: Button? = null
 
     private var currentStage: String = STAGE_IDLE
     private var lastCheckedAt: String = "Not checked yet"
@@ -134,6 +141,7 @@ class InAppUpdateManager(
             val completedId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
             val expectedId = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
             if (completedId <= 0L || expectedId <= 0L || completedId != expectedId) return
+            mainHandler.removeCallbacks(progressPollRunnable)
             verifyDownloadViaManager(completedId)
         }
     }
@@ -143,7 +151,9 @@ class InAppUpdateManager(
             val activeId = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
             if (activeId <= 0L || currentStage != STAGE_DOWNLOADING) return
             pollDownloadProgress(activeId)
-            mainHandler.postDelayed(this, 600L)
+            if (currentStage == STAGE_DOWNLOADING && prefs.getLong(KEY_DOWNLOAD_ID, -1L) == activeId) {
+                mainHandler.postDelayed(this, 600L)
+            }
         }
     }
 
@@ -214,7 +224,8 @@ class InAppUpdateManager(
                 .build()
             rc.setConfigSettingsAsync(settings)
             rc.setDefaultsAsync(mapOf(RC_LATEST_VERSION_CODE to BuildConfig.VERSION_CODE.toLong(), RC_APK_DOWNLOAD_URL to ""))
-            rc.fetch(if (manualTrigger) 0L else if (BuildConfig.DEBUG) 0L else RELEASE_FETCH_INTERVAL_SEC).continueWithTask { rc.activate() }.addOnCompleteListener {
+            val interval = if (manualTrigger || BuildConfig.DEBUG) 0L else RELEASE_FETCH_INTERVAL_SEC
+            rc.fetch(interval).continueWithTask { rc.activate() }.addOnCompleteListener {
                 isCheckingRc.set(false)
                 lastCheckedAt = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date())
                 evaluateRemoteConfig(rc)
@@ -277,7 +288,14 @@ class InAppUpdateManager(
     }
 
     private fun startUpdateWorkflow(targetVersionCode: Long, apkUrl: String) {
-        if (!isValidHttpsUrl(apkUrl)) { showFailureUi("Invalid update URL configured in Firebase Remote Config."); return }
+        if (!isValidHttpsUrl(apkUrl)) {
+            showFailureUi("Invalid or non-HTTPS APK download URL in Firebase Remote Config.", apkUrl)
+            return
+        }
+        if (!isNetworkConnected()) {
+            showFailureUi("No internet connection detected. Please connect to Wi-Fi or mobile data and retry.", apkUrl)
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !appContext.packageManager.canRequestPackageInstalls()) {
             currentStage = STAGE_PERMISSION_REQUIRED
             prefs.edit().putBoolean(KEY_PERMISSION_PENDING, true).putBoolean(KEY_UPDATE_PENDING, true)
@@ -299,7 +317,7 @@ class InAppUpdateManager(
             .setPositiveButton("Continue") { d, _ -> d.dismiss(); permissionDialog = null; launchUnknownSourcesSettings() }
             .setNegativeButton("Not Now") { d, _ ->
                 d.dismiss(); permissionDialog = null
-                showProgressUi(STAGE_PERMISSION_REQUIRED, "Permission Required", "Update is paused until \"Allow from this source\" is enabled in Settings.", false, "Open Settings") { launchUnknownSourcesSettings() }
+                showProgressUi(STAGE_PERMISSION_REQUIRED, "Permission Required", "Update is paused until \"Allow from this source\" is enabled in Settings.", false, "Open Settings", { launchUnknownSourcesSettings() })
             }
             .create()
         dialog.setCanceledOnTouchOutside(false)
@@ -329,100 +347,214 @@ class InAppUpdateManager(
             }
         } else {
             currentStage = STAGE_PERMISSION_REQUIRED
-            showProgressUi(STAGE_PERMISSION_REQUIRED, "Allow App Updates", "Permission was not granted. Enable \"Allow from this source\" to install the update.", false, "Open Settings") { launchUnknownSourcesSettings() }
+            showProgressUi(STAGE_PERMISSION_REQUIRED, "Allow App Updates", "Permission was not granted. Enable \"Allow from this source\" to install the update.", false, "Open Settings", { launchUnknownSourcesSettings() })
         }
     }
 
     private fun beginOrReuseApkDownload(targetVersionCode: Long, apkUrl: String) {
+        if (!isValidHttpsUrl(apkUrl)) {
+            showFailureUi("Malformed download URL. Please verify apk_download_url in Firebase Remote Config.", apkUrl)
+            return
+        }
         getValidatedExistingApkFile(targetVersionCode)?.let { startHybridInstallation(it, targetVersionCode); return }
-        val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: run { showFailureUi("Android DownloadManager is unavailable."); return }
+
+        val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: run {
+            showFailureUi("Android DownloadManager is unavailable on this device.", apkUrl)
+            return
+        }
+
+        // Check existing download ID: only reuse if actively RUNNING with bytes moving or SUCCESSFUL
         val activeId = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
         if (activeId > 0L) {
             val st = queryDownloadStatus(dm, activeId)
-            if (st == DownloadManager.STATUS_RUNNING || st == DownloadManager.STATUS_PENDING || st == DownloadManager.STATUS_PAUSED) {
+            if (st == DownloadManager.STATUS_SUCCESSFUL) {
+                verifyDownloadViaManager(activeId)
+                return
+            } else if (st == DownloadManager.STATUS_RUNNING) {
+                downloadStartedAtMs = System.currentTimeMillis()
                 currentStage = STAGE_DOWNLOADING
-                showProgressUi(STAGE_DOWNLOADING, "Downloading Update", "Downloading update...", true)
+                showProgressUi(STAGE_DOWNLOADING, "Downloading Update", "Downloading update...", true, "Download in Browser", { openUrlInBrowser(apkUrl) })
+                mainHandler.removeCallbacks(progressPollRunnable)
                 mainHandler.post(progressPollRunnable)
                 return
-            } else if (st == DownloadManager.STATUS_SUCCESSFUL) { verifyDownloadViaManager(activeId); return }
+            } else {
+                // Cancel stale/failed/paused-forever download before enqueueing fresh
+                try { dm.remove(activeId) } catch (_: Exception) {}
+                prefs.edit().putLong(KEY_DOWNLOAD_ID, -1L).apply()
+            }
         }
-        val downloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: run { showFailureUi("Private Downloads directory unavailable."); return }
+
+        val downloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: run {
+            showFailureUi("App private Downloads directory is unavailable.", apkUrl)
+            return
+        }
         if (!downloadsDir.exists()) downloadsDir.mkdirs()
-        if (!hasSufficientStorage(downloadsDir)) { showFailureUi("Insufficient storage space (need at least 25 MB free)."); return }
+        if (!hasSufficientStorage(downloadsDir)) {
+            showFailureUi("Insufficient storage space (need at least 25 MB free).", apkUrl)
+            return
+        }
+
         val fileName = "${appContext.packageName}-update-$targetVersionCode.apk"
+        // Delete any existing APK at the destination path BEFORE enqueue() to prevent ERROR_FILE_ALREADY_EXISTS
         cleanupOldApkFiles("")
+        val destFile = File(downloadsDir, fileName)
+        if (destFile.exists()) {
+            try { destFile.delete() } catch (_: Exception) {}
+        }
+
         try {
-            val req = DownloadManager.Request(Uri.parse(apkUrl))
+            val parsedUri = Uri.parse(apkUrl)
+            val req = DownloadManager.Request(parsedUri)
                 .setTitle("EGD Drafting Studio Update")
                 .setDescription("Downloading version $targetVersionCode")
                 .setMimeType("application/vnd.android.package-archive")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(appContext, Environment.DIRECTORY_DOWNLOADS, fileName)
-                .setAllowedOverMetered(true).setAllowedOverRoaming(true)
+                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(true)
+
             val dlId = dm.enqueue(req)
-            prefs.edit().putLong(KEY_DOWNLOAD_ID, dlId).putLong(KEY_TARGET_VERSION_CODE, targetVersionCode)
-                .putString(KEY_TARGET_APK_URL, apkUrl).putString(KEY_APK_FILENAME, fileName)
-                .putString(KEY_INSTALL_STATUS, STAGE_DOWNLOADING).putBoolean(KEY_PERMANENT_INCOMPAT, false).apply()
+            downloadStartedAtMs = System.currentTimeMillis()
+            prefs.edit()
+                .putLong(KEY_DOWNLOAD_ID, dlId)
+                .putLong(KEY_TARGET_VERSION_CODE, targetVersionCode)
+                .putString(KEY_TARGET_APK_URL, apkUrl)
+                .putString(KEY_APK_FILENAME, fileName)
+                .putString(KEY_INSTALL_STATUS, STAGE_DOWNLOADING)
+                .putBoolean(KEY_PERMANENT_INCOMPAT, false)
+                .apply()
+
             currentStage = STAGE_DOWNLOADING
-            showProgressUi(STAGE_DOWNLOADING, "Downloading Update", "Starting download...", true)
+            showProgressUi(
+                STAGE_DOWNLOADING,
+                "Downloading Update",
+                "Connecting to download server...",
+                indeterminate = true,
+                actionLabel = "Download in Browser",
+                onAction = { openUrlInBrowser(apkUrl) }
+            )
             mainHandler.removeCallbacks(progressPollRunnable)
-            mainHandler.postDelayed(progressPollRunnable, 400L)
-        } catch (e: Exception) { showFailureUi("Failed to start APK download: ${e.localizedMessage ?: "Error"}") }
+            mainHandler.postDelayed(progressPollRunnable, 500L)
+        } catch (e: Exception) {
+            Log.e(TAG, "DownloadManager enqueue failed", e)
+            showFailureUi("Failed to start APK download: ${e.localizedMessage ?: "Error"}", apkUrl)
+        }
     }
 
     private fun pollDownloadProgress(downloadId: Long) {
         val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
+        val fallbackUrl = prefs.getString(KEY_TARGET_APK_URL, remoteApkUrl).orEmpty()
         var c: Cursor? = null
         try {
             c = dm.query(DownloadManager.Query().setFilterById(downloadId))
-            if (c != null && c.moveToFirst()) {
-                val st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                val dl = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                val tot = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                when (st) {
-                    DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
-                        val pct = if (tot > 0L) ((dl * 100L) / tot).toInt().coerceIn(0, 100) else -1
-                        updateProgressUi(if (pct >= 0) "Downloading update... $pct%" else "Downloading update...",
-                            if (tot > 0L) "${formatBytes(dl)} / ${formatBytes(tot)}" else "${formatBytes(dl)} downloaded", pct)
+            if (c == null || !c.moveToFirst()) {
+                mainHandler.removeCallbacks(progressPollRunnable)
+                prefs.edit().putLong(KEY_DOWNLOAD_ID, -1L).apply()
+                Log.e(TAG, "DownloadManager record missing for id=$downloadId")
+                showFailureUi("Download was cancelled or removed by the system. Tap Retry or download in browser.", fallbackUrl)
+                return
+            }
+
+            val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            val reason = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+            val downloaded = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0L)
+            val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+
+            when (status) {
+                DownloadManager.STATUS_PENDING -> {
+                    val elapsed = System.currentTimeMillis() - downloadStartedAtMs
+                    val msg = if (elapsed > ZERO_BYTE_STALL_TIMEOUT_MS) {
+                        "Download is queued by Android. Tap 'Download in Browser' for instant download."
+                    } else {
+                        "Waiting for download to start..."
                     }
-                    DownloadManager.STATUS_SUCCESSFUL -> { mainHandler.removeCallbacks(progressPollRunnable); verifyDownloadViaManager(downloadId) }
-                    DownloadManager.STATUS_FAILED -> {
-                        mainHandler.removeCallbacks(progressPollRunnable)
-                        val r = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
-                        prefs.edit().putLong(KEY_DOWNLOAD_ID, -1L).apply()
-                        showFailureUi(mapDownloadErrorReason(r))
+                    updateProgressUi(msg, if (downloaded > 0L) "${formatBytes(downloaded)} downloaded" else "Queued...", -1)
+                }
+
+                DownloadManager.STATUS_PAUSED -> {
+                    Log.w(TAG, "DownloadManager PAUSED id=$downloadId reason=$reason downloaded=$downloaded")
+                    val pauseMsg = mapDownloadPausedReason(reason)
+                    val bytesTxt = if (total > 0L) "${formatBytes(downloaded)} / ${formatBytes(total)}" else "${formatBytes(downloaded)} downloaded"
+                    updateProgressUi(pauseMsg, bytesTxt, if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else -1)
+                }
+
+                DownloadManager.STATUS_RUNNING -> {
+                    if (total > 0L) {
+                        val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                        updateProgressUi("Downloading update... $pct%", "${formatBytes(downloaded)} / ${formatBytes(total)}", pct)
+                    } else {
+                        // COLUMN_TOTAL_SIZE_BYTES == -1 (unknown size): keep indeterminate bar & show real bytes
+                        val elapsed = System.currentTimeMillis() - downloadStartedAtMs
+                        val msg = if (downloaded == 0L && elapsed > ZERO_BYTE_STALL_TIMEOUT_MS) {
+                            "Server is slow to respond. You can wait or tap 'Download in Browser'."
+                        } else {
+                            "Downloading update..."
+                        }
+                        val bytesTxt = if (downloaded > 0L) "${formatBytes(downloaded)} downloaded" else "Connecting..."
+                        updateProgressUi(msg, bytesTxt, -1)
                     }
                 }
+
+                DownloadManager.STATUS_SUCCESSFUL -> {
+                    mainHandler.removeCallbacks(progressPollRunnable)
+                    verifyDownloadViaManager(downloadId)
+                }
+
+                DownloadManager.STATUS_FAILED -> {
+                    mainHandler.removeCallbacks(progressPollRunnable)
+                    Log.e(TAG, "DownloadManager FAILED id=$downloadId reason=$reason")
+                    try { dm.remove(downloadId) } catch (_: Exception) {}
+                    prefs.edit().putLong(KEY_DOWNLOAD_ID, -1L).apply()
+                    showFailureUi("${mapDownloadErrorReason(reason)} (Code: $reason)", fallbackUrl)
+                }
             }
-        } catch (_: Exception) {} finally { try { c?.close() } catch (_: Exception) {} }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error polling DownloadManager", e)
+        } finally {
+            try { c?.close() } catch (_: Exception) {}
+        }
     }
 
     private fun verifyDownloadViaManager(downloadId: Long) {
         val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
+        val fallbackUrl = prefs.getString(KEY_TARGET_APK_URL, remoteApkUrl).orEmpty()
         var c: Cursor? = null
         try {
             c = dm.query(DownloadManager.Query().setFilterById(downloadId))
-            if (c == null || !c.moveToFirst() || c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) != DownloadManager.STATUS_SUCCESSFUL) {
+            if (c == null || !c.moveToFirst()) {
                 prefs.edit().putLong(KEY_DOWNLOAD_ID, -1L).apply()
-                showFailureUi("Download did not complete successfully. Please retry.")
+                showFailureUi("Download record not found. Please retry.", fallbackUrl)
                 return
             }
-        } catch (e: Exception) { showFailureUi("Could not verify download: ${e.localizedMessage ?: "Error"}"); return }
-        finally { try { c?.close() } catch (_: Exception) {} }
+            val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            val reason = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+            if (status != DownloadManager.STATUS_SUCCESSFUL) {
+                Log.e(TAG, "verifyDownloadViaManager non-success status=$status reason=$reason")
+                prefs.edit().putLong(KEY_DOWNLOAD_ID, -1L).apply()
+                showFailureUi("${mapDownloadErrorReason(reason)} (Code: $reason)", fallbackUrl)
+                return
+            }
+        } catch (e: Exception) {
+            showFailureUi("Could not verify download: ${e.localizedMessage ?: "Error"}", fallbackUrl)
+            return
+        } finally {
+            try { c?.close() } catch (_: Exception) {}
+        }
 
         prefs.edit().putLong(KEY_DOWNLOAD_ID, -1L).apply()
         val fileName = prefs.getString(KEY_APK_FILENAME, "").orEmpty()
         val targetVersionCode = prefs.getLong(KEY_TARGET_VERSION_CODE, -1L)
         val dir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
         val apkFile = if (dir != null && fileName.isNotBlank()) File(dir, fileName) else null
-        if (apkFile == null) { showFailureUi("Downloaded update file missing."); return }
+        if (apkFile == null) { showFailureUi("Downloaded update file missing.", fallbackUrl); return }
 
         currentStage = STAGE_VERIFYING
         showProgressUi(STAGE_VERIFYING, "Verifying APK", "Validating package integrity, version, and security...", true)
         ioExecutor.execute {
             val err = validateDownloadedApk(apkFile, targetVersionCode)
             mainHandler.post {
-                if (err != null) { try { apkFile.delete() } catch (_: Exception) {}; showFailureUi(err) }
+                if (err != null) { try { apkFile.delete() } catch (_: Exception) {}; showFailureUi(err, fallbackUrl) }
                 else startHybridInstallation(apkFile, targetVersionCode)
             }
         }
@@ -524,7 +656,7 @@ class InAppUpdateManager(
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             currentStage = STAGE_PENDING_CONFIRMATION
-            showProgressUi(STAGE_PENDING_CONFIRMATION, "Installation Requires Confirmation", "Please confirm the official Android installation prompt.", false, "Open Installer") { launchFallbackSystemInstaller(apkFile) }
+            showProgressUi(STAGE_PENDING_CONFIRMATION, "Installation Requires Confirmation", "Please confirm the official Android installation prompt.", false, "Open Installer", { launchFallbackSystemInstaller(apkFile) })
             installConfirmationLauncher.launch(intent)
         } catch (e: ActivityNotFoundException) { showFailureUi("No Android package installer available.") }
         catch (e: SecurityException) { showFailureUi("Security error accessing APK: ${e.localizedMessage ?: "Denied"}") }
@@ -533,7 +665,7 @@ class InAppUpdateManager(
 
     override fun onInstallSuccess(sessionId: Int, targetVersionCode: Long) {
         isInstallingNow.set(false); currentStage = STAGE_COMPLETED
-        mainHandler.post { showProgressUi(STAGE_COMPLETED, "Installation Completed", "EGD Drafting Studio updated successfully.", false, "Continue") { dismissDialogsSafely() } }
+        mainHandler.post { showProgressUi(STAGE_COMPLETED, "Installation Completed", "EGD Drafting Studio updated successfully.", false, "Continue", { dismissDialogsSafely() }) }
     }
 
     override fun onInstallPendingUserAction(sessionId: Int, confirmIntent: Intent) {
@@ -541,9 +673,9 @@ class InAppUpdateManager(
         mainHandler.post {
             val act = getLiveActivity()
             if (act != null && act.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                showProgressUi(STAGE_PENDING_CONFIRMATION, "Installation Requires Confirmation", "Android requires your confirmation to install this update.", false, "Confirm Install") {
+                showProgressUi(STAGE_PENDING_CONFIRMATION, "Installation Requires Confirmation", "Android requires your confirmation to install this update.", false, "Confirm Install", {
                     try { installConfirmationLauncher.launch(confirmIntent) } catch (e: Exception) { isInstallingNow.set(false); showFailureUi("Could not open confirmation: ${e.localizedMessage}") }
-                }
+                })
                 try { installConfirmationLauncher.launch(confirmIntent) } catch (e: Exception) { isInstallingNow.set(false); showFailureUi("Could not open confirmation: ${e.localizedMessage}") }
             }
         }
@@ -559,10 +691,12 @@ class InAppUpdateManager(
     fun recoverPendingDownload() {
         val activeId = prefs.getLong(KEY_DOWNLOAD_ID, -1L); if (activeId <= 0L) return
         val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
+        val url = prefs.getString(KEY_TARGET_APK_URL, remoteApkUrl).orEmpty()
         when (queryDownloadStatus(dm, activeId)) {
             DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED -> {
+                downloadStartedAtMs = System.currentTimeMillis()
                 currentStage = STAGE_DOWNLOADING
-                showProgressUi(STAGE_DOWNLOADING, "Downloading Update", "Resuming download...", true)
+                showProgressUi(STAGE_DOWNLOADING, "Downloading Update", "Resuming download...", true, "Download in Browser", { openUrlInBrowser(url) })
                 mainHandler.removeCallbacks(progressPollRunnable); mainHandler.post(progressPollRunnable)
             }
             DownloadManager.STATUS_SUCCESSFUL -> verifyDownloadViaManager(activeId)
@@ -592,7 +726,24 @@ class InAppUpdateManager(
         } catch (_: Exception) {}
     }
 
-    private fun showProgressUi(stage: String, title: String, message: String, indeterminate: Boolean, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+    private fun openUrlInBrowser(url: String) {
+        val act = getLiveActivity() ?: return
+        if (!isValidHttpsUrl(url)) return
+        try {
+            act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+        } catch (_: Exception) {}
+    }
+
+    private fun showProgressUi(
+        stage: String,
+        title: String,
+        message: String,
+        indeterminate: Boolean,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+        secondaryLabel: String? = null,
+        onSecondary: (() -> Unit)? = null
+    ) {
         currentStage = stage
         val act = getLiveActivity() ?: return
         if (progressDialog == null || progressDialog?.isShowing != true) {
@@ -601,9 +752,10 @@ class InAppUpdateManager(
             val tvM = TextView(act).apply { textSize = 14f; setTextColor(Color.parseColor("#1E293B")); setPadding(0, 18, 0, 16) }
             val bar = ProgressBar(act, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; isIndeterminate = true }
             val tvB = TextView(act).apply { textSize = 12f; setTextColor(Color.parseColor("#64748B")); gravity = Gravity.END; setPadding(0, 8, 0, 14) }
-            val btn = Button(act).apply { setBackgroundColor(Color.parseColor("#0B3EA8")); setTextColor(Color.WHITE); visibility = View.GONE }
-            box.addView(tvT); box.addView(tvM); box.addView(bar); box.addView(tvB); box.addView(btn)
-            tvStageTitle = tvT; tvStageMessage = tvM; progressBar = bar; tvBytesInfo = tvB; btnActionPrimary = btn
+            val btn1 = Button(act).apply { setBackgroundColor(Color.parseColor("#0B3EA8")); setTextColor(Color.WHITE); visibility = View.GONE }
+            val btn2 = Button(act).apply { setBackgroundColor(Color.parseColor("#E2E8F0")); setTextColor(Color.parseColor("#0F172A")); visibility = View.GONE }
+            box.addView(tvT); box.addView(tvM); box.addView(bar); box.addView(tvB); box.addView(btn1); box.addView(btn2)
+            tvStageTitle = tvT; tvStageMessage = tvM; progressBar = bar; tvBytesInfo = tvB; btnActionPrimary = btn1; btnActionSecondary = btn2
             val dlg = AlertDialog.Builder(act).setView(box).setCancelable(false).create()
             dlg.setCanceledOnTouchOutside(false)
             progressDialog = dlg
@@ -615,6 +767,8 @@ class InAppUpdateManager(
         if (stage != STAGE_DOWNLOADING) tvBytesInfo?.text = ""
         if (actionLabel != null && onAction != null) { btnActionPrimary?.text = actionLabel; btnActionPrimary?.visibility = View.VISIBLE; btnActionPrimary?.setOnClickListener { onAction() } }
         else btnActionPrimary?.visibility = View.GONE
+        if (secondaryLabel != null && onSecondary != null) { btnActionSecondary?.text = secondaryLabel; btnActionSecondary?.visibility = View.VISIBLE; btnActionSecondary?.setOnClickListener { onSecondary() } }
+        else btnActionSecondary?.visibility = View.GONE
     }
 
     private fun updateProgressUi(msg: String, bytesText: String, pct: Int) {
@@ -624,14 +778,24 @@ class InAppUpdateManager(
         }
     }
 
-    private fun showFailureUi(err: String, allowRetry: Boolean = true) {
+    private fun showFailureUi(err: String, fallbackUrl: String = "", allowRetry: Boolean = true) {
         currentStage = STAGE_FAILED
         prefs.edit().putString(KEY_LAST_ERROR, err).apply()
-        showProgressUi(STAGE_FAILED, "Update Failed", err, false, if (allowRetry) "Retry Update" else "Check Again") {
-            val code = prefs.getLong(KEY_TARGET_VERSION_CODE, remoteVersionCode)
-            val url = prefs.getString(KEY_TARGET_APK_URL, remoteApkUrl).orEmpty()
-            if (allowRetry && code > getInstalledVersionCode() && isValidHttpsUrl(url)) startUpdateWorkflow(code, url) else checkForUpdates(true)
-        }
+        val url = fallbackUrl.ifBlank { prefs.getString(KEY_TARGET_APK_URL, remoteApkUrl).orEmpty() }
+        showProgressUi(
+            STAGE_FAILED,
+            "Update Failed",
+            err,
+            indeterminate = false,
+            actionLabel = if (allowRetry) "Retry Download" else "Check Again",
+            onAction = {
+                val code = prefs.getLong(KEY_TARGET_VERSION_CODE, remoteVersionCode)
+                if (allowRetry && code > getInstalledVersionCode() && isValidHttpsUrl(url)) startUpdateWorkflow(code, url)
+                else checkForUpdates(true)
+            },
+            secondaryLabel = if (isValidHttpsUrl(url)) "Download in Browser" else null,
+            onSecondary = if (isValidHttpsUrl(url)) ({ openUrlInBrowser(url) }) else null
+        )
     }
 
     private fun dismissDialogsSafely() {
@@ -649,7 +813,20 @@ class InAppUpdateManager(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
     } catch (_: Exception) { BuildConfig.VERSION_CODE.toLong() }
 
-    private fun isValidHttpsUrl(raw: String): Boolean = raw.startsWith("https://", true) && try { URL(raw).host.isNotBlank() } catch (_: Exception) { false }
+    private fun isValidHttpsUrl(raw: String): Boolean {
+        val s = raw.trim()
+        if (s.isBlank() || !s.startsWith("https://", true) || s.any { it.isWhitespace() }) return false
+        return try { URL(s).host.isNotBlank() } catch (_: Exception) { false }
+    }
+
+    private fun isNetworkConnected(): Boolean {
+        return try {
+            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) { true }
+    }
 
     private fun queryDownloadStatus(dm: DownloadManager, id: Long): Int {
         var c: Cursor? = null
@@ -665,10 +842,20 @@ class InAppUpdateManager(
         else -> String.format(Locale.US, "%.2f MB", b / (1024.0 * 1024.0))
     }
 
+    private fun mapDownloadPausedReason(r: Int): String = when (r) {
+        DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "Paused: Waiting for internet connection..."
+        DownloadManager.PAUSED_WAITING_TO_RETRY -> "Paused: Temporary network error, retrying..."
+        DownloadManager.PAUSED_QUEUED_FOR_WIFI -> "Paused: Waiting for Wi-Fi connection..."
+        else -> "Download paused (Code: $r)..."
+    }
+
     private fun mapDownloadErrorReason(r: Int): String = when (r) {
+        DownloadManager.ERROR_FILE_ALREADY_EXISTS -> "Update file already exists. Retrying fresh download."
         DownloadManager.ERROR_INSUFFICIENT_SPACE -> "Not enough free storage space to download the update."
-        DownloadManager.ERROR_HTTP_DATA_ERROR, DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "Server returned an error while downloading. Please retry."
+        DownloadManager.ERROR_HTTP_DATA_ERROR, DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "Server error while downloading APK. Please retry or open in browser."
+        DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "Download link redirected too many times. Tap Download in Browser."
         DownloadManager.ERROR_CANNOT_RESUME -> "Download could not resume. Tap Retry."
-        else -> "Download failed due to a network error. Please retry."
+        DownloadManager.ERROR_DEVICE_NOT_FOUND -> "Storage is unavailable."
+        else -> if (r in 400..599) "Server returned HTTP $r for APK URL." else "Download failed due to a network error."
     }
 }
