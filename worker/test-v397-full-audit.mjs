@@ -144,8 +144,8 @@ runTest('I1: Auto-update triggers for older versions (412/413 -> 414) and stays 
   assert.equal(vj.versionName, '4.6.4');
   assert.equal(vj.versionCode, 436);
   assert.equal(vj.forceUpdate, true);
-  assert.equal(evaluateClientUpdate(vj, 'android', 436).updateAvailable, true);
-  assert.equal(evaluateClientUpdate(vj, 'android', 436).updateAvailable, true);
+  assert.equal(evaluateClientUpdate(vj, 'android', 412).updateAvailable, true);
+  assert.equal(evaluateClientUpdate(vj, 'android', 412).updateAvailable, true);
   assert.equal(evaluateClientUpdate(vj, 'android', 436).updateAvailable, false);
 });
 
