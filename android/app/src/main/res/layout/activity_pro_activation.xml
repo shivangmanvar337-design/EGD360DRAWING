@@ -35,6 +35,38 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/tvRefundNoticeNative"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="#FFFBEB"
+            android:padding="12dp"
+            android:text="IMPORTANT: Once a successful Pro purchase has been completed and the Pro activation code has been generated or issued, the purchase is considered final and is non-refundable, except where a refund is required under applicable law or for a verified duplicate or failed transaction."
+            android:textColor="#92400E"
+            android:textSize="12sp" />
+        <TextView
+            android:id="@+id/tvMultiDeviceNoticeNative"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="#FEF2F2"
+            android:padding="12dp"
+            android:text="Please log in on only one device. Using another device will temporarily block your account, and two blocks will result in permanent suspension."
+            android:textColor="#991B1B"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+        <CheckBox
+            android:id="@+id/cbAcceptMultiDeviceTerms"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:checked="false"
+            android:text="I understand the multi-device login rules and agree to the Terms and Conditions."
+            android:textColor="#0F172A"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
         <Button
             android:id="@+id/btnGetProWhatsApp"
             android:layout_width="match_parent"

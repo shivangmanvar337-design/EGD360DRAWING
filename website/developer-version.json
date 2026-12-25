@@ -2,27 +2,27 @@
   "appName": "EGD Drafting Studio Developer",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.6.5",
-  "latestVersionCode": 441,
-  "minimumSupportedVersionCode": 441,
+  "latestVersionName": "4.6.6",
+  "latestVersionCode": 442,
+  "minimumSupportedVersionCode": 442,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio Developer v4.6.5 (441) — Verified Paid Pro Code Receipt & Email Trigger, Clean Home Screen (Duplicate Buttons Removed) & Copyright Footer.",
+  "updateMessage": "EGD Drafting Studio Developer v4.6.6 (442) — Verified Paid Pro Code Receipt & Email Trigger, Clean Home Screen (Duplicate Buttons Removed) & Copyright Footer.",
   "releaseNotes": [
-    "EGD Drafting Studio Developer v4.6.5 (441) — Verified Paid Pro Code Receipt & Email Trigger, Clean Home Screen (Duplicate Buttons Removed) & Copyright Footer."
+    "EGD Drafting Studio Developer v4.6.6 (442) — Verified Paid Pro Code Receipt & Email Trigger, Clean Home Screen (Duplicate Buttons Removed) & Copyright Footer."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.6.5/EGD-DEVELOPER-RELEASE.apk",
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.6.5/EGD-DEVELOPER-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.6.6/EGD-DEVELOPER-RELEASE.apk",
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.6.6/EGD-DEVELOPER-RELEASE.apk",
   "sha256": "",
-  "versionName": "4.6.5",
-  "versionCode": 441,
+  "versionName": "4.6.6",
+  "versionCode": 442,
   "publishedAt": "2026-12-24T02:25:00Z",
   "android": {
-    "latestVersionCode": 441,
-    "latestVersionName": "4.6.5",
-    "minSupportedVersionCode": 441,
+    "latestVersionCode": 442,
+    "latestVersionName": "4.6.6",
+    "minSupportedVersionCode": 442,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.6.5/EGD-DEVELOPER-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.6.6/EGD-DEVELOPER-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio Developer v4.6.5 (441) — Verified Paid Pro Code Receipt & Email Trigger, Clean Home Screen (Duplicate Buttons Removed) & Copyright Footer."
+    "releaseNotes": "EGD Drafting Studio Developer v4.6.6 (442) — Verified Paid Pro Code Receipt & Email Trigger, Clean Home Screen (Duplicate Buttons Removed) & Copyright Footer."
   }
 }

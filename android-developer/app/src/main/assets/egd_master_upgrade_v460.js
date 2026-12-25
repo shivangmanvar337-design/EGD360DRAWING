@@ -200,8 +200,8 @@
           ${REFUND_POLICY_TEXT}
         </div>
         <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;font-weight:700;color:#0F172A;cursor:pointer;">
-          <input id="egdPolicyAcceptChk" type="checkbox" checked style="margin-top:2px;" />
-          <span>I have read and accept the Pro Purchase &amp; Refund Policy (${REFUND_POLICY_VERSION}).</span>
+          <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px;font-size:12px;font-weight:700;color:#991B1B;margin-bottom:10px;">⚠️ Please log in on only one device. Using another device will temporarily block your account, and two blocks will result in permanent suspension.</div><input id="egdPolicyAcceptChk" type="checkbox" style="margin-top:2px;width:16px;height:16px;accent-color:#0B3EA8;" />
+          <span>I understand the multi-device login rules and agree to the Terms and Conditions.</span>
         </label>
       `,
       primaryLabel: 'Enter Pro Code →',
@@ -339,9 +339,7 @@
           localStorage.setItem('egd_refund_policy_version', REFUND_POLICY_VERSION);
           localStorage.setItem('egd_refund_policy_accepted_at', String(Date.now()));
         } catch (_) {}
-        if (window.AndroidProBridge && typeof window.AndroidProBridge.openProActivation === 'function') {
-          window.AndroidProBridge.openProActivation();
-        } else if (window.AndroidAdminProBridge && typeof window.AndroidAdminProBridge.openAdminProDashboard === 'function') {
+        if (window.AndroidAdminProBridge && typeof window.AndroidAdminProBridge.openAdminProDashboard === 'function') {
           window.AndroidAdminProBridge.openAdminProDashboard();
         } else {
           openProCodeEntryWithPolicy();

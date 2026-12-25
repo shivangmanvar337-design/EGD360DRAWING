@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -37,6 +38,7 @@ class ProActivationActivity : AppCompatActivity() {
     private lateinit var codeInput: EditText
     private lateinit var activateBtn: Button
     private lateinit var whatsappBtn: Button
+    private lateinit var termsCheckbox: CheckBox
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
 
@@ -49,6 +51,17 @@ class ProActivationActivity : AppCompatActivity() {
         codeInput = findViewById(R.id.etProActivationCode)
         activateBtn = findViewById(R.id.btnActivatePro)
         whatsappBtn = findViewById(R.id.btnGetProWhatsApp)
+        termsCheckbox = findViewById(R.id.cbAcceptMultiDeviceTerms)
+        whatsappBtn.isEnabled = false
+        activateBtn.isEnabled = false
+        whatsappBtn.alpha = 0.45f
+        activateBtn.alpha = 0.45f
+        termsCheckbox.setOnCheckedChangeListener { _, isChecked ->
+            whatsappBtn.isEnabled = isChecked
+            activateBtn.isEnabled = isChecked
+            whatsappBtn.alpha = if (isChecked) 1.0f else 0.45f
+            activateBtn.alpha = if (isChecked) 1.0f else 0.45f
+        }
         progressBar = findViewById(R.id.proActivationProgress)
         statusText = findViewById(R.id.tvProStatus)
 

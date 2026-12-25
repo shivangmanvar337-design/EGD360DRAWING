@@ -2,35 +2,35 @@
   "appName": "EGD Drafting Studio",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.6.5",
-  "latestVersionCode": 437,
-  "minimumSupportedVersionCode": 437,
+  "latestVersionName": "4.6.6",
+  "latestVersionCode": 438,
+  "minimumSupportedVersionCode": 438,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio v4.6.5 (437) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter.",
+  "updateMessage": "EGD Drafting Studio v4.6.6 (438) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter.",
   "releaseNotes": [
-    "EGD Drafting Studio v4.6.5 (437) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter."
+    "EGD Drafting Studio v4.6.6 (438) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.5/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.6/EGD-PRO-RELEASE.apk",
   "sha256": "",
   "publishedAt": "2026-12-24T02:25:00Z",
   "android": {
-    "latestVersionCode": 437,
-    "latestVersionName": "4.6.5",
-    "minSupportedVersionCode": 437,
+    "latestVersionCode": 438,
+    "latestVersionName": "4.6.6",
+    "minSupportedVersionCode": 438,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.5/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.6/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio v4.6.5 (437) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter."
+    "releaseNotes": "EGD Drafting Studio v4.6.6 (438) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter."
   },
   "website": {
-    "latestVersion": "4.6.5",
+    "latestVersion": "4.6.6",
     "buildTimestamp": "2026-12-24T07:55:00+05:30",
     "forceReload": true,
-    "releaseNotes": "EGD Drafting Studio v4.6.5 (437) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter."
+    "releaseNotes": "EGD Drafting Studio v4.6.6 (438) — Automatic Pro Code Payment Receipt PDF & Email Delivery, Active-Pro Code-Page Gate, Clean Home Screen (Duplicate Buttons Removed), Copyright Footer & Real-Time Visitor Counter."
   },
-  "versionName": "4.6.5",
-  "versionCode": 437,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.5/EGD-PRO-RELEASE.apk",
+  "versionName": "4.6.6",
+  "versionCode": 438,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.6.6/EGD-PRO-RELEASE.apk",
   "buildTimestamp": "2026-12-24T07:55:00+05:30",
   "updatedAt": "2026-12-24T02:25:00Z"
 }

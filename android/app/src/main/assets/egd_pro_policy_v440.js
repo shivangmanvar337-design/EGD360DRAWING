@@ -183,7 +183,7 @@
         btn.type = 'button';
         btn.textContent = '👑 Pro ₹20';
         btn.style.cssText = 'position:fixed;left:14px;bottom:122px;z-index:2147483000;border:0;border-radius:999px;padding:9px 14px;background:linear-gradient(135deg,#D97706,#F59E0B);color:#FFFFFF;font-size:12px;font-weight:800;box-shadow:0 6px 16px rgba(217,119,6,0.35);cursor:pointer;';
-        btn.onclick = () => window.AndroidProBridge.openProActivation();
+        btn.onclick = () => { if (window.EGD_MASTER_V460 && typeof window.EGD_MASTER_V460.openProCodeEntryWithPolicy === 'function') { window.EGD_MASTER_V460.openProCodeEntryWithPolicy(); } else { window.AndroidProBridge.openProActivation(); } };
         document.body.appendChild(btn);
       }
     }

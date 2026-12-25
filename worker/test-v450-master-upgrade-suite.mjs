@@ -346,11 +346,11 @@ async function runTests() {
   {
     const stuVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/version.json'), 'utf8'));
     const devVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/developer-version.json'), 'utf8'));
-    assert.equal(stuVer.versionName, '4.6.5');
-    assert.equal(stuVer.versionCode, 437);
+    assert.equal(stuVer.versionName, '4.6.6');
+    assert.equal(stuVer.versionCode, 438);
     assert.equal(stuVer.forceUpdate, true);
-    assert.equal(devVer.versionName, '4.6.5');
-    assert.equal(devVer.versionCode, 441);
+    assert.equal(devVer.versionName, '4.6.6');
+    assert.equal(devVer.versionCode, 442);
     assert.equal(devVer.forceUpdate, true);
     pass('9. Version manifests aligned to v4.5.0 (Student 434, Developer 438, forceUpdate: true)');
   }
