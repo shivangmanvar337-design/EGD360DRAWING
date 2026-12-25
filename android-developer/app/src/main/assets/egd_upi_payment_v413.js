@@ -1057,7 +1057,7 @@
   }, 1500);
 
   window.EGD_UPI_PAYMENT = {
-    version: '4.6.2',
+    version: '4.6.3',
     openPaymentFlow,
     syncEntitlements,
     onReturnFromUpiApp,
