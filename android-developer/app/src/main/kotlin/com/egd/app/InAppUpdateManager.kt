@@ -630,6 +630,7 @@ class InAppUpdateManager(
             var session: PackageInstaller.Session? = null
             try {
                 val installer = appContext.packageManager.packageInstaller
+                try { installer.mySessions.forEach { old -> try { installer.abandonSession(old.sessionId) } catch (_: Exception) {} } } catch (_: Exception) {}
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(appContext.packageName); setSize(apkFile.length())
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canAttemptSilentSelfUpdate()) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
@@ -639,7 +640,7 @@ class InAppUpdateManager(
                 mainHandler.post { currentStage = STAGE_INSTALLING; showProgressUi(STAGE_INSTALLING, "Installing Update", "Installing EGD Drafting Studio update...", true) }
                 val activeSession = installer.openSession(sid); session = activeSession
                 FileInputStream(apkFile).use { inp ->
-                    activeSession.openWrite("egd_update_apk", 0L, apkFile.length()).use { out ->
+                    activeSession.openWrite("egd_update_${sid}.apk", 0L, apkFile.length()).use { out ->
                         val buf = ByteArray(64 * 1024)
                         while (true) { val r = inp.read(buf); if (r <= 0) break; out.write(buf, 0, r) }
                         out.flush(); activeSession.fsync(out)
@@ -694,7 +695,17 @@ class InAppUpdateManager(
     fun onInstallConfirmationReturned() { isInstallingNow.set(false); checkInstallationStatus() }
 
     override fun onInstallFailure(sessionId: Int, statusCode: Int, statusMessage: String, isPermanentIncompat: Boolean) {
-        isInstallingNow.set(false); currentStage = STAGE_FAILED
+        isInstallingNow.set(false)
+        if (!isPermanentIncompat && statusMessage.contains("Session files in use", ignoreCase = true)) {
+            val fn = prefs.getString(KEY_APK_FILENAME, "").orEmpty()
+            val dir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            val apk = if (dir != null && fn.isNotBlank()) File(dir, fn) else null
+            if (apk != null && apk.exists() && apk.length() > 0L) {
+                mainHandler.post { launchFallbackSystemInstaller(apk) }
+                return
+            }
+        }
+        currentStage = STAGE_FAILED
         mainHandler.post { showFailureUi(statusMessage, allowRetry = !isPermanentIncompat) }
     }
 
