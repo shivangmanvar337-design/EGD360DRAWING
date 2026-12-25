@@ -11,7 +11,7 @@
   'use strict';
 
   const OFFICIAL_ANDROID_APK_URL =
-    'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/latest/download/EGD-PRO-RELEASE.apk';
+    '';
 
   const NOTICE_EN =
     '🔒 Pro Content is Protected! Please download our official Android Application and log in to your account to access Pro version content.';

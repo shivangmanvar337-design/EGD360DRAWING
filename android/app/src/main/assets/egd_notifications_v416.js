@@ -205,7 +205,7 @@
     const isAppUpdateItem = chId === 'APP_UPDATE' || folder === 'APP_UPDATE' || /app.?update/i.test(String(item.type || item.category || ''));
     const isExternalCustomUrl = Boolean(url && /^https?:\/\//i.test(url) && (!url.startsWith('https://egd360drawing.web.app') || /\.apk(\?|$)|\/releases\/download\//i.test(url)));
     if (isAppUpdateItem || isExternalCustomUrl) {
-      const targetLink = (url && /^https?:\/\//i.test(url)) ? url : 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk';
+      const targetLink = (url && /^https?:\/\//i.test(url)) ? url : '';
       launchExternalLink(targetLink);
       return;
     }

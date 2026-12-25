@@ -213,7 +213,7 @@
         if (window.AndroidProBridge && typeof window.AndroidProBridge.openProActivation === 'function') {
           window.AndroidProBridge.openProActivation();
         } else {
-          window.open('https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/latest/download/EGD-PRO-RELEASE.apk', '_blank');
+          window.open('', '_blank');
         }
       },
     });

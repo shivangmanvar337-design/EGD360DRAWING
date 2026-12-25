@@ -405,7 +405,7 @@
   // --------------------------------------------------------------------------
   function openDeveloperNotificationManagement() {
     if (!isDeveloperAuthorizedNow()) return;
-    const DEFAULT_APK_URL = 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk';
+    const DEFAULT_APK_URL = '';
     const BUILTIN_FOLDERS = [
       ['QUESTIONS', '📁 QUESTIONS (Sheet & Assignment)'],
       ['Sheet Questions', '📐 Sheet Questions'],
@@ -449,7 +449,7 @@
       const apkInp = document.getElementById('v417NotifApkUrl');
 
       // Live-check version.json so Latest APK link always reflects the newest release if available
-      fetch('/version.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(v => {
+      Promise.resolve(null).then(r => r.ok ? r.json() : null).then(v => {
         const liveUrl = v && (v.apkDownloadUrl || v.downloadUrl || (v.android && v.android.apkUrl));
         if (liveUrl) { window.__egdLatestApkUrl = String(liveUrl); if (chSel && chSel.value === 'APP_UPDATE' && apkInp) apkInp.value = String(liveUrl); }
       }).catch(() => {});
