@@ -793,10 +793,12 @@ class InAppUpdateManager(
 
     private fun extractAssetName(url: String): String = try { URL(url).path.substringAfterLast('/').ifBlank { "EGD-PRO-RELEASE.apk" } } catch (_: Exception) { "EGD-PRO-RELEASE.apk" }
 
-    private fun isNetworkConnected(): Boolean = try {
-        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
-        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-    } catch (_: Exception) { true }
+    private fun isNetworkConnected(): Boolean {
+        return try {
+            val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        } catch (_: Exception) { true }
+    }
 
     private fun queryDownloadStatus(dm: DownloadManager, id: Long): Int {
         var c: Cursor? = null
