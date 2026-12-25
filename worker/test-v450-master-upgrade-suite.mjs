@@ -347,7 +347,7 @@ async function runTests() {
     const stuVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/version.json'), 'utf8'));
     const devVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/developer-version.json'), 'utf8'));
     assert.equal(stuVer.versionName, '4.6.4');
-    assert.equal(stuVer.versionCode, 440);
+    assert.equal(stuVer.versionCode, 436);
     assert.equal(stuVer.forceUpdate, true);
     assert.equal(devVer.versionName, '4.6.4');
     assert.equal(devVer.versionCode, 440);

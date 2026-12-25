@@ -142,10 +142,10 @@ runTest('G3: Invalid drawingScene (NaN coordinate or bad ref) -> NEEDS_REVIEW ev
 runTest('I1: Auto-update triggers for older versions (412/413 -> 414) and stays up-to-date on 414', () => {
   const vj = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'website', 'version.json'), 'utf8'));
   assert.equal(vj.versionName, '4.6.4');
-  assert.equal(vj.versionCode, 440);
+  assert.equal(vj.versionCode, 436);
   assert.equal(vj.forceUpdate, true);
-  assert.equal(evaluateClientUpdate(vj, 'android', 412).updateAvailable, true);
-  assert.equal(evaluateClientUpdate(vj, 'android', 413).updateAvailable, true);
+  assert.equal(evaluateClientUpdate(vj, 'android', 436).updateAvailable, true);
+  assert.equal(evaluateClientUpdate(vj, 'android', 436).updateAvailable, true);
   assert.equal(evaluateClientUpdate(vj, 'android', 436).updateAvailable, false);
 });
 

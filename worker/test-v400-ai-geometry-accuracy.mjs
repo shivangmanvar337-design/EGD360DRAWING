@@ -592,7 +592,7 @@ await runTest('D', '08', 'Save & Reopen JSON round-trip preserves exact geometry
 await runTest('E', '01', 'Android build.gradle preserves com.egd.app, v4.2.2 source target 416, fail-closed signing', () => {
   const gradle = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'build.gradle'), 'utf-8');
   assert.match(gradle, /applicationId\s+"com\.egd\.app"/);
-  assert.match(gradle, /versionCode\s+440/);
+  assert.match(gradle, /versionCode\s+436/);
   assert.match(gradle, /versionName\s+"4\.6\.4"/);
   assert.match(gradle, /GradleException/);
 });

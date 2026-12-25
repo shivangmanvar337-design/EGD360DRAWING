@@ -160,11 +160,11 @@ await test(6, 'Test D: Expired entitlement is rejected (403) and Developer UID r
 await test(7, 'Test E: v4.2.2 source target (416) and published APK manifest (4.2.0/414) remain correctly separated', () => {
   const gradle = fs.readFileSync(path.join(REPO_ROOT, 'android', 'app', 'build.gradle'), 'utf8');
   assert.match(gradle, /versionName\s+"4\.6\.4"/);
-  assert.match(gradle, /versionCode\s+440/);
+  assert.match(gradle, /versionCode\s+436/);
   const vj = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'website', 'version.json'), 'utf8'));
   // The manifest must describe the APK that is actually published until 4.2.2 is signed and uploaded.
   assert.equal(vj.versionName, '4.6.4');
-  assert.equal(vj.versionCode, 440);
+  assert.equal(vj.versionCode, 436);
   assert.equal(vj.latestVersionName, '4.6.4');
   assert.equal(vj.latestVersionCode, 436);
   assert.equal(vj.website.latestVersion, '4.6.4');

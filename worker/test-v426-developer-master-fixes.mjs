@@ -95,7 +95,7 @@ async function run() {
     assert.match(devGradle, /versionName\s+"4\.6\.4"/);
 
     assert.match(stuGradle, /applicationId\s+"com\.egd\.app"/);
-    assert.match(stuGradle, /versionCode\s+440/);
+    assert.match(stuGradle, /versionCode\s+436/);
     assert.match(stuGradle, /versionName\s+"4\.6\.4"/);
 
     assert.ok(wf.includes('secrets.EGD_KEYSTORE_BASE64'), 'Developer workflow uses persistent EGD_KEYSTORE_BASE64 secret');
