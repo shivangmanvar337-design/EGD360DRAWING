@@ -486,12 +486,13 @@ class InAppUpdateManager(
                 val sid = installer.createSession(params)
                 prefs.edit().putInt(KEY_SESSION_ID, sid).putString(KEY_INSTALL_STATUS, STAGE_INSTALLING).apply()
                 mainHandler.post { currentStage = STAGE_INSTALLING; showProgressUi(STAGE_INSTALLING, "Installing Update", "Installing EGD Drafting Studio update...", true) }
-                session = installer.openSession(sid)
+                val activeSession = installer.openSession(sid)
+                session = activeSession
                 FileInputStream(apkFile).use { inp ->
-                    session.openWrite("egd_update_apk", 0L, apkFile.length()).use { out ->
+                    activeSession.openWrite("egd_update_apk", 0L, apkFile.length()).use { out ->
                         val buf = ByteArray(64 * 1024)
                         while (true) { val r = inp.read(buf); if (r <= 0) break; out.write(buf, 0, r) }
-                        out.flush(); session.fsync(out)
+                        out.flush(); activeSession.fsync(out)
                     }
                 }
                 val cbIntent = Intent(appContext, InstallStatusReceiver::class.java).apply {
@@ -501,8 +502,8 @@ class InAppUpdateManager(
                 }
                 val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_UPDATE_CURRENT
                 val pi = PendingIntent.getBroadcast(appContext, sid and 0x7FFFFFFF, cbIntent, flags)
-                session.commit(pi.intentSender)
-                session.close(); session = null
+                activeSession.commit(pi.intentSender)
+                activeSession.close(); session = null
             } catch (_: Exception) {
                 try { session?.abandon() } catch (_: Exception) {}
                 try { session?.close() } catch (_: Exception) {}

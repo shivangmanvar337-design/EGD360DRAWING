@@ -67,16 +67,19 @@ import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
+    private lateinit var inAppUpdateManager: InAppUpdateManager
     private var inAppUpdateManager: InAppUpdateManager? = null
+    private val installConfirmationLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (this::inAppUpdateManager.isInitialized) inAppUpdateManager.onInstallConfirmationReturned()
+    }
     private val unknownSourcesLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { inAppUpdateManager?.onUnknownSourcesResult() }
+    ) { inAppUpdateManager?.onUnknownSourcesSettingsReturned() }
 
     private lateinit var webView: WebView
     private lateinit var secureLockPrefs: SecureLockPrefs
     private lateinit var biometricAuthManager: BiometricAuthManager
     private lateinit var appLockManager: AppLockLifecycleManager
-    private lateinit var appUpdateManager: AppUpdateManager
     private var latestToken: String = ""
     private var latestFid: String = ""
     private var pendingChapterId: String = ""
@@ -643,16 +646,16 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun checkForUpdates() {
             runOnUiThread {
-                if (this@MainActivity::appUpdateManager.isInitialized) {
-                    appUpdateManager.checkForUpdates(manualTrigger = true)
+                if (this@MainActivity::inAppUpdateManager.isInitialized) {
+                    inAppUpdateManager.checkForUpdates(manualTrigger = true)
                 }
             }
         }
 
         @JavascriptInterface
         fun getUpdateStatus(): String {
-            return if (this@MainActivity::appUpdateManager.isInitialized) {
-                appUpdateManager.getStatusJson()
+            return if (this@MainActivity::inAppUpdateManager.isInitialized) {
+                inAppUpdateManager.getStatusJson()
             } else {
                 "{}"
             }
@@ -661,8 +664,8 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun triggerUpdateNow() {
             runOnUiThread {
-                if (this@MainActivity::appUpdateManager.isInitialized) {
-                    appUpdateManager.triggerUpdateNow()
+                if (this@MainActivity::inAppUpdateManager.isInitialized) {
+                    inAppUpdateManager.triggerUpdateNow()
                 }
             }
         }
@@ -932,7 +935,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        inAppUpdateManager = InAppUpdateManager(this, unknownSourcesLauncher, 0L).also { it.checkForUpdate() }
+        inAppUpdateManager = InAppUpdateManager(this, unknownSourcesLauncher, installConfirmationLauncher); inAppUpdateManager.onCreate().also { it.checkForUpdates(manualTrigger = false) }
         DrmSecurityManager.protectActivity(this)
         drmDeviceIdentity = DrmDeviceIdentityManager(this)
         drmVault = DrmEncryptedVault(this)
@@ -968,7 +971,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
         webView.addJavascriptInterface(AndroidFileBridge(), "AndroidFileBridge")
-        appUpdateManager = AppUpdateManager(this)
         webView.addJavascriptInterface(AndroidBiometricBridge(), "AndroidBiometricBridge")
         webView.addJavascriptInterface(AndroidUpdateBridge(), "AndroidUpdateBridge")
         credentialManager = CredentialManager.create(this)
@@ -1086,7 +1088,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(rootContainer)
         appLockManager.checkInitialLockOnStartup()
         Handler(Looper.getMainLooper()).postDelayed({
-            if (this::appUpdateManager.isInitialized) appUpdateManager.checkForUpdates(manualTrigger = false)
+            if (this::inAppUpdateManager.isInitialized) inAppUpdateManager.checkForUpdates(manualTrigger = false)
         }, 3000L)
         webView.loadUrl("file:///android_asset/index.html?android_native_auth=1&app_channel=student")
 
@@ -1115,7 +1117,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         DrmSecurityManager.protectActivity(this)
-        if (::appUpdateManager.isInitialized) appUpdateManager.onActivityResumed()
+        if (::inAppUpdateManager.isInitialized) inAppUpdateManager.onResume()
         if (this::appLockManager.isInitialized) appLockManager.onActivityResumed()
     }
 
