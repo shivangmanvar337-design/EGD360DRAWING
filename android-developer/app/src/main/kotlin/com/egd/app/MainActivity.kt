@@ -68,13 +68,12 @@ import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
     private lateinit var inAppUpdateManager: InAppUpdateManager
-    private var inAppUpdateManager: InAppUpdateManager? = null
     private val installConfirmationLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (this::inAppUpdateManager.isInitialized) inAppUpdateManager.onInstallConfirmationReturned()
     }
     private val unknownSourcesLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { inAppUpdateManager?.onUnknownSourcesSettingsReturned() }
+    ) { inAppUpdateManager.onUnknownSourcesSettingsReturned() }
 
     private lateinit var webView: WebView
     private lateinit var secureLockPrefs: SecureLockPrefs
@@ -921,7 +920,8 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        inAppUpdateManager = InAppUpdateManager(this, unknownSourcesLauncher, installConfirmationLauncher); inAppUpdateManager.onCreate().also { it.checkForUpdates(manualTrigger = false) }
+        inAppUpdateManager = InAppUpdateManager(this, unknownSourcesLauncher, installConfirmationLauncher)
+        inAppUpdateManager.onCreate()
         DrmSecurityManager.protectActivity(this)
         drmDeviceIdentity = DrmDeviceIdentityManager(this)
         drmVault = DrmEncryptedVault(this)
