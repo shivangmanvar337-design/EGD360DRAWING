@@ -82,7 +82,7 @@ class SecureLockPrefs(context: Context) {
             val ct = combined.copyOfRange(1 + ivLen, combined.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(ct), StandardCharsets.UTF_8)
+            cipher.doFinal(ct).toString(Charsets.UTF_8)
         } catch (_: Exception) {
             null
         }

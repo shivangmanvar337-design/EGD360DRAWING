@@ -67,7 +67,7 @@ class TrustedClockManager(private val context: Context) {
             val ct = bytes.copyOfRange(1 + ivLen, bytes.size)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-            JSONObject(String(cipher.doFinal(ct), Charsets.UTF_8))
+            JSONObject(cipher.doFinal(ct).toString(Charsets.UTF_8))
         } catch (_: Exception) {
             null
         }
