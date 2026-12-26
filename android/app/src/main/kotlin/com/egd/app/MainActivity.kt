@@ -58,6 +58,9 @@ import android.webkit.CookieManager
 import android.widget.FrameLayout
 import android.widget.Toast
 import org.json.JSONObject
+import com.razorpay.PaymentResultWithDataListener
+import com.razorpay.PaymentData
+import com.razorpay.Checkout
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.installations.FirebaseInstallations
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,7 +71,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (BuildConfig.DEBUG) Log.d("FCM_SETUP", "POST_NOTIFICATIONS permission result: $granted")
     }
@@ -852,6 +855,57 @@ class MainActivity : AppCompatActivity() {
     }
 
 
+
+    inner class AndroidRazorpayBridge {
+        @JavascriptInterface
+        fun startCheckout(orderId: String, amountPaise: Int, currency: String, keyId: String, userName: String, userEmail: String) {
+            runOnUiThread {
+                try {
+                    val checkout = Checkout()
+                    checkout.setKeyID(keyId)
+                    val options = JSONObject().apply {
+                        put("name", "EGD DRAFTING STUDIO")
+                        put("description", "EGD Drafting Studio PRO Version")
+                        put("order_id", orderId)
+                        put("currency", currency.ifBlank { "INR" })
+                        put("amount", amountPaise)
+                        put("theme", JSONObject().put("color", "#0B3EA8"))
+                        val prefill = JSONObject()
+                        if (userName.isNotBlank()) prefill.put("name", userName)
+                        if (userEmail.isNotBlank()) prefill.put("email", userEmail)
+                        put("prefill", prefill)
+                    }
+                    checkout.open(this@MainActivity, options)
+                } catch (e: Exception) {
+                    val errMsg = JSONObject.quote(e.localizedMessage ?: "Failed to open Razorpay Checkout")
+                    if (this@MainActivity::webView.isInitialized) {
+                        webView.evaluateJavascript("if(window.__onNativeRazorpayError){window.__onNativeRazorpayError(-1,$errMsg);}", null)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
+        val oid = JSONObject.quote(paymentData?.orderId ?: "")
+        val pid = JSONObject.quote(paymentData?.paymentId ?: razorpayPaymentId ?: "")
+        val sig = JSONObject.quote(paymentData?.signature ?: "")
+        runOnUiThread {
+            if (this::webView.isInitialized) {
+                webView.evaluateJavascript("if(window.__onNativeRazorpaySuccess){window.__onNativeRazorpaySuccess($oid,$pid,$sig);}", null)
+            }
+        }
+    }
+
+    override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
+        val msg = JSONObject.quote(response ?: "Payment cancelled or failed")
+        runOnUiThread {
+            if (this::webView.isInitialized) {
+                webView.evaluateJavascript("if(window.__onNativeRazorpayError){window.__onNativeRazorpayError($code,$msg);}", null)
+            }
+        }
+    }
+
     inner class AndroidProBridge {
         @JavascriptInterface
         fun openProActivation() {
@@ -987,7 +1041,9 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(AndroidDrmBridge(), "AndroidDrmBridge")
         webView.addJavascriptInterface(SheetFileSaverBridge(this, drmVault), "EgdSheetBridge")
         webView.addJavascriptInterface(ReceiptDownloadManager(this), "EgdReceiptBridge")
+        Checkout.preload(applicationContext)
         webView.addJavascriptInterface(AndroidProBridge(), "AndroidProBridge")
+        webView.addJavascriptInterface(AndroidRazorpayBridge(), "AndroidRazorpayBridge")
         DrmSecurityManager.hardenProtectedView(webView)
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(

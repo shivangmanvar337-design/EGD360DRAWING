@@ -181,109 +181,173 @@
   }
 
 
+  let rzpCheckoutBusy = false;
+
+  async function verifyRazorpayPaymentOnBackend(tok, orderId, paymentId, signature) {
+    console.log('[RZP_FLOW] 9. Payment success received -> starting backend verification');
+    showStyledModal({ title: '🔐 Verifying Payment...', bodyHtml: '<p style="margin:0;">Verifying Razorpay signature &amp; captured status...</p>' });
+    try {
+      const vResp = await fetch(`${WORKER_BASE}/api/verify-payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+        body: JSON.stringify({
+          razorpay_order_id: orderId,
+          razorpay_payment_id: paymentId,
+          razorpay_signature: signature,
+        }),
+      });
+      const vData = await vResp.json().catch(() => ({}));
+      if (!vResp.ok || !vData.ok || !vData.verified) {
+        throw new Error(vData.error || `Verification failed (HTTP ${vResp.status}).`);
+      }
+      console.log('[RZP_FLOW] 10. Backend verification completed -> Pro active');
+      showStyledModal({
+        title: '🎉 EGD Pro Activated!',
+        bodyHtml: `<div style="padding:12px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#065F46;font-weight:800;">Payment verified! Your Pro access is active for 180 days.</div>
+          <p style="margin:8px 0 0;font-size:12.5px;color:#475569;">Payment ID: <strong>${esc(vData.paymentId)}</strong><br>Your official PDF payment receipt has been sent to your registered email.</p>`,
+        primaryLabel: '🧾 View Receipt',
+        onPrimary: () => openStudentPaymentReceiptsModal(),
+      });
+    } catch (vErr) {
+      showStyledModal({
+        title: '⚠️ Verification Failed',
+        bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(vErr?.message || 'Could not verify payment.')}</p>`,
+      });
+    } finally {
+      rzpCheckoutBusy = false;
+    }
+  }
+
   function ensureRazorpaySdkLoaded() {
     return new Promise((resolve, reject) => {
       if (window.Razorpay) { resolve(window.Razorpay); return; }
+      const existingScript = document.querySelector('script[src*="checkout.razorpay.com/v1/checkout.js"]');
+      if (existingScript) {
+        existingScript.addEventListener('load', () => window.Razorpay ? resolve(window.Razorpay) : reject(new Error('Razorpay SDK unavailable.')));
+        existingScript.addEventListener('error', () => reject(new Error('Failed to load Razorpay Checkout script.')));
+        setTimeout(() => window.Razorpay && resolve(window.Razorpay), 1200);
+        return;
+      }
       const sc = document.createElement('script');
       sc.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      sc.async = true;
       sc.onload = () => window.Razorpay ? resolve(window.Razorpay) : reject(new Error('Razorpay SDK unavailable.'));
-      sc.onerror = () => reject(new Error('Failed to load Razorpay Checkout. Check your internet connection.'));
+      sc.onerror = () => reject(new Error('Failed to load Razorpay Checkout script. Check internet connection.'));
       document.head.appendChild(sc);
     });
   }
 
   async function startRazorpayProCheckout() {
-    const tok = await getAuthToken();
-    if (!tok) {
-      showStyledModal({ title: 'Sign In Required', bodyHtml: '<p>Please sign in to your EGD Drafting Studio account before upgrading to Pro.</p>' });
-      return;
-    }
-    showStyledModal({ title: '💳 Opening Razorpay Checkout...', bodyHtml: '<p style="margin:0;">Creating secure ₹20 payment order...</p>', secondaryLabel: 'Cancel' });
+    if (rzpCheckoutBusy) return;
+    rzpCheckoutBusy = true;
+    console.log('[RZP_FLOW] 1. BUY PRO (₹20) button clicked');
     try {
-      await ensureRazorpaySdkLoaded();
+      const tok = await getAuthToken();
+      if (!tok) {
+        rzpCheckoutBusy = false;
+        showStyledModal({ title: 'Sign In Required', bodyHtml: '<p>Please sign in to your EGD Drafting Studio account before purchasing Pro (₹20).</p>' });
+        return;
+      }
+      console.log('[RZP_FLOW] 2. Firebase authentication verified');
+      showStyledModal({ title: '💳 Preparing Razorpay Checkout...', bodyHtml: '<p style="margin:0;">Creating secure ₹20 INR order...</p>', secondaryLabel: 'Cancel' });
+
       const userObj = (window.STATE && window.STATE.user) || {};
+      console.log('[RZP_FLOW] 3. Create-order request started');
       const orderResp = await fetch(`${WORKER_BASE}/api/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
         body: JSON.stringify({ planId: 'egd_pro_180d', studentName: userObj.name || userObj.displayName || 'Student' }),
       });
       const orderData = await orderResp.json().catch(() => ({}));
+      console.log('[RZP_FLOW] 4. Create-order response received', orderResp.status);
       if (!orderResp.ok || !orderData.ok || !orderData.order_id || !orderData.key_id) {
         throw new Error(orderData.error || `Order creation failed (HTTP ${orderResp.status}).`);
       }
+      console.log('[RZP_FLOW] 5. Valid Razorpay order ID received:', orderData.order_id);
+
       const existing = document.getElementById('egd-v460-modal');
       if (existing) existing.remove();
 
+      // ANDROID APP: Use Official Razorpay Android SDK via MainActivity bridge (never web checkout.js inside file:// WebView)
+      if (window.AndroidRazorpayBridge && typeof window.AndroidRazorpayBridge.startCheckout === 'function') {
+        console.log('[RZP_FLOW] 6-8. Launching Official Razorpay Android SDK');
+        window.__onNativeRazorpaySuccess = (orderId, paymentId, signature) => {
+          verifyRazorpayPaymentOnBackend(tok, orderId || orderData.order_id, paymentId, signature);
+        };
+        window.__onNativeRazorpayError = (code, desc) => {
+          rzpCheckoutBusy = false;
+          console.log('[RZP_FLOW] 9. Native Razorpay payment error/cancelled:', code);
+          showStyledModal({
+            title: code === 0 ? 'Payment Cancelled' : '❌ Payment Failed',
+            bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(desc || 'Payment was not completed. No Pro access was granted.')}</p>`,
+            primaryLabel: 'Retry ₹20 Payment',
+            onPrimary: () => startRazorpayProCheckout(),
+          });
+        };
+        window.AndroidRazorpayBridge.startCheckout(
+          String(orderData.order_id),
+          Number(orderData.amount || 2000),
+          String(orderData.currency || 'INR'),
+          String(orderData.key_id),
+          String(userObj.name || userObj.displayName || ''),
+          String(userObj.email || '')
+        );
+        return;
+      }
+
+      // WEBSITE (Chrome / Mobile / Desktop Browser): Use Official Razorpay Standard Web Checkout
+      await ensureRazorpaySdkLoaded();
+      console.log('[RZP_FLOW] 6. Razorpay checkout.js loaded');
       const rzp = new window.Razorpay({
         key: orderData.key_id,
-        amount: orderData.amount,
+        amount: Number(orderData.amount || 2000),
         currency: orderData.currency || 'INR',
-        name: 'EGD Drafting Studio',
-        description: 'EGD Drafting Studio Pro — 180 Days',
+        name: 'EGD DRAFTING STUDIO',
+        description: 'EGD Drafting Studio PRO Version',
         order_id: orderData.order_id,
         prefill: { name: userObj.name || userObj.displayName || '', email: userObj.email || '' },
         theme: { color: '#0B3EA8' },
         modal: {
           ondismiss: function () {
+            rzpCheckoutBusy = false;
+            console.log('[RZP_FLOW] 9. Checkout modal dismissed by user');
             showStyledModal({
               title: 'Payment Cancelled',
-              bodyHtml: '<p style="margin:0;">You closed the Razorpay checkout window before completing payment. No money was charged.</p>',
-              primaryLabel: 'Try Again',
-              onPrimary: () => openProCodeEntryWithPolicy(),
+              bodyHtml: '<p style="margin:0;">You closed Razorpay Checkout before completing payment. No money was charged.</p>',
+              primaryLabel: 'Retry ₹20 Payment',
+              onPrimary: () => startRazorpayProCheckout(),
             });
           },
         },
-        handler: async function (response) {
-          showStyledModal({ title: '🔐 Verifying Payment...', bodyHtml: '<p style="margin:0;">Verifying Razorpay signature &amp; activating Pro...</p>' });
-          try {
-            const vResp = await fetch(`${WORKER_BASE}/api/verify-payment`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-              }),
-            });
-            const vData = await vResp.json().catch(() => ({}));
-            if (!vResp.ok || !vData.ok || !vData.verified) {
-              throw new Error(vData.error || 'Payment signature verification failed.');
-            }
-            showStyledModal({
-              title: '🎉 EGD Pro Activated!',
-              bodyHtml: `<div style="padding:12px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#065F46;font-weight:800;">Payment verified! Your Pro access is active for 180 days.</div>
-                <p style="margin:8px 0 0;font-size:12.5px;color:#475569;">Payment ID: <strong>${esc(vData.paymentId)}</strong><br>Your official PDF payment receipt has been sent to your registered email.</p>`,
-              primaryLabel: '🧾 View Receipt',
-              onPrimary: () => openStudentPaymentReceiptsModal(),
-            });
-          } catch (vErr) {
-            showStyledModal({
-              title: '⚠️ Verification Failed',
-              bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(vErr?.message || 'Could not verify payment.')}</p>`,
-            });
-          }
+        handler: function (response) {
+          verifyRazorpayPaymentOnBackend(tok, response.razorpay_order_id, response.razorpay_payment_id, response.razorpay_signature);
         },
       });
+      console.log('[RZP_FLOW] 7. Razorpay instance initialized');
       rzp.on('payment.failed', function (resp) {
-        const desc = (resp && resp.error && resp.error.description) || 'Payment failed. Please try another method.';
+        rzpCheckoutBusy = false;
+        const desc = (resp && resp.error && resp.error.description) || 'Payment failed. Please try again.';
+        console.log('[RZP_FLOW] 9. Payment failed event received');
         showStyledModal({
           title: '❌ Payment Failed',
           bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(desc)}</p>`,
-          primaryLabel: 'Retry Payment',
+          primaryLabel: 'Retry ₹20 Payment',
           onPrimary: () => startRazorpayProCheckout(),
         });
       });
       rzp.open();
+      console.log('[RZP_FLOW] 8. Razorpay checkout modal opened');
     } catch (err) {
+      rzpCheckoutBusy = false;
+      console.error('[RZP_FLOW] Error:', err);
       showStyledModal({
         title: '❌ Checkout Error',
-        bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(err?.message || 'Unable to open Razorpay checkout.')}</p>`,
+        bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(err?.message || 'Unable to open Razorpay Checkout.')}</p>`,
         primaryLabel: 'Retry',
         onPrimary: () => startRazorpayProCheckout(),
       });
     }
   }
-
   async function openProCodeEntryWithPolicy() {
     const st = await checkServerProStatus();
     if (st.isPro) {

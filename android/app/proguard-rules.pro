@@ -31,3 +31,15 @@
 -keep class com.egd.app.MainActivity$AndroidDrmBridge { *; }
 -keep class com.egd.app.MainActivity$AndroidAdminProBridge { *; }
 -keep class com.egd.app.ReceiptDownloadManager { *; }
+
+# Razorpay Android Standard Checkout SDK
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes JavascriptInterface
+-keepattributes *Annotation*
+-dontwarn com.razorpay.**
+-keep class com.razorpay.** {*;}
+-keepclasseswithmembers class * {
+    public void onPayment*(...);
+}
