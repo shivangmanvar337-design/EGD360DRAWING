@@ -353,34 +353,14 @@
     if (st.isPro) {
       showStyledModal({
         title: '👑 Pro Version Active',
-        bodyHtml: `<div style="padding:12px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#065F46;font-weight:800;">Your EGD Drafting Studio Pro is already active${st.proExpiry ? ' until ' + String(st.proExpiry).slice(0, 10) : ''}.</div>
-          <p style="margin:8px 0 0;font-size:12.5px;color:#475569;">Your Pro subscription is already active. View or download your official payment receipt anytime.</p>`,
+        bodyHtml: `<div style="padding:12px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#065F46;font-weight:800;">Your EGD Drafting Studio Pro is already active${st.proExpiry ? ' until ' + String(st.proExpiry).slice(0, 10) : ''}.</div>`,
         primaryLabel: '🧾 Payment Receipts',
         onPrimary: () => openStudentPaymentReceiptsModal(),
       });
       return;
     }
-    showStyledModal({
-      title: '👑 EGD Drafting Studio Pro — ₹20',
-      bodyHtml: `
-        <p style="margin:0 0 10px;font-weight:700;">Unlock Interactive Orthographic Projection &amp; AutoCAD Studio Pro.</p>
-        <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:10px;font-size:12px;color:#92400E;margin-bottom:10px;">
-          ${REFUND_POLICY_TEXT}
-        </div>
-        <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;font-weight:700;color:#0F172A;cursor:pointer;">
-          <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px;font-size:12px;font-weight:700;color:#991B1B;margin-bottom:10px;">⚠️ Please log in on only one device. Using another device will temporarily block your account, and two blocks will result in permanent suspension.</div><input id="egdPolicyAcceptChk" type="checkbox" style="margin-top:2px;width:16px;height:16px;accent-color:#0B3EA8;" />
-          <span>I understand the multi-device login rules and agree to the Terms and Conditions.</span>
-        </label>
-      `,
-      primaryLabel: '💳 Pay ₹20 & Unlock Pro (Razorpay)',
-      onPrimary: () => {
-        try {
-          localStorage.setItem('egd_refund_policy_version', REFUND_POLICY_VERSION);
-          localStorage.setItem('egd_refund_policy_accepted_at', String(Date.now()));
-        } catch (_) {}
-        startRazorpayProCheckout();
-      },
-    });
+    // Direct Official Razorpay Checkout (Terms & Conditions / Checkbox removed)
+    startRazorpayProCheckout();
   }
 
   function showBuyProGateModal(moduleTitle) {
