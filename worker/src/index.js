@@ -28,7 +28,7 @@ import { getUpdateManifest, publishUpdateManifest, evaluateClientUpdate } from '
 import { handleAiSolve, handleAiSolveStream } from './ai-service.js';
 import { handleEgdAiTutor, reserveUserAiQuota, refundUserAiQuota } from './ai-egd-tutor-v450.js';
 import { handleReceiptRoutes } from './receipt-service-v460.js';
-import { handleRazorpayCreateOrder, handleRazorpayVerifyPayment } from './razorpay-checkout-v470.js';
+import { handleRazorpayCreateOrder, handleRazorpayVerifyPayment, handleRazorpayWebhook } from './razorpay-checkout-v470.js';
 import {
   handleGetAdminWhatsAppLink,
   handleAdminGeneratePromoCode,
@@ -197,6 +197,9 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: hdrs });
     const url = new URL(req.url);
 
+    if (req.method === 'POST' && url.pathname === '/api/razorpay/webhook') {
+      return handleRazorpayWebhook(req, env, hdrs);
+    }
     if (url.pathname === '/health') {
       const health = computeHealthStatus(env);
       return new Response(JSON.stringify(health), { status: 200, headers: hdrs });

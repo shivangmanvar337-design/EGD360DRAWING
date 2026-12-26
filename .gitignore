@@ -6,3 +6,6 @@
 !.env.example
 .env
 worker/.env
+.env.*
+.dev.vars
+worker/.dev.vars

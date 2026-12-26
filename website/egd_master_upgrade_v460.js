@@ -205,7 +205,7 @@
       const orderResp = await fetch(`${WORKER_BASE}/api/create-order`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
-        body: JSON.stringify({ amount: 2000, currency: 'INR', studentName: userObj.name || userObj.displayName || 'Student' }),
+        body: JSON.stringify({ planId: 'egd_pro_180d', studentName: userObj.name || userObj.displayName || 'Student' }),
       });
       const orderData = await orderResp.json().catch(() => ({}));
       if (!orderResp.ok || !orderData.ok || !orderData.order_id || !orderData.key_id) {
