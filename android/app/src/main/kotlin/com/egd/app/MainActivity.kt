@@ -968,6 +968,8 @@ class MainActivity : AppCompatActivity() {
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false)
         }
         secureLockPrefs = SecureLockPrefs(this)
         biometricAuthManager = BiometricAuthManager(this)

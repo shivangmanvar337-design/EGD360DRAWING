@@ -25,7 +25,7 @@
     {
       id: 'pro20',
       img: 'banners/egd_banner_1_pro_20.png',
-      alt: '₹20 NEW PREMIUM — Unlock EGD Drafting Studio Pro — ENTER PRO CODE',
+      alt: '₹20 NEW PREMIUM — Unlock EGD Drafting Studio Pro — UNLOCK PRO ₹20',
     },
     {
       id: 'what_you_get',
@@ -290,7 +290,7 @@
       showStyledModal({
         title: '👑 Pro Version Active',
         bodyHtml: `<div style="padding:12px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#065F46;font-weight:800;">Your EGD Drafting Studio Pro is already active${st.proExpiry ? ' until ' + String(st.proExpiry).slice(0, 10) : ''}.</div>
-          <p style="margin:8px 0 0;font-size:12.5px;color:#475569;">You do not need to enter a Pro code again. View or download your official payment receipt anytime.</p>`,
+          <p style="margin:8px 0 0;font-size:12.5px;color:#475569;">Your Pro subscription is already active. View or download your official payment receipt anytime.</p>`,
         primaryLabel: '🧾 Payment Receipts',
         onPrimary: () => openStudentPaymentReceiptsModal(),
       });
@@ -313,12 +313,9 @@
         try {
           localStorage.setItem('egd_refund_policy_version', REFUND_POLICY_VERSION);
           localStorage.setItem('egd_refund_policy_accepted_at', String(Date.now()));
+          localStorage.setItem('egd_multidevice_terms_accepted', '1');
         } catch (_) {}
-        if (window.AndroidProBridge && typeof window.AndroidProBridge.openProActivation === 'function') {
-          window.AndroidProBridge.openProActivation();
-        } else {
-          window.open('https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/latest/download/EGD-PRO-RELEASE.apk', '_blank');
-        }
+        startRazorpayProCheckout();
       },
     });
   }
@@ -844,6 +841,7 @@
     openAutoCadStudioPro: () => openProModuleSafely('AUTOCAD'),
     openPaymentReceipts: openStudentPaymentReceiptsModal,
     openProCodeEntryWithPolicy,
+    startRazorpayProCheckout,
   };
 
   if (document.readyState === 'loading') {
