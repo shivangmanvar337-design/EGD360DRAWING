@@ -197,7 +197,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: hdrs });
     const url = new URL(req.url);
 
-    if (url.pathname === '/api/payment/webhook' || url.pathname === '/api/razorpay/webhook') {
+    if (url.pathname === '/api/razorpay/webhook') {
       if (req.method === 'GET') {
         return new Response(JSON.stringify({ ok: true, service: 'EGD Razorpay Webhook Active' }), { status: 200, headers: hdrs });
       }
