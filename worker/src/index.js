@@ -28,6 +28,7 @@ import { getUpdateManifest, publishUpdateManifest, evaluateClientUpdate } from '
 import { handleAiSolve, handleAiSolveStream } from './ai-service.js';
 import { handleEgdAiTutor, reserveUserAiQuota, refundUserAiQuota } from './ai-egd-tutor-v450.js';
 import { handleReceiptRoutes } from './receipt-service-v460.js';
+import { handleRazorpayCreateOrder, handleRazorpayVerifyPayment } from './razorpay-checkout-v470.js';
 import {
   handleGetAdminWhatsAppLink,
   handleAdminGeneratePromoCode,
@@ -309,6 +310,12 @@ export default {
         return new Response(JSON.stringify({ ok: true, uid: user.uid, device: deviceInfo }), { status: 200, headers: hdrs });
       }
       // Authenticated UPI QR Payment & UTR Verification routes
+      if (req.method === 'POST' && url.pathname === '/api/create-order') {
+        return handleRazorpayCreateOrder(req, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/verify-payment') {
+        return handleRazorpayVerifyPayment(req, user, env, hdrs);
+      }
       if (req.method === 'POST' && url.pathname === '/api/payment/create-order') {
         return handleCreateOrder(req, user, env, hdrs);
       }

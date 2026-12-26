@@ -180,6 +180,110 @@
     }
   }
 
+
+  function ensureRazorpaySdkLoaded() {
+    return new Promise((resolve, reject) => {
+      if (window.Razorpay) { resolve(window.Razorpay); return; }
+      const sc = document.createElement('script');
+      sc.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      sc.onload = () => window.Razorpay ? resolve(window.Razorpay) : reject(new Error('Razorpay SDK unavailable.'));
+      sc.onerror = () => reject(new Error('Failed to load Razorpay Checkout. Check your internet connection.'));
+      document.head.appendChild(sc);
+    });
+  }
+
+  async function startRazorpayProCheckout() {
+    const tok = await getAuthToken();
+    if (!tok) {
+      showStyledModal({ title: 'Sign In Required', bodyHtml: '<p>Please sign in to your EGD Drafting Studio account before upgrading to Pro.</p>' });
+      return;
+    }
+    showStyledModal({ title: '💳 Opening Razorpay Checkout...', bodyHtml: '<p style="margin:0;">Creating secure ₹20 payment order...</p>', secondaryLabel: 'Cancel' });
+    try {
+      await ensureRazorpaySdkLoaded();
+      const userObj = (window.STATE && window.STATE.user) || {};
+      const orderResp = await fetch(`${WORKER_BASE}/api/create-order`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+        body: JSON.stringify({ amount: 2000, currency: 'INR', studentName: userObj.name || userObj.displayName || 'Student' }),
+      });
+      const orderData = await orderResp.json().catch(() => ({}));
+      if (!orderResp.ok || !orderData.ok || !orderData.order_id || !orderData.key_id) {
+        throw new Error(orderData.error || `Order creation failed (HTTP ${orderResp.status}).`);
+      }
+      const existing = document.getElementById('egd-v460-modal');
+      if (existing) existing.remove();
+
+      const rzp = new window.Razorpay({
+        key: orderData.key_id,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'EGD Drafting Studio',
+        description: 'EGD Drafting Studio Pro — 180 Days',
+        order_id: orderData.order_id,
+        prefill: { name: userObj.name || userObj.displayName || '', email: userObj.email || '' },
+        theme: { color: '#0B3EA8' },
+        modal: {
+          ondismiss: function () {
+            showStyledModal({
+              title: 'Payment Cancelled',
+              bodyHtml: '<p style="margin:0;">You closed the Razorpay checkout window before completing payment. No money was charged.</p>',
+              primaryLabel: 'Try Again',
+              onPrimary: () => openProCodeEntryWithPolicy(),
+            });
+          },
+        },
+        handler: async function (response) {
+          showStyledModal({ title: '🔐 Verifying Payment...', bodyHtml: '<p style="margin:0;">Verifying Razorpay signature &amp; activating Pro...</p>' });
+          try {
+            const vResp = await fetch(`${WORKER_BASE}/api/verify-payment`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+            const vData = await vResp.json().catch(() => ({}));
+            if (!vResp.ok || !vData.ok || !vData.verified) {
+              throw new Error(vData.error || 'Payment signature verification failed.');
+            }
+            showStyledModal({
+              title: '🎉 EGD Pro Activated!',
+              bodyHtml: `<div style="padding:12px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#065F46;font-weight:800;">Payment verified! Your Pro access is active for 180 days.</div>
+                <p style="margin:8px 0 0;font-size:12.5px;color:#475569;">Payment ID: <strong>${esc(vData.paymentId)}</strong><br>Your official PDF payment receipt has been sent to your registered email.</p>`,
+              primaryLabel: '🧾 View Receipt',
+              onPrimary: () => openStudentPaymentReceiptsModal(),
+            });
+          } catch (vErr) {
+            showStyledModal({
+              title: '⚠️ Verification Failed',
+              bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(vErr?.message || 'Could not verify payment.')}</p>`,
+            });
+          }
+        },
+      });
+      rzp.on('payment.failed', function (resp) {
+        const desc = (resp && resp.error && resp.error.description) || 'Payment failed. Please try another method.';
+        showStyledModal({
+          title: '❌ Payment Failed',
+          bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(desc)}</p>`,
+          primaryLabel: 'Retry Payment',
+          onPrimary: () => startRazorpayProCheckout(),
+        });
+      });
+      rzp.open();
+    } catch (err) {
+      showStyledModal({
+        title: '❌ Checkout Error',
+        bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(err?.message || 'Unable to open Razorpay checkout.')}</p>`,
+        primaryLabel: 'Retry',
+        onPrimary: () => startRazorpayProCheckout(),
+      });
+    }
+  }
+
   async function openProCodeEntryWithPolicy() {
     const st = await checkServerProStatus();
     if (st.isPro) {
@@ -204,17 +308,13 @@
           <span>I understand the multi-device login rules and agree to the Terms and Conditions.</span>
         </label>
       `,
-      primaryLabel: 'Enter Pro Code →',
+      primaryLabel: '💳 Pay ₹20 & Unlock Pro (Razorpay)',
       onPrimary: () => {
         try {
           localStorage.setItem('egd_refund_policy_version', REFUND_POLICY_VERSION);
           localStorage.setItem('egd_refund_policy_accepted_at', String(Date.now()));
         } catch (_) {}
-        if (window.AndroidProBridge && typeof window.AndroidProBridge.openProActivation === 'function') {
-          window.AndroidProBridge.openProActivation();
-        } else {
-          window.open('', '_blank');
-        }
+        startRazorpayProCheckout();
       },
     });
   }
@@ -223,8 +323,8 @@
     showStyledModal({
       title: `🔒 ${moduleTitle} — PRO ONLY`,
       bodyHtml: `<p style="margin:0;font-weight:800;font-size:14.5px;color:#0F172A;">Please buy Pro version to see</p>
-        <p style="margin:8px 0 0;font-size:12.5px;color:#475569;">Activate EGD Drafting Studio Pro (₹20) using your Student Pro Activation Code to unlock this module.</p>`,
-      primaryLabel: 'Enter Pro Code',
+        <p style="margin:8px 0 0;font-size:12.5px;color:#475569;">Upgrade to EGD Drafting Studio Pro (₹20 / 180 Days) instantly via Razorpay to unlock this module.</p>`,
+      primaryLabel: '💳 Pay ₹20 (Razorpay)',
       onPrimary: openProCodeEntryWithPolicy,
     });
   }
