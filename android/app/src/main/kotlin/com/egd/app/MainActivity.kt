@@ -58,6 +58,8 @@ import android.webkit.CookieManager
 import android.widget.FrameLayout
 import android.widget.Toast
 import org.json.JSONObject
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.installations.FirebaseInstallations
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -67,6 +69,10 @@ import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (BuildConfig.DEBUG) Log.d("FCM_SETUP", "POST_NOTIFICATIONS permission result: $granted")
+    }
+
     private lateinit var inAppUpdateManager: InAppUpdateManager
     private val installConfirmationLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (this::inAppUpdateManager.isInitialized) inAppUpdateManager.onInstallConfirmationReturned()
@@ -1147,15 +1153,16 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {}
             return
         }
-        if (ch.isNotBlank() || cid.isNotBlank() || nid.isNotBlank() || destination.isNotBlank()) {
-            pendingChapterId = ch.ifBlank { "1" }
-            pendingFolder = folder.ifBlank { "Sheet Questions" }
-            pendingContentId = cid
-            pendingNotificationId = nid
-            pendingNotificationType = type
-            pendingNotificationCategory = category
-            pendingDestination = destination
-            pendingFolderId = folderId
+        val route = NotificationDeepLinkHandler.parseAndValidate(i)
+        if (route != null) {
+            pendingChapterId = route.chapterId
+            pendingFolder = route.folderName
+            pendingContentId = route.contentId
+            pendingNotificationId = route.notificationId
+            pendingNotificationType = route.type
+            pendingNotificationCategory = route.category
+            pendingDestination = route.destination
+            pendingFolderId = route.folderId
         }
     }
 
@@ -1188,19 +1195,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                ActivityCompat.requestPermissions(
-                    this,
-                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                    1001
-                )
-            }
-        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (granted) return
+        val prefs = getSharedPreferences("egd_notif_perm_prefs", MODE_PRIVATE)
+        if (prefs.getBoolean("asked_once", false)) return
+        prefs.edit().putBoolean("asked_once", true).apply()
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun injectRealTokenIntoWebView() {
