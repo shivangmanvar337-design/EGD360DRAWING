@@ -320,10 +320,10 @@ export default {
         return handleRazorpayVerifyPayment(req, user, env, hdrs);
       }
       if (req.method === 'POST' && url.pathname === '/api/payment/create-order') {
-        return handleCreateOrder(req, user, env, hdrs);
+        return new Response(JSON.stringify({ ok: false, error: 'Legacy Pro Code / manual UPI activation has been retired. Use official Razorpay Checkout (/api/create-order).' }), { status: 410, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/payment/submit-utr') {
-        return handleSubmitUtr(req, user, env, hdrs);
+        return new Response(JSON.stringify({ ok: false, error: 'Legacy Pro Code / manual UPI activation has been retired. Use official Razorpay Checkout (/api/create-order).' }), { status: 410, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/payment/verify') {
         return handleVerifyPayment(req, user, env, hdrs);
@@ -369,13 +369,13 @@ export default {
       }
 
       if (req.method === 'POST' && url.pathname === '/api/pro/whatsapp-link') {
-        return handleGetAdminWhatsAppLink(req, user, env, hdrs);
+        return new Response(JSON.stringify({ ok: false, error: 'Legacy Pro Code / manual UPI activation has been retired. Use official Razorpay Checkout (/api/create-order).' }), { status: 410, headers: hdrs });
       }
       if (req.method === 'POST' && url.pathname === '/api/ai/egd-tutor') {
         return handleEgdAiTutor(req, user, env, hdrs);
       }
       if (req.method === 'POST' && (url.pathname === '/api/pro/redeem-code' || url.pathname === '/api/pro/redeem')) {
-        return handleRedeemActivationCode(req, user, env, hdrs);
+        return new Response(JSON.stringify({ ok: false, error: 'Legacy Pro Code / manual UPI activation has been retired. Use official Razorpay Checkout (/api/create-order).' }), { status: 410, headers: hdrs });
       }
       if (url.pathname.startsWith('/api/receipts/')) {
         const receiptResp = await handleReceiptRoutes(req, url, user, env, hdrs);

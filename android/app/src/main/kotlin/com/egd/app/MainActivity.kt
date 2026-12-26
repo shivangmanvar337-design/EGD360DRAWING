@@ -856,7 +856,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openProActivation() {
             runOnUiThread {
-                startActivity(Intent(this@MainActivity, ProActivationActivity::class.java))
+                webView.evaluateJavascript("if(window.EGD_MASTER_V460&&window.EGD_MASTER_V460.openProCodeEntryWithPolicy){window.EGD_MASTER_V460.openProCodeEntryWithPolicy();}", null)
             }
         }
 
@@ -868,7 +868,7 @@ class MainActivity : AppCompatActivity() {
                         webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('egd-pro-interactive-authorized',{detail:{sourceType:'$sourceType',questionId:'$questionId'}}));", null)
                     } else {
                         Toast.makeText(this@MainActivity, res.message, Toast.LENGTH_LONG).show()
-                        startActivity(Intent(this@MainActivity, ProActivationActivity::class.java))
+                        webView.evaluateJavascript("if(window.EGD_MASTER_V460&&window.EGD_MASTER_V460.openProCodeEntryWithPolicy){window.EGD_MASTER_V460.openProCodeEntryWithPolicy();}", null)
                     }
                 }
             }

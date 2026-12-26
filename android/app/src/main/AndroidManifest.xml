@@ -56,8 +56,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-            <activity android:name=".ProActivationActivity" android:exported="false" android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
-        <provider
+<provider
             android:name=".UpdateFileProvider"
             android:authorities="${applicationId}.provider"
             android:exported="false"
