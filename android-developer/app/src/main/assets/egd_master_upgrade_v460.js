@@ -193,7 +193,7 @@
   }
 
   async function startRazorpayProCheckout() {
-    const tok = await getAuthToken();
+    const tok = await getAuthIdToken();
     if (!tok) {
       showStyledModal({ title: 'Sign In Required', bodyHtml: '<p>Please sign in to your EGD Drafting Studio account before upgrading to Pro.</p>' });
       return;

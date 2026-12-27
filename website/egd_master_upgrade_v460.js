@@ -242,7 +242,7 @@
     rzpCheckoutBusy = true;
     console.log('[RZP_FLOW] 1. BUY PRO (₹20) button clicked');
     try {
-      const tok = await getAuthToken();
+      const tok = await getAuthIdToken();
       if (!tok) {
         rzpCheckoutBusy = false;
         showStyledModal({ title: 'Sign In Required', bodyHtml: '<p>Please sign in to your EGD Drafting Studio account before purchasing Pro (₹20).</p>' });

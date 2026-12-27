@@ -48,6 +48,10 @@
       <p style="font-size:14px;line-height:1.55;margin:0 0 12px;color:#0F172A;font-weight:600;">${NOTICE_EN}</p>
       <p style="font-size:13.5px;line-height:1.6;margin:0 0 18px;color:#334155;">${NOTICE_GU}</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button type="button" id="egdWebsiteBuyProRzpBtn"
+           style="flex:1;min-width:170px;border:0;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;padding:12px 14px;border-radius:12px;font-size:13.5px;font-weight:800;cursor:pointer;">
+           💳 Buy Pro — ₹20 (Razorpay)
+        </button>
         <a href="${OFFICIAL_ANDROID_APK_URL}" target="_blank" rel="noopener noreferrer"
            style="flex:1;min-width:160px;text-align:center;text-decoration:none;background:#0B3EA8;color:#FFFFFF;padding:12px 14px;border-radius:12px;font-size:13.5px;font-weight:800;">
            Download Android App
@@ -61,6 +65,8 @@
 
     overlay.appendChild(card);
     document.body.appendChild(overlay);
+    const buyBtn = document.getElementById('egdWebsiteBuyProRzpBtn');
+    if (buyBtn) buyBtn.onclick = () => { overlay.remove(); if (window.EGD_MASTER_V460 && window.EGD_MASTER_V460.startRazorpayProCheckout) window.EGD_MASTER_V460.startRazorpayProCheckout(); };
     const closeBtn = document.getElementById('egdWebsiteProCloseBtn');
     if (closeBtn) closeBtn.onclick = () => overlay.remove();
     overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
