@@ -43,3 +43,5 @@
 -keepclasseswithmembers class * {
     public void onPayment*(...);
 }
+
+-keep class com.egd.app.MainActivity$AndroidRazorpayBridge { *; }

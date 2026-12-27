@@ -73,43 +73,52 @@
     }
   }
 
+  function rzpWithTimeout(promise, ms) {
+    return Promise.race([
+      Promise.resolve(promise),
+      new Promise((resolve) => setTimeout(() => resolve(''), ms)),
+    ]);
+  }
+
+  function rzpEsc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
   async function getAuthIdToken(forceRefresh = false) {
     try {
-      if (window.EgdReceiptBridge && typeof window.EgdReceiptBridge.getFreshIdToken === 'function') {
-        const nt = String(window.EgdReceiptBridge.getFreshIdToken() || '').trim();
-        if (nt && nt.split('.').length === 3) return nt;
-      }
-    } catch (_) {}
-
-    try {
-      const auth = window.firebase?.auth?.();
-      if (auth) {
-        let u = auth.currentUser;
-        if (!u && typeof auth.onAuthStateChanged === 'function') {
-          u = await new Promise((resolve) => {
-            let done = false;
-            const timer = setTimeout(() => { if (!done) { done = true; resolve(auth.currentUser || null); } }, 1800);
-            const unsub = auth.onAuthStateChanged((user) => {
-              if (!done) { done = true; clearTimeout(timer); try { unsub(); } catch (_) {} resolve(user || null); }
-            });
-          });
-        }
-        if (u && typeof u.getIdToken === 'function') {
-          const tok = await u.getIdToken(forceRefresh);
-          if (tok) {
-            try { localStorage.setItem('egd_fb_id_token', tok); } catch (_) {}
-            return tok;
-          }
-        }
+      if (!forceRefresh) {
+        const fastTok = (window.STATE && window.STATE.user && window.STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+        if (fastTok && fastTok.split('.').length === 3) return fastTok;
       }
     } catch (_) {}
     try {
-      if (window.STATE?.user?.idToken) return String(window.STATE.user.idToken);
-      const saved = localStorage.getItem('egd_fb_id_token') || '';
-      if (saved && saved.split('.').length === 3) return saved;
+      if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+        const t = await rzpWithTimeout(window.refreshFirebaseIdTokenForFcm(Boolean(forceRefresh)), 3500);
+        if (t) return String(t);
+      }
     } catch (_) {}
-    return '';
+    try {
+      const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
+      if (u && typeof u.getIdToken === 'function') {
+        const t = await rzpWithTimeout(u.getIdToken(Boolean(forceRefresh)), 3000);
+        if (t) return String(t);
+      }
+    } catch (_) {}
+    try {
+      if (typeof window.getFreshFirebaseIdToken === 'function') {
+        const t = await rzpWithTimeout(window.getFreshFirebaseIdToken(), 3000);
+        if (t) return String(t);
+      }
+    } catch (_) {}
+    try {
+      return (window.STATE && window.STATE.user && window.STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+    } catch (_) {
+      return '';
+    }
   }
+
+  
 
   async function checkServerProStatus() {
     if (isDeveloperApp()) return { ok: true, isPro: true, isAdmin: true };
@@ -182,28 +191,48 @@
 
 
   let rzpCheckoutBusy = false;
+  let rzpActiveAbort = null;
+
+  function setRzpStepModal(title, msg) {
+    showStyledModal({
+      title,
+      bodyHtml: '<p style="margin:0;font-size:13.5px;color:#334155;">' + rzpEsc(msg) + '</p>',
+      secondaryLabel: 'Cancel',
+    });
+    const cBtn = document.getElementById('egdV460ModalClose');
+    if (cBtn) {
+      cBtn.onclick = () => {
+        rzpCheckoutBusy = false;
+        try { if (rzpActiveAbort) rzpActiveAbort.abort(); } catch (_) {}
+        const ov = document.getElementById('egd-v460-modal');
+        if (ov) ov.remove();
+      };
+    }
+  }
 
   async function verifyRazorpayPaymentOnBackend(tok, orderId, paymentId, signature) {
-    showStyledModal({ title: '🔐 Verifying Payment...', bodyHtml: '<p style="margin:0;">Verifying Razorpay signature &amp; captured status...</p>' });
+    setRzpStepModal('🔐 Verifying Payment...', 'Verifying Razorpay signature & captured status...');
     try {
-      const vResp = await fetch(`${WORKER_BASE}/api/verify-payment`, {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 15000) : null;
+      const vResp = await fetch(WORKER_BASE + '/api/verify-payment', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
         body: JSON.stringify({ razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature }),
+        signal: ctrl ? ctrl.signal : undefined,
       });
+      if (tid) clearTimeout(tid);
       const vData = await vResp.json().catch(() => ({}));
-      if (!vResp.ok || !vData.ok || !vData.verified) {
-        throw new Error(vData.error || `Verification failed (HTTP ${vResp.status}).`);
-      }
+      if (!vResp.ok || !vData.ok || !vData.verified) throw new Error(vData.error || ('Verification failed (HTTP ' + vResp.status + ').'));
       window.__egdStudentIsProActive = true;
       showStyledModal({
         title: '🎉 EGD Pro Activated!',
-        bodyHtml: `<div style="padding:12px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#065F46;font-weight:800;">Payment verified! Your Pro access is active for 180 days.</div><p style="margin:8px 0 0;font-size:12.5px;color:#475569;">Payment ID: <strong>${esc(vData.paymentId)}</strong><br>Your official PDF payment receipt has been emailed.</p>`,
+        bodyHtml: '<div style="padding:12px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#065F46;font-weight:800;">Payment verified! Your Pro access is active for 180 days.</div><p style="margin:8px 0 0;font-size:12.5px;color:#475569;">Payment ID: <strong>' + rzpEsc(vData.paymentId) + '</strong><br>Your official PDF payment receipt has been emailed.</p>',
         primaryLabel: '🧾 View Receipt',
         onPrimary: () => openStudentPaymentReceiptsModal(),
       });
     } catch (vErr) {
-      showStyledModal({ title: '⚠️ Verification Failed', bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(vErr?.message || 'Could not verify payment.')}</p>` });
+      showStyledModal({ title: '⚠️ Verification Failed', bodyHtml: '<p style="margin:0;color:#B91C1C;font-weight:700;">' + rzpEsc(vErr && vErr.message ? vErr.message : 'Could not verify payment.') + '</p>' });
     } finally {
       rzpCheckoutBusy = false;
     }
@@ -212,90 +241,97 @@
   function ensureRazorpaySdkLoaded() {
     return new Promise((resolve, reject) => {
       if (window.Razorpay) { resolve(window.Razorpay); return; }
-      let settled = false;
-      const done = (ok, val) => { if (settled) return; settled = true; clearInterval(poll); clearTimeout(timer); ok ? resolve(val) : reject(val); };
-      const poll = setInterval(() => { if (window.Razorpay) done(true, window.Razorpay); }, 150);
-      const timer = setTimeout(() => done(false, new Error('Razorpay Checkout script timed out. Check your internet connection and retry.')), 8000);
-      const sc = document.createElement('script');
-      sc.src = 'https://checkout.razorpay.com/v1/checkout.js?v=' + Date.now();
-      sc.async = true;
-      sc.onload = () => { if (window.Razorpay) done(true, window.Razorpay); };
-      sc.onerror = () => done(false, new Error('Could not load Razorpay Checkout script.'));
-      document.head.appendChild(sc);
+      const deadline = Date.now() + 9000;
+      const poll = setInterval(() => {
+        if (window.Razorpay) { clearInterval(poll); resolve(window.Razorpay); }
+        else if (Date.now() > deadline) { clearInterval(poll); reject(new Error('Razorpay Checkout script timed out. Check internet and retry.')); }
+      }, 150);
+      if (!document.querySelector('script[src*="checkout.razorpay.com/v1/checkout.js"]')) {
+        const sc = document.createElement('script');
+        sc.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        sc.async = true;
+        sc.onerror = () => { clearInterval(poll); reject(new Error('Failed to load Razorpay Checkout script.')); };
+        document.head.appendChild(sc);
+      }
     });
+  }
+
+  async function createOrderWithRetry(userObj) {
+    let tok = await getAuthIdToken(false);
+    if (!tok) tok = await getAuthIdToken(true);
+    if (!tok) throw new Error('Please sign in again before purchasing Pro (₹20).');
+
+    async function callOnce(token) {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      rzpActiveAbort = ctrl;
+      const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 14000) : null;
+      try {
+        const resp = await fetch(WORKER_BASE + '/api/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ planId: 'egd_pro_180d', studentName: userObj.name || userObj.displayName || 'Student' }),
+          signal: ctrl ? ctrl.signal : undefined,
+        });
+        const data = await resp.json().catch(() => ({}));
+        return { resp, data, token };
+      } finally {
+        if (tid) clearTimeout(tid);
+        rzpActiveAbort = null;
+      }
+    }
+
+    let out = await callOnce(tok);
+    if (out.resp.status === 401) {
+      const freshTok = await getAuthIdToken(true);
+      if (freshTok && freshTok !== tok) out = await callOnce(freshTok);
+    }
+    return out;
   }
 
   async function startRazorpayProCheckout() {
     if (rzpCheckoutBusy) return;
     rzpCheckoutBusy = true;
-    const setStatus = (msg) => {
-      const el = document.getElementById('egdRzpLiveStep');
-      if (el) el.textContent = msg;
-    };
     try {
-      const tok = await getAuthIdToken();
-      if (!tok) {
-        rzpCheckoutBusy = false;
-        showStyledModal({ title: 'Sign In Required', bodyHtml: '<p>Please sign in to your EGD Drafting Studio account before purchasing Pro (₹20).</p>' });
-        return;
-      }
-
-      showStyledModal({
-        title: '💳 Opening Razorpay Checkout...',
-        bodyHtml: '<p id="egdRzpLiveStep" style="margin:0;">Step 1/3: Creating secure ₹20 INR order...</p>',
-        secondaryLabel: 'Cancel',
-      });
-      const closeBtn = document.getElementById('egdV460ModalClose');
-      if (closeBtn) closeBtn.addEventListener('click', () => { rzpCheckoutBusy = false; });
-
+      setRzpStepModal('💳 Preparing Razorpay Checkout...', 'Step 1/3: Verifying login session...');
       const userObj = (window.STATE && window.STATE.user) || {};
-      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const fetchTimer = ctrl ? setTimeout(() => ctrl.abort(), 14000) : null;
-      let orderResp;
-      try {
-        orderResp = await fetch(`${WORKER_BASE}/api/create-order`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
-          body: JSON.stringify({ planId: 'egd_pro_180d', studentName: userObj.name || userObj.displayName || 'Student' }),
-          signal: ctrl ? ctrl.signal : undefined,
-        });
-      } finally {
-        if (fetchTimer) clearTimeout(fetchTimer);
-      }
-
-      const rawText = await orderResp.text().catch(() => '');
-      let orderData = {};
-      try { orderData = JSON.parse(rawText); } catch (_) {}
+      setRzpStepModal('💳 Preparing Razorpay Checkout...', 'Step 2/3: Creating secure ₹20 INR order...');
+      const { resp: orderResp, data: orderData, token: tok } = await createOrderWithRetry(userObj);
       if (!orderResp.ok || !orderData.ok || !orderData.order_id || !orderData.key_id) {
-        throw new Error(orderData.error || `Order API failed (HTTP ${orderResp.status}): ${rawText.slice(0, 120)}`);
+        throw new Error(orderData.error || ('Order creation failed (HTTP ' + orderResp.status + ').'));
       }
 
-      setStatus(`Step 2/3: Order ready (${orderData.order_id}). Opening Razorpay...`);
-
-      // Android App: Official Razorpay Android SDK
       if (window.AndroidRazorpayBridge && typeof window.AndroidRazorpayBridge.startCheckout === 'function') {
-        const existing = document.getElementById('egd-v460-modal');
-        if (existing) existing.remove();
-        window.__onNativeRazorpaySuccess = (orderId, paymentId, signature) => verifyRazorpayPaymentOnBackend(tok, orderId || orderData.order_id, paymentId, signature);
+        setRzpStepModal('💳 Opening Razorpay...', 'Step 3/3: Launching Official Razorpay Android Checkout...');
+        window.__onNativeRazorpaySuccess = (orderId, paymentId, signature) =>
+          verifyRazorpayPaymentOnBackend(tok, orderId || orderData.order_id, paymentId, signature);
         window.__onNativeRazorpayError = (code, desc) => {
           rzpCheckoutBusy = false;
           showStyledModal({
-            title: code === 0 ? 'Payment Cancelled' : '❌ Payment Failed',
-            bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(desc || 'Payment was not completed.')}</p>`,
+            title: Number(code) === 0 ? 'Payment Cancelled' : '❌ Payment Failed',
+            bodyHtml: '<p style="margin:0;color:#B91C1C;font-weight:700;">' + rzpEsc(desc || 'Payment was not completed.') + '</p>',
             primaryLabel: 'Retry ₹20 Payment',
             onPrimary: () => startRazorpayProCheckout(),
           });
         };
+        const existing = document.getElementById('egd-v460-modal');
+        if (existing) existing.remove();
         window.AndroidRazorpayBridge.startCheckout(
-          String(orderData.order_id), Number(orderData.amount || 2000), String(orderData.currency || 'INR'),
-          String(orderData.key_id), String(userObj.name || userObj.displayName || ''), String(userObj.email || '')
+          String(orderData.order_id),
+          Number(orderData.amount || 2000),
+          String(orderData.currency || 'INR'),
+          String(orderData.key_id),
+          String(userObj.name || userObj.displayName || ''),
+          String(userObj.email || '')
         );
         return;
       }
 
-      // Website Browser: Official Razorpay Standard Web Checkout
+      if (isAndroidApp()) {
+        throw new Error('Please update to the latest EGD Drafting Studio APK so Official Razorpay Android SDK can open.');
+      }
+
+      setRzpStepModal('💳 Opening Razorpay...', 'Step 3/3: Loading Official Razorpay Checkout...');
       await ensureRazorpaySdkLoaded();
-      setStatus('Step 3/3: Launching Razorpay payment modal...');
       const existing = document.getElementById('egd-v460-modal');
       if (existing) existing.remove();
 
@@ -311,7 +347,7 @@
         modal: {
           ondismiss: function () {
             rzpCheckoutBusy = false;
-            showStyledModal({ title: 'Payment Cancelled', bodyHtml: '<p style="margin:0;">You closed Razorpay Checkout. No money was charged.</p>', primaryLabel: 'Retry ₹20 Payment', onPrimary: () => startRazorpayProCheckout() });
+            showStyledModal({ title: 'Payment Cancelled', bodyHtml: '<p style="margin:0;">Payment was cancelled. No money was charged.</p>', primaryLabel: 'Retry ₹20 Payment', onPrimary: () => startRazorpayProCheckout() });
           },
         },
         handler: function (response) {
@@ -320,20 +356,17 @@
       });
       rzp.on('payment.failed', function (resp) {
         rzpCheckoutBusy = false;
-        showStyledModal({ title: '❌ Payment Failed', bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc((resp && resp.error && resp.error.description) || 'Payment failed.')}</p>`, primaryLabel: 'Retry ₹20 Payment', onPrimary: () => startRazorpayProCheckout() });
+        showStyledModal({ title: '❌ Payment Failed', bodyHtml: '<p style="margin:0;color:#B91C1C;font-weight:700;">' + rzpEsc((resp && resp.error && resp.error.description) || 'Payment failed.') + '</p>', primaryLabel: 'Retry ₹20 Payment', onPrimary: () => startRazorpayProCheckout() });
       });
       rzp.open();
     } catch (err) {
       rzpCheckoutBusy = false;
-      const msg = (err && err.name === 'AbortError') ? 'Server timed out while creating ₹20 order (14s). Please retry.' : (err?.message || 'Unable to open Razorpay Checkout.');
-      showStyledModal({
-        title: '❌ Checkout Error',
-        bodyHtml: `<p style="margin:0;color:#B91C1C;font-weight:700;">${esc(msg)}</p>`,
-        primaryLabel: 'Retry',
-        onPrimary: () => startRazorpayProCheckout(),
-      });
+      const msg = (err && err.name === 'AbortError') ? 'Server timeout (14s). Check internet and tap Retry.' : ((err && err.message) || 'Unable to open Razorpay Checkout.');
+      showStyledModal({ title: '❌ Checkout Error', bodyHtml: '<p style="margin:0;color:#B91C1C;font-weight:700;">' + rzpEsc(msg) + '</p>', primaryLabel: 'Retry ₹20 Payment', onPrimary: () => startRazorpayProCheckout() });
     }
   }
+
+  
 
   async function openProCodeEntryWithPolicy() {
     const st = await checkServerProStatus();

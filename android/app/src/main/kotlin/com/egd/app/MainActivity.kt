@@ -868,7 +868,7 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
                         put("description", "EGD Drafting Studio PRO Version")
                         put("order_id", orderId)
                         put("currency", currency.ifBlank { "INR" })
-                        put("amount", amountPaise)
+                        put("amount", amountPaise.toString())
                         put("theme", JSONObject().put("color", "#0B3EA8"))
                         val prefill = JSONObject()
                         if (userName.isNotBlank()) prefill.put("name", userName)
@@ -876,8 +876,8 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
                         put("prefill", prefill)
                     }
                     checkout.open(this@MainActivity, options)
-                } catch (e: Exception) {
-                    val errMsg = JSONObject.quote(e.localizedMessage ?: "Failed to open Razorpay Checkout")
+                } catch (e: Throwable) {
+                    val errMsg = JSONObject.quote(e.localizedMessage ?: e.javaClass.simpleName)
                     if (this@MainActivity::webView.isInitialized) {
                         webView.evaluateJavascript("if(window.__onNativeRazorpayError){window.__onNativeRazorpayError(-1,$errMsg);}", null)
                     }

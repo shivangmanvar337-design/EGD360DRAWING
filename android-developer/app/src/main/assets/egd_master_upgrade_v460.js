@@ -73,43 +73,52 @@
     }
   }
 
+  function rzpWithTimeout(promise, ms) {
+    return Promise.race([
+      Promise.resolve(promise),
+      new Promise((resolve) => setTimeout(() => resolve(''), ms)),
+    ]);
+  }
+
+  function rzpEsc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
   async function getAuthIdToken(forceRefresh = false) {
     try {
-      if (window.EgdReceiptBridge && typeof window.EgdReceiptBridge.getFreshIdToken === 'function') {
-        const nt = String(window.EgdReceiptBridge.getFreshIdToken() || '').trim();
-        if (nt && nt.split('.').length === 3) return nt;
-      }
-    } catch (_) {}
-
-    try {
-      const auth = window.firebase?.auth?.();
-      if (auth) {
-        let u = auth.currentUser;
-        if (!u && typeof auth.onAuthStateChanged === 'function') {
-          u = await new Promise((resolve) => {
-            let done = false;
-            const timer = setTimeout(() => { if (!done) { done = true; resolve(auth.currentUser || null); } }, 1800);
-            const unsub = auth.onAuthStateChanged((user) => {
-              if (!done) { done = true; clearTimeout(timer); try { unsub(); } catch (_) {} resolve(user || null); }
-            });
-          });
-        }
-        if (u && typeof u.getIdToken === 'function') {
-          const tok = await u.getIdToken(forceRefresh);
-          if (tok) {
-            try { localStorage.setItem('egd_fb_id_token', tok); } catch (_) {}
-            return tok;
-          }
-        }
+      if (!forceRefresh) {
+        const fastTok = (window.STATE && window.STATE.user && window.STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+        if (fastTok && fastTok.split('.').length === 3) return fastTok;
       }
     } catch (_) {}
     try {
-      if (window.STATE?.user?.idToken) return String(window.STATE.user.idToken);
-      const saved = localStorage.getItem('egd_fb_id_token') || '';
-      if (saved && saved.split('.').length === 3) return saved;
+      if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+        const t = await rzpWithTimeout(window.refreshFirebaseIdTokenForFcm(Boolean(forceRefresh)), 3500);
+        if (t) return String(t);
+      }
     } catch (_) {}
-    return '';
+    try {
+      const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
+      if (u && typeof u.getIdToken === 'function') {
+        const t = await rzpWithTimeout(u.getIdToken(Boolean(forceRefresh)), 3000);
+        if (t) return String(t);
+      }
+    } catch (_) {}
+    try {
+      if (typeof window.getFreshFirebaseIdToken === 'function') {
+        const t = await rzpWithTimeout(window.getFreshFirebaseIdToken(), 3000);
+        if (t) return String(t);
+      }
+    } catch (_) {}
+    try {
+      return (window.STATE && window.STATE.user && window.STATE.user.idToken) || localStorage.getItem('egd_id_token') || '';
+    } catch (_) {
+      return '';
+    }
   }
+
+  
 
   async function checkServerProStatus() {
     if (isDeveloperApp()) return { ok: true, isPro: true, isAdmin: true };
