@@ -230,6 +230,8 @@
         name: 'EGD Drafting Studio',
         description: 'EGD Drafting Studio Pro — 180 Days',
         order_id: orderData.order_id,
+        remember_customer: false,
+        retry: { enabled: true, max_count: 2 },
         prefill: { name: userObj.name || userObj.displayName || '', email: userObj.email || '' },
         theme: { color: '#0B3EA8' },
         modal: {

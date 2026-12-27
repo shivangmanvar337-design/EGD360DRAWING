@@ -63,8 +63,8 @@ async function activateProEntitlementIdempotently(env, { uid, email, studentName
 
 export async function handleRazorpayCreateOrder(req, user, env, hdrs, fetchImpl = fetch) {
   if (!user || !user.uid) return new Response(JSON.stringify({ ok: false, error: 'Authentication required.' }), { status: 401, headers: hdrs });
-  const keyId = String(env?.RAZORPAY_KEY_ID || '').trim();
-  const keySecret = String(env?.RAZORPAY_KEY_SECRET || '').trim();
+  const keyId = String(env?.RAZORPAY_KEY_ID || '').replace(/[\r\n\s]+/g, '');
+  const keySecret = String(env?.RAZORPAY_KEY_SECRET || '').replace(/[\r\n\s]+/g, '');
   if (!keyId || !keySecret) return new Response(JSON.stringify({ ok: false, error: 'Payment gateway not configured.' }), { status: 500, headers: hdrs });
   const body = await req.json().catch(() => ({}));
   const planId = String(body?.planId || 'egd_pro_180d').trim();
@@ -95,8 +95,8 @@ export async function handleRazorpayCreateOrder(req, user, env, hdrs, fetchImpl 
 
 export async function handleRazorpayVerifyPayment(req, user, env, hdrs, fetchImpl = fetch) {
   if (!user || !user.uid) return new Response(JSON.stringify({ ok: false, verified: false, error: 'Authentication required.' }), { status: 401, headers: hdrs });
-  const keyId = String(env?.RAZORPAY_KEY_ID || '').trim();
-  const keySecret = String(env?.RAZORPAY_KEY_SECRET || '').trim();
+  const keyId = String(env?.RAZORPAY_KEY_ID || '').replace(/[\r\n\s]+/g, '');
+  const keySecret = String(env?.RAZORPAY_KEY_SECRET || '').replace(/[\r\n\s]+/g, '');
   if (!keyId || !keySecret) return new Response(JSON.stringify({ ok: false, verified: false, error: 'Payment gateway not configured.' }), { status: 500, headers: hdrs });
   const body = await req.json().catch(() => ({}));
   const reqOrderId = String(body?.razorpay_order_id || '').trim();
@@ -143,7 +143,7 @@ export async function handleRazorpayVerifyPayment(req, user, env, hdrs, fetchImp
 }
 
 export async function handleRazorpayWebhook(req, env, hdrs, fetchImpl = fetch) {
-  const webhookSecret = String(env?.RAZORPAY_WEBHOOK_SECRET || '').trim();
+  const webhookSecret = String(env?.RAZORPAY_WEBHOOK_SECRET || '').replace(/[\r\n\s]+/g, '');
   if (!webhookSecret) return new Response(JSON.stringify({ ok: false, error: 'Webhook secret not configured.' }), { status: 500, headers: hdrs });
   const sig = String(req.headers.get('x-razorpay-signature') || '').trim();
   const eventId = String(req.headers.get('x-razorpay-event-id') || '').trim();
