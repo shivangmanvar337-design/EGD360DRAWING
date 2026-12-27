@@ -13,6 +13,7 @@
  * - Enforces owner-only (or authorized developer) access; never exposes another student's receipt.
  */
 import { isAuthorizedAdmin } from './admin-service.js';
+import { getGoogleOAuthToken } from './firebase-token.js';
 
 export const REFUND_POLICY_VERSION = 'v4.6.0-2026-12';
 export const REFUND_POLICY_TEXT =
@@ -595,7 +596,32 @@ export async function handleReceiptRoutes(req, url, user, env, hdrs, fetchImpl =
       return new Response(JSON.stringify({ ok: false, error: auth.error }), { status: auth.status, headers: hdrs });
     }
     const r = auth.receipt;
+    const reqBody = await req.json().catch(() => ({}));
+    if (isAuthorizedAdmin(user, env) && reqBody?.email && String(reqBody.email).includes('@')) {
+      r.registeredEmail = String(reqBody.email).trim();
+    }
+    if (isAuthorizedAdmin(user, env) && reqBody?.studentName) {
+      r.studentName = String(reqBody.studentName).trim();
+    }
+    if (!r.registeredEmail || !r.registeredEmail.includes('@')) {
+      try {
+        const gt = await getGoogleOAuthToken(env);
+        const proj = env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195';
+        const ar = await fetchImpl(`https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(proj)}/accounts:lookup`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${gt}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ localId: [r.uid] })
+        });
+        const aj = await ar.json().catch(() => ({}));
+        const au = (aj.users && aj.users[0]) || {};
+        if (au.email) r.registeredEmail = String(au.email).trim();
+        if ((!r.studentName || r.studentName === 'Registered Student') && au.displayName) {
+          r.studentName = String(au.displayName).trim();
+        }
+      } catch (_) {}
+    }
     const pdfBytes = generateProfessionalReceiptPdfBytes(r);
+    await kvPut(env, `receipt_pdf:${receiptNo}`, bytesToBase64(pdfBytes));
     const emailRes = await deliverReceiptEmail(env, r, pdfBytes, fetchImpl);
     r.emailAttempts = Number(r.emailAttempts || 0) + 1;
     r.emailStatus = emailRes.sent ? 'SENT' : 'FAILED';
