@@ -465,13 +465,14 @@ export async function getAuthorizedReceipt(env, user, receiptNumber) {
 export async function handleReceiptRoutes(req, url, user, env, hdrs, fetchImpl = fetch) {
   const p = url.pathname;
 
-  // 0. GET /api/receipts/admin/all — Developer-only: list ALL Pro users' receipts
+  // 0a. GET /api/receipts/admin/all — Developer-only: list ALL Pro users' receipts + active Pro users
   if (req.method === 'GET' && (p === '/api/receipts/admin/all' || p === '/api/admin/receipts/all')) {
     if (!isAuthorizedAdmin(user, env)) {
       return new Response(JSON.stringify({ ok: false, error: 'Forbidden: Developer authorization required.' }), { status: 403, headers: hdrs });
     }
     const seen = new Set();
     const receipts = [];
+    const proUsers = [];
     const idxRaw = await kvGet(env, 'admin_all_receipts');
     const idxNos = idxRaw ? JSON.parse(idxRaw) : [];
     for (const no of idxNos) {
@@ -490,10 +491,53 @@ export async function handleReceiptRoutes(req, url, user, env, hdrs, fetchImpl =
           const raw = await kvGet(env, k.name);
           if (raw) { try { receipts.push(JSON.parse(raw)); } catch (_) {} }
         }
+        const proListed = await env.AUTH_KV.list({ prefix: 'pro_user:', limit: 500 });
+        for (const k of (proListed.keys || [])) {
+          const raw = await kvGet(env, k.name);
+          if (raw) {
+            try {
+              const pu = JSON.parse(raw);
+              if (pu && pu.isPro) proUsers.push(pu);
+            } catch (_) {}
+          }
+        }
       } catch (_) {}
     }
     receipts.sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
-    return new Response(JSON.stringify({ ok: true, total: receipts.length, receipts }), { status: 200, headers: hdrs });
+    proUsers.sort((a, b) => Number(b.activatedAtMs || 0) - Number(a.activatedAtMs || 0));
+    return new Response(JSON.stringify({ ok: true, total: receipts.length, receipts, proUsers }), { status: 200, headers: hdrs });
+  }
+
+  // 0b. POST /api/receipts/admin/issue — Developer-only: generate & email official PDF receipt for any Pro UID
+  if (req.method === 'POST' && (p === '/api/receipts/admin/issue' || p === '/api/admin/receipts/issue')) {
+    if (!isAuthorizedAdmin(user, env)) {
+      return new Response(JSON.stringify({ ok: false, error: 'Forbidden: Developer authorization required.' }), { status: 403, headers: hdrs });
+    }
+    const body = await req.json().catch(() => ({}));
+    const targetUid = String(body?.uid || '').trim();
+    if (!targetUid) {
+      return new Response(JSON.stringify({ ok: false, error: 'Student UID is required.' }), { status: 400, headers: hdrs });
+    }
+    const proRaw = await kvGet(env, `pro_user:${targetUid}`);
+    const proRec = proRaw ? (() => { try { return JSON.parse(proRaw); } catch (_) { return {}; } })() : {};
+    const email = String(body?.email || proRec.email || '').trim();
+    const studentName = String(body?.studentName || proRec.studentName || 'Registered Student').trim();
+    const nowMs = Date.now();
+    const issued = await issueOfficialPaymentReceipt(env, {
+      uid: targetUid,
+      studentName,
+      registeredEmail: email,
+      transactionId: `ADMIN_ISSUE_${targetUid.slice(0, 8)}_${nowMs}`,
+      paymentStatus: 'VERIFIED',
+      amountInr: Number(body?.amountInr || proRec.amountInr || 20),
+      paymentMethod: proRec.paymentMethod || 'Admin Activated (EGD Pro)',
+      validityDays: 180,
+      paidAtMs: proRec.activatedAtMs || nowMs,
+      activatedAtMs: proRec.activatedAtMs || nowMs,
+      proExpiryMs: proRec.proExpiryMs || (nowMs + 180 * 86400 * 1000),
+      policyAccepted: true,
+    }, fetchImpl);
+    return new Response(JSON.stringify(issued), { status: issued.ok ? 200 : 400, headers: hdrs });
   }
 
   // 1. GET /api/receipts/my — List authenticated student's own receipts

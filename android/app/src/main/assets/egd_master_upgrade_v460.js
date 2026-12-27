@@ -607,9 +607,11 @@
     const ov = document.createElement('div');
     ov.id = 'egd-indiv-notif-modal';
     ov.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:rgba(15,23,42,0.72);display:flex;align-items:center;justify-content:center;padding:12px;font-family:system-ui,-apple-system,sans-serif;';
-    ov.innerHTML = '<div style="width:100%;max-width:480px;background:#FFFFFF;color:#0F172A;border-radius:18px;padding:18px;box-shadow:0 22px 52px rgba(15,23,42,0.35);">'
+    ov.innerHTML = '<div style="width:100%;max-width:480px;max-height:90vh;overflow:auto;background:#FFFFFF;color:#0F172A;border-radius:18px;padding:18px;box-shadow:0 22px 52px rgba(15,23,42,0.35);">'
       + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;"><div style="font-size:16px;font-weight:900;color:#0B3EA8;">🔔 Send Individual Notification</div><button id="egdIndNotifClose" type="button" style="border:1px solid #CBD5E1;background:#F8FAFC;border-radius:10px;padding:6px 12px;font-weight:800;cursor:pointer;">Close</button></div>'
-      + '<label style="display:block;font-size:12px;font-weight:800;margin:8px 0 4px;">Student UID</label>'
+      + '<label style="display:block;font-size:12px;font-weight:800;margin:8px 0 4px;">Select Student (Dropdown)</label>'
+      + '<select id="egdIndNotifSelect" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;background:#fff;"><option value="">Loading students list...</option></select>'
+      + '<label style="display:block;font-size:12px;font-weight:800;margin:10px 0 4px;">Student UID (Auto-filled or Paste)</label>'
       + '<input id="egdIndNotifUid" type="text" placeholder="e.g. 33RIS4cyxbgbLGhgHedVMhfoxnl1" value="' + rzpEsc(prefillUid) + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;" />'
       + '<label style="display:block;font-size:12px;font-weight:800;margin:10px 0 4px;">Notification Title</label>'
       + '<input id="egdIndNotifTitle" type="text" value="🎉 EGD Pro Activated" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;" />'
@@ -621,13 +623,47 @@
     document.body.appendChild(ov);
     document.getElementById('egdIndNotifClose').onclick = () => ov.remove();
     ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
+
+    const sel = document.getElementById('egdIndNotifSelect');
+    const uidInput = document.getElementById('egdIndNotifUid');
+    sel.onchange = () => { if (sel.value) uidInput.value = sel.value; };
+
+    (async () => {
+      try {
+        const tok = await getAuthIdToken();
+        if (!tok) { sel.innerHTML = '<option value="">Sign in as Developer to load students</option>'; return; }
+        let users = [];
+        const r1 = await fetch(WORKER_BASE + '/api/admin/auth-users', { headers: { Authorization: 'Bearer ' + tok } });
+        const d1 = await r1.json().catch(() => ({}));
+        if (r1.ok && Array.isArray(d1.users)) users = d1.users;
+        if (!users.length) {
+          const r2 = await fetch(WORKER_BASE + '/api/admin/premium/dashboard', { headers: { Authorization: 'Bearer ' + tok } });
+          const d2 = await r2.json().catch(() => ({}));
+          if (r2.ok && Array.isArray(d2.users)) users = d2.users;
+        }
+        if (!users.length) {
+          sel.innerHTML = '<option value="">No users returned — paste UID manually below</option>';
+          return;
+        }
+        sel.innerHTML = '<option value="">-- Select a Student --</option>' + users.map((u) => {
+          const id = String(u.uid || u.localId || '');
+          const nm = String(u.displayName || u.fullName || u.name || 'Student');
+          const em = String(u.email || '');
+          const label = nm + (em ? ' (' + em + ')' : '') + ' — ' + id.slice(0, 10) + '...';
+          return '<option value="' + rzpEsc(id) + '"' + (prefillUid && prefillUid === id ? ' selected' : '') + '>' + rzpEsc(label) + '</option>';
+        }).join('');
+      } catch (_) {
+        sel.innerHTML = '<option value="">Could not load dropdown — paste UID below</option>';
+      }
+    })();
+
     document.getElementById('egdIndNotifSendBtn').onclick = async () => {
-      const uid = String(document.getElementById('egdIndNotifUid').value || '').trim();
+      const uid = String(uidInput.value || '').trim();
       const title = String(document.getElementById('egdIndNotifTitle').value || '').trim();
       const message = String(document.getElementById('egdIndNotifMsg').value || '').trim();
       const st = document.getElementById('egdIndNotifStatus');
       const btn = document.getElementById('egdIndNotifSendBtn');
-      if (!uid || !title || !message) { st.style.color = '#B91C1C'; st.textContent = 'Please enter UID, Title, and Message.'; return; }
+      if (!uid || !title || !message) { st.style.color = '#B91C1C'; st.textContent = 'Please select or enter UID, Title, and Message.'; return; }
       btn.disabled = true; btn.textContent = 'Sending...'; st.textContent = '';
       try {
         const tok = await getAuthIdToken();
@@ -640,7 +676,7 @@
         if (!resp.ok || !data.ok) throw new Error(data.error || ('HTTP ' + resp.status));
         const sentCnt = Number(data.report && (data.report.sent || data.report.successCount) || 0);
         st.style.color = '#059669';
-        st.textContent = '✅ Individual Notification delivered to ' + uid + ' (In-App Bell saved, FCM push sent: ' + sentCnt + ').';
+        st.textContent = '✅ Sent to ' + uid + ' (In-App Bell saved, FCM push: ' + sentCnt + ').';
       } catch (e) {
         st.style.color = '#B91C1C';
         st.textContent = '❌ ' + ((e && e.message) || 'Send failed');
@@ -656,7 +692,7 @@
     const ov = document.createElement('div');
     ov.id = 'egd-receipts-modal';
     ov.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:rgba(15,23,42,0.72);display:flex;align-items:center;justify-content:center;padding:12px;font-family:system-ui,-apple-system,sans-serif;';
-    ov.innerHTML = '<div style="width:100%;max-width:640px;max-height:88vh;overflow:auto;background:#FFFFFF;color:#0F172A;border-radius:18px;padding:18px;box-shadow:0 22px 52px rgba(15,23,42,0.35);"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;"><div style="font-size:16px;font-weight:900;color:#0B3EA8;">🧾 All Pro Users Payment Receipts</div><button id="egdDevRecClose" type="button" style="border:1px solid #CBD5E1;background:#F8FAFC;border-radius:10px;padding:6px 12px;font-weight:800;cursor:pointer;">Close</button></div><div id="egdDevRecBody" style="font-size:13px;color:#475569;">Loading all Pro users receipts...</div></div>';
+    ov.innerHTML = '<div style="width:100%;max-width:640px;max-height:88vh;overflow:auto;background:#FFFFFF;color:#0F172A;border-radius:18px;padding:18px;box-shadow:0 22px 52px rgba(15,23,42,0.35);"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;"><div style="font-size:16px;font-weight:900;color:#0B3EA8;">🧾 All Pro Users &amp; Payment Receipts</div><button id="egdDevRecClose" type="button" style="border:1px solid #CBD5E1;background:#F8FAFC;border-radius:10px;padding:6px 12px;font-weight:800;cursor:pointer;">Close</button></div><div id="egdDevRecBody" style="font-size:13px;color:#475569;">Loading all Pro users &amp; receipts...</div></div>';
     document.body.appendChild(ov);
     document.getElementById('egdDevRecClose').onclick = () => ov.remove();
     ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
@@ -668,18 +704,38 @@
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) throw new Error(data.error || ('HTTP ' + resp.status));
       const list = data.receipts || [];
-      if (!list.length) { bodyEl.innerHTML = '<div style="padding:12px;background:#F8FAFC;border-radius:10px;">No Pro payment receipts generated yet.</div>'; return; }
-      bodyEl.innerHTML = list.map((r) => {
-        const dt = r.createdAtMs ? new Date(r.createdAtMs).toISOString().slice(0, 10) : '';
-        const stColor = r.emailStatus === 'SENT' ? '#059669' : '#D97706';
-        return '<div style="border:1px solid #E2E8F0;border-radius:12px;padding:12px;margin-bottom:10px;background:#F8FAFC;">'
-          + '<div style="font-weight:900;color:#0F172A;">' + rzpEsc(r.studentName || 'Student') + ' — ₹' + rzpEsc(r.amountInr || 20) + ' <span style="font-size:11px;color:' + stColor + ';">(' + rzpEsc(r.emailStatus || 'QUEUED') + ')</span></div>'
-          + '<div style="font-size:12px;color:#475569;margin-top:3px;">Email: <strong>' + rzpEsc(r.registeredEmail || 'N/A') + '</strong><br>UID: <code>' + rzpEsc(r.uid || '') + '</code><br>Receipt: <strong>' + rzpEsc(r.receiptNumber) + '</strong> | ' + rzpEsc(dt) + ' | ' + rzpEsc(r.paymentMethod || '') + '</div>'
-          + '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">'
-          + '<button type="button" data-dev-pdf="' + rzpEsc(r.receiptNumber) + '" style="border:0;border-radius:8px;padding:7px 12px;background:#0B3EA8;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">📄 Download PDF</button>'
-          + '<button type="button" data-dev-mail="' + rzpEsc(r.receiptNumber) + '" style="border:0;border-radius:8px;padding:7px 12px;background:#059669;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">📧 Send Email</button>'
-          + '</div></div>';
-      }).join('');
+      const proUsers = data.proUsers || [];
+      const receiptUids = new Set(list.map((r) => String(r.uid || '')));
+      const missingPro = proUsers.filter((p) => p && p.uid && !receiptUids.has(String(p.uid)));
+
+      let html = '';
+      if (list.length) {
+        html += '<div style="font-weight:900;color:#059669;margin-bottom:8px;">Generated Receipts (' + list.length + ')</div>';
+        html += list.map((r) => {
+          const dt = r.createdAtMs ? new Date(r.createdAtMs).toISOString().slice(0, 10) : '';
+          const stColor = r.emailStatus === 'SENT' ? '#059669' : '#D97706';
+          return '<div style="border:1px solid #E2E8F0;border-radius:12px;padding:12px;margin-bottom:10px;background:#F8FAFC;">'
+            + '<div style="font-weight:900;color:#0F172A;">' + rzpEsc(r.studentName || 'Student') + ' — ₹' + rzpEsc(r.amountInr || 20) + ' <span style="font-size:11px;color:' + stColor + ';">(' + rzpEsc(r.emailStatus || 'QUEUED') + ')</span></div>'
+            + '<div style="font-size:12px;color:#475569;margin-top:3px;">Email: <strong>' + rzpEsc(r.registeredEmail || 'N/A') + '</strong><br>UID: <code>' + rzpEsc(r.uid || '') + '</code><br>Receipt: <strong>' + rzpEsc(r.receiptNumber) + '</strong> | ' + rzpEsc(dt) + '</div>'
+            + '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">'
+            + '<button type="button" data-dev-pdf="' + rzpEsc(r.receiptNumber) + '" style="border:0;border-radius:8px;padding:7px 12px;background:#0B3EA8;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">📄 Download PDF</button>'
+            + '<button type="button" data-dev-mail="' + rzpEsc(r.receiptNumber) + '" style="border:0;border-radius:8px;padding:7px 12px;background:#059669;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">📧 Send Email</button>'
+            + '</div></div>';
+        }).join('');
+      }
+      if (missingPro.length) {
+        html += '<div style="font-weight:900;color:#D97706;margin:12px 0 8px;">Active Pro Users Without Receipt Yet (' + missingPro.length + ')</div>';
+        html += missingPro.map((p) => {
+          return '<div style="border:1px solid #FDE68A;border-radius:12px;padding:12px;margin-bottom:10px;background:#FFFBEB;">'
+            + '<div style="font-weight:900;color:#0F172A;">UID: <code>' + rzpEsc(p.uid) + '</code> — ₹' + rzpEsc(p.amountInr || 20) + '</div>'
+            + '<div style="font-size:12px;color:#475569;margin-top:3px;">Email: <strong>' + rzpEsc(p.email || 'Enter email on generate') + '</strong> | Expiry: ' + rzpEsc(String(p.proExpiry || '').slice(0, 10)) + '</div>'
+            + '<button type="button" data-dev-issue="' + rzpEsc(p.uid) + '" data-dev-email="' + rzpEsc(p.email || '') + '" style="margin-top:8px;border:0;border-radius:8px;padding:8px 12px;background:#D97706;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">🧾 Generate &amp; Email PDF Receipt</button>'
+            + '</div>';
+        }).join('');
+      }
+      if (!html) html = '<div style="padding:12px;background:#F8FAFC;border-radius:10px;">No Pro users or receipts found yet.</div>';
+      bodyEl.innerHTML = html;
+
       bodyEl.querySelectorAll('[data-dev-pdf]').forEach((btn) => {
         btn.onclick = async () => {
           const no = btn.getAttribute('data-dev-pdf');
@@ -698,6 +754,27 @@
           const mj = await mr.json().catch(() => ({}));
           btn.disabled = false;
           btn.textContent = (mr.ok && mj.ok) ? '✅ Email Sent!' : ('❌ ' + (mj.error || 'Failed'));
+        };
+      });
+      bodyEl.querySelectorAll('[data-dev-issue]').forEach((btn) => {
+        btn.onclick = async () => {
+          const uid = btn.getAttribute('data-dev-issue');
+          let em = btn.getAttribute('data-dev-email') || '';
+          if (!em) em = prompt('Enter student email for ' + uid + ':') || '';
+          btn.disabled = true; btn.textContent = 'Generating & Emailing...';
+          const ir = await fetch(WORKER_BASE + '/api/receipts/admin/issue', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+            body: JSON.stringify({ uid, email: em })
+          });
+          const ij = await ir.json().catch(() => ({}));
+          btn.disabled = false;
+          if (ir.ok && ij.ok) {
+            btn.textContent = '✅ Receipt Issued!';
+            setTimeout(() => openDeveloperAllReceiptsModal(), 800);
+          } else {
+            btn.textContent = '❌ ' + (ij.error || 'Failed');
+          }
         };
       });
     } catch (e) {
