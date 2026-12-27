@@ -15,6 +15,8 @@
 import { getGoogleOAuthToken } from './firebase-token.js';
 const fsBase = (env) => `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195'}/databases/${env.FIRESTORE_DATABASE_ID || 'ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9'}/documents`;
 import { isAuthorizedAdmin } from './admin-service.js';
+import { generateUniqueReceiptNumber, generateProfessionalReceiptPdfBytes, deliverReceiptEmail, maskCustomerReference } from './receipt-service-v460.js';
+import { dispatchNotifications } from './notification-service.js';
 
 export const PAYMENT_STATES = Object.freeze({
   CREATED: 'CREATED',
@@ -1887,6 +1889,53 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
         grantedByAdminUid: user.uid
       });
     }
+    // Auto-sync AUTH_KV + In-App/FCM Notification + Official PDF Receipt Email using saved Worker secrets
+    try {
+      const expMs = Date.parse(expiryIso) || (now + 180 * 86400 * 1000);
+      if (env?.AUTH_KV && typeof env.AUTH_KV.put === 'function') {
+        await env.AUTH_KV.put(`pro_user:${targetUid}`, JSON.stringify({
+          uid: targetUid, role: 'student', isPro: true, planId: 'egd_pro_180d',
+          plan: 'EGD_PRO_ADMIN_GRANTED', paymentMethod: 'Admin Granted', paymentStatus: 'VERIFIED',
+          amountInr: 20, currency: 'INR', activatedAtMs: now, proExpiryMs: expMs, proExpiry: expiryIso
+        }));
+      }
+      const nid = `pro_admin_${now}`;
+      await store.setDoc(`userNotifications/${targetUid}/items/${nid}`, {
+        notificationId: nid,
+        title: '🎉 EGD Pro Activated',
+        message: "You're pro version activated by admin",
+        type: 'PRO_ACTIVATED',
+        category: 'Account',
+        read: false,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      }).catch(() => {});
+      await dispatchNotifications(env, {
+        audience: 'selected_users',
+        targetUids: [targetUid],
+        platform: 'both',
+        title: '🎉 EGD Pro Activated',
+        message: "You're pro version activated by admin",
+        type: 'PRO_ACTIVATED',
+        category: 'Account',
+        notificationId: nid
+      }).catch(() => {});
+      const uRec = (await store.getDoc(`users/${targetUid}`).catch(() => null)) || {};
+      const recEmail = String(uRec.email || targetUserEmail || '').trim();
+      const recName = String(uRec.fullName || uRec.displayName || uRec.name || targetUserName || 'Registered Student').trim();
+      if (recEmail && recEmail.includes('@') && (env?.GMAIL_GAS_SECRET || env?.RESEND_API_KEY)) {
+        const receiptNumber = generateUniqueReceiptNumber(now);
+        const receipt = {
+          receiptNumber, uid: targetUid, customerReference: maskCustomerReference(targetUid),
+          studentName: recName, registeredEmail: recEmail, transactionId: `ADMIN_PRO_${now}`,
+          paymentStatus: 'VERIFIED', amountInr: 20, currency: 'INR',
+          paymentMethod: 'Admin Activated (EGD Pro)', validityDays: Math.max(1, expiryDays),
+          paidAtMs: now, activatedAtMs: now, createdAtMs: now, proExpiryMs: expMs
+        };
+        const pdfBytes = generateProfessionalReceiptPdfBytes(receipt);
+        await deliverReceiptEmail(env, receipt, pdfBytes).catch(() => {});
+      }
+    } catch (_) {}
   }
 
   await recordPaymentAudit(store, {
