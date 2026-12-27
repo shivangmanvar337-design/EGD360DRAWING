@@ -418,6 +418,14 @@ export async function issueOfficialPaymentReceipt(env, params = {}, fetchImpl = 
     prevList.unshift(receiptNumber);
     await kvPut(env, listKey, JSON.stringify(prevList.slice(0, 100)));
   }
+  // Global admin index for Developer Dashboard (all Pro users receipts)
+  const adminKey = 'admin_all_receipts';
+  const adminPrevRaw = await kvGet(env, adminKey);
+  const adminPrev = adminPrevRaw ? JSON.parse(adminPrevRaw) : [];
+  if (!adminPrev.includes(receiptNumber)) {
+    adminPrev.unshift(receiptNumber);
+    await kvPut(env, adminKey, JSON.stringify(adminPrev.slice(0, 500)));
+  }
 
   // Automatic registered-email delivery (never blocks valid Pro activation on failure)
   const emailRes = await deliverReceiptEmail(env, receipt, pdfBytes, fetchImpl);
@@ -456,6 +464,37 @@ export async function getAuthorizedReceipt(env, user, receiptNumber) {
 
 export async function handleReceiptRoutes(req, url, user, env, hdrs, fetchImpl = fetch) {
   const p = url.pathname;
+
+  // 0. GET /api/receipts/admin/all — Developer-only: list ALL Pro users' receipts
+  if (req.method === 'GET' && (p === '/api/receipts/admin/all' || p === '/api/admin/receipts/all')) {
+    if (!isAuthorizedAdmin(user, env)) {
+      return new Response(JSON.stringify({ ok: false, error: 'Forbidden: Developer authorization required.' }), { status: 403, headers: hdrs });
+    }
+    const seen = new Set();
+    const receipts = [];
+    const idxRaw = await kvGet(env, 'admin_all_receipts');
+    const idxNos = idxRaw ? JSON.parse(idxRaw) : [];
+    for (const no of idxNos) {
+      if (seen.has(no)) continue;
+      seen.add(no);
+      const raw = await kvGet(env, `receipt:${no}`);
+      if (raw) { try { receipts.push(JSON.parse(raw)); } catch (_) {} }
+    }
+    if (env?.AUTH_KV && typeof env.AUTH_KV.list === 'function') {
+      try {
+        const listed = await env.AUTH_KV.list({ prefix: 'receipt:', limit: 500 });
+        for (const k of (listed.keys || [])) {
+          const no = k.name.slice('receipt:'.length);
+          if (seen.has(no)) continue;
+          seen.add(no);
+          const raw = await kvGet(env, k.name);
+          if (raw) { try { receipts.push(JSON.parse(raw)); } catch (_) {} }
+        }
+      } catch (_) {}
+    }
+    receipts.sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+    return new Response(JSON.stringify({ ok: true, total: receipts.length, receipts }), { status: 200, headers: hdrs });
+  }
 
   // 1. GET /api/receipts/my — List authenticated student's own receipts
   if (req.method === 'GET' && p === '/api/receipts/my') {

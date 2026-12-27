@@ -524,6 +524,79 @@
   // =========================================================================
   // 2. HOME SCREEN & NAVIGATION REORGANIZATION + CHAPTER MODULES + RECEIPTS
   // =========================================================================
+  
+  async function openDeveloperAllReceiptsModal() {
+    const existing = document.getElementById('egd-receipts-modal');
+    if (existing) existing.remove();
+    const ov = document.createElement('div');
+    ov.id = 'egd-receipts-modal';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:rgba(15,23,42,0.72);display:flex;align-items:center;justify-content:center;padding:12px;font-family:system-ui,-apple-system,sans-serif;';
+    ov.innerHTML = '<div style="width:100%;max-width:640px;max-height:88vh;overflow:auto;background:#FFFFFF;color:#0F172A;border-radius:18px;padding:18px;box-shadow:0 22px 52px rgba(15,23,42,0.35);"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;"><div style="font-size:16px;font-weight:900;color:#0B3EA8;">🧾 All Pro Users Payment Receipts</div><button id="egdDevRecClose" type="button" style="border:1px solid #CBD5E1;background:#F8FAFC;border-radius:10px;padding:6px 12px;font-weight:800;cursor:pointer;">Close</button></div><div id="egdDevRecBody" style="font-size:13px;color:#475569;">Loading all Pro users receipts...</div></div>';
+    document.body.appendChild(ov);
+    document.getElementById('egdDevRecClose').onclick = () => ov.remove();
+    ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
+    const bodyEl = document.getElementById('egdDevRecBody');
+    const tok = await getAuthIdToken();
+    if (!tok) { bodyEl.innerHTML = '<div style="color:#B91C1C;font-weight:700;">Please sign in with Developer account.</div>'; return; }
+    try {
+      const resp = await fetch(WORKER_BASE + '/api/receipts/admin/all', { headers: { Authorization: 'Bearer ' + tok } });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+      const list = data.receipts || [];
+      if (!list.length) { bodyEl.innerHTML = '<div style="padding:12px;background:#F8FAFC;border-radius:10px;">No Pro payment receipts generated yet.</div>'; return; }
+      bodyEl.innerHTML = list.map((r) => {
+        const dt = r.createdAtMs ? new Date(r.createdAtMs).toISOString().slice(0, 10) : '';
+        const stColor = r.emailStatus === 'SENT' ? '#059669' : '#D97706';
+        return '<div style="border:1px solid #E2E8F0;border-radius:12px;padding:12px;margin-bottom:10px;background:#F8FAFC;">'
+          + '<div style="font-weight:900;color:#0F172A;">' + rzpEsc(r.studentName || 'Student') + ' — ₹' + rzpEsc(r.amountInr || 20) + ' <span style="font-size:11px;color:' + stColor + ';">(' + rzpEsc(r.emailStatus || 'QUEUED') + ')</span></div>'
+          + '<div style="font-size:12px;color:#475569;margin-top:3px;">Email: <strong>' + rzpEsc(r.registeredEmail || 'N/A') + '</strong><br>UID: <code>' + rzpEsc(r.uid || '') + '</code><br>Receipt: <strong>' + rzpEsc(r.receiptNumber) + '</strong> | ' + rzpEsc(dt) + ' | ' + rzpEsc(r.paymentMethod || '') + '</div>'
+          + '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">'
+          + '<button type="button" data-dev-pdf="' + rzpEsc(r.receiptNumber) + '" style="border:0;border-radius:8px;padding:7px 12px;background:#0B3EA8;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">📄 Download PDF</button>'
+          + '<button type="button" data-dev-mail="' + rzpEsc(r.receiptNumber) + '" style="border:0;border-radius:8px;padding:7px 12px;background:#059669;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">📧 Send Email</button>'
+          + '</div></div>';
+      }).join('');
+      bodyEl.querySelectorAll('[data-dev-pdf]').forEach((btn) => {
+        btn.onclick = async () => {
+          const no = btn.getAttribute('data-dev-pdf');
+          const pr = await fetch(WORKER_BASE + '/api/receipts/' + encodeURIComponent(no) + '/pdf', { headers: { Authorization: 'Bearer ' + tok } });
+          if (!pr.ok) { alert('PDF download failed (HTTP ' + pr.status + ')'); return; }
+          const blob = await pr.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a'); a.href = url; a.download = 'EGD_Pro_Receipt_' + no + '.pdf'; a.click();
+        };
+      });
+      bodyEl.querySelectorAll('[data-dev-mail]').forEach((btn) => {
+        btn.onclick = async () => {
+          const no = btn.getAttribute('data-dev-mail');
+          btn.disabled = true; btn.textContent = 'Sending...';
+          const mr = await fetch(WORKER_BASE + '/api/receipts/' + encodeURIComponent(no) + '/resend-email', { method: 'POST', headers: { Authorization: 'Bearer ' + tok } });
+          const mj = await mr.json().catch(() => ({}));
+          btn.disabled = false;
+          btn.textContent = (mr.ok && mj.ok) ? '✅ Email Sent!' : ('❌ ' + (mj.error || 'Failed'));
+        };
+      });
+    } catch (e) {
+      bodyEl.innerHTML = '<div style="color:#B91C1C;font-weight:700;">' + rzpEsc(e && e.message ? e.message : 'Failed to load receipts') + '</div>';
+    }
+  }
+
+  function injectDeveloperReceiptsButton() {
+    try {
+      const uid = (window.STATE && window.STATE.user && window.STATE.user.uid) || '';
+      if (!isDeveloperApp() && uid !== 'wndMxxj8LmOGBYkJX7gklU9J9ty1') return;
+      const host = document.querySelector('#devOnlyRegisteredStudentsCard, #devDashboard, .dev-dashboard, [data-dev-dashboard]');
+      if (!host || document.getElementById('egd-dev-all-receipts-btn')) return;
+      const b = document.createElement('button');
+      b.id = 'egd-dev-all-receipts-btn';
+      b.type = 'button';
+      b.textContent = '🧾 All Pro Users Receipts & Send Email';
+      b.style.cssText = 'width:100%;margin:8px 0;border:0;border-radius:12px;padding:12px 16px;background:linear-gradient(135deg,#059669,#047857);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;';
+      b.onclick = () => openDeveloperAllReceiptsModal();
+      host.prepend(b);
+    } catch (_) {}
+  }
+  setInterval(injectDeveloperReceiptsButton, 2000);
+
   async function openStudentPaymentReceiptsModal() {
     if (!isAuthenticated()) {
       if (typeof window.openAuthScreen === 'function') window.openAuthScreen('MAIN');

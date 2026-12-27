@@ -15,7 +15,7 @@
 import { getGoogleOAuthToken } from './firebase-token.js';
 const fsBase = (env) => `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195'}/databases/${env.FIRESTORE_DATABASE_ID || 'ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9'}/documents`;
 import { isAuthorizedAdmin } from './admin-service.js';
-import { generateUniqueReceiptNumber, generateProfessionalReceiptPdfBytes, deliverReceiptEmail, maskCustomerReference } from './receipt-service-v460.js';
+import { issueOfficialPaymentReceipt } from './receipt-service-v460.js';
 import { dispatchNotifications } from './notification-service.js';
 
 export const PAYMENT_STATES = Object.freeze({
@@ -1949,18 +1949,28 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
       }
 
       autoReceiptEmail.email = recEmail;
-      if (recEmail && recEmail.includes('@') && (env?.GMAIL_GAS_SECRET || env?.RESEND_API_KEY)) {
-        const receiptNumber = generateUniqueReceiptNumber(now);
-        const receipt = {
-          receiptNumber, uid: targetUid, customerReference: maskCustomerReference(targetUid),
-          studentName: recName || 'Registered Student', registeredEmail: recEmail, transactionId: `ADMIN_PRO_${now}`,
-          paymentStatus: 'VERIFIED', amountInr: 20, currency: 'INR',
-          paymentMethod: 'Admin Activated (EGD Pro)', validityDays: Math.max(1, expiryDays),
-          paidAtMs: now, activatedAtMs: now, createdAtMs: now, proExpiryMs: expMs
+      if (recEmail && recEmail.includes('@')) {
+        const issued = await issueOfficialPaymentReceipt(env, {
+          uid: targetUid,
+          studentName: recName || 'Registered Student',
+          registeredEmail: recEmail,
+          transactionId: `ADMIN_PRO_${targetUid.slice(0, 8)}_${now}`,
+          paymentStatus: 'VERIFIED',
+          amountInr: 20,
+          paymentMethod: 'Admin Activated (EGD Pro)',
+          validityDays: Math.max(1, expiryDays),
+          paidAtMs: now,
+          activatedAtMs: now,
+          proExpiryMs: expMs,
+          policyAccepted: true
+        });
+        autoReceiptEmail = {
+          ...autoReceiptEmail,
+          sent: issued?.receipt?.emailStatus === 'SENT',
+          emailStatus: issued?.receipt?.emailStatus || 'FAILED',
+          receiptNumber: issued?.receipt?.receiptNumber || '',
+          error: issued?.receipt?.emailLastError || issued?.error || ''
         };
-        const pdfBytes = generateProfessionalReceiptPdfBytes(receipt);
-        const mailOut = await deliverReceiptEmail(env, receipt, pdfBytes).catch((e) => ({ sent: false, error: String(e?.message || e) }));
-        autoReceiptEmail = { ...autoReceiptEmail, ...mailOut, receiptNumber };
       } else {
         autoReceiptEmail.error = !recEmail ? 'No email found on account' : 'GMAIL_GAS_SECRET not set';
       }
