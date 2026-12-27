@@ -86,6 +86,7 @@ export async function writeNotificationLog(env, logEntry) {
     targetPlatform: { stringValue: String(logEntry.targetPlatform || 'both') },
     targetAudience: { stringValue: String(logEntry.recipientType || 'all_users') },
     recipientType: { stringValue: String(logEntry.recipientType || 'all_users') },
+    targetUid: { stringValue: String(logEntry.targetUid || '') },
     createdAt: { timestampValue: now },
     createdBy: { stringValue: String(logEntry.createdBy || '') },
     status: { stringValue: String(logEntry.status || 'fcm_accepted') },

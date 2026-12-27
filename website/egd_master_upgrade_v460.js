@@ -600,6 +600,56 @@
   // 2. HOME SCREEN & NAVIGATION REORGANIZATION + CHAPTER MODULES + RECEIPTS
   // =========================================================================
   
+  
+  function openDeveloperIndividualNotifModal(prefillUid = '') {
+    const existing = document.getElementById('egd-indiv-notif-modal');
+    if (existing) existing.remove();
+    const ov = document.createElement('div');
+    ov.id = 'egd-indiv-notif-modal';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:rgba(15,23,42,0.72);display:flex;align-items:center;justify-content:center;padding:12px;font-family:system-ui,-apple-system,sans-serif;';
+    ov.innerHTML = '<div style="width:100%;max-width:480px;background:#FFFFFF;color:#0F172A;border-radius:18px;padding:18px;box-shadow:0 22px 52px rgba(15,23,42,0.35);">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;"><div style="font-size:16px;font-weight:900;color:#0B3EA8;">🔔 Send Individual Notification</div><button id="egdIndNotifClose" type="button" style="border:1px solid #CBD5E1;background:#F8FAFC;border-radius:10px;padding:6px 12px;font-weight:800;cursor:pointer;">Close</button></div>'
+      + '<label style="display:block;font-size:12px;font-weight:800;margin:8px 0 4px;">Student UID</label>'
+      + '<input id="egdIndNotifUid" type="text" placeholder="e.g. 33RIS4cyxbgbLGhgHedVMhfoxnl1" value="' + rzpEsc(prefillUid) + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;" />'
+      + '<label style="display:block;font-size:12px;font-weight:800;margin:10px 0 4px;">Notification Title</label>'
+      + '<input id="egdIndNotifTitle" type="text" value="🎉 EGD Pro Activated" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;" />'
+      + '<label style="display:block;font-size:12px;font-weight:800;margin:10px 0 4px;">Message</label>'
+      + '<textarea id="egdIndNotifMsg" rows="3" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;">You\'re pro version activated by admin</textarea>'
+      + '<div id="egdIndNotifStatus" style="margin-top:8px;font-size:12.5px;font-weight:700;"></div>'
+      + '<button id="egdIndNotifSendBtn" type="button" style="width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">🔔 Send Individual Notification</button>'
+      + '</div>';
+    document.body.appendChild(ov);
+    document.getElementById('egdIndNotifClose').onclick = () => ov.remove();
+    ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
+    document.getElementById('egdIndNotifSendBtn').onclick = async () => {
+      const uid = String(document.getElementById('egdIndNotifUid').value || '').trim();
+      const title = String(document.getElementById('egdIndNotifTitle').value || '').trim();
+      const message = String(document.getElementById('egdIndNotifMsg').value || '').trim();
+      const st = document.getElementById('egdIndNotifStatus');
+      const btn = document.getElementById('egdIndNotifSendBtn');
+      if (!uid || !title || !message) { st.style.color = '#B91C1C'; st.textContent = 'Please enter UID, Title, and Message.'; return; }
+      btn.disabled = true; btn.textContent = 'Sending...'; st.textContent = '';
+      try {
+        const tok = await getAuthIdToken();
+        const resp = await fetch(WORKER_BASE + '/api/admin/send-notification', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+          body: JSON.stringify({ audience: 'selected_users', recipientType: 'selected_users', targetUid: uid, targetUids: [uid], title, message, category: 'Account', platform: 'both' })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+        const sentCnt = Number(data.report && (data.report.sent || data.report.successCount) || 0);
+        st.style.color = '#059669';
+        st.textContent = '✅ Individual Notification delivered to ' + uid + ' (In-App Bell saved, FCM push sent: ' + sentCnt + ').';
+      } catch (e) {
+        st.style.color = '#B91C1C';
+        st.textContent = '❌ ' + ((e && e.message) || 'Send failed');
+      } finally {
+        btn.disabled = false; btn.textContent = '🔔 Send Individual Notification';
+      }
+    };
+  }
+
   async function openDeveloperAllReceiptsModal() {
     const existing = document.getElementById('egd-receipts-modal');
     if (existing) existing.remove();
@@ -668,6 +718,15 @@
       b.style.cssText = 'width:100%;margin:8px 0;border:0;border-radius:12px;padding:12px 16px;background:linear-gradient(135deg,#059669,#047857);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;';
       b.onclick = () => openDeveloperAllReceiptsModal();
       host.prepend(b);
+      if (!document.getElementById('egd-dev-indiv-notif-btn')) {
+        const nb = document.createElement('button');
+        nb.id = 'egd-dev-indiv-notif-btn';
+        nb.type = 'button';
+        nb.textContent = '🔔 Send Individual Notification (By UID)';
+        nb.style.cssText = 'width:100%;margin:6px 0 8px;border:0;border-radius:12px;padding:12px 16px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;';
+        nb.onclick = () => openDeveloperIndividualNotifModal();
+        host.prepend(nb);
+      }
     } catch (_) {}
   }
   setInterval(injectDeveloperReceiptsButton, 2000);

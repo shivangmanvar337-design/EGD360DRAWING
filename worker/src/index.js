@@ -700,8 +700,14 @@ export default {
         const resolvedLink = isAppUpdateNotif
           ? (hasValidCustomLink ? explicitCustomLink : 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk')
           : (hasValidCustomLink ? explicitCustomLink : resolveNotificationDeepLink(body));
+        const singleTargetUid = String(body.targetUid || (Array.isArray(body.targetUids) && body.targetUids.length === 1 ? body.targetUids[0] : '') || '').trim();
+        const resolvedTargetUids = Array.isArray(body.targetUids) && body.targetUids.length
+          ? body.targetUids.map((x) => String(x || '').trim()).filter(Boolean)
+          : (singleTargetUid ? [singleTargetUid] : null);
         const normalizedPayload = {
           ...body,
+          audience: resolvedTargetUids ? 'selected_users' : (body.audience || 'all'),
+          targetUids: resolvedTargetUids || undefined,
           notificationId: body.notificationId || `manual_${Date.now()}`,
           type: isAppUpdateNotif ? 'APP_UPDATE' : (body.type || body.category || 'GENERAL'),
           chapterId: isAppUpdateNotif ? 'APP_UPDATE' : (body.chapterId || body.targetChapterId || '1'),
@@ -715,7 +721,8 @@ export default {
         const logId = await writeNotificationLog(env, {
           title: body.title, message: body.message, imageUrl: body.imageUrl || '', deepLink: normalizedPayload.deepLink, targetUrl: normalizedPayload.deepLink, apkDownloadUrl: normalizedPayload.apkDownloadUrl, targetChapterId: isAppUpdateNotif ? 'APP_UPDATE' : (body.targetChapterId || '1'), targetFolder: normalizedPayload.targetFolder, folderId: normalizedPayload.folderId, category: body.category || (isAppUpdateNotif ? 'App and Website Updates' : 'General Announcements'),
           targetPlatform: body.platform || 'both',
-          recipientType: body.recipientType || (body.targetUids ? 'selected_users' : 'all_users'),
+          recipientType: resolvedTargetUids ? 'selected_users' : (body.recipientType || 'all_users'),
+          targetUid: singleTargetUid,
           createdBy: user.uid,
           status: report.failureCount > 0 && report.successCount === 0 ? 'failed' : (report.failureCount > 0 ? 'partial_fcm_accepted' : 'fcm_accepted'),
           totalRecipients: report.totalRecipients ?? report.total ?? 0,
