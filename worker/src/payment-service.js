@@ -1890,6 +1890,8 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
       });
     }
     // Auto-sync AUTH_KV + In-App/FCM Notification + Official PDF Receipt Email using saved Worker secrets
+    let autoNotification = { saved: false, fcmSent: 0 };
+    let autoReceiptEmail = { sent: false, email: '' };
     try {
       const expMs = Date.parse(expiryIso) || (now + 180 * 86400 * 1000);
       if (env?.AUTH_KV && typeof env.AUTH_KV.put === 'function') {
@@ -1899,18 +1901,21 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
           amountInr: 20, currency: 'INR', activatedAtMs: now, proExpiryMs: expMs, proExpiry: expiryIso
         }));
       }
-      const nid = `pro_admin_${now}`;
-      await store.setDoc(`userNotifications/${targetUid}/items/${nid}`, {
+      const nid = `pro_admin_${targetUid.slice(0, 8)}_${now}`;
+      // Write to 'notifications' collection with targetUid so Notification Bell displays it ONLY to this user
+      await store.setDoc(`notifications/${nid}`, {
         notificationId: nid,
+        targetUid: targetUid,
         title: '🎉 EGD Pro Activated',
         message: "You're pro version activated by admin",
         type: 'PRO_ACTIVATED',
         category: 'Account',
-        read: false,
-        createdAt: nowIso,
-        updatedAt: nowIso
+        status: 'delivered',
+        createdAt: nowIso
       }).catch(() => {});
-      await dispatchNotifications(env, {
+      autoNotification.saved = true;
+
+      const fcmRep = await dispatchNotifications(env, {
         audience: 'selected_users',
         targetUids: [targetUid],
         platform: 'both',
@@ -1919,23 +1924,51 @@ export async function handleAdminManageEntitlement(req, user, env, corsHeaders) 
         type: 'PRO_ACTIVATED',
         category: 'Account',
         notificationId: nid
-      }).catch(() => {});
+      }).catch(() => ({ sent: 0 }));
+      autoNotification.fcmSent = Number(fcmRep?.sent || fcmRep?.successCount || 0);
+
       const uRec = (await store.getDoc(`users/${targetUid}`).catch(() => null)) || {};
-      const recEmail = String(uRec.email || targetUserEmail || '').trim();
-      const recName = String(uRec.fullName || uRec.displayName || uRec.name || targetUserName || 'Registered Student').trim();
+      let recEmail = String(uRec.email || targetUserEmail || '').trim();
+      let recName = String(uRec.fullName || uRec.displayName || uRec.name || targetUserName || '').trim();
+
+      // Fallback: look up student's verified email directly from Firebase Auth Admin API
+      if (!recEmail) {
+        try {
+          const gt = await getGoogleOAuthToken(env);
+          const proj = env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195';
+          const ar = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(proj)}/accounts:lookup`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${gt}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ localId: [targetUid] })
+          });
+          const aj = await ar.json().catch(() => ({}));
+          const au = (aj.users && aj.users[0]) || {};
+          if (au.email) recEmail = String(au.email).trim();
+          if (!recName && au.displayName) recName = String(au.displayName).trim();
+        } catch (_) {}
+      }
+
+      autoReceiptEmail.email = recEmail;
       if (recEmail && recEmail.includes('@') && (env?.GMAIL_GAS_SECRET || env?.RESEND_API_KEY)) {
         const receiptNumber = generateUniqueReceiptNumber(now);
         const receipt = {
           receiptNumber, uid: targetUid, customerReference: maskCustomerReference(targetUid),
-          studentName: recName, registeredEmail: recEmail, transactionId: `ADMIN_PRO_${now}`,
+          studentName: recName || 'Registered Student', registeredEmail: recEmail, transactionId: `ADMIN_PRO_${now}`,
           paymentStatus: 'VERIFIED', amountInr: 20, currency: 'INR',
           paymentMethod: 'Admin Activated (EGD Pro)', validityDays: Math.max(1, expiryDays),
           paidAtMs: now, activatedAtMs: now, createdAtMs: now, proExpiryMs: expMs
         };
         const pdfBytes = generateProfessionalReceiptPdfBytes(receipt);
-        await deliverReceiptEmail(env, receipt, pdfBytes).catch(() => {});
+        const mailOut = await deliverReceiptEmail(env, receipt, pdfBytes).catch((e) => ({ sent: false, error: String(e?.message || e) }));
+        autoReceiptEmail = { ...autoReceiptEmail, ...mailOut, receiptNumber };
+      } else {
+        autoReceiptEmail.error = !recEmail ? 'No email found on account' : 'GMAIL_GAS_SECRET not set';
       }
-    } catch (_) {}
+    } catch (e) {
+      autoReceiptEmail.error = String(e?.message || e);
+    }
+    updatedEnt._autoNotification = autoNotification;
+    updatedEnt._autoReceiptEmail = autoReceiptEmail;
   }
 
   await recordPaymentAudit(store, {

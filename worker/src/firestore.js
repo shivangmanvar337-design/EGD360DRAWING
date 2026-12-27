@@ -140,6 +140,8 @@ export async function listPermanentNotifications(env, uid, limit = 50) {
     const nj = await notifRes.json().catch(() => ({}));
     for (const doc of (nj.documents || [])) {
       const f = doc.fields || {};
+      const docTargetUid = f.targetUid?.stringValue || '';
+      if (docTargetUid && docTargetUid !== String(uid || '')) continue;
       const nid = f.notificationId?.stringValue || doc.name.split('/').pop();
       items.push({
         notificationId: nid,
