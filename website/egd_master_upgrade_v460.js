@@ -707,23 +707,40 @@
 
   function injectDeveloperReceiptsButton() {
     try {
-      const uid = (window.STATE && window.STATE.user && window.STATE.user.uid) || '';
-      if (!isDeveloperApp() && uid !== 'wndMxxj8LmOGBYkJX7gklU9J9ty1') return;
-      const host = document.querySelector('#devOnlyRegisteredStudentsCard, #devDashboard, .dev-dashboard, [data-dev-dashboard]');
-      if (!host || document.getElementById('egd-dev-all-receipts-btn')) return;
-      const b = document.createElement('button');
-      b.id = 'egd-dev-all-receipts-btn';
-      b.type = 'button';
-      b.textContent = '🧾 All Pro Users Receipts & Send Email';
-      b.style.cssText = 'width:100%;margin:8px 0;border:0;border-radius:12px;padding:12px 16px;background:linear-gradient(135deg,#059669,#047857);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;';
-      b.onclick = () => openDeveloperAllReceiptsModal();
-      host.prepend(b);
+      const u = (window.STATE && window.STATE.user) || {};
+      const uid = String(u.uid || (window.STATE && window.STATE.uid) || (window.firebase && window.firebase.auth && window.firebase.auth().currentUser && window.firebase.auth().currentUser.uid) || '');
+      const email = String(u.email || '').toLowerCase();
+      const isDev = isDeveloperApp()
+        || (typeof window.isCurrentUserDev === 'function' && window.isCurrentUserDev())
+        || uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1'
+        || email === 'shivangmanvar2009@gmail.com';
+      if (!isDev) return;
+
+      let host = null;
+      const appbar = document.querySelector('.mob-appbar');
+      if (appbar && String(appbar.textContent || '').includes('Developer Dashboard')) {
+        host = document.querySelector('.mob-body');
+      }
+      if (!host) {
+        host = document.querySelector('#devOnlyRegisteredStudentsCard, #devDashboard, .dev-dashboard, [data-dev-dashboard]');
+      }
+      if (!host) return;
+
+      if (!document.getElementById('egd-dev-all-receipts-btn')) {
+        const b = document.createElement('button');
+        b.id = 'egd-dev-all-receipts-btn';
+        b.type = 'button';
+        b.textContent = '🧾 All Pro Users Receipts & Send Email';
+        b.style.cssText = 'width:100%;margin:0 0 10px;border:0;border-radius:12px;padding:12px 16px;background:linear-gradient(135deg,#059669,#047857);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;box-shadow:0 4px 12px rgba(5,150,105,0.28);';
+        b.onclick = () => openDeveloperAllReceiptsModal();
+        host.prepend(b);
+      }
       if (!document.getElementById('egd-dev-indiv-notif-btn')) {
         const nb = document.createElement('button');
         nb.id = 'egd-dev-indiv-notif-btn';
         nb.type = 'button';
         nb.textContent = '🔔 Send Individual Notification (By UID)';
-        nb.style.cssText = 'width:100%;margin:6px 0 8px;border:0;border-radius:12px;padding:12px 16px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;';
+        nb.style.cssText = 'width:100%;margin:0 0 8px;border:0;border-radius:12px;padding:12px 16px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;box-shadow:0 4px 12px rgba(11,62,168,0.28);';
         nb.onclick = () => openDeveloperIndividualNotifModal();
         host.prepend(nb);
       }
