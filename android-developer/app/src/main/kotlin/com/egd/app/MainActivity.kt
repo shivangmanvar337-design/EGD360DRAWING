@@ -862,9 +862,12 @@ class MainActivity : AppCompatActivity() {
             if (!clean.startsWith("http://") && !clean.startsWith("https://")) return
             val lower = clean.lowercase()
             val isAppUpdateApk = lower.contains(".apk") && lower.contains("github.com")
-            val isProtectedPdf = !isAppUpdateApk && (
+            val isYouTube = lower.contains("youtube.com") || lower.contains("youtu.be") || lower.contains("youtube-nocookie.com")
+            val isCloudinaryPdf = lower.contains("res.cloudinary.com") && (lower.contains(".pdf") || lower.contains("/raw/upload/"))
+            val isProtectedPdf = !isAppUpdateApk && !isYouTube && (
                 lower.contains("firebasestorage.googleapis.com") ||
                 lower.contains("storage.googleapis.com") ||
+                isCloudinaryPdf ||
                 lower.contains(".pdf")
             )
             if (isProtectedPdf) {
@@ -873,7 +876,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 return
             }
-            if (!isAppUpdateApk && (lower.contains(".jpg") || lower.contains(".jpeg") || lower.contains(".png"))) {
+            val isCloudinaryImage = lower.contains("res.cloudinary.com") && lower.contains("/image/upload/")
+            if (!isAppUpdateApk && !isYouTube && (lower.contains(".jpg") || lower.contains(".jpeg") || lower.contains(".png") || lower.contains(".webp") || isCloudinaryImage)) {
                 runOnUiThread {
                     Toast.makeText(this@MainActivity, "🔒 Protected EGD images cannot be exported outside the app.", Toast.LENGTH_LONG).show()
                 }

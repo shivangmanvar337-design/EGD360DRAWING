@@ -11538,7 +11538,20 @@ async function pollLiveFirebaseNotifications() {
     if (!res.ok) return;
     const data = await res.json();
     if (!data || typeof data !== 'object') return;
-    const remoteList = Object.values(data).filter(n => n && n.id && n.title);
+    const currentUid = String(
+      (window.STATE && window.STATE.user && window.STATE.user.uid) ||
+      (window.firebase && firebase.auth && firebase.auth().currentUser && firebase.auth().currentUser.uid) ||
+      ''
+    ).trim();
+    const remoteList = Object.values(data).filter(n => {
+      if (!n || !n.id || !n.title) return false;
+      const aud = String(n.targetAudience || n.recipientType || '').trim().toLowerCase();
+      const tUid = String(n.targetUid || '').trim();
+      const isTargeted = aud === 'individual' || aud === 'user' || aud === 'single' || aud === 'selected' || aud === 'selected_users';
+      if (isTargeted) return Boolean(currentUid) && tUid === currentUid;
+      if (tUid && tUid.toLowerCase() !== 'all') return Boolean(currentUid) && tUid === currentUid;
+      return true;
+    });
     const knownIds = new Set((STATE.notifications || []).map(n => n.id));
     let addedNew = false;
     for (const rn of remoteList) {

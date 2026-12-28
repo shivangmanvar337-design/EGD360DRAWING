@@ -40,8 +40,71 @@ export async function deactivateUserDevice(env, uid, deviceId) {
   return r.ok;
 }
 
+function extractDeviceEntry(uid, deviceId, f, targetPlatform) {
+  if (!f || typeof f !== 'object') return null;
+  if (f.isActive?.booleanValue === false) return null;
+  if (f.notificationEnabled?.booleanValue === false) return null;
+  const tokStatus = String(f.tokenStatus?.stringValue || '').trim().toLowerCase();
+  if (tokStatus === 'invalid' || tokStatus === 'logged_out') return null;
+  const tok = String(
+    f.fcmToken?.stringValue ||
+    f.fcmRegistrationToken?.stringValue ||
+    f.token?.stringValue ||
+    ''
+  ).trim();
+  if (!tok) return null;
+  const plat = String(f.platform?.stringValue || 'android').trim().toLowerCase() || 'android';
+  if (targetPlatform !== 'both' && plat !== targetPlatform) return null;
+  return { uid, deviceId: f.deviceId?.stringValue || deviceId, fcmToken: tok, platform: plat };
+}
+
 export async function listActiveDevices(env, { targetUids = null, platform = 'both' }) {
   const t = await getGoogleOAuthToken(env);
+  if (Array.isArray(targetUids)) {
+    const cleanUids = [...new Set(
+      targetUids.map((x) => String(x || '').trim()).filter((x) => x && x.toLowerCase() !== 'all')
+    )];
+    if (cleanUids.length === 0) return [];
+    const seenTokens = new Set();
+    const out = [];
+    for (const uid of cleanUids) {
+      const encUid = encodeURIComponent(uid);
+      const [devRes, userRes, studentRes] = await Promise.all([
+        fetch(`${base(env)}/users/${encUid}/devices?pageSize=50`, { headers: { Authorization: `Bearer ${t}` } }).catch(() => ({ ok: false })),
+        fetch(`${base(env)}/users/${encUid}`, { headers: { Authorization: `Bearer ${t}` } }).catch(() => ({ ok: false })),
+        fetch(`${base(env)}/students/${encUid}`, { headers: { Authorization: `Bearer ${t}` } }).catch(() => ({ ok: false }))
+      ]);
+      if (devRes && devRes.ok) {
+        const dj = await devRes.json().catch(() => ({}));
+        for (const doc of (dj.documents || [])) {
+          const entry = extractDeviceEntry(uid, String(doc.name || '').split('/').pop(), doc.fields, platform);
+          if (entry && !seenTokens.has(entry.fcmToken)) {
+            seenTokens.add(entry.fcmToken);
+            out.push(entry);
+          }
+        }
+      }
+      if (userRes && userRes.ok) {
+        const uj = await userRes.json().catch(() => ({}));
+        const entry = extractDeviceEntry(uid, 'user_doc', uj.fields, platform);
+        if (entry && !seenTokens.has(entry.fcmToken)) {
+          seenTokens.add(entry.fcmToken);
+          out.push(entry);
+        }
+      }
+      if (studentRes && studentRes.ok) {
+        const sj = await studentRes.json().catch(() => ({}));
+        const entry = extractDeviceEntry(uid, 'student_doc', sj.fields, platform);
+        if (entry && !seenTokens.has(entry.fcmToken)) {
+          seenTokens.add(entry.fcmToken);
+          out.push(entry);
+        }
+      }
+    }
+    return out;
+  }
+
+  // Only executed for intentional global broadcasts (targetUids === null)
   const r = await fetch(`${base(env)}:runQuery`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
@@ -51,12 +114,10 @@ export async function listActiveDevices(env, { targetUids = null, platform = 'bo
   const out = [];
   for (const row of await r.json()) {
     const f = row.document?.fields;
-    const tok = f?.fcmToken?.stringValue || f?.fcmRegistrationToken?.stringValue;
-    if (!tok) continue;
-    const parts = row.document.name.split('/'), uid = parts[parts.length - 3], plat = f.platform?.stringValue || 'android';
-    if (platform !== 'both' && plat !== platform) continue;
-    if (targetUids && !targetUids.includes(uid)) continue;
-    out.push({ uid, deviceId: f.deviceId?.stringValue || parts.at(-1), fcmToken: tok, platform: plat });
+    const parts = String(row.document?.name || '').split('/');
+    const uid = parts[parts.length - 3];
+    const entry = extractDeviceEntry(uid, parts.at(-1), f, platform);
+    if (entry) out.push(entry);
   }
   return out;
 }
@@ -73,9 +134,21 @@ export async function markTokenInvalid(env, uid, deviceId) {
 export async function writeNotificationLog(env, logEntry) {
   const t = await getGoogleOAuthToken(env), now = new Date().toISOString();
   const id = 'notif_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
-  const recipientType = String(logEntry.recipientType || 'all_users');
-  const targetUid = String(logEntry.targetUid || '').trim();
-  const isIndividual = (recipientType.toLowerCase() === 'individual' || recipientType.toLowerCase() === 'selected_users') && Boolean(targetUid);
+  const recipientType = String(logEntry.recipientType || logEntry.targetAudience || 'all_users');
+  const recLower = recipientType.toLowerCase();
+  const rawTargetUid = String(logEntry.targetUid || '').trim();
+  const targetUidsList = Array.isArray(logEntry.targetUids)
+    ? [...new Set(logEntry.targetUids.map((x) => String(x || '').trim()).filter((x) => x && x.toLowerCase() !== 'all'))]
+    : [];
+  const isIndividual = ['individual', 'user', 'single'].includes(recLower) || (rawTargetUid && rawTargetUid.toLowerCase() !== 'all' && targetUidsList.length <= 1);
+  const isSelected = ['selected', 'selected_users'].includes(recLower) || targetUidsList.length > 1;
+  const isTargeted = isIndividual || isSelected;
+  const recipientUids = isTargeted
+    ? [...new Set([...(rawTargetUid && rawTargetUid.toLowerCase() !== 'all' ? [rawTargetUid] : []), ...targetUidsList])]
+    : [];
+  const effectiveAud = isSelected && recipientUids.length > 1 ? 'selected_users' : (isTargeted ? 'individual' : recipientType);
+  const effectiveTargetUid = isTargeted ? (recipientUids.length === 1 ? recipientUids[0] : '') : 'all';
+
   const commonFields = {
     notificationId: { stringValue: id },
     title: { stringValue: String(logEntry.title || '') },
@@ -87,9 +160,9 @@ export async function writeNotificationLog(env, logEntry) {
     folderId: { stringValue: String(logEntry.folderId || '') },
     category: { stringValue: String(logEntry.category || 'General Announcements') },
     targetPlatform: { stringValue: String(logEntry.targetPlatform || 'both') },
-    targetAudience: { stringValue: isIndividual ? 'individual' : recipientType },
-    recipientType: { stringValue: isIndividual ? 'individual' : recipientType },
-    targetUid: { stringValue: isIndividual ? targetUid : '' },
+    targetAudience: { stringValue: effectiveAud },
+    recipientType: { stringValue: effectiveAud },
+    targetUid: { stringValue: effectiveTargetUid },
     createdAt: { timestampValue: now },
     createdBy: { stringValue: String(logEntry.createdBy || '') },
     status: { stringValue: String(logEntry.status || 'fcm_accepted') },
@@ -108,19 +181,24 @@ export async function writeNotificationLog(env, logEntry) {
     body: JSON.stringify({ fields: commonFields })
   }).catch(() => {});
 
-  if (isIndividual) {
-    // 2a. Private direct notification strictly inside the recipient's inbox (never leaked to global /notifications)
-    await fetch(`${base(env)}/userNotifications/${encodeURIComponent(targetUid)}/items/${id}`, {
-      method: 'PATCH',
-      headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        fields: {
-          ...commonFields,
-          read: { booleanValue: false },
-          isDirectMessage: { booleanValue: true }
-        }
-      })
-    }).catch(() => {});
+  if (isTargeted) {
+    // 2a. Private direct notification strictly inside each recipient's inbox (never leaked to global /notifications)
+    await Promise.all(recipientUids.map((rUid) =>
+      fetch(`${base(env)}/userNotifications/${encodeURIComponent(rUid)}/items/${id}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fields: {
+            ...commonFields,
+            targetAudience: { stringValue: 'individual' },
+            recipientType: { stringValue: 'individual' },
+            targetUid: { stringValue: rUid },
+            read: { booleanValue: false },
+            isDirectMessage: { booleanValue: true }
+          }
+        })
+      }).catch(() => {})
+    ));
   } else {
     // 2b. Permanent student-readable broadcast inbox record in notifications/{id}
     await fetch(`${base(env)}/notifications/${id}`, {
@@ -159,6 +237,10 @@ export async function listPermanentNotifications(env, uid, limit = 50) {
           f.recipientType?.stringValue === 'individual')
       );
       if (isDirect) {
+        const directTargetUid = String(f.targetUid?.stringValue || uid || '').trim();
+        if (directTargetUid && directTargetUid.toLowerCase() !== 'all' && directTargetUid !== String(uid || '')) {
+          continue;
+        }
         directItems.push({
           notificationId: nid,
           title: f.title?.stringValue || 'Announcement',
@@ -170,7 +252,7 @@ export async function listPermanentNotifications(env, uid, limit = 50) {
           folderId: f.folderId?.stringValue || '',
           category: f.category?.stringValue || 'General Announcements',
           recipientType: 'individual',
-          targetUid: f.targetUid?.stringValue || uid || '',
+          targetUid: directTargetUid,
           createdAt: f.createdAt?.timestampValue || '',
           status: f.status?.stringValue || 'fcm_accepted',
           read: f.read?.booleanValue === true,
@@ -194,11 +276,17 @@ export async function listPermanentNotifications(env, uid, limit = 50) {
       const f = doc.fields || {};
       const nid = f.notificationId?.stringValue || doc.name.split('/').pop();
       if (seenIds.has(nid)) continue;
-      // Guard against legacy individual records stored in the global collection
-      const docAud = String(f.targetAudience?.stringValue || '').toLowerCase();
-      const docRecType = String(f.recipientType?.stringValue || '').toLowerCase();
+      // Strict isolation: only include records where targetUid === currentUser.uid or intentional broadcast ('all')
+      const docAud = String(f.targetAudience?.stringValue || '').trim().toLowerCase();
+      const docRecType = String(f.recipientType?.stringValue || '').trim().toLowerCase();
       const docTargetUid = String(f.targetUid?.stringValue || '').trim();
-      if ((docAud === 'individual' || docRecType === 'individual' || docTargetUid) && docTargetUid !== String(uid || '')) {
+      const isTargetedAudience =
+        ['individual', 'user', 'single', 'selected', 'selected_users'].includes(docAud) ||
+        ['individual', 'user', 'single', 'selected', 'selected_users'].includes(docRecType);
+      const isBroadcastUid = !docTargetUid || docTargetUid.toLowerCase() === 'all';
+      if (isTargetedAudience) {
+        if (!uid || docTargetUid !== String(uid)) continue;
+      } else if (!isBroadcastUid && docTargetUid !== String(uid || '')) {
         continue;
       }
       seenIds.add(nid);
@@ -213,7 +301,7 @@ export async function listPermanentNotifications(env, uid, limit = 50) {
         folderId: f.folderId?.stringValue || '',
         category: f.category?.stringValue || 'General Announcements',
         recipientType: f.recipientType?.stringValue || 'all_users',
-        targetUid: docTargetUid,
+        targetUid: docTargetUid || 'all',
         createdAt: f.createdAt?.timestampValue || '',
         status: f.status?.stringValue || 'fcm_accepted',
         read: readMap.has(nid),

@@ -684,7 +684,7 @@ export default {
           folderId: body.folderId || '', contentId: cid, destination: deepLink, deepLink
         });
         const logId = await writeNotificationLog(env, {
-          title: autoTitle, message: autoMsg, targetPlatform: 'both', recipientType: 'all_users',
+          title: autoTitle, message: autoMsg, targetPlatform: 'both', recipientType: 'all_users', targetUid: 'all',
           createdBy: user.uid, status: report.failureCount > 0 && report.successCount === 0 ? 'failed' : 'fcm_accepted',
           successCount: report.successCount || 0, failureCount: report.failureCount || 0
         });
@@ -693,14 +693,25 @@ export default {
       if (req.method === 'POST' && url.pathname === '/api/admin/send-notification') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
         const err = validateNotificationPayload(body); if (err) return new Response(JSON.stringify({ error: err }), { status: 400, headers: hdrs });
-        const singleTargetUid = String(body.targetUid || (Array.isArray(body.targetUids) && body.targetUids.length === 1 ? body.targetUids[0] : '') || '').trim();
+        const rawUidAlias = String(body.targetUid || body.selectedUid || body.uid || body.studentUid || body.recipientUid || '').trim();
+        const singleTargetUid = rawUidAlias || (Array.isArray(body.targetUids) && body.targetUids.length === 1 ? String(body.targetUids[0] || '').trim() : '');
         const resolvedTargetUids = Array.isArray(body.targetUids) && body.targetUids.length
-          ? body.targetUids.map((x) => String(x || '').trim()).filter(Boolean)
-          : (singleTargetUid ? [singleTargetUid] : null);
-        const rawAudience = String(body.audience || 'all').toLowerCase();
-        const audience = (rawAudience === 'individual' || (resolvedTargetUids && resolvedTargetUids.length === 1))
+          ? [...new Set(body.targetUids.map((x) => String(x || '').trim()).filter((x) => x && x.toLowerCase() !== 'all'))]
+          : (singleTargetUid && singleTargetUid.toLowerCase() !== 'all' ? [singleTargetUid] : null);
+        const rawAudience = String(body.audience || body.targetAudience || body.recipientType || '').trim().toLowerCase();
+        const requestsIndividual = rawAudience === 'individual' || rawAudience === 'user' || rawAudience === 'single';
+        const requestsSelected = rawAudience === 'selected' || rawAudience === 'selected_users';
+        if (requestsIndividual && (!singleTargetUid || singleTargetUid.toLowerCase() === 'all')) {
+          return new Response(JSON.stringify({ error: 'targetUid is required for individual audience', code: 'MISSING_TARGET_UID' }), { status: 400, headers: hdrs });
+        }
+        if (requestsSelected && (!resolvedTargetUids || resolvedTargetUids.length === 0)) {
+          return new Response(JSON.stringify({ error: 'targetUid or targetUids is required for selected audience', code: 'MISSING_TARGET_UIDS' }), { status: 400, headers: hdrs });
+        }
+        const audience = (requestsIndividual || (resolvedTargetUids && resolvedTargetUids.length === 1))
           ? 'individual'
-          : (resolvedTargetUids && resolvedTargetUids.length > 1 ? 'selected' : (rawAudience === 'selected_users' ? 'selected' : rawAudience));
+          : (resolvedTargetUids && resolvedTargetUids.length > 1
+              ? 'selected'
+              : (requestsSelected ? 'selected' : (rawAudience.startsWith('topic') ? 'topic' : (rawAudience === 'all_users' || rawAudience === 'all_students' || !rawAudience ? 'all' : rawAudience))));
         const dedupTarget = audience === 'individual'
           ? (singleTargetUid || (resolvedTargetUids && resolvedTargetUids[0]) || '')
           : (audience === 'selected' ? (resolvedTargetUids || []).join(',') : String(body.topic || 'all'));
@@ -726,6 +737,9 @@ export default {
           destination: resolvedLink,
           deepLink: resolvedLink
         };
+        if (audience === 'individual' || audience === 'selected') {
+          delete normalizedPayload.topic;
+        }
         const recipientType = audience === 'individual'
           ? 'individual'
           : (audience === 'selected' ? 'selected_users' : (body.recipientType || 'all_users'));
@@ -734,7 +748,8 @@ export default {
           title: body.title, message: body.message, imageUrl: body.imageUrl || '', deepLink: normalizedPayload.deepLink, targetUrl: normalizedPayload.deepLink, apkDownloadUrl: normalizedPayload.apkDownloadUrl, targetChapterId: isAppUpdateNotif ? 'APP_UPDATE' : (body.targetChapterId || '1'), targetFolder: normalizedPayload.targetFolder, folderId: normalizedPayload.folderId, category: body.category || (isAppUpdateNotif ? 'App and Website Updates' : 'General Announcements'),
           targetPlatform: body.platform || 'both',
           recipientType,
-          targetUid: finalTargetUid,
+          targetUid: audience === 'individual' ? finalTargetUid : (audience === 'all' ? 'all' : ''),
+          targetUids: audience === 'selected' ? (resolvedTargetUids || []) : [],
           createdBy: user.uid,
           status: report.failureCount > 0 && report.successCount === 0 ? 'failed' : (report.failureCount > 0 ? 'partial_fcm_accepted' : 'fcm_accepted'),
           totalRecipients: report.totalRecipients ?? report.total ?? 0,
@@ -744,7 +759,7 @@ export default {
           errorCode: report.errorCode || report.topicErrorCode || '',
           failureReason: report.failureReason || report.topicError || ''
         });
-        return new Response(JSON.stringify({ ok: true, logId, audience, targetUid: finalTargetUid, deepLink: normalizedPayload.deepLink, note: 'FCM acceptance confirmed by server; actual device display depends on client OS state.', report }), { status: 200, headers: hdrs });
+        return new Response(JSON.stringify({ ok: true, logId, audience, targetUid: finalTargetUid || (audience === 'all' ? 'all' : ''), deepLink: normalizedPayload.deepLink, note: 'FCM acceptance confirmed by server; actual device display depends on client OS state.', report }), { status: 200, headers: hdrs });
       }
       return new Response(JSON.stringify({ error: 'Not Found' }), { status: 404, headers: hdrs });
     } catch (e) {

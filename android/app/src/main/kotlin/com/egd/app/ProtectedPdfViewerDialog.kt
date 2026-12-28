@@ -89,6 +89,22 @@ object ProtectedPdfViewerDialog {
                 val bytes = conn.inputStream.use { it.readBytes() }
                 conn.disconnect()
                 if (bytes.isEmpty()) throw IllegalStateException("Empty PDF response")
+                try {
+                    val nowMs = System.currentTimeMillis()
+                    vault.saveAssetTitle(offlineKey, title)
+                    val cachedOk = vault.storeEncryptedAsset(
+                        offlineKey,
+                        "application/pdf",
+                        bytes.copyOf(),
+                        nowMs + 30L * 24L * 3600L * 1000L,
+                        nowMs
+                    )
+                    if (cachedOk) {
+                        activity.runOnUiThread { shell.offlineBtn.text = "✓ Offline" }
+                    }
+                } catch (_: Exception) {
+                    // Continue rendering even if private cache write fails.
+                }
                 renderBytesIntoDialog(activity, shell, bytes, offlineKey, title)
             } catch (_: Exception) {
                 activity.runOnUiThread {

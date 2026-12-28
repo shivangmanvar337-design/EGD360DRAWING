@@ -33,9 +33,39 @@ function sanitizeHttpsUrl(url, fallback = '') {
 
 export async function sendFcmV1Message(
   env,
-  { token, topic, title, body, imageUrl, category, type, deepLink, destination, targetChapterId, chapterId, targetFolder, folderId, contentId, notificationId, platform, maxRetries = 2 },
+  { token, topic, targetUid, recipientType, title, body, imageUrl, category, type, deepLink, destination, targetChapterId, chapterId, targetFolder, folderId, contentId, notificationId, platform, maxRetries = 2 },
   fetchImpl = fetch
 ) {
+  const cleanToken = String(token || '').trim();
+  const cleanTopic = String(topic || '').trim();
+  const cleanTargetUid = String(targetUid || '').trim();
+  if (cleanTargetUid && cleanTargetUid.toLowerCase() !== 'all' && !cleanToken) {
+    return {
+      ok: false,
+      status: 400,
+      messageId: '',
+      errorCode: 'REFUSED_TOPIC_FOR_INDIVIDUAL',
+      errorMessage: 'Refused to send individual targetUid notification without a device token.',
+      isInvalidToken: false,
+      isTransient: false,
+      attempts: 0,
+      data: {}
+    };
+  }
+  if (!cleanToken && !cleanTopic) {
+    return {
+      ok: false,
+      status: 400,
+      messageId: '',
+      errorCode: 'MISSING_FCM_TARGET',
+      errorMessage: 'FCM token or topic is required.',
+      isInvalidToken: false,
+      isTransient: false,
+      attempts: 0,
+      data: {}
+    };
+  }
+
   let at = '';
   try {
     at = await getGoogleOAuthToken(env, FCM_SCOPE);
@@ -45,6 +75,9 @@ export async function sendFcmV1Message(
   const pid = String(env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195').trim();
   const safeImage = sanitizeHttpsUrl(imageUrl, '');
   const safeDeepLink = sanitizeHttpsUrl(deepLink || destination, 'https://egd360drawing.web.app/');
+
+  const resolvedTargetUid = cleanTargetUid || (cleanTopic ? 'all' : '');
+  const resolvedRecipientType = String(recipientType || (cleanToken && cleanTargetUid && cleanTargetUid.toLowerCase() !== 'all' ? 'individual' : (cleanTopic ? 'all_users' : '')));
 
   const msg = {
     notification: {
@@ -63,13 +96,15 @@ export async function sendFcmV1Message(
       targetFolder: String(targetFolder || ''),
       contentId: String(contentId || ''),
       category: String(category || 'General Announcements'),
+      targetUid: resolvedTargetUid,
+      recipientType: resolvedRecipientType,
       destination: safeDeepLink,
       deepLink: safeDeepLink,
       ...(safeImage ? { imageUrl: safeImage, image: safeImage } : {})
     }
   };
-  if (token) msg.token = String(token).trim();
-  else if (topic) msg.topic = String(topic).trim();
+  if (cleanToken) msg.token = cleanToken;
+  else if (cleanTopic) msg.topic = cleanTopic;
 
   if (!platform || platform === 'android' || platform === 'both') {
     msg.android = {

@@ -215,62 +215,206 @@
       u.backendAdminVerified === true && String(u.backendAdminUid || '') === PRIMARY_DEV_UID);
   }
 
-  function openAddContentModal(defaultChapterId = '1', category = 'SHEET_QUESTION', customFolderId = '') {
+  const CLOUDINARY_CLOUD_NAME = 'hvbi7mc1';
+  const CLOUDINARY_UPLOAD_PRESET = 'Engineering Graphics and Design';
+  const CLOUDINARY_UPLOAD_URL = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`;
+
+  function getItemFileUrlLocal(item) {
+    if (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.getItemFileUrl === 'function') {
+      return window.EGD_CLOUDINARY.getItemFileUrl(item);
+    }
+    return String((item && (item.fileUrl || item.attachmentUrl || item.attachmentDataUrl)) || '').trim();
+  }
+
+  function getProviderBadgeLocal(url, explicitProvider) {
+    if (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.getMediaProviderBadge === 'function') {
+      return window.EGD_CLOUDINARY.getMediaProviderBadge(url, explicitProvider);
+    }
+    const lower = String(url || '').toLowerCase();
+    if (lower.includes('res.cloudinary.com')) return 'Cloudinary';
+    if (lower.includes('firebasestorage.googleapis.com') || lower.includes('storage.googleapis.com')) return 'Legacy Firebase Storage';
+    if (lower.includes('youtube.com') || lower.includes('youtu.be')) return 'YouTube';
+    if (lower.includes('github.com')) return 'GitHub Releases';
+    if (lower.includes('drive.google.com')) return 'Google Drive';
+    return lower ? 'External Link' : 'No File';
+  }
+
+  function uploadFileToCloudinary(file, onProgress) {
+    if (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.uploadFile === 'function') {
+      return window.EGD_CLOUDINARY.uploadFile(file, { onProgress });
+    }
+    return new Promise((resolve, reject) => {
+      if (!file) return reject(new Error('No file selected.'));
+      const totalFallback = Number(file.size || 0);
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', CLOUDINARY_UPLOAD_URL, true);
+      if (xhr.upload && typeof onProgress === 'function') {
+        xhr.upload.onprogress = (ev) => {
+          const total = ev && ev.lengthComputable && ev.total > 0 ? ev.total : totalFallback;
+          const loaded = ev ? Number(ev.loaded || 0) : 0;
+          const pct = total > 0 ? Math.max(0, Math.min(100, Math.round((loaded / total) * 100))) : 0;
+          try { onProgress(pct, loaded, total); } catch (_) {}
+        };
+      }
+      xhr.onload = () => {
+        let data = {};
+        try { data = xhr.responseText ? JSON.parse(xhr.responseText) : {}; } catch (_) {}
+        if (xhr.status < 200 || xhr.status >= 300) {
+          return reject(new Error(data?.error?.message || `Cloudinary upload failed (HTTP ${xhr.status})`));
+        }
+        const secureUrl = String(data.secure_url || '').trim();
+        const publicId = String(data.public_id || '').trim();
+        if (!secureUrl) return reject(new Error('Cloudinary response did not include secure_url.'));
+        if (typeof onProgress === 'function') {
+          try { onProgress(100, totalFallback, totalFallback); } catch (_) {}
+        }
+        const isImg = String(data.resource_type || '').toLowerCase() === 'image' && String(data.format || '').toLowerCase() !== 'pdf';
+        resolve({
+          secureUrl,
+          fileUrl: secureUrl,
+          attachmentUrl: secureUrl,
+          publicId,
+          cloudinaryPublicId: publicId,
+          thumbnailUrl: isImg ? secureUrl : '',
+          fileProvider: 'cloudinary'
+        });
+      };
+      xhr.onerror = () => reject(new Error('Network error during Cloudinary upload.'));
+      xhr.ontimeout = () => reject(new Error('Cloudinary upload timed out.'));
+      if (typeof onProgress === 'function') {
+        try { onProgress(0, 0, totalFallback); } catch (_) {}
+      }
+      xhr.send(fd);
+    });
+  }
+
+  function refreshViewAfterContentMutation(chapterId, customFolderId) {
+    try {
+      if (typeof window.invalidateEgdCentralContentCache === 'function') {
+        window.invalidateEgdCentralContentCache();
+      }
+      if (customFolderId && typeof window.openCustomFirebaseFolder === 'function') {
+        window.openCustomFirebaseFolder(customFolderId, null, true);
+      } else if (String(window.STATE?.screen || '') === 'QUESTION_LIST' && String(window.STATE?.selectedCategory || '').toUpperCase() === 'QUESTIONS' && typeof window.openAndroidQuestionsFolder === 'function') {
+        window.openAndroidQuestionsFolder(chapterId, true);
+      } else if (String(window.STATE?.screen || '') === 'CHAPTER_THEORY' && typeof window.openChapterTheory === 'function') {
+        window.openChapterTheory(Number(chapterId));
+      } else if (typeof window.renderQuestionList === 'function' && window.EGD_DATA?.chapters) {
+        const ch = window.EGD_DATA.chapters.find((c) => String(c.id) === String(chapterId));
+        if (ch && window.STATE?.selectedCategory) window.renderQuestionList(ch, window.STATE.selectedCategory);
+      }
+    } catch (_) {}
+  }
+
+  function openAddContentModal(defaultChapterId = '1', category = 'SHEET_QUESTION', customFolderId = '', customFolderName = '', existingItem = null) {
     if (!isDeveloperAuthorizedNow()) return;
+    const isEdit = Boolean(existingItem && (existingItem.contentId || existingItem.id));
+    const effChapterId = String((isEdit && existingItem.chapterId) || defaultChapterId || '1');
+    const effCategory = String((isEdit && existingItem.category) || category || 'SHEET_QUESTION').toUpperCase();
+    const effCustomFolderId = String((isEdit && existingItem.customFolderId !== undefined ? existingItem.customFolderId : customFolderId) || '');
+    const existingFileUrl = isEdit ? getItemFileUrlLocal(existingItem) : '';
+    const existingThumbUrl = isEdit ? String(existingItem.thumbnailUrl || '').trim() : '';
+    const existingPublicId = isEdit ? String(existingItem.cloudinaryPublicId || '').trim() : '';
+    const existingProvider = isEdit ? String(existingItem.fileProvider || '').trim() : '';
+    const existingBadge = existingFileUrl ? getProviderBadgeLocal(existingFileUrl, existingProvider) : '';
+
     const chOpts = Object.entries(CHAPTER_TITLES).map(([id, label]) =>
-      `<option value="${id}" ${String(defaultChapterId) === id ? 'selected' : ''}>${esc(label)}</option>`
+      `<option value="${id}" ${effChapterId === id ? 'selected' : ''}>${esc(label)}</option>`
     ).join('');
-    const isPyq = category === 'PYQ';
-    const isTheory = category === 'THEORY';
-    const isAssign = category === 'ASSIGNMENT_QUESTION';
+    const isPyq = effCategory === 'PYQ';
+    const isTheory = effCategory === 'THEORY';
+    const isAssign = effCategory === 'ASSIGNMENT_QUESTION';
+    const isPdf = effCategory === 'PDF';
+    const isImage = effCategory === 'IMAGE';
+    const isMedia = isPdf || isImage;
+    const targetFolderLabel = customFolderName || (window.STATE && window.STATE.customFolderName) || '';
     const titleMap = {
-      SHEET_QUESTION: '📐 Add Sheet Question',
-      ASSIGNMENT_QUESTION: '📝 Add Assignment Question',
-      PYQ: '🎓 Add GTU PYQ',
-      THEORY: '📘 Add Theory Topic'
+      SHEET_QUESTION: isEdit ? '✏️ Edit Sheet Question' : '📐 Add Sheet Question',
+      ASSIGNMENT_QUESTION: isEdit ? '✏️ Edit Assignment Question' : '📝 Add Assignment Question',
+      PYQ: isEdit ? '✏️ Edit GTU PYQ' : '🎓 Add GTU PYQ',
+      THEORY: isEdit ? '✏️ Edit Theory Topic' : '📘 Add Theory Topic',
+      PDF: isEdit ? '✏️ Edit PDF Document' : '📄 Add PDF Document',
+      IMAGE: isEdit ? '✏️ Edit Image / Diagram' : '🖼️ Add Image / Diagram'
     };
 
-    openModal(`${titleMap[category] || 'Add Content'} (Developer)`, `
-      <div style="padding:8px 10px;margin-bottom:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;color:#1E40AF;font-size:12px;font-weight:800;">${customFolderId ? 'Adding content to the selected custom folder.' : 'Adding content to the chapter category.'}</div>
+    openModal(`${titleMap[effCategory] || (isEdit ? 'Edit Content' : 'Add Content')} (Developer)`, `
+      <div style="padding:8px 10px;margin-bottom:10px;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:9px;color:#1E40AF;font-size:12px;font-weight:800;">${isEdit ? ('✏️ Editing item: ' + esc(existingItem.contentId || existingItem.id)) : (effCustomFolderId ? ('📂 Adding directly inside folder: ' + esc(targetFolderLabel || effCustomFolderId)) : ('📂 Adding directly to: ' + esc(targetFolderLabel || 'Selected Chapter Folder')))}</div>
       <label style="display:block;font-size:12px;font-weight:800;margin-bottom:4px;">Chapter</label>
-      <select id="v417CntCh" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;">${chOpts}</select>
-      ${isAssign ? '<input id="v417AssignNo" placeholder="Assignment Number (e.g. Assignment 1)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />' : ''}
-      ${!isTheory ? '<input id="v417QNo" placeholder="Question Number (e.g. Q-7)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />' : ''}
-      <input id="v417Title" placeholder="${isTheory ? 'Topic Title' : 'Question Title'}" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
+      <select id="v417CntCh" ${effCustomFolderId && !isEdit ? 'disabled' : ''} style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;${effCustomFolderId && !isEdit ? 'background:#F1F5F9;color:#334155;' : ''}">${chOpts}</select>
+      ${isAssign ? `<input id="v417AssignNo" value="${esc(isEdit ? (existingItem.assignmentNumber || '') : '')}" placeholder="Assignment Number (e.g. Assignment 1)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />` : ''}
+      ${(!isTheory && !isMedia) ? `<input id="v417QNo" value="${esc(isEdit ? (existingItem.questionNumber || '') : '')}" placeholder="Question Number (e.g. Q-7)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />` : ''}
+      <input id="v417Title" value="${esc(isEdit ? (existingItem.title || '') : '')}" placeholder="${isPdf ? 'PDF Title (e.g. Chapter 1 IMP Notes PDF)' : (isImage ? 'Image / Diagram Title' : (isTheory ? 'Topic Title' : 'Question Title'))}" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
       ${isPyq ? `
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;">
-          <input id="v417Year" placeholder="Year (2026)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
-          <select id="v417Sess" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;"><option>Summer</option><option>Winter</option></select>
-          <input id="v417Marks" placeholder="Marks (7)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
+          <input id="v417Year" value="${esc(isEdit ? (existingItem.examYear || '') : '')}" placeholder="Year (2026)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
+          <select id="v417Sess" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;"><option ${isEdit && existingItem.examSession === 'Summer' ? 'selected' : ''}>Summer</option><option ${isEdit && existingItem.examSession === 'Winter' ? 'selected' : ''}>Winter</option></select>
+          <input id="v417Marks" value="${esc(isEdit ? (existingItem.marks || '') : '')}" placeholder="Marks (7)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
         </div>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;margin-bottom:8px;"><input type="checkbox" id="v417VerifiedPyq" checked /> Mark as Verified PYQ (Developer only)</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;margin-bottom:8px;"><input type="checkbox" id="v417VerifiedPyq" ${!isEdit || existingItem.verifiedPyq ? 'checked' : ''} /> Mark as Verified PYQ (Developer only)</label>
       ` : ''}
-      ${isTheory ? `
-        <textarea id="v417Eng" rows="3" placeholder="English Explanation & Concept Overview..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
-        <textarea id="v417Guj" rows="2" placeholder="ગુજરાતી સારાંશ (Gujarati Explanation)..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
-        <textarea id="v417Formulas" rows="2" placeholder="Essential Formulas & Relations..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+      ${isMedia ? `
+        <textarea id="v417Stmt" rows="2" placeholder="${isPdf ? 'Optional PDF description / notes...' : 'Optional image caption / explanation...'}" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;">${esc(isEdit ? (existingItem.statement || '') : '')}</textarea>
+      ` : isTheory ? `
+        <textarea id="v417Eng" rows="3" placeholder="English Explanation & Concept Overview..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;">${esc(isEdit ? (existingItem.englishOverview || '') : '')}</textarea>
+        <textarea id="v417Guj" rows="2" placeholder="ગુજરાતી સારાંશ (Gujarati Explanation)..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;">${esc(isEdit ? (existingItem.gujaratiOverview || '') : '')}</textarea>
+        <textarea id="v417Formulas" rows="2" placeholder="Essential Formulas & Relations..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;">${esc(isEdit ? (existingItem.formulas || '') : '')}</textarea>
       ` : `
-        <textarea id="v417Stmt" rows="3" placeholder="Complete Question Statement..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+        <textarea id="v417Stmt" rows="3" placeholder="Complete Question Statement..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;">${esc(isEdit ? (existingItem.statement || '') : '')}</textarea>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
-          <input id="v417Dim" placeholder="Dimensions (e.g. AB = 70 mm)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
-          <input id="v417Ang" placeholder="Angles (e.g. θ = 30°)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
+          <input id="v417Dim" value="${esc(isEdit ? (existingItem.dimensions || '') : '')}" placeholder="Dimensions (e.g. AB = 70 mm)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
+          <input id="v417Ang" value="${esc(isEdit ? (existingItem.angles || '') : '')}" placeholder="Angles (e.g. θ = 30°)" style="padding:8px;border:1px solid #CBD5E1;border-radius:8px;" />
         </div>
-        <textarea id="v417Sol" rows="2" placeholder="Solution / Step-by-Step Construction..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;"></textarea>
+        <textarea id="v417Sol" rows="2" placeholder="Solution / Step-by-Step Construction..." style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;">${esc(isEdit ? (existingItem.solutionText || existingItem.stepsText || '') : '')}</textarea>
       `}
-      <div style="background:#F8FAFC;border:1px dashed #93C5FD;border-radius:10px;padding:9px;margin-bottom:8px;">
-        <label style="display:block;font-size:11.5px;font-weight:800;color:#1E40AF;margin-bottom:5px;">📎 Upload PDF or Question Image (optional)</label>
-        <input id="v417AttFile" type="file" accept=".pdf,image/*" style="width:100%;font-size:12px;" />
-        <div id="v417AttFileStatus" style="font-size:11px;color:#475569;margin-top:4px;">Supports PDF, PNG, JPG</div>
+      <div style="background:${isMedia ? '#EFF6FF' : '#F8FAFC'};border:${isMedia ? '2px dashed #2563EB' : '1px dashed #93C5FD'};border-radius:10px;padding:10px;margin-bottom:8px;">
+        <label style="display:block;font-size:12px;font-weight:800;color:#1E40AF;margin-bottom:5px;">☁️ Upload PDF, Sheet or Image to Cloudinary ${isMedia && !existingFileUrl ? '(or paste URL below)' : '(optional)'}</label>
+        ${existingFileUrl ? `<div style="margin-bottom:7px;padding:6px 8px;border-radius:7px;background:#ECFDF5;border:1px solid #A7F3D0;font-size:11px;color:#065F46;font-weight:700;">Current file preserved: <strong>${esc(existingBadge)}</strong> • <a href="${esc(existingFileUrl)}" target="_blank" rel="noopener noreferrer" style="color:#0B65D8;text-decoration:underline;">Open</a><div style="font-weight:500;color:#047857;margin-top:2px;">Leave file &amp; URL blank to keep existing file untouched.</div></div>` : ''}
+        <input id="v417AttFile" type="file" accept="${isPdf ? '.pdf,application/pdf' : (isImage ? 'image/*' : '.pdf,image/*')}" style="width:100%;font-size:12px;" />
+        <div id="v417AttFileStatus" style="font-size:11px;color:#475569;margin-top:4px;">Direct unsigned upload to Cloudinary (PDF, PNG, JPG, WEBP)</div>
+        <div id="v417UploadProgressWrap" style="display:none;margin-top:7px;">
+          <div style="width:100%;height:10px;background:#E2E8F0;border-radius:999px;overflow:hidden;">
+            <div id="v417UploadProgressBar" style="width:0%;height:100%;background:linear-gradient(90deg,#1D4ED8,#22C55E);transition:width 0.15s ease;"></div>
+          </div>
+          <div id="v417UploadProgressLabel" style="font-size:11px;font-weight:800;color:#1E40AF;margin-top:3px;">0%</div>
+        </div>
       </div>
-      <input id="v417AttUrl" placeholder="Or paste Attachment PDF / Image URL (optional)" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
-      ${!isTheory ? '<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#0F296B;margin-bottom:10px;"><input type="checkbox" id="v417InteractiveSheet" checked /> 📐 Enable Interactive Sheet Drawing for this question</label>' : ''}
+      <label style="display:block;font-size:11px;font-weight:800;color:#334155;margin-bottom:3px;">🔗 Paste Direct URL (YouTube Unlisted, GitHub Releases PDF, Drive)</label>
+      <input id="v417AttUrl" placeholder="${existingFileUrl ? 'Optional new URL (leave blank to keep existing file)' : 'https://youtu.be/... or https://github.com/.../sheet.pdf'}" style="width:100%;padding:8px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:8px;box-sizing:border-box;" />
+      <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#92400E;"><input type="checkbox" id="v417IsLocked" ${isEdit && existingItem.isLocked ? 'checked' : ''} /> 🔒 Lock (Pro / Hide)</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#6D28D9;"><input type="checkbox" id="v417PremiumOnly" ${isEdit && existingItem.premiumOnly ? 'checked' : ''} /> ⭐ Premium Only</label>
+      </div>
+      ${(!isTheory && !isMedia) ? `<label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#0F296B;margin-bottom:10px;"><input type="checkbox" id="v417InteractiveSheet" ${!isEdit || existingItem.interactiveSheetEnabled !== false ? 'checked' : ''} /> 📐 Enable Interactive Sheet Drawing for this question</label>` : ''}
       <div style="display:flex;gap:8px;">
-        <button type="button" id="v417SavePub" style="flex:1;padding:10px;border:none;border-radius:10px;background:#1D4ED8;color:#FFFFFF;font-weight:800;cursor:pointer;">✅ Publish Now</button>
-        <button type="button" id="v417SaveDraft" style="flex:1;padding:10px;border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC;font-weight:800;cursor:pointer;">📝 Save Draft</button>
+        <button type="button" id="v417SavePub" style="flex:1;padding:10px;border:none;border-radius:10px;background:#1D4ED8;color:#FFFFFF;font-weight:800;cursor:pointer;">${isEdit ? '💾 Save &amp; Publish' : '✅ Publish Now'}</button>
+        <button type="button" id="v417SaveDraft" style="flex:1;padding:10px;border:1px solid #CBD5E1;border-radius:10px;background:#F8FAFC;font-weight:800;cursor:pointer;">${isEdit ? '📝 Save as Draft' : '📝 Save Draft'}</button>
       </div>
     `, (wrap) => {
       let isSubmitting = false;
-      const modalContentId = `CNT_${category}_${defaultChapterId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const modalContentId = isEdit
+        ? String(existingItem.contentId || existingItem.id)
+        : `CNT_${effCategory}_${effChapterId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+      function setProgress(pct, label, color) {
+        const pWrap = document.getElementById('v417UploadProgressWrap');
+        const pBar = document.getElementById('v417UploadProgressBar');
+        const pLbl = document.getElementById('v417UploadProgressLabel');
+        if (pWrap) pWrap.style.display = 'block';
+        if (pBar) {
+          pBar.style.width = `${Math.max(0, Math.min(100, Number(pct || 0)))}%`;
+          if (color) pBar.style.background = color;
+        }
+        if (pLbl) {
+          pLbl.textContent = label || `${pct}%`;
+          if (color === '#DC2626') pLbl.style.color = '#DC2626';
+          else if (pct >= 100) pLbl.style.color = '#065F46';
+          else pLbl.style.color = '#1E40AF';
+        }
+      }
+
       async function submit(status) {
         if (isSubmitting) return;
         isSubmitting = true;
@@ -278,74 +422,184 @@
         const drfBtn = document.getElementById('v417SaveDraft');
         if (pubBtn) pubBtn.disabled = true;
         if (drfBtn) drfBtn.disabled = true;
-        const payload = {
-          contentId: modalContentId,
-          chapterId: document.getElementById('v417CntCh').value,
-          category,
-          customFolderId: String(customFolderId || ''),
-          questionNumber: document.getElementById('v417QNo')?.value || '',
-          assignmentNumber: document.getElementById('v417AssignNo')?.value || '',
-          title: (document.getElementById('v417Title')?.value || '').trim(),
-          statement: document.getElementById('v417Stmt')?.value || '',
-          dimensions: document.getElementById('v417Dim')?.value || '',
-          angles: document.getElementById('v417Ang')?.value || '',
-          solutionText: document.getElementById('v417Sol')?.value || '',
-          examYear: document.getElementById('v417Year')?.value || '',
-          examSession: document.getElementById('v417Sess')?.value || '',
-          marks: document.getElementById('v417Marks')?.value || '',
-          verifiedPyq: Boolean(document.getElementById('v417VerifiedPyq')?.checked),
-          englishOverview: document.getElementById('v417Eng')?.value || '',
-          gujaratiOverview: document.getElementById('v417Guj')?.value || '',
-          formulas: document.getElementById('v417Formulas')?.value || '',
-          attachmentUrl: document.getElementById('v417AttUrl')?.value || '',
-          stepsText: document.getElementById('v417Sol')?.value || '',
-          interactiveSheetEnabled: Boolean(document.getElementById('v417InteractiveSheet')?.checked),
-          status,
-          isPublished: status === 'published'
-        };
-        if (!payload.title) { isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false; return window.alert('Please enter a title.'); }
+
+        const pastedUrl = String(document.getElementById('v417AttUrl')?.value || '').trim();
         const fileInp = document.getElementById('v417AttFile');
         const chosenFile = fileInp && fileInp.files && fileInp.files[0] ? fileInp.files[0] : null;
-        if (chosenFile && !payload.attachmentUrl) {
+
+        const payload = {
+          contentId: modalContentId,
+          folderId: isEdit && existingItem.folderId ? existingItem.folderId : undefined,
+          chapterId: document.getElementById('v417CntCh').value,
+          category: effCategory,
+          customFolderId: effCustomFolderId,
+          questionNumber: document.getElementById('v417QNo')?.value || (isEdit ? (existingItem.questionNumber || '') : ''),
+          assignmentNumber: document.getElementById('v417AssignNo')?.value || (isEdit ? (existingItem.assignmentNumber || '') : ''),
+          title: (document.getElementById('v417Title')?.value || '').trim(),
+          statement: document.getElementById('v417Stmt')?.value ?? (isEdit ? (existingItem.statement || '') : ''),
+          dimensions: document.getElementById('v417Dim')?.value ?? (isEdit ? (existingItem.dimensions || '') : ''),
+          angles: document.getElementById('v417Ang')?.value ?? (isEdit ? (existingItem.angles || '') : ''),
+          solutionText: document.getElementById('v417Sol')?.value ?? (isEdit ? (existingItem.solutionText || '') : ''),
+          examYear: document.getElementById('v417Year')?.value ?? (isEdit ? (existingItem.examYear || '') : ''),
+          examSession: document.getElementById('v417Sess')?.value ?? (isEdit ? (existingItem.examSession || '') : ''),
+          marks: document.getElementById('v417Marks')?.value ?? (isEdit ? (existingItem.marks || '') : ''),
+          verifiedPyq: isPyq ? Boolean(document.getElementById('v417VerifiedPyq')?.checked) : Boolean(isEdit && existingItem.verifiedPyq),
+          englishOverview: document.getElementById('v417Eng')?.value ?? (isEdit ? (existingItem.englishOverview || '') : ''),
+          gujaratiOverview: document.getElementById('v417Guj')?.value ?? (isEdit ? (existingItem.gujaratiOverview || '') : ''),
+          formulas: document.getElementById('v417Formulas')?.value ?? (isEdit ? (existingItem.formulas || '') : ''),
+          stepsText: document.getElementById('v417Sol')?.value ?? (isEdit ? (existingItem.stepsText || '') : ''),
+          interactiveSheetEnabled: (!isTheory && !isMedia) ? Boolean(document.getElementById('v417InteractiveSheet')?.checked) : Boolean(isEdit ? existingItem.interactiveSheetEnabled !== false : false),
+          isLocked: Boolean(document.getElementById('v417IsLocked')?.checked),
+          premiumOnly: Boolean(document.getElementById('v417PremiumOnly')?.checked),
+          status,
+          isPublished: status === 'published',
+          preserveExistingFile: true,
+          notifyStudents: !isEdit && status === 'published'
+        };
+
+        if (!payload.title) {
+          isSubmitting = false;
+          if (pubBtn) pubBtn.disabled = false;
+          if (drfBtn) drfBtn.disabled = false;
+          return window.alert('Please enter a title.');
+        }
+
+        if (isMedia && !chosenFile && !pastedUrl && !existingFileUrl) {
+          isSubmitting = false;
+          if (pubBtn) pubBtn.disabled = false;
+          if (drfBtn) drfBtn.disabled = false;
+          return window.alert(isPdf ? 'Please select a PDF file or paste a PDF URL.' : 'Please select an Image file or paste an Image URL.');
+        }
+
+        if (chosenFile && !pastedUrl) {
           try {
             const stEl = document.getElementById('v417AttFileStatus');
-            if (stEl) stEl.textContent = 'Uploading ' + chosenFile.name + '…';
-            if (typeof window.uploadDevAttachmentToStorage === 'function') {
-              payload.attachmentUrl = await window.uploadDevAttachmentToStorage(chosenFile, payload.chapterId, payload.contentId);
-            } else {
-              payload.attachmentUrl = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = () => resolve(String(reader.result || ''));
-                reader.onerror = () => reject(new Error('Could not read file'));
-                reader.readAsDataURL(chosenFile);
-              });
-            }
+            if (stEl) stEl.textContent = `Uploading ${chosenFile.name} to Cloudinary…`;
+            setProgress(0, `Uploading to Cloudinary… 0%`);
+            const uploaded = await uploadFileToCloudinary(chosenFile, (pct) => {
+              setProgress(pct, pct >= 100 ? `Uploaded to Cloudinary (100%)` : `Uploading to Cloudinary… ${pct}%`);
+            });
+            payload.fileUrl = uploaded.secureUrl;
+            payload.attachmentUrl = uploaded.secureUrl;
+            payload.cloudinaryPublicId = uploaded.publicId;
+            payload.fileProvider = 'cloudinary';
+            if (uploaded.thumbnailUrl) payload.thumbnailUrl = uploaded.thumbnailUrl;
+            if (stEl) stEl.textContent = `✓ Uploaded to Cloudinary: ${chosenFile.name}`;
           } catch (upErr) {
-            isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false;
-            return window.alert('File upload failed: ' + (upErr.message || 'Try a smaller file or URL.'));
+            setProgress(0, `Upload failed: ${upErr.message || 'Retry'}`, '#DC2626');
+            isSubmitting = false;
+            if (pubBtn) pubBtn.disabled = false;
+            if (drfBtn) drfBtn.disabled = false;
+            return window.alert('Cloudinary upload failed: ' + (upErr.message || 'Please check network and retry.'));
           }
+        } else if (pastedUrl) {
+          payload.fileUrl = pastedUrl;
+          payload.attachmentUrl = pastedUrl;
+          payload.fileProvider = (window.EGD_CLOUDINARY && window.EGD_CLOUDINARY.inferFileProvider(pastedUrl)) || '';
+          payload.cloudinaryPublicId = '';
+        } else if (isEdit && existingFileUrl) {
+          payload.preserveExistingFile = true;
+          if (existingThumbUrl) payload.thumbnailUrl = existingThumbUrl;
+          if (existingPublicId) payload.cloudinaryPublicId = existingPublicId;
+          if (existingProvider) payload.fileProvider = existingProvider;
         }
+
         const res = await api('/api/admin/content/upsert', 'POST', payload);
         if (res.ok) {
-          if (typeof window.showToast === 'function') window.showToast(status === 'published' ? 'Published to this folder!' : 'Saved as draft.');
+          if (typeof window.showToast === 'function') {
+            window.showToast(isEdit ? 'Content updated!' : (status === 'published' ? 'Published to this folder!' : 'Saved as draft.'));
+          }
           wrap.remove();
-          try {
-            if (customFolderId && typeof window.openCustomFirebaseFolder === 'function') {
-              window.openCustomFirebaseFolder(customFolderId, null, true);
-            } else if (String(window.STATE?.screen || '') === 'QUESTION_LIST' && String(window.STATE?.selectedCategory || '').toUpperCase() === 'QUESTIONS' && typeof window.openAndroidQuestionsFolder === 'function') {
-              window.openAndroidQuestionsFolder(payload.chapterId, true);
-            } else if (String(window.STATE?.screen || '') === 'CHAPTER_THEORY' && typeof window.openChapterTheory === 'function') {
-              window.openChapterTheory(Number(payload.chapterId));
-            }
-          } catch (_) {}
+          refreshViewAfterContentMutation(payload.chapterId, effCustomFolderId);
         } else {
-          isSubmitting = false; if (pubBtn) pubBtn.disabled = false; if (drfBtn) drfBtn.disabled = false;
+          isSubmitting = false;
+          if (pubBtn) pubBtn.disabled = false;
+          if (drfBtn) drfBtn.disabled = false;
           window.alert(res.data.error || 'Could not save content.');
         }
       }
       document.getElementById('v417SavePub').onclick = () => submit('published');
       document.getElementById('v417SaveDraft').onclick = () => submit('draft');
     });
+  }
+
+  async function toggleContentPublish(item) {
+    if (!isDeveloperAuthorizedNow() || !item) return;
+    const cid = String(item.contentId || item.id || '').trim();
+    if (!cid) return;
+    const currentlyPublished = item.isPublished !== false && String(item.status || 'published').toLowerCase() !== 'draft';
+    const nextPublished = !currentlyPublished;
+    const res = await api('/api/admin/content/upsert', 'POST', {
+      contentId: cid,
+      chapterId: String(item.chapterId || '1'),
+      customFolderId: String(item.customFolderId || ''),
+      category: String(item.category || 'SHEET_QUESTION').toUpperCase(),
+      title: String(item.title || 'Untitled'),
+      status: nextPublished ? 'published' : 'draft',
+      isPublished: nextPublished,
+      isLocked: Boolean(item.isLocked),
+      preserveExistingFile: true,
+      notifyStudents: false
+    });
+    if (res.ok) {
+      if (typeof window.showToast === 'function') window.showToast(nextPublished ? 'Item published!' : 'Moved to Draft (unpublished).');
+      refreshViewAfterContentMutation(item.chapterId, item.customFolderId);
+    } else {
+      window.alert(res.data?.error || 'Could not update publish status.');
+    }
+  }
+
+  async function toggleContentLock(item) {
+    if (!isDeveloperAuthorizedNow() || !item) return;
+    const cid = String(item.contentId || item.id || '').trim();
+    if (!cid) return;
+    const nextLocked = !Boolean(item.isLocked);
+    const res = await api('/api/admin/content/upsert', 'POST', {
+      contentId: cid,
+      chapterId: String(item.chapterId || '1'),
+      customFolderId: String(item.customFolderId || ''),
+      category: String(item.category || 'SHEET_QUESTION').toUpperCase(),
+      title: String(item.title || 'Untitled'),
+      isLocked: nextLocked,
+      preserveExistingFile: true,
+      notifyStudents: false
+    });
+    if (res.ok) {
+      if (typeof window.showToast === 'function') window.showToast(nextLocked ? '🔒 Item locked (Pro / hidden).' : '🔓 Item unlocked (Free).');
+      refreshViewAfterContentMutation(item.chapterId, item.customFolderId);
+    } else {
+      window.alert(res.data?.error || 'Could not update lock status.');
+    }
+  }
+
+  async function deleteContentItem(item) {
+    if (!isDeveloperAuthorizedNow() || !item) return;
+    const cid = String(item.contentId || item.id || '').trim();
+    if (!cid) return;
+    const label = item.title || cid;
+    if (!window.confirm(`Remove "${label}" permanently from Firestore?\n\nLegacy files will never cause deletion errors.`)) return;
+    const res = await api('/api/admin/content/delete', 'POST', {
+      contentId: cid,
+      folderId: String(item.folderId || ''),
+      confirmed: true
+    });
+    if (res.ok) {
+      if (typeof window.showToast === 'function') window.showToast(`Removed "${label}".`);
+      refreshViewAfterContentMutation(item.chapterId, item.customFolderId);
+    } else {
+      window.alert(res.data?.error || 'Could not delete item.');
+    }
+  }
+
+  function editContentItem(item) {
+    if (!isDeveloperAuthorizedNow() || !item) return;
+    openAddContentModal(
+      String(item.chapterId || '1'),
+      String(item.category || 'SHEET_QUESTION').toUpperCase(),
+      String(item.customFolderId || ''),
+      '',
+      item
+    );
   }
 
   // --------------------------------------------------------------------------
@@ -564,17 +818,13 @@
     const imgFile = imgFileInp && imgFileInp.files && imgFileInp.files[0] ? imgFileInp.files[0] : null;
     if (imgFile && !imageUrl) {
       const stEl = document.getElementById(statusElId);
-      if (stEl) stEl.textContent = 'Uploading photo ' + imgFile.name + '…';
-      if (typeof window.uploadDevAttachmentToStorage === 'function') {
-        imageUrl = await window.uploadDevAttachmentToStorage(imgFile, 'notifications', 'NOTIF_' + Date.now());
-      } else {
-        imageUrl = await new Promise((resolve, reject) => {
-          const rd = new FileReader();
-          rd.onload = () => resolve(String(rd.result || ''));
-          rd.onerror = () => reject(new Error('Could not read photo'));
-          rd.readAsDataURL(imgFile);
-        });
-      }
+      if (stEl) stEl.textContent = 'Uploading photo ' + imgFile.name + ' to Cloudinary (0%)…';
+      const uploaded = await uploadFileToCloudinary(imgFile, (pct) => {
+        if (stEl) stEl.textContent = pct >= 100
+          ? '✓ Photo uploaded to Cloudinary (100%)'
+          : 'Uploading photo ' + imgFile.name + ' to Cloudinary (' + pct + '%)…';
+      });
+      imageUrl = uploaded.secureUrl;
     }
     return imageUrl;
   }
@@ -945,6 +1195,11 @@
     verifyServerDeveloperRole,
     openAddFolderModal,
     openAddContentModal,
+    editContentItem,
+    toggleContentPublish,
+    toggleContentLock,
+    deleteContentItem,
+    uploadFileToCloudinary,
     openAllFirebaseAuthUsersModal,
     openDeveloperNotificationManagement,
     openSendIndividualNotificationModal,

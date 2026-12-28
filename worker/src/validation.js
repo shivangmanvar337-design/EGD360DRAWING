@@ -11,10 +11,23 @@ export function validateNotificationPayload(b) {
   if (!b || !b.title || !b.message) return 'title and message are required';
   if (b.category && !ALLOWED_CATEGORIES.includes(b.category)) return 'Invalid category';
   if (b.platform && !['android','web','both'].includes(b.platform)) return 'Invalid platform';
-  if (b.audience && !['all','individual','selected','selected_users','topic'].includes(b.audience)) return 'Invalid audience';
-  if (b.audience === 'individual' && !String(b.targetUid || '').trim()) return 'targetUid is required for individual audience';
-  if ((b.audience === 'selected' || b.audience === 'selected_users') && !String(b.targetUid || '').trim() && !(Array.isArray(b.targetUids) && b.targetUids.some((x) => String(x || '').trim()))) {
-    return 'targetUid or targetUids is required for selected audience';
+  const rawAud = String(b.audience || b.targetAudience || b.recipientType || '').trim().toLowerCase();
+  if (rawAud && !['all','all_users','all_students','individual','user','single','selected','selected_users','topic'].includes(rawAud) && !rawAud.startsWith('topic_')) {
+    return 'Invalid audience';
+  }
+  const singleUid = String(b.targetUid || b.selectedUid || b.uid || b.studentUid || b.recipientUid || '').trim();
+  const isIndividual = rawAud === 'individual' || rawAud === 'user' || rawAud === 'single';
+  if (isIndividual && (!singleUid || singleUid.toLowerCase() === 'all')) {
+    return 'targetUid is required for individual audience';
+  }
+  if (rawAud === 'selected' || rawAud === 'selected_users') {
+    const hasList = Array.isArray(b.targetUids) && b.targetUids.some((x) => {
+      const s = String(x || '').trim();
+      return s && s.toLowerCase() !== 'all';
+    });
+    if ((!singleUid || singleUid.toLowerCase() === 'all') && !hasList) {
+      return 'targetUid or targetUids is required for selected audience';
+    }
   }
   return null;
 }

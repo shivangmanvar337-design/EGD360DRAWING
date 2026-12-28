@@ -229,14 +229,52 @@ function fsStr(v) { return { stringValue: String(v ?? '') }; }
 function fsBool(v) { return { booleanValue: Boolean(v) }; }
 function fsInt(v) { return { integerValue: String(Number(v || 0)) }; }
 
+function inferFileProvider(url) {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  const lower = clean.toLowerCase();
+  if (lower.startsWith('data:')) return 'data_url';
+  if (lower.includes('res.cloudinary.com')) return 'cloudinary';
+  if (lower.includes('firebasestorage.googleapis.com') || lower.includes('storage.googleapis.com')) return 'firebase_storage';
+  if (lower.includes('youtube.com') || lower.includes('youtu.be') || lower.includes('youtube-nocookie.com')) return 'youtube';
+  if (lower.includes('drive.google.com') || lower.includes('docs.google.com')) return 'google_drive';
+  if (lower.includes('github.com') || lower.includes('githubusercontent.com')) return 'github_releases';
+  if (/^https?:\/\//i.test(clean)) return 'external_url';
+  return '';
+}
+
+function isLikelyImageUrl(url, category) {
+  const clean = String(url || '').trim();
+  if (!clean) return false;
+  const lower = clean.toLowerCase();
+  const pathOnly = lower.split('#')[0].split('?')[0];
+  const catUpper = String(category || '').trim().toUpperCase();
+  if (lower.includes('youtube.com') || lower.includes('youtu.be')) return false;
+  if (/\.pdf$/i.test(pathOnly) || /%2f[^?&]*\.pdf(?:[?&]|$)/i.test(lower) || (lower.includes('res.cloudinary.com') && lower.includes('/raw/upload/'))) {
+    return false;
+  }
+  if (/^data:image\//i.test(clean)) return true;
+  if (/\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(pathOnly) || /%2f[^?&]*\.(png|jpe?g|webp|gif|bmp|svg)(?:[?&]|$)/i.test(lower)) return true;
+  if (lower.includes('res.cloudinary.com') && lower.includes('/image/upload/') && catUpper !== 'PDF') return true;
+  return catUpper === 'IMAGE' && !lower.includes('drive.google.com');
+}
+
 function parseContentDoc(doc) {
   const f = doc.fields || {};
+  const fileUrl = f.fileUrl?.stringValue || f.attachmentUrl?.stringValue || '';
+  const attachmentUrl = f.attachmentUrl?.stringValue || fileUrl;
+  const category = f.category?.stringValue || 'SHEET_QUESTION';
+  const rawThumb = f.thumbnailUrl?.stringValue || '';
+  const thumbnailUrl = rawThumb || (isLikelyImageUrl(fileUrl, category) ? fileUrl : '');
+  const storagePath = f.storagePath?.stringValue || '';
+  const cloudinaryPublicId = f.cloudinaryPublicId?.stringValue || '';
+  const fileProvider = f.fileProvider?.stringValue || inferFileProvider(fileUrl);
   return {
-    contentId: f.contentId?.stringValue || doc.name.split('/').pop(),
+    contentId: f.contentId?.stringValue || (doc.name ? doc.name.split('/').pop() : ''),
     chapterId: f.chapterId?.stringValue || '1',
     folderId: f.folderId?.stringValue || '',
     customFolderId: f.customFolderId?.stringValue || '',
-    category: f.category?.stringValue || 'SHEET_QUESTION',
+    category,
     questionNumber: f.questionNumber?.stringValue || '',
     assignmentNumber: f.assignmentNumber?.stringValue || '',
     title: f.title?.stringValue || '',
@@ -254,7 +292,12 @@ function parseContentDoc(doc) {
     gujaratiOverview: f.gujaratiOverview?.stringValue || '',
     formulas: f.formulas?.stringValue || '',
     examples: f.examples?.stringValue || '',
-    attachmentUrl: f.attachmentUrl?.stringValue || '',
+    fileUrl,
+    attachmentUrl,
+    thumbnailUrl,
+    cloudinaryPublicId,
+    storagePath,
+    fileProvider,
     premiumOnly: Boolean(f.premiumOnly?.booleanValue || f.requiresPremium?.booleanValue),
     isPublished: Boolean(f.isPublished?.booleanValue ?? (f.status?.stringValue === 'published')),
     isLocked: Boolean(f.isLocked?.booleanValue),
@@ -359,17 +402,45 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     return json({ ok: false, error: 'Forbidden: Developer authorization required.' }, 403, hdrs);
   }
   const VALID_CATS = new Set(['SHEET_QUESTION', 'ASSIGNMENT_QUESTION', 'PYQ', 'THEORY', 'PDF', 'IMAGE']);
-  const category = String(body.category || 'SHEET_QUESTION').toUpperCase();
+  const requestedId = String(body.contentId || '').trim();
+  const safeRequestedId = requestedId ? requestedId.replace(/[^A-Za-z0-9._-]/g, '_') : '';
+
+  const t = await getGoogleOAuthToken(env);
+  let existing = null;
+  if (safeRequestedId) {
+    try {
+      const existingRes = await fetch(`${fsBase(env)}/published_content/${encodeURIComponent(safeRequestedId)}`, {
+        headers: { Authorization: `Bearer ${t}` }
+      });
+      if (existingRes && existingRes.ok) {
+        const existingDoc = await existingRes.json().catch(() => null);
+        if (existingDoc && existingDoc.fields && typeof existingDoc.fields === 'object') {
+          existing = parseContentDoc(existingDoc);
+        }
+      }
+    } catch (_) {
+      existing = null;
+    }
+  }
+
+  const category = body.category !== undefined
+    ? String(body.category || 'SHEET_QUESTION').toUpperCase()
+    : (existing?.category || 'SHEET_QUESTION');
   if (!VALID_CATS.has(category)) {
     return json({ ok: false, error: 'Invalid category. Must be SHEET_QUESTION, ASSIGNMENT_QUESTION, PYQ, THEORY, PDF, or IMAGE.' }, 400, hdrs);
   }
-  const title = String(body.title || '').trim();
-  const chapterId = String(body.chapterId || '1').trim();
-  const customFolderId = String(body.customFolderId || '').trim();
+  const title = body.title !== undefined
+    ? String(body.title || '').trim()
+    : String(existing?.title || '').trim();
+  const chapterId = body.chapterId !== undefined
+    ? String(body.chapterId || '1').trim()
+    : String(existing?.chapterId || '1').trim();
+  const customFolderId = body.customFolderId !== undefined
+    ? String(body.customFolderId || '').trim()
+    : String(existing?.customFolderId || '').trim();
   if (!title) return json({ ok: false, error: 'Title is required.' }, 400, hdrs);
 
-  const t = await getGoogleOAuthToken(env);
-  if (customFolderId) {
+  if (customFolderId && (!existing || customFolderId !== existing.customFolderId || body.validateFolder === true)) {
     const chapterFolders = await listFolders(env, { isDeveloper: true, chapterId }, fetch);
     const targetFolder = chapterFolders.find((f) => String(f.folderId) === customFolderId);
     if (!targetFolder || String(targetFolder.chapterId) !== chapterId) {
@@ -379,11 +450,70 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
       return json({ ok: false, error: 'Selected custom folder is being deleted.' }, 409, hdrs);
     }
   }
+
   const now = new Date().toISOString();
-  const contentId = String(body.contentId || `CNT_${category}_${chapterId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`).replace(/[^A-Za-z0-9._-]/g, '_');
-  const isPublished = body.status !== 'draft' && body.isPublished !== false;
-  const isLocked = Boolean(body.isLocked);
-  const folderId = String(body.folderId || `CONTENT_${contentId}`).replace(/[^A-Za-z0-9._-]/g, '_');
+  const contentId = safeRequestedId || `CNT_${category}_${chapterId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+  let isPublished;
+  if (body.status !== undefined) {
+    isPublished = String(body.status).toLowerCase() !== 'draft' && body.isPublished !== false;
+  } else if (body.isPublished !== undefined) {
+    isPublished = Boolean(body.isPublished);
+  } else if (existing) {
+    isPublished = existing.isPublished;
+  } else {
+    isPublished = true;
+  }
+
+  const isLocked = body.isLocked !== undefined ? Boolean(body.isLocked) : Boolean(existing?.isLocked);
+  const premiumOnly = (body.premiumOnly !== undefined || body.requiresPremium !== undefined)
+    ? Boolean(body.premiumOnly || body.requiresPremium)
+    : Boolean(existing?.premiumOnly);
+  const folderId = String(body.folderId || existing?.folderId || `CONTENT_${contentId}`).replace(/[^A-Za-z0-9._-]/g, '_');
+
+  // Preserve legacy fileUrl / attachmentUrl / thumbnailUrl / storagePath untouched when editing without a new file.
+  const preserveExisting = body.preserveExistingFile !== false;
+  const incomingFileUrl = body.fileUrl !== undefined
+    ? String(body.fileUrl || '').trim()
+    : (body.attachmentUrl !== undefined ? String(body.attachmentUrl || '').trim() : '');
+  const existingFileUrl = existing ? String(existing.fileUrl || existing.attachmentUrl || '').trim() : '';
+  const hasNewFileUrl = Boolean(incomingFileUrl);
+  const finalFileUrl = hasNewFileUrl ? incomingFileUrl : ((preserveExisting && existingFileUrl) ? existingFileUrl : '');
+  const preservedExistingFile = Boolean(!hasNewFileUrl && preserveExisting && existingFileUrl);
+
+  let finalCloudinaryPublicId = '';
+  if (hasNewFileUrl) {
+    if (body.cloudinaryPublicId !== undefined) {
+      finalCloudinaryPublicId = String(body.cloudinaryPublicId || '').trim();
+    } else if (incomingFileUrl === existingFileUrl) {
+      finalCloudinaryPublicId = String(existing?.cloudinaryPublicId || '').trim();
+    }
+  } else if (preserveExisting && existing) {
+    finalCloudinaryPublicId = String(existing.cloudinaryPublicId || '').trim();
+  }
+
+  let finalStoragePath = '';
+  if (body.storagePath !== undefined) {
+    finalStoragePath = String(body.storagePath || '').trim();
+  } else if (existing && (!hasNewFileUrl || incomingFileUrl === existingFileUrl) && preserveExisting) {
+    finalStoragePath = String(existing.storagePath || '').trim();
+  }
+
+  let finalThumbnailUrl = '';
+  if (body.thumbnailUrl !== undefined && String(body.thumbnailUrl || '').trim()) {
+    finalThumbnailUrl = String(body.thumbnailUrl || '').trim();
+  } else if (preserveExisting && existing?.thumbnailUrl && (!hasNewFileUrl || incomingFileUrl === existingFileUrl)) {
+    finalThumbnailUrl = String(existing.thumbnailUrl || '').trim();
+  } else if (isLikelyImageUrl(finalFileUrl, category)) {
+    finalThumbnailUrl = finalFileUrl;
+  }
+
+  const finalFileProvider = hasNewFileUrl
+    ? (String(body.fileProvider || '').trim() || inferFileProvider(finalFileUrl))
+    : ((preserveExisting && existing?.fileProvider) || inferFileProvider(finalFileUrl));
+
+  const pickStr = (key, fallback = '') => (body[key] !== undefined ? String(body[key] ?? '') : (existing ? String(existing[key] ?? fallback) : fallback));
+  const pickBool = (key, fallback = false) => (body[key] !== undefined ? Boolean(body[key]) : (existing ? Boolean(existing[key]) : fallback));
 
   const fields = {
     contentId: fsStr(contentId),
@@ -391,30 +521,36 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     folderId: fsStr(folderId),
     customFolderId: fsStr(customFolderId),
     category: fsStr(category),
-    questionNumber: fsStr(body.questionNumber || ''),
-    assignmentNumber: fsStr(body.assignmentNumber || ''),
+    questionNumber: fsStr(pickStr('questionNumber')),
+    assignmentNumber: fsStr(pickStr('assignmentNumber')),
     title: fsStr(title),
-    statement: fsStr(body.statement || ''),
-    dimensions: fsStr(body.dimensions || ''),
-    angles: fsStr(body.angles || ''),
-    solutionText: fsStr(body.solutionText || ''),
-    stepsText: fsStr(body.stepsText || ''),
-    examYear: fsStr(body.examYear || ''),
-    examSession: fsStr(body.examSession || ''),
-    marks: fsStr(body.marks || ''),
-    verifiedPyq: fsBool(Boolean(body.verifiedPyq)),
-    englishOverview: fsStr(body.englishOverview || ''),
-    gujaratiOverview: fsStr(body.gujaratiOverview || ''),
-    formulas: fsStr(body.formulas || ''),
-    examples: fsStr(body.examples || ''),
-    attachmentUrl: fsStr(body.attachmentUrl || ''),
-    premiumOnly: fsBool(Boolean(body.premiumOnly || body.requiresPremium)),
+    statement: fsStr(pickStr('statement')),
+    dimensions: fsStr(pickStr('dimensions')),
+    angles: fsStr(pickStr('angles')),
+    solutionText: fsStr(pickStr('solutionText')),
+    stepsText: fsStr(pickStr('stepsText')),
+    examYear: fsStr(pickStr('examYear')),
+    examSession: fsStr(pickStr('examSession')),
+    marks: fsStr(pickStr('marks')),
+    verifiedPyq: fsBool(pickBool('verifiedPyq', false)),
+    interactiveSheetEnabled: fsBool(pickBool('interactiveSheetEnabled', true)),
+    englishOverview: fsStr(pickStr('englishOverview')),
+    gujaratiOverview: fsStr(pickStr('gujaratiOverview')),
+    formulas: fsStr(pickStr('formulas')),
+    examples: fsStr(pickStr('examples')),
+    fileUrl: fsStr(finalFileUrl),
+    attachmentUrl: fsStr(finalFileUrl),
+    thumbnailUrl: fsStr(finalThumbnailUrl),
+    cloudinaryPublicId: fsStr(finalCloudinaryPublicId),
+    storagePath: fsStr(finalStoragePath),
+    fileProvider: fsStr(finalFileProvider),
+    premiumOnly: fsBool(premiumOnly),
     published: fsBool(isPublished),
     isPublished: fsBool(isPublished),
     isLocked: fsBool(isLocked),
     status: fsStr(isPublished ? 'published' : 'draft'),
-    createdBy: fsStr(user.uid),
-    createdAt: { timestampValue: body.createdAt || now },
+    createdBy: fsStr(existing?.createdBy || user.uid),
+    createdAt: { timestampValue: body.createdAt || existing?.createdAt || now },
     updatedAt: { timestampValue: now }
   };
 
@@ -427,16 +563,15 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     return json({ ok: false, error: `Failed to save content (HTTP ${wr.status})` }, 502, hdrs);
   }
 
-  // Storage access is gated by a server-written per-content visibility marker;
-  // drafts and locked content
-  // cannot make their attachments publicly readable.
+  // Server-written per-content visibility marker; drafts and locked content
+  // cannot expose legacy or external attachments publicly.
   const markerFields = {
     visible: fsBool(isPublished && !isLocked),
     chapterId: fsStr(chapterId),
     category: fsStr(category),
     contentId: fsStr(contentId),
     customFolderId: fsStr(customFolderId),
-    premiumOnly: fsBool(Boolean(body.premiumOnly || body.requiresPremium)),
+    premiumOnly: fsBool(premiumOnly),
     updatedAt: { timestampValue: now }
   };
   const markerResponse = await fetch(`${fsBase(env)}/public_folder_access/${encodeURIComponent(folderId)}`, {
@@ -454,7 +589,9 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
       SHEET_QUESTION: 'Sheet Questions',
       ASSIGNMENT_QUESTION: 'Assignment Questions',
       PYQ: 'PYQ',
-      THEORY: 'Theory'
+      THEORY: 'Theory',
+      PDF: 'PDF Documents',
+      IMAGE: 'Images & Diagrams'
     };
     const folderLabel = catLabels[category] || 'Sheet Questions';
     const eventId = `pub_${contentId}`;
@@ -495,6 +632,9 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
         targetUrl: fsStr(deepLink),
         title: fsStr(notifTitle),
         message: fsStr(notifMsg),
+        targetAudience: fsStr('all'),
+        recipientType: fsStr('all_users'),
+        targetUid: fsStr('all'),
         createdBy: fsStr(user.uid),
         createdAt: { timestampValue: now },
         status: fsStr(report.failureCount > 0 && report.successCount === 0 ? 'failed' : 'fcm_accepted'),
@@ -510,7 +650,25 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     }
   }
 
-  return json({ ok: true, contentId, folderId, customFolderId, category, chapterId, status: isPublished ? 'published' : 'draft', notification: notifResult }, 200, hdrs);
+  return json({
+    ok: true,
+    contentId,
+    folderId,
+    customFolderId,
+    category,
+    chapterId,
+    fileUrl: finalFileUrl,
+    attachmentUrl: finalFileUrl,
+    thumbnailUrl: finalThumbnailUrl,
+    cloudinaryPublicId: finalCloudinaryPublicId,
+    fileProvider: finalFileProvider,
+    isPublished,
+    isLocked,
+    premiumOnly,
+    preservedExistingFile,
+    status: isPublished ? 'published' : 'draft',
+    notification: notifResult
+  }, 200, hdrs);
 }
 
 export async function handleAdminDeleteContent(body, user, env, hdrs) {
@@ -523,9 +681,39 @@ export async function handleAdminDeleteContent(body, user, env, hdrs) {
     return json({ ok: false, error: 'contentId and confirmed: true are required.' }, 400, hdrs);
   }
   const t = await getGoogleOAuthToken(env);
+
+  // Safely look up folderId for visibility marker cleanup.
+  // Never call Firebase Storage SDK/API during delete so null/empty/legacy storagePath never crashes.
+  let markerFolderId = String(body.folderId || '').trim();
+  if (!markerFolderId) {
+    try {
+      const existingRes = await fetch(`${fsBase(env)}/published_content/${encodeURIComponent(cid)}`, {
+        headers: { Authorization: `Bearer ${t}` }
+      });
+      if (existingRes && existingRes.ok) {
+        const existingDoc = await existingRes.json().catch(() => null);
+        markerFolderId = String(existingDoc?.fields?.folderId?.stringValue || '').trim();
+      }
+    } catch (_) {}
+  }
+
   const r = await fetch(`${fsBase(env)}/published_content/${encodeURIComponent(cid)}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${t}` }
   });
-  return json({ ok: r.ok || r.status === 404, contentId: cid }, 200, hdrs);
+
+  if (markerFolderId) {
+    try {
+      await fetch(`${fsBase(env)}/public_folder_access/${encodeURIComponent(markerFolderId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${t}` }
+      });
+    } catch (_) {}
+  }
+
+  return json({
+    ok: r.ok || r.status === 404,
+    contentId: cid,
+    storageCleanupSkipped: true
+  }, 200, hdrs);
 }

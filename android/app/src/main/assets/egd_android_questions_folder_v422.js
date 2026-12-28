@@ -70,17 +70,21 @@
       }
       if (!response.ok) throw new Error(`Content sync failed (HTTP ${response.status}).`);
       const data = await response.json().catch(() => ({}));
-      const mapped = (Array.isArray(data.items) ? data.items : []).filter(x => !String(x.customFolderId || '').trim() && String(x.chapterId) === key && ['SHEET_QUESTION','ASSIGNMENT_QUESTION'].includes(String(x.category || '').toUpperCase())).map(x => ({
-        questionId: String(x.contentId || ''), contentId: String(x.contentId || ''), id: String(x.contentId || ''),
-        chapterId: Number(x.chapterId || chapterId), category: categoryName(x.category), folder: categoryName(x.category),
-        title: String(x.title || ''), questionText: String(x.statement || ''), description: String(x.statement || ''),
-        originalNumber: String(x.questionNumber || x.assignmentNumber || x.contentId || ''),
-        givenData: { dimensions: x.dimensions ? [x.dimensions] : [], angles: x.angles ? [x.angles] : [] },
-        requiredConstruction: String(x.solutionText || x.stepsText || ''), solutionText: String(x.solutionText || ''),
-        stepsText: String(x.stepsText || ''), attachmentUrl: String(x.attachmentUrl || ''),
-        attachmentDataUrl: String(x.attachmentUrl || ''), marks: String(x.marks || ''), centralized: true,
-        published: x.isPublished === true || x.status === 'published'
-      }));
+      const mapped = (Array.isArray(data.items) ? data.items : []).filter(x => !String(x.customFolderId || '').trim() && String(x.chapterId) === key && ['SHEET_QUESTION','ASSIGNMENT_QUESTION'].includes(String(x.category || '').toUpperCase())).map(x => {
+        const effUrl = String(x.fileUrl || x.attachmentUrl || '');
+        return {
+          questionId: String(x.contentId || ''), contentId: String(x.contentId || ''), id: String(x.contentId || ''),
+          chapterId: Number(x.chapterId || chapterId), category: categoryName(x.category), folder: categoryName(x.category),
+          title: String(x.title || ''), questionText: String(x.statement || ''), description: String(x.statement || ''),
+          originalNumber: String(x.questionNumber || x.assignmentNumber || x.contentId || ''),
+          givenData: { dimensions: x.dimensions ? [x.dimensions] : [], angles: x.angles ? [x.angles] : [] },
+          requiredConstruction: String(x.solutionText || x.stepsText || ''), solutionText: String(x.solutionText || ''),
+          stepsText: String(x.stepsText || ''), fileUrl: effUrl, attachmentUrl: effUrl,
+          attachmentDataUrl: effUrl, thumbnailUrl: String(x.thumbnailUrl || ''),
+          fileProvider: String(x.fileProvider || ''), marks: String(x.marks || ''), centralized: true,
+          published: x.isPublished === true || x.status === 'published'
+        };
+      });
       cached.set(key, { time:Date.now(), items:mapped });
       persistCache();
       return mapped;
@@ -156,8 +160,15 @@
     const dims = (q.givenData?.dimensions || []).filter(Boolean).join(', ');
     const angles = (q.givenData?.angles || []).filter(Boolean).join(', ');
     const qBody = String(q.questionText || q.description || q.statement || q.title || '').trim();
-    const isImgAtt = Boolean(q.attachmentUrl && (/^data:image\//i.test(q.attachmentUrl) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(q.attachmentUrl)));
-    const isPdfAtt = Boolean(q.attachmentUrl && !isImgAtt);
+    const effUrl = (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.getItemFileUrl === 'function')
+      ? window.EGD_CLOUDINARY.getItemFileUrl(q)
+      : String(q.fileUrl || q.attachmentUrl || '').trim();
+    const mediaInfo = (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.classifyMediaUrl === 'function')
+      ? window.EGD_CLOUDINARY.classifyMediaUrl(effUrl, q.category)
+      : { isImage: Boolean(effUrl && (/^data:image\//i.test(effUrl) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(effUrl) || (effUrl.includes('res.cloudinary.com') && effUrl.includes('/image/upload/') && !/\.pdf(\?|$)/i.test(effUrl)))), isYoutube: Boolean(effUrl && /youtu\.be|youtube\.com/i.test(effUrl)), isPdf: Boolean(effUrl && (/\.pdf(\?|$)/i.test(effUrl) || (effUrl.includes('res.cloudinary.com') && effUrl.includes('/raw/upload/')))) };
+    const isImgAtt = Boolean(effUrl && mediaInfo.isImage);
+    const isYtAtt = Boolean(effUrl && mediaInfo.isYoutube);
+    const isPdfAtt = Boolean(effUrl && !isImgAtt && !isYtAtt);
     const rightPill = q.marks ? `${safe(q.marks)} Marks` : safe(shortCat);
 
     const card = document.createElement('article');
@@ -169,12 +180,12 @@
         <span style="background:#FEF3C7;color:#92400E;padding:4px 10px;border-radius:99px;font-size:11.5px;font-weight:800;white-space:nowrap;">${rightPill}</span>
       </div>
       <div style="background:#F1F5F9;border-left:3.5px solid #1D4ED8;border-radius:8px;padding:11px 12px;font-size:13.5px;font-weight:700;line-height:1.5;color:#0F172A;margin-bottom:12px;white-space:pre-wrap;">${safe(qBody || q.title || id)}</div>
-      ${isImgAtt ? `<div style="margin-bottom:10px;"><img src="${safe(q.attachmentUrl)}" alt="${safe(q.title || id)}" loading="lazy" style="width:100%;max-height:240px;object-fit:contain;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
+      ${isImgAtt ? `<div style="margin-bottom:10px;"><img src="${safe(effUrl)}" alt="${safe(q.title || id)}" loading="lazy" style="width:100%;max-height:240px;object-fit:contain;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
       <div style="display:flex;gap:10px;align-items:center;">
         <button type="button" data-view-answer="1" style="flex:1;background:linear-gradient(135deg,#0038A8,#1D4ED8);color:#FFFFFF;border:none;border-radius:11px;padding:10px 12px;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;">💡 View Answer</button>
         <button type="button" data-open-cad="1" style="flex:1;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;border:none;border-radius:11px;padding:10px 12px;font-size:13px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;">☰ Interactive CAD</button>
       </div>
-      ${isPdfAtt ? `<div style="margin-top:9px;"><a href="${safe(q.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:9px;background:#E0F2FE;color:#075985;font-size:12px;font-weight:800;text-decoration:none;">📄 Open PDF Attachment</a></div>` : ''}
+      ${isYtAtt ? `<div style="margin-top:9px;"><a href="${safe(effUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:9px;background:#FEE2E2;color:#991B1B;font-size:12px;font-weight:800;text-decoration:none;">▶️ Watch Video</a></div>` : (isPdfAtt ? `<div style="margin-top:9px;"><a href="${safe(effUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:9px;background:#E0F2FE;color:#075985;font-size:12px;font-weight:800;text-decoration:none;">📄 Open PDF Attachment</a></div>` : '')}
     `;
 
     card.querySelector('[data-view-answer]').onclick = () => {
@@ -191,7 +202,7 @@
         </div>
         ${dims || angles ? `<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:8px 10px;font-size:12px;color:#1E3A8A;margin-bottom:10px;"><b>Dimensions:</b> ${safe(dims || '—')} &nbsp;•&nbsp; <b>Angles:</b> ${safe(angles || '—')}</div>` : ''}
         <div style="font-size:13px;line-height:1.6;color:#0F172A;white-space:pre-wrap;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:12px;margin-bottom:12px;">${safe(answerBody)}</div>
-        ${q.attachmentUrl ? `<div style="margin-bottom:10px;"><a href="${safe(q.attachmentUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;padding:8px 12px;border-radius:9px;background:#E0F2FE;color:#075985;font-weight:800;font-size:12.5px;text-decoration:none;">📄 Open Attachment</a></div>` : ''}
+        ${effUrl ? `<div style="margin-bottom:10px;"><a href="${safe(effUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;padding:8px 12px;border-radius:9px;background:${isYtAtt ? '#FEE2E2;color:#991B1B' : '#E0F2FE;color:#075985'};font-weight:800;font-size:12.5px;text-decoration:none;">${isYtAtt ? '▶️ Watch Video' : '📄 Open Attachment'}</a></div>` : ''}
         <button type="button" data-launch-cad="1" style="width:100%;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;border:none;border-radius:11px;padding:11px;font-size:13px;font-weight:800;cursor:pointer;">☰ Open Full Interactive CAD Diagram</button>
       </section>`;
       overlay.querySelector('[data-close]').onclick = () => overlay.remove();

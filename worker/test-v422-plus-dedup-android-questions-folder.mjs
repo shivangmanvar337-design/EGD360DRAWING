@@ -45,9 +45,16 @@ assert.ok(!androidQuestions.includes('fetch(') || androidQuestions.includes('Aut
 
 for (const [name, source] of [['Android', productionAndroid], ['Website', productionWebsite]]) {
   assert.ok(source.includes("customFolderId = ''"), `${name}: content modal accepts customFolderId`);
-  assert.ok(source.includes('customFolderId: String(customFolderId || \'\')'), `${name}: form sends folder ID to Worker`);
+  assert.ok(
+    source.includes("customFolderId: String(customFolderId || '')") || source.includes('customFolderId: effCustomFolderId'),
+    `${name}: form sends folder ID to Worker`
+  );
 }
-assert.ok(worker.includes('const customFolderId = String(body.customFolderId || \'\').trim()'), 'Worker validates the requested custom folder');
+assert.ok(
+  worker.includes("const customFolderId = String(body.customFolderId || '').trim()") ||
+  worker.includes("String(body.customFolderId || '').trim()"),
+  'Worker validates the requested custom folder'
+);
 assert.ok(worker.includes('Selected custom folder does not exist in this chapter.'), 'Worker rejects invalid or cross-chapter folder targets');
 
 // The Website keeps its existing separate Sheet and Assignment category UI.

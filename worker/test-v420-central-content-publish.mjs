@@ -45,8 +45,8 @@ try {
   const publishBody = await publish.json();
   assert.equal(publishBody.ok, true);
   assert.equal(publishBody.folderId, 'CONTENT_test-content-1');
-  const docCall = calls.find(x => x.url.includes('/published_content/test-content-1'));
-  const markerCall = calls.find(x => x.url.includes('/public_folder_access/CONTENT_test-content-1'));
+  const docCall = calls.find(x => x.url.includes('/published_content/test-content-1') && x.options?.method === 'PATCH');
+  const markerCall = calls.find(x => x.url.includes('/public_folder_access/CONTENT_test-content-1') && x.options?.method === 'PATCH');
   assert.ok(docCall, 'central published_content document should be written');
   assert.ok(markerCall, 'public folder visibility marker should be written');
   const fields = JSON.parse(docCall.options.body).fields;

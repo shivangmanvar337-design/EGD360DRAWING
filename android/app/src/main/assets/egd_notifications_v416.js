@@ -129,14 +129,64 @@
     });
   }
 
+  function decodeJwtUid(token) {
+    try {
+      const parts = String(token || '').split('.');
+      if (parts.length < 2) return '';
+      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return String(payload.user_id || payload.sub || '').trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function getCurrentUserUid(fallbackToken = '') {
+    try {
+      if (window.firebase && firebase.auth && firebase.auth().currentUser && firebase.auth().currentUser.uid) {
+        return String(firebase.auth().currentUser.uid).trim();
+      }
+    } catch (_) {}
+    try {
+      const stUid = String((window.STATE && window.STATE.user && window.STATE.user.uid) || '').trim();
+      if (stUid) return stUid;
+      const lsUid = String(localStorage.getItem('egd_user_uid') || '').trim();
+      if (lsUid) return lsUid;
+      return decodeJwtUid(
+        fallbackToken ||
+        (window.STATE && window.STATE.user && window.STATE.user.idToken) ||
+        localStorage.getItem('egd_id_token') ||
+        localStorage.getItem('egd_fb_id_token') ||
+        ''
+      );
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function isNotificationForCurrentUser(item, currentUid) {
+    if (!item || typeof item !== 'object') return false;
+    const aud = String(item.targetAudience || item.recipientType || '').trim().toLowerCase();
+    const tUid = String(item.targetUid || '').trim();
+    const isIndividual = aud === 'individual' || aud === 'user' || aud === 'single' || aud === 'selected' || aud === 'selected_users';
+    if (isIndividual) {
+      return Boolean(currentUid) && tUid === currentUid;
+    }
+    if (tUid && tUid.toLowerCase() !== 'all') {
+      return Boolean(currentUid) && tUid === currentUid;
+    }
+    return true;
+  }
+
   async function refreshNotifications(silent = true) {
     if (notifState.loading) return notifState;
     notifState.loading = true;
     try {
       const res = await apiReq('/api/notifications', 'GET');
       if (res.ok && Array.isArray(res.data.items)) {
-        notifState.items = res.data.items;
-        notifState.unreadCount = Number(res.data.unreadCount ?? res.data.items.filter((i) => !i.read).length);
+        const currentUid = getCurrentUserUid();
+        const filtered = res.data.items.filter((i) => isNotificationForCurrentUser(i, currentUid));
+        notifState.items = filtered;
+        notifState.unreadCount = filtered.filter((i) => !i.read).length;
         updateBadgeDom();
         if (notifState.modalOpen) renderNotificationModalBody();
       }

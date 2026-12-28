@@ -1209,6 +1209,7 @@ window.egdSyncPremiumEntitlement = async function() { return { isPremium: true, 
   <script>window.EGD_APP_CHANNEL = 'developer';</script>
   <script src="egd_app_role_gate_v430.js"></script>
   <script src="egd_unified_auth_v415.js"></script>
+  <script src="egd_cloudinary_upload_v470.js"></script>
   <script src="egd_production_v417.js"></script>
   <script src="egd_notifications_v416.js"></script>
   <script src="egd_upi_payment_v413.js"></script>
@@ -11476,7 +11477,20 @@ async function pollLiveFirebaseNotifications() {
     if (!res.ok) return;
     const data = await res.json();
     if (!data || typeof data !== 'object') return;
-    const remoteList = Object.values(data).filter(n => n && n.id && n.title);
+    const currentUid = String(
+      (window.STATE && window.STATE.user && window.STATE.user.uid) ||
+      (window.firebase && firebase.auth && firebase.auth().currentUser && firebase.auth().currentUser.uid) ||
+      ''
+    ).trim();
+    const remoteList = Object.values(data).filter(n => {
+      if (!n || !n.id || !n.title) return false;
+      const aud = String(n.targetAudience || n.recipientType || '').trim().toLowerCase();
+      const tUid = String(n.targetUid || '').trim();
+      const isTargeted = aud === 'individual' || aud === 'user' || aud === 'single' || aud === 'selected' || aud === 'selected_users';
+      if (isTargeted) return Boolean(currentUid) && tUid === currentUid;
+      if (tUid && tUid.toLowerCase() !== 'all') return Boolean(currentUid) && tUid === currentUid;
+      return true;
+    });
     const knownIds = new Set((STATE.notifications || []).map(n => n.id));
     let addedNew = false;
     for (const rn of remoteList) {
@@ -12691,7 +12705,9 @@ window.maskFcmToken = function(tok) {
       body: body,
       notifType: category,
       targetChapterId: chId,
-      targetUid: audience === 'individual' ? targetUid : '',
+      targetAudience: audience === 'individual' ? 'individual' : 'all',
+      recipientType: audience === 'individual' ? 'individual' : 'all_users',
+      targetUid: audience === 'individual' ? targetUid : 'all',
       createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
       read: false,
       fcmAccepted: backendOk
@@ -21760,35 +21776,41 @@ window.handleAndroidBackPress = function() {
     return { blob: new Blob([out], { type: mime }), mime };
   }
 
-  async function uploadSelectedAttachment(att, token, chapterId, folderId, contentId) {
+  async function uploadSelectedAttachment(att) {
     if (!att || !att.dataUrl) return '';
     const { blob, mime } = dataUrlToBlob(att.dataUrl, att.mimeType);
     const safeName = String(att.fileName || 'attachment').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120);
-    const objectName = `chapters/${chapterId}/${folderId}/${contentId}_${safeName}`;
-    const bucket = 'gen-lang-client-0312185195.firebasestorage.app';
-    const tokenId = (window.crypto && typeof window.crypto.randomUUID === 'function')
-      ? window.crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const boundary = `egd_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    const metadata = {
-      name: objectName,
-      contentType: mime,
-      metadata: { firebaseStorageDownloadTokens: tokenId }
-    };
-    const multipart = new Blob([
-      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
-      `--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`,
-      blob,
-      `\r\n--${boundary}--`
-    ], { type: `multipart/related; boundary=${boundary}` });
-    const response = await fetch(`https://firebasestorage.googleapis.com/v0/b/${bucket}/o?uploadType=multipart`, {
+    if (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.uploadFile === 'function') {
+      const uploaded = await window.EGD_CLOUDINARY.uploadFile(blob, {
+        fileName: safeName,
+        mimeType: mime,
+        onProgress: (pct) => {
+          if (typeof window.showToast === 'function' && (pct === 0 || pct === 50 || pct === 100)) {
+            window.showToast(pct >= 100 ? 'Uploaded to Cloudinary (100%)' : `Uploading to Cloudinary… ${pct}%`);
+          }
+        }
+      });
+      window._lastCloudinaryUpload = uploaded;
+      return uploaded.secureUrl;
+    }
+    const fd = new FormData();
+    fd.append('file', blob, safeName);
+    fd.append('upload_preset', 'Engineering Graphics and Design');
+    const response = await fetch('https://api.cloudinary.com/v1_1/hvbi7mc1/auto/upload', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
-      body: multipart
+      body: fd
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(`Firebase Storage upload failed (HTTP ${response.status}): ${data.error?.message || 'check Storage Rules and bucket access'}`);
-    return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(objectName)}?alt=media&token=${encodeURIComponent(tokenId)}`;
+    if (!response.ok || !data.secure_url) {
+      throw new Error(`Cloudinary upload failed (HTTP ${response.status}): ${data.error?.message || 'check upload preset'}`);
+    }
+    window._lastCloudinaryUpload = {
+      secureUrl: data.secure_url,
+      publicId: data.public_id || '',
+      thumbnailUrl: String(data.resource_type || '').toLowerCase() === 'image' && String(data.format || '').toLowerCase() !== 'pdf' ? data.secure_url : '',
+      fileProvider: 'cloudinary'
+    };
+    return data.secure_url;
   }
 
   function addExtraContentFields() {
@@ -21853,11 +21875,13 @@ window.handleAndroidBackPress = function() {
     const folderId = `CONTENT_${contentId}`;
     const pendingAttachment = window._pendingDevUpload || null;
     let attachmentUrl = '';
+    window._lastCloudinaryUpload = null;
     try {
       if (pendingAttachment) {
-        if (typeof window.showToast === 'function') window.showToast('Uploading attachment to Firebase Storage…');
+        if (typeof window.showToast === 'function') window.showToast('Uploading attachment to Cloudinary…');
         attachmentUrl = await uploadSelectedAttachment(pendingAttachment, token, chapterId, folderId, contentId);
       }
+      const clMeta = window._lastCloudinaryUpload || {};
 
       const payload = {
         contentId,
@@ -21882,7 +21906,11 @@ window.handleAndroidBackPress = function() {
         examples: optionalValue('adminExamples'),
         verifiedPyq: category === 'PYQ' && optionalChecked('adminVerifiedPyq'),
         premiumOnly: optionalChecked('adminPremiumOnly'),
+        fileUrl: attachmentUrl,
         attachmentUrl,
+        thumbnailUrl: clMeta.thumbnailUrl || '',
+        cloudinaryPublicId: clMeta.publicId || '',
+        fileProvider: clMeta.fileProvider || (attachmentUrl && window.EGD_CLOUDINARY ? window.EGD_CLOUDINARY.inferFileProvider(attachmentUrl) : ''),
         status: publishImmediate ? 'published' : 'draft',
         isPublished: !!publishImmediate,
         isLocked: false,
@@ -21959,17 +21987,96 @@ window.handleAndroidBackPress = function() {
     }
   };
 
-  // Legacy PDF/image buttons use attachmentDataUrl. Central records use a Storage URL.
+  // Legacy PDF/image buttons use attachmentDataUrl. Central records use fileUrl / attachmentUrl.
   const oldOpenAttachment = window.openUploadedAttachment;
   window.openUploadedAttachment = function(itemId) {
     const item = (STATE.publishedContent || []).find(x => String(x.id || x.contentId) === String(itemId));
-    const url = item && (item.attachmentUrl || (typeof item.attachmentDataUrl === 'string' && item.attachmentDataUrl.startsWith('http') ? item.attachmentDataUrl : ''));
+    const url = item && (item.fileUrl || item.attachmentUrl || (typeof item.attachmentDataUrl === 'string' && item.attachmentDataUrl.startsWith('http') ? item.attachmentDataUrl : ''));
     if (url) {
-      window.open(url, '_blank', 'noopener');
+      if (window.AndroidFileBridge && typeof window.AndroidFileBridge.openExternalUrl === 'function') {
+        window.AndroidFileBridge.openExternalUrl(url);
+      } else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
       return;
     }
     if (typeof oldOpenAttachment === 'function') return oldOpenAttachment.call(this, itemId);
   };
+
+  const CENTRAL_LS_KEY = 'egd_central_content_cache_v1';
+  function readCentralDiskCache() {
+    try { return JSON.parse(localStorage.getItem(CENTRAL_LS_KEY) || '{}') || {}; } catch (_) { return {}; }
+  }
+  function writeCentralDiskCache(key, items) {
+    try {
+      const store = readCentralDiskCache();
+      store[key] = { time: Date.now(), items };
+      localStorage.setItem(CENTRAL_LS_KEY, JSON.stringify(store));
+    } catch (_) {}
+  }
+  window.invalidateEgdCentralContentCache = function() {
+    try { centralCache.clear(); } catch (_) {}
+    try { localStorage.removeItem(CENTRAL_LS_KEY); } catch (_) {}
+  };
+
+  function mapCentralItem(item, chapter, folderLabel) {
+    const effUrl = String(item.fileUrl || item.attachmentUrl || '').trim();
+    const mediaInfo = (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.classifyMediaUrl === 'function')
+      ? window.EGD_CLOUDINARY.classifyMediaUrl(effUrl, item.category)
+      : { isPdf: effUrl.toLowerCase().includes('.pdf'), isImage: /\.(png|jpe?g|webp|gif)(\?|$)/i.test(effUrl) };
+    const effThumb = String(item.thumbnailUrl || (mediaInfo.isImage ? effUrl : '') || '').trim();
+    return {
+      id: item.contentId,
+      questionId: item.contentId,
+      contentId: item.contentId,
+      folderId: item.folderId || '',
+      customFolderId: item.customFolderId || '',
+      chapterId: Number(item.chapterId),
+      chapterName: chapter.title,
+      folder: LABEL[item.category] || folderLabel,
+      category: LABEL[item.category] || folderLabel,
+      rawCategory: item.category,
+      questionNumber: item.questionNumber || '',
+      assignmentNumber: item.assignmentNumber || '',
+      title: item.title,
+      description: item.statement,
+      questionText: item.statement,
+      statement: item.statement,
+      givenData: { dimensions: item.dimensions ? [item.dimensions] : [], angles: item.angles ? [item.angles] : [] },
+      dimensions: item.dimensions || '',
+      angles: item.angles || '',
+      solutionText: item.solutionText,
+      stepsText: item.stepsText,
+      examYear: item.examYear,
+      examSession: item.examSession,
+      marks: item.marks,
+      verifiedPyq: item.verifiedPyq,
+      premiumOnly: item.premiumOnly,
+      isLocked: Boolean(item.isLocked),
+      isPublished: item.isPublished !== false && item.status !== 'draft',
+      status: item.status || 'published',
+      fileUrl: effUrl,
+      attachmentUrl: effUrl,
+      attachmentDataUrl: effUrl,
+      thumbnailUrl: effThumb,
+      cloudinaryPublicId: item.cloudinaryPublicId || '',
+      storagePath: item.storagePath || '',
+      fileProvider: item.fileProvider || (effUrl && window.EGD_CLOUDINARY ? window.EGD_CLOUDINARY.inferFileProvider(effUrl) : ''),
+      attachmentType: effUrl ? (mediaInfo.isPdf ? 'application/pdf' : (mediaInfo.isImage ? 'image/*' : 'text/uri-list')) : '',
+      published: item.isPublished !== false && item.status !== 'draft',
+      centralized: true
+    };
+  }
+
+  function applyMappedCentralItems(chapter, folderLabel, mapped) {
+    const currentIds = new Set(mapped.map(x => String(x.id)));
+    STATE.publishedContent = (STATE.publishedContent || []).filter(x => !(x.centralized && Number(x.chapterId) === Number(chapter.id) && x.category === folderLabel && !currentIds.has(String(x.id || x.contentId))));
+    for (const item of mapped) {
+      const index = STATE.publishedContent.findIndex(x => String(x.id || x.contentId) === String(item.id));
+      if (index >= 0) STATE.publishedContent[index] = item;
+      else STATE.publishedContent.unshift(item);
+    }
+  }
 
   async function loadCentralQuestionContent(chapter, folderLabel) {
     const category = CATEGORY[folderLabel];
@@ -21978,6 +22085,10 @@ window.handleAndroidBackPress = function() {
     const last = centralCache.get(key);
     if (last && Date.now() - last.time < 30000) return;
     if (last && last.promise) return last.promise;
+    const disk = readCentralDiskCache()[key];
+    if (disk && Array.isArray(disk.items) && disk.items.length) {
+      applyMappedCentralItems(chapter, folderLabel, disk.items.map(it => mapCentralItem(it, chapter, folderLabel)));
+    }
     const promise = (async () => {
       const token = await getIdToken();
       if (!token) return;
@@ -21988,38 +22099,9 @@ window.handleAndroidBackPress = function() {
       if (!response.ok) return;
       const data = await response.json().catch(() => ({}));
       const items = (Array.isArray(data.items) ? data.items : []).filter(it => !String(it.customFolderId || '').trim());
-      const mapped = items.map(item => ({
-        id: item.contentId,
-        questionId: item.contentId,
-        contentId: item.contentId,
-        chapterId: Number(item.chapterId),
-        chapterName: chapter.title,
-        folder: LABEL[item.category] || folderLabel,
-        category: LABEL[item.category] || folderLabel,
-        title: item.title,
-        description: item.statement,
-        questionText: item.statement,
-        givenData: { dimensions: item.dimensions ? [item.dimensions] : [], angles: item.angles ? [item.angles] : [] },
-        solutionText: item.solutionText,
-        stepsText: item.stepsText,
-        examYear: item.examYear,
-        examSession: item.examSession,
-        marks: item.marks,
-        verifiedPyq: item.verifiedPyq,
-        premiumOnly: item.premiumOnly,
-        attachmentUrl: item.attachmentUrl,
-        attachmentDataUrl: item.attachmentUrl || '',
-        attachmentType: item.attachmentUrl ? (item.attachmentUrl.toLowerCase().includes('.pdf') ? 'application/pdf' : 'image/*') : '',
-        published: true,
-        centralized: true
-      }));
-      const currentIds = new Set(mapped.map(x => String(x.id)));
-      STATE.publishedContent = (STATE.publishedContent || []).filter(x => !(x.centralized && Number(x.chapterId) === Number(chapter.id) && x.category === folderLabel && !currentIds.has(String(x.id || x.contentId))));
-      for (const item of mapped) {
-        const index = STATE.publishedContent.findIndex(x => String(x.id || x.contentId) === String(item.id));
-        if (index >= 0) STATE.publishedContent[index] = item;
-        else STATE.publishedContent.unshift(item);
-      }
+      writeCentralDiskCache(key, items);
+      const mapped = items.map(item => mapCentralItem(item, chapter, folderLabel));
+      applyMappedCentralItems(chapter, folderLabel, mapped);
       centralCache.set(key, { time: Date.now() });
     })().catch(() => {});
     centralCache.set(key, { promise });
@@ -22078,12 +22160,16 @@ window.handleAndroidBackPress = function() {
         chapter.theory.summaryEn = safe(chapter.theory.summaryEn);
         chapter.theory.summaryGu = safe(chapter.theory.summaryGu);
         originalOpenChapterTheory.call(this, id, ...args);
-        const attachments = items.filter(x => x.attachmentUrl);
+        const attachments = items.filter(x => (x.fileUrl || x.attachmentUrl));
         const shell = document.querySelector('#appView .photo-app-shell');
         if (shell && attachments.length) {
           const links = document.createElement('div');
           links.style.cssText = 'margin:12px 16px;padding:12px;background:#fff;border:1px solid #DDD6FE;border-radius:12px;';
-          links.innerHTML = '<strong>Published Theory Attachments</strong>' + attachments.map(x => `<div style="margin-top:7px"><a href="${safe(x.attachmentUrl)}" target="_blank" rel="noopener noreferrer">${safe(x.title)} — Open PDF / Image</a></div>`).join('');
+          links.innerHTML = '<strong>Published Theory Attachments</strong>' + attachments.map(x => {
+            const u = String(x.fileUrl || x.attachmentUrl || '');
+            const isYt = /youtu\.be|youtube\.com/i.test(u);
+            return `<div style="margin-top:7px"><a href="${safe(u)}" target="_blank" rel="noopener noreferrer">${safe(x.title)} — ${isYt ? '▶️ Watch Video' : 'Open PDF / Image'}</a></div>`;
+          }).join('');
           shell.appendChild(links);
         }
         centralCache.set(key, { time: Date.now() });
@@ -22580,19 +22666,38 @@ window.handleAndroidBackPress = function() {
       card.className = 'q-card';
       card.style.cssText = 'background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:15px;box-shadow:0 4px 16px rgba(15,65,130,.06);';
       const catUpper = String(item.category || '').toUpperCase();
-      const isImgAtt = Boolean(item.attachmentUrl && (/^data:image\//i.test(item.attachmentUrl) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(item.attachmentUrl)));
-      const isPdfAtt = Boolean(item.attachmentUrl && !isImgAtt);
+      const effUrl = (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.getItemFileUrl === 'function')
+        ? window.EGD_CLOUDINARY.getItemFileUrl(item)
+        : String(item.fileUrl || item.attachmentUrl || '').trim();
+      const mediaInfo = (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.classifyMediaUrl === 'function')
+        ? window.EGD_CLOUDINARY.classifyMediaUrl(effUrl, catUpper)
+        : { isImage: Boolean(effUrl && (/^data:image\//i.test(effUrl) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(effUrl) || (effUrl.includes('res.cloudinary.com') && effUrl.includes('/image/upload/') && !/\.pdf(\?|$)/i.test(effUrl)))), isYoutube: Boolean(effUrl && /youtu\.be|youtube\.com/i.test(effUrl)), isPdf: Boolean(effUrl && !/youtu\.be|youtube\.com/i.test(effUrl)) };
+      const thumbUrl = (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.getItemThumbnailUrl === 'function')
+        ? window.EGD_CLOUDINARY.getItemThumbnailUrl(item)
+        : String(item.thumbnailUrl || (mediaInfo.isImage ? effUrl : '') || '').trim();
+      const isImgAtt = Boolean(effUrl && mediaInfo.isImage);
+      const isYtAtt = Boolean(effUrl && mediaInfo.isYoutube);
+      const isPdfAtt = Boolean(effUrl && !isImgAtt && !isYtAtt);
       const isPdfOnly = catUpper === 'PDF';
       const isImageOnly = catUpper === 'IMAGE';
       const isTheoryOnly = qType === 'THEORY';
+      const isDevCard = Boolean(typeof window.isVerifiedDeveloper === 'function' && window.isVerifiedDeveloper() && window.egdProductionV417);
+      const isItemPublished = item.isPublished !== false && String(item.status || 'published').toLowerCase() !== 'draft';
+      const isItemLocked = Boolean(item.isLocked);
+      const providerBadge = (isDevCard && effUrl && window.EGD_CLOUDINARY)
+        ? window.EGD_CLOUDINARY.getMediaProviderBadge(effUrl, item.fileProvider)
+        : '';
       const typeLabel = qType === 'DRAWING' ? 'Drawing' : (qType === 'NUMERICAL' ? 'Numerical' : (qType === 'THEORY' ? 'Theory' : String(item.category || 'Item')));
-      const pillText = isPdfOnly ? '📄 PDF' : (isImageOnly ? '🖼️ IMAGE' : (isGtuSolFolder ? `#${qIdx} • ${item.questionNumber || 'Q.' + qIdx} • ${item.examSession || ''} ${item.examYear || ''}`.trim() : ([item.questionNumber || item.assignmentNumber, item.examSession, item.examYear].filter(Boolean).join(' • ') || String(item.category || 'QUESTION').replace(/_/g, ' '))));
+      const pillText = isPdfOnly ? '📄 PDF' : (isImageOnly ? '🖼️ IMAGE' : (isYtAtt ? '▶️ VIDEO' : (isGtuSolFolder ? `#${qIdx} • ${item.questionNumber || 'Q.' + qIdx} • ${item.examSession || ''} ${item.examYear || ''}`.trim() : ([item.questionNumber || item.assignmentNumber, item.examSession, item.examYear].filter(Boolean).join(' • ') || String(item.category || 'QUESTION').replace(/_/g, ' ')))));
       const safeFileBase = String(item.title || item.contentId || 'EGD_Document').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'EGD_Document';
 
       card.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <span style="background:${isPdfOnly ? '#DC2626' : (isImageOnly ? '#7C3AED' : '#0B3EA8')};color:#FFFFFF;padding:4px 12px;border-radius:999px;font-size:11.5px;font-weight:800;">${safe(pillText)}</span>
-          <div style="display:flex;align-items:center;gap:6px;">
+          <span style="background:${isPdfOnly ? '#DC2626' : (isImageOnly ? '#7C3AED' : (isYtAtt ? '#B91C1C' : '#0B3EA8'))};color:#FFFFFF;padding:4px 12px;border-radius:999px;font-size:11.5px;font-weight:800;">${safe(pillText)}</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${isDevCard && !isItemPublished ? '<span style="background:#FEE2E2;color:#991B1B;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:900;">DRAFT</span>' : ''}
+            ${isDevCard && isItemLocked ? '<span style="background:#FEF3C7;color:#92400E;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:900;">🔒 LOCKED</span>' : ''}
+            ${isDevCard && providerBadge ? `<span style="background:#ECFDF5;color:#065F46;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:800;">${safe(providerBadge)}</span>` : ''}
             ${(!isPdfOnly && !isImageOnly) ? `<span style="background:#FEF3C7;color:#92400E;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800;">${safe(typeLabel)}</span>` : ''}
             ${item.marks ? `<span style="background:#EFF6FF;color:#1E40AF;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800;">${safe(item.marks)} Marks</span>` : ''}
           </div>
@@ -22601,45 +22706,73 @@ window.handleAndroidBackPress = function() {
         ${item.statement ? `<div style="background:#F1F5F9;border-left:4px solid #1D4ED8;border-radius:10px;padding:12px 14px;font-size:13.5px;font-weight:600;line-height:1.58;color:#0F172A;white-space:pre-wrap;margin-bottom:12px;">${safe(item.statement)}</div>` : ''}
         ${item.englishOverview && !isGtuSolFolder ? `<div style="font-size:12.5px;line-height:1.5;color:#334155;margin-bottom:8px;white-space:pre-wrap;">${safe(item.englishOverview)}</div>` : ''}
         ${item.gujaratiOverview && !isGtuSolFolder ? `<div style="font-size:12.5px;line-height:1.5;color:#1E40AF;margin-bottom:8px;white-space:pre-wrap;">${safe(item.gujaratiOverview)}</div>` : ''}
-        ${isImgAtt ? `<div style="margin-bottom:10px;"><img src="${safe(item.attachmentUrl)}" alt="${safe(item.title || 'Attachment')}" loading="lazy" style="width:100%;max-height:280px;object-fit:contain;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
+        ${(isImgAtt || (isYtAtt && thumbUrl)) ? `<div style="margin-bottom:10px;"><img src="${safe(isImgAtt ? effUrl : thumbUrl)}" alt="${safe(item.title || 'Attachment')}" loading="lazy" style="width:100%;max-height:280px;object-fit:contain;border-radius:10px;border:1px solid #E2E8F0;background:#F8FAFC;" /></div>` : ''}
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
-          ${isPdfOnly ? `
+          ${isYtAtt ? `
+            <button type="button" data-egd-media-view="yt" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#B91C1C,#EF4444);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">▶️ Watch Video</button>
+          ` : isPdfOnly ? `
             <button type="button" data-egd-media-view="pdf" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">📄 View PDF</button>
-            <button type="button" data-egd-media-dl="pdf" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Download PDF</button>
+            <button type="button" data-egd-media-dl="pdf" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Save Offline</button>
           ` : isImageOnly ? `
             <button type="button" data-egd-media-view="img" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">🖼️ View Image</button>
-            <button type="button" data-egd-media-dl="img" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Download Image</button>
+            <button type="button" data-egd-media-dl="img" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Save Offline</button>
           ` : `
             <button type="button" data-view-item="1" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">💡 View Answer</button>
             ${!isTheoryOnly ? `<button type="button" data-open-sheet="1" style="flex:1;min-width:140px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">☰ Interactive CAD</button>` : ''}
-            ${isPdfAtt ? `<button type="button" data-egd-media-view="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#E0F2FE;color:#075985;font-size:12.5px;font-weight:800;cursor:pointer;">📄 View PDF</button><button type="button" data-egd-media-dl="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#DCFCE7;color:#166534;font-size:12.5px;font-weight:800;cursor:pointer;">⬇️ Download</button>` : ''}
+            ${isPdfAtt ? `<button type="button" data-egd-media-view="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#E0F2FE;color:#075985;font-size:12.5px;font-weight:800;cursor:pointer;">📄 View PDF</button><button type="button" data-egd-media-dl="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#DCFCE7;color:#166534;font-size:12.5px;font-weight:800;cursor:pointer;">⬇️ Save Offline</button>` : ''}
           `}
-        </div>`;
+        </div>
+        ${isDevCard ? `
+          <div class="egd-v417-dev-only" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed #CBD5E1;">
+            <button type="button" data-dev-toggle-pub="1" style="flex:1;min-width:96px;border:1px solid #BFDBFE;border-radius:9px;padding:6px 8px;background:${isItemPublished ? '#FEF3C7' : '#DCFCE7'};color:${isItemPublished ? '#92400E' : '#166534'};font-size:11px;font-weight:800;cursor:pointer;">${isItemPublished ? '📝 Unpublish' : '✅ Publish'}</button>
+            <button type="button" data-dev-toggle-lock="1" style="flex:1;min-width:96px;border:1px solid #FDE68A;border-radius:9px;padding:6px 8px;background:${isItemLocked ? '#DBEAFE' : '#FFFBEB'};color:${isItemLocked ? '#1E40AF' : '#92400E'};font-size:11px;font-weight:800;cursor:pointer;">${isItemLocked ? '🔓 Unlock' : '🔒 Lock (Pro)'}</button>
+            <button type="button" data-dev-edit="1" style="flex:1;min-width:72px;border:1px solid #CBD5E1;border-radius:9px;padding:6px 8px;background:#F8FAFC;color:#0F172A;font-size:11px;font-weight:800;cursor:pointer;">✏️ Edit</button>
+            <button type="button" data-dev-delete="1" style="border:1px solid #FECACA;border-radius:9px;padding:6px 10px;background:#FEF2F2;color:#DC2626;font-size:11px;font-weight:800;cursor:pointer;">🗑️ Remove</button>
+          </div>
+        ` : ''}`;
+
+      if (isDevCard) {
+        const pubBtn = card.querySelector('[data-dev-toggle-pub]');
+        if (pubBtn) pubBtn.onclick = () => window.egdProductionV417.toggleContentPublish(item);
+        const lockBtn = card.querySelector('[data-dev-toggle-lock]');
+        if (lockBtn) lockBtn.onclick = () => window.egdProductionV417.toggleContentLock(item);
+        const editBtn = card.querySelector('[data-dev-edit]');
+        if (editBtn) editBtn.onclick = () => window.egdProductionV417.editContentItem(item);
+        const delBtn = card.querySelector('[data-dev-delete]');
+        if (delBtn) delBtn.onclick = () => window.egdProductionV417.deleteContentItem(item);
+      }
 
       const handleMediaAction = async (kind, downloadOnly) => {
-        const url = String(item.attachmentUrl || '').trim();
+        const url = effUrl;
         if (!url) { toast('File link is not available for this item.'); return; }
         const mime = kind === 'img' ? 'image/png' : 'application/pdf';
         const ext = kind === 'img' ? '.png' : '.pdf';
         const fileName = safeFileBase.toLowerCase().endsWith(ext) ? safeFileBase : (safeFileBase + ext);
         try {
+          if (kind === 'yt') {
+            if (window.AndroidFileBridge && typeof window.AndroidFileBridge.openExternalUrl === 'function') window.AndroidFileBridge.openExternalUrl(url);
+            else window.open(url, '_blank', 'noopener,noreferrer');
+            return;
+          }
           if (url.startsWith('data:')) {
             if (window.AndroidFileBridge && typeof window.AndroidFileBridge.saveAndOpenFile === 'function') {
               window.AndroidFileBridge.saveAndOpenFile(url, fileName, mime, !downloadOnly);
-              toast(downloadOnly ? ('Saved ' + fileName + ' to Downloads!') : ('Opening ' + fileName + '…'));
+              toast(downloadOnly ? ('Saved ' + fileName + ' offline!') : ('Opening ' + fileName + '…'));
               return;
             }
             const a = document.createElement('a'); a.href = url; a.download = fileName; a.target = '_blank';
             document.body.appendChild(a); a.click(); a.remove(); return;
           }
           if (downloadOnly && window.AndroidFileBridge && typeof window.AndroidFileBridge.saveAndOpenFile === 'function') {
-            toast('Downloading ' + fileName + '…');
+            toast('Saving ' + fileName + ' offline…');
             try {
-              const resp = await fetch(url);
+              const resp = (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.fetchMediaCached === 'function')
+                ? await window.EGD_CLOUDINARY.fetchMediaCached(url)
+                : await fetch(url);
               const blob = await resp.blob();
               const dataUrl = await new Promise((res, rej) => { const rd = new FileReader(); rd.onload = () => res(String(rd.result || '')); rd.onerror = rej; rd.readAsDataURL(blob); });
               window.AndroidFileBridge.saveAndOpenFile(dataUrl, fileName, mime, false);
-              toast('Downloaded ' + fileName + '!');
+              toast('Saved ' + fileName + ' offline!');
               return;
             } catch (_) {}
           }
