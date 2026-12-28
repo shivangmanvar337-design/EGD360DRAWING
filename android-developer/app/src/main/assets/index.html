@@ -22115,9 +22115,9 @@ window.handleAndroidBackPress = function() {
       const qs = new URLSearchParams({ chapterId: String(chapter.id), category });
       const merged = new Map();
       const normPub = (it) => {
-        if (!it || it.__deleted) return false;
+        if (!it || it.__deleted || it.isDeleted === true || it.isArchived === true) return false;
         const st = String(it.status || "").trim().toLowerCase();
-        if (it.isPublished === false || it.published === false || st === "draft" || st === "unpublished") return false;
+        if (it.isPublished === false || it.published === false || st === "draft" || st === "unpublished" || st === "deleted" || st === "archived") return false;
         return it.isPublished === true || it.published === true || st === "published" || (it.isPublished === undefined && it.published === undefined && !st);
       };
       const [workerResp, rtdbResp] = await Promise.all([

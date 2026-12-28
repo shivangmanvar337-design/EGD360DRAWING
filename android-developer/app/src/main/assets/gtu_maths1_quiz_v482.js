@@ -564,9 +564,9 @@
         })
       });
       if (!r.ok) {
-        console.warn(`[Quiz LB] Backend leaderboard unavailable (HTTP ${r.status}); keeping clean student state.`);
-        qState.leaderboardStatus = 'ready';
-        qState.leaderboardErr = '';
+        console.warn(`[Quiz LB] Backend leaderboard unavailable (HTTP ${r.status}).`);
+        qState.leaderboardStatus = 'unavailable';
+        qState.leaderboardErr = 'લાઇવ રેન્કિંગ સર્વર અત્યારે ઉપલબ્ધ નથી — તમારો સ્કોર અને સમય આ ઉપકરણમાં સુરક્ષિત છે.';
         updateLiveLeaderboardSlots();
         return;
       }
@@ -1283,7 +1283,8 @@
     else if (st === 'polling') statusBadge = `<span class="gtu-badge" style="background:rgba(56,189,248,0.18);color:#38BDF8;">● LIVE Sync</span>`;
     else if (st === 'loading') statusBadge = `<span class="gtu-badge gtu-code">લોડ થઈ રહ્યું છે...</span>`;
     else if (st === 'guest') statusBadge = `<span class="gtu-badge gtu-pro">લોગિન જરૂરી</span>`;
-    else statusBadge = `<span class="gtu-badge gtu-free">તૈયાર</span>`;
+    else if (st === 'unavailable') statusBadge = `<span class="gtu-badge gtu-pro">સિંક ઉપલબ્ધ નથી</span>`;
+    else statusBadge = `<span class="gtu-badge gtu-code">Offline Cache</span>`;
 
     const myRes = qState.lastResult && qState.lastResult.quizId === quizId ? qState.lastResult : null;
     const syncNote = myRes && myRes.syncStatus === 'kept_best'
@@ -1310,10 +1311,11 @@
     return `
       <div class="m1-q-card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <div style="font-size:14.5px;font-weight:900;color:#F8FAFC;">🏆 લાઇવ ઓટો-રેન્ક લીડરબોર્ડ</div>
+          <div style="font-size:14.5px;font-weight:900;color:#F8FAFC;">🏆 લાઇવ ઓટો-રેન્ક લીડરબોર્ડ <span style="font-size:11.5px;color:#94A3B8;font-weight:700;">(${list.length} વિદ્યાર્થી)</span></div>
           ${statusBadge}
         </div>
         ${syncNote}
+        ${st === 'unavailable' && qState.leaderboardErr ? `<div style="font-size:11.5px;color:#FCD34D;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:8px 10px;margin-bottom:8px;">${esc(qState.leaderboardErr)}</div>` : ''}
         <div style="font-size:11px;color:#94A3B8;margin-bottom:10px;">ક્રમ નિયમ: ૧) વધુ ગુણ (Score DESC) • ૨) ઓછો સમય (Time ASC Tie-Breaker) • ૩) વહેલું સબમિટ</div>
         ${list.length ? `
           <div style="overflow-x:auto;">
@@ -1338,17 +1340,19 @@
     if (!qid) return;
     const lbSlot = document.getElementById('m1LiveLbSlot');
     const rankEl = document.getElementById('m1MyLiveRankVal');
-    if (!lbSlot && !rankEl) {
+    const totEl = document.getElementById('m1TotalStudentsVal');
+    if (!lbSlot && !rankEl && !totEl) {
       stopLeaderboardListeners();
       return;
     }
+    const list = (qState.leaderboardQuizId === qid) ? qState.leaderboard : [];
     if (lbSlot) lbSlot.innerHTML = buildLeaderboardHtml(qid);
     if (rankEl) {
       const myUid = getCurrentUser().uid;
-      const list = (qState.leaderboardQuizId === qid) ? qState.leaderboard : [];
       const me = myUid ? list.find((x) => x.uid === myUid) : null;
       rankEl.textContent = me ? `#${me.rank} / ${list.length}` : (list.length ? `— / ${list.length}` : '—');
     }
+    if (totEl) totEl.textContent = `કુલ વિદ્યાર્થી: ${list.length}`;
   }
 
   function buildReviewHtml(res) {
@@ -1463,6 +1467,7 @@
           <div class="m1-stat-card" style="border-color:rgba(56,189,248,0.45);">
             <div class="m1-stat-lbl">તમારો લાઇવ રેન્ક (Live Rank)</div>
             <div class="m1-stat-val" id="m1MyLiveRankVal" style="color:#F9A8D4;font-size:18px;">${esc(rankStr)}</div>
+            <div id="m1TotalStudentsVal" style="font-size:10.5px;color:#94A3B8;margin-top:2px;font-weight:700;">કુલ વિદ્યાર્થી: ${list.length}</div>
           </div>
         </div>
 
@@ -1489,13 +1494,17 @@
   function renderStandaloneLeaderboard() {
     const ov = ensureOverlay();
     const quiz = getQuiz(qState.selectedQuizId);
-    if (!quiz) { openMaths1QuizHub(); return; }
+    if (!quiz) {
+      ov.innerHTML = `<div class="gtu-shell"><div class="gtu-topbar"><button class="gtu-back-pill" id="m1LbBack">← બધી ક્વિઝ</button></div><div class="m1-q-card" style="text-align:center;color:#CBD5E1;">લીડરબોર્ડ લોડ થઈ રહ્યું છે...</div></div>`;
+      ov.querySelector('#m1LbBack')?.addEventListener('click', (e) => { e.stopPropagation(); openMaths1QuizHub(); });
+      return;
+    }
     const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('quiz') : '';
     ov.innerHTML = `
-      <div class="gtu-shell" style="padding-bottom:108px;">
+      <div class="gtu-shell" style="padding-bottom:108px;" onclick="event.stopPropagation()">
         <div class="gtu-topbar">
-          <button class="gtu-back-pill" id="m1LbBack">← બધી ક્વિઝ</button>
-          <button class="gtu-mini-btn primary" style="padding:7px 12px;font-size:12px;" id="m1LbStartBtn">ટેસ્ટ આપો →</button>
+          <button type="button" class="gtu-back-pill" id="m1LbBack">← બધી ક્વિઝ</button>
+          <button type="button" class="gtu-mini-btn primary" style="padding:7px 12px;font-size:12px;" id="m1LbStartBtn">ટેસ્ટ આપો →</button>
         </div>
         <div class="m1-hero">
           <div style="font-size:18px;font-weight:900;color:#F8FAFC;">${esc(quiz.gujaratiTitle)}</div>
@@ -1506,8 +1515,25 @@
       ${bNav}
     `;
     if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
-    ov.querySelector('#m1LbBack').onclick = openMaths1QuizHub;
-    ov.querySelector('#m1LbStartBtn').onclick = () => openQuizIntro(quiz.quizId);
+    ov.querySelector('#m1LbBack').onclick = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } openMaths1QuizHub(); };
+    ov.querySelector('#m1LbStartBtn').onclick = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } openQuizIntro(quiz.quizId); };
+  }
+
+  function handleBackPress() {
+    if (qState.view === 'active') {
+      // Keep active quiz open on accidental Back press; ask confirmation explicitly
+      toast('ક્વિઝ ચાલુ છે — બહાર જવા "સબમિટ કરો" બટનનો ઉપયોગ કરો.');
+      return true;
+    }
+    if (qState.view === 'intro' || qState.view === 'result' || qState.view === 'leaderboard') {
+      openMaths1QuizHub();
+      return true;
+    }
+    if (qState.view === 'hub') {
+      backToMathsOrHome();
+      return true;
+    }
+    return false;
   }
 
   window.GTU_MATHS1_QUIZ = {
@@ -1516,6 +1542,7 @@
     startOrResumeQuiz,
     openStandaloneLeaderboard,
     stopBackgroundTasks,
+    handleBackPress,
     // Pure helpers exported for automated verification
     computeTimeTakenMs,
     formatCountdownMMSS,

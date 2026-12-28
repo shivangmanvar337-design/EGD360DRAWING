@@ -221,14 +221,22 @@ function parseChapterDoc(doc) {
   const f = doc.fields || {};
   const chapterId = String(f.chapterId?.stringValue || (doc.name ? doc.name.split('/').pop() : '')).trim();
   const subjectId = normalizeSubjectId(f.subjectId?.stringValue || chapterId.split('_')[0] || 'egd');
+  const isDeleted = Boolean(f.isDeleted?.booleanValue || f.isArchived?.booleanValue || f.__deleted?.booleanValue);
+  const isLocked = Boolean(f.isLocked?.booleanValue || f.isPro?.booleanValue);
   return {
     chapterId,
     subjectId,
     chapterNumber: Number(f.chapterNumber?.integerValue ?? f.sortOrder?.integerValue ?? 1),
     title: f.title?.stringValue || 'Untitled Chapter',
+    description: f.description?.stringValue || '',
+    syllabusRef: f.syllabusRef?.stringValue || '',
     sortOrder: Number(f.sortOrder?.integerValue ?? f.chapterNumber?.integerValue ?? 1),
-    isPublished: f.isPublished !== undefined ? Boolean(f.isPublished.booleanValue) : true,
-    isLocked: Boolean(f.isLocked?.booleanValue),
+    isPublished: !isDeleted && (f.isPublished !== undefined ? Boolean(f.isPublished.booleanValue) : true),
+    isLocked,
+    isPro: isLocked,
+    isDeleted,
+    isArchived: isDeleted,
+    deletedAt: f.deletedAt?.timestampValue || f.deletedAt?.stringValue || '',
     createdAt: f.createdAt?.timestampValue || '',
     updatedAt: f.updatedAt?.timestampValue || ''
   };
@@ -258,14 +266,22 @@ function subjectToFields(s, now, createdBy) {
 }
 
 function chapterToFields(c, now, createdBy) {
+  const isDeleted = Boolean(c.isDeleted || c.isArchived);
+  const isLocked = Boolean(c.isLocked || c.isPro);
   return {
     chapterId: fsStr(c.chapterId),
     subjectId: fsStr(c.subjectId),
     chapterNumber: fsInt(c.chapterNumber ?? c.sortOrder ?? 1),
     title: fsStr(c.title),
+    description: fsStr(c.description || ''),
+    syllabusRef: fsStr(c.syllabusRef || ''),
     sortOrder: fsInt(c.sortOrder ?? c.chapterNumber ?? 1),
-    isPublished: fsBool(c.isPublished !== false),
-    isLocked: fsBool(Boolean(c.isLocked)),
+    isPublished: fsBool(!isDeleted && c.isPublished !== false),
+    isLocked: fsBool(isLocked),
+    isPro: fsBool(isLocked),
+    isDeleted: fsBool(isDeleted),
+    isArchived: fsBool(isDeleted),
+    deletedAt: fsStr(c.deletedAt || ''),
     createdBy: fsStr(createdBy || 'system'),
     createdAt: { timestampValue: c.createdAt || now },
     updatedAt: { timestampValue: now }
@@ -561,14 +577,22 @@ export async function handleAdminUpsertSubjectChapter(body, user, env, hdrs) {
     : (existing?.title || '');
   if (!title) return json({ ok: false, error: 'Chapter title is required.' }, 400, hdrs);
 
+  const isDeleted = body.isDeleted !== undefined ? Boolean(body.isDeleted) : (body.isArchived !== undefined ? Boolean(body.isArchived) : Boolean(existing?.isDeleted));
+  const isLocked = body.isLocked !== undefined ? Boolean(body.isLocked) : (body.isPro !== undefined ? Boolean(body.isPro) : Boolean(existing?.isLocked));
   const merged = {
     chapterId,
     subjectId: existing?.subjectId || subjectId,
     chapterNumber: body.chapterNumber !== undefined ? chapterNumber : (existing?.chapterNumber ?? chapterNumber),
     title,
+    description: body.description !== undefined ? String(body.description || '').trim() : (existing?.description || ''),
+    syllabusRef: body.syllabusRef !== undefined ? String(body.syllabusRef || '').trim() : (existing?.syllabusRef || ''),
     sortOrder: body.sortOrder !== undefined ? Number(body.sortOrder) : (existing?.sortOrder ?? chapterNumber),
-    isPublished: body.isPublished !== undefined ? Boolean(body.isPublished) : (existing ? existing.isPublished : true),
-    isLocked: body.isLocked !== undefined ? Boolean(body.isLocked) : Boolean(existing?.isLocked),
+    isPublished: isDeleted ? false : (body.isPublished !== undefined ? Boolean(body.isPublished) : (existing ? existing.isPublished : true)),
+    isLocked,
+    isPro: isLocked,
+    isDeleted,
+    isArchived: isDeleted,
+    deletedAt: isDeleted ? (body.deletedAt || existing?.deletedAt || now) : '',
     createdAt: existing?.createdAt || now
   };
 
@@ -591,6 +615,26 @@ export async function handleAdminDeleteSubjectChapter(body, user, env, hdrs) {
     return json({ ok: false, error: 'chapterId and confirmed: true are required.' }, 400, hdrs);
   }
   const token = await getGoogleOAuthToken(env);
+  if (body.softDelete === true) {
+    const now = new Date().toISOString();
+    const mask = ['isDeleted', 'isArchived', 'isPublished', 'deletedAt', 'updatedAt']
+      .map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+    const pr = await fetch(`${fsBase(env)}/subject_chapters/${encodeURIComponent(chapterId)}?${mask}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fields: {
+          isDeleted: fsBool(true),
+          isArchived: fsBool(true),
+          isPublished: fsBool(false),
+          deletedAt: fsStr(now),
+          updatedAt: { timestampValue: now }
+        }
+      })
+    });
+    invalidateSubjectsCatalogCache();
+    return json({ ok: pr.ok || pr.status === 404, chapterId, archived: true }, 200, hdrs);
+  }
   const r = await fetch(`${fsBase(env)}/subject_chapters/${encodeURIComponent(chapterId)}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${token}` }

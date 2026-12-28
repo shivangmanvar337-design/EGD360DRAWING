@@ -292,8 +292,11 @@ function parseContentDoc(doc) {
   const subjectChapterId = f.subjectChapterId?.stringValue || (subjectId !== 'egd' && subjectId !== 'all_subjects' && !chapterId.includes('_') ? `${subjectId}_ch${chapterId}` : chapterId);
   const contentTab = inferContentTab(category, fileUrl, f.contentTab?.stringValue);
   const rawStatus = String(f.status?.stringValue || '').trim().toLowerCase();
-  const hasExplicitFalse = f.isPublished?.booleanValue === false || f.published?.booleanValue === false || rawStatus === 'draft' || rawStatus === 'unpublished' || rawStatus === 'hidden' || rawStatus === 'archived';
+  const isDeleted = Boolean(f.isDeleted?.booleanValue || f.isArchived?.booleanValue || f.__deleted?.booleanValue || rawStatus === 'deleted' || rawStatus === 'archived');
+  const hasExplicitFalse = isDeleted || f.isPublished?.booleanValue === false || f.published?.booleanValue === false || rawStatus === 'draft' || rawStatus === 'unpublished' || rawStatus === 'hidden';
   const normalizedPublished = !hasExplicitFalse && (f.isPublished?.booleanValue === true || f.published?.booleanValue === true || rawStatus === 'published' || (f.isPublished === undefined && f.published === undefined && !rawStatus));
+  const isLocked = Boolean(f.isLocked?.booleanValue || f.isPro?.booleanValue);
+  const premiumOnly = Boolean(f.premiumOnly?.booleanValue || f.requiresPremium?.booleanValue || f.isPro?.booleanValue);
   return {
     contentId: f.contentId?.stringValue || (doc.name ? doc.name.split('/').pop() : ''),
     subjectId,
@@ -326,11 +329,15 @@ function parseContentDoc(doc) {
     cloudinaryPublicId,
     storagePath,
     fileProvider,
-    premiumOnly: Boolean(f.premiumOnly?.booleanValue || f.requiresPremium?.booleanValue),
+    premiumOnly,
+    isPro: isLocked || premiumOnly,
     isPublished: normalizedPublished,
     published: normalizedPublished,
-    isLocked: Boolean(f.isLocked?.booleanValue),
-    status: normalizedPublished ? 'published' : (rawStatus || 'draft'),
+    isLocked,
+    isDeleted,
+    isArchived: isDeleted,
+    deletedAt: f.deletedAt?.timestampValue || f.deletedAt?.stringValue || '',
+    status: isDeleted ? 'archived' : (normalizedPublished ? 'published' : (rawStatus || 'draft')),
     createdBy: f.createdBy?.stringValue || '',
     publishedAt: f.publishedAt?.timestampValue || f.publishedAt?.stringValue || f.createdAt?.timestampValue || f.createdAt?.stringValue || '',
     createdAt: f.createdAt?.timestampValue || f.createdAt?.stringValue || '',
@@ -393,12 +400,17 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
   if (categoryFilter) items = items.filter((it) => it.category === categoryFilter);
   if (customFolderFilter) items = items.filter((it) => String(it.customFolderId || '') === customFolderFilter);
 
+  const includeArchived = isDev && url.searchParams.get('includeArchived') === 'true';
+  if (!includeArchived) {
+    items = items.filter((it) => !it.isDeleted && !it.isArchived);
+  }
+
   // Student access is based on publish and lock state, never on who uploaded content or course/branch/batch/semester.
   if (!isDev) {
     items = items.filter((it) => {
       const st = String(it.status || '').trim().toLowerCase();
       const pub = it.isPublished === true || it.published === true || st === 'published';
-      return pub && st !== 'draft' && st !== 'unpublished' && it.isLocked !== true;
+      return !it.isDeleted && !it.isArchived && pub && st !== 'draft' && st !== 'unpublished' && st !== 'archived' && st !== 'deleted' && it.isLocked !== true && it.isPro !== true;
     });
     // Deduplicate entitlement checks per (chapterId, category, contentId) and run in parallel
     const gateCache = new Map();
@@ -604,10 +616,14 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     storagePath: fsStr(finalStoragePath),
     fileProvider: fsStr(finalFileProvider),
     premiumOnly: fsBool(premiumOnly),
+    isPro: fsBool(isLocked || premiumOnly),
     published: fsBool(isPublished),
     isPublished: fsBool(isPublished),
     isLocked: fsBool(isLocked),
-    status: fsStr(isPublished ? 'published' : 'draft'),
+    isDeleted: fsBool(Boolean(body.isDeleted ?? body.isArchived ?? false)),
+    isArchived: fsBool(Boolean(body.isArchived ?? body.isDeleted ?? false)),
+    deletedAt: fsStr(body.isDeleted || body.isArchived ? (body.deletedAt || now) : ''),
+    status: fsStr((body.isDeleted || body.isArchived) ? 'archived' : (isPublished ? 'published' : 'draft')),
     createdBy: fsStr(existing?.createdBy || user.uid),
     ...(isPublished || existing?.publishedAt ? { publishedAt: { timestampValue: body.publishedAt || existing?.publishedAt || now } } : {}),
     createdAt: { timestampValue: body.createdAt || existing?.createdAt || now },
@@ -764,6 +780,36 @@ export async function handleAdminDeleteContent(body, user, env, hdrs) {
         markerFolderId = String(existingDoc?.fields?.folderId?.stringValue || '').trim();
       }
     } catch (_) {}
+  }
+
+  if (body.softDelete === true) {
+    const now = new Date().toISOString();
+    const mask = ['isDeleted', 'isArchived', 'isPublished', 'published', 'status', 'deletedAt', 'updatedAt']
+      .map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+    const pr = await fetch(`${fsBase(env)}/published_content/${encodeURIComponent(cid)}?${mask}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fields: {
+          isDeleted: fsBool(true),
+          isArchived: fsBool(true),
+          isPublished: fsBool(false),
+          published: fsBool(false),
+          status: fsStr('archived'),
+          deletedAt: fsStr(now),
+          updatedAt: { timestampValue: now }
+        }
+      })
+    });
+    if (markerFolderId) {
+      try {
+        await fetch(`${fsBase(env)}/public_folder_access/${encodeURIComponent(markerFolderId)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${t}` }
+        });
+      } catch (_) {}
+    }
+    return json({ ok: pr.ok || pr.status === 404, contentId: cid, archived: true, storageCleanupSkipped: true }, 200, hdrs);
   }
 
   const r = await fetch(`${fsBase(env)}/published_content/${encodeURIComponent(cid)}`, {

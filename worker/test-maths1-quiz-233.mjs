@@ -243,5 +243,8 @@ assert.ok(quizJs.includes('હજુ સુધી કોઈ વિદ્યા�
 assert.ok(quizJs.includes('timeTaken:') && quizJs.includes('userId:') && quizJs.includes("status: 'submitted'"), 'Quiz payload must include matching timeTaken, userId, and status fields');
 const idxJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'website/firestore.indexes.json'), 'utf8'));
 assert.ok(idxJson.indexes.some((ix) => ix.collectionGroup === 'quizLeaderboard' && ix.fields.some((f) => f.fieldPath === 'timeTaken')), 'Missing quizLeaderboard composite index');
+assert.ok(hubJs.includes('data-ch-expand') && hubJs.includes('restoreChapter') && hubJs.includes('restoreContentItem') && hubJs.includes('softDelete: true'), 'Subjects hub must support inline chapter expand/collapse and soft-delete/restore');
+assert.ok(hubJs.includes('window.handleAndroidBackPress') && quizJs.includes('handleBackPress'), 'Must integrate Android BackHandler safely');
+assert.ok(quizJs.includes("qState.leaderboardStatus = 'unavailable'") && quizJs.includes('સિંક ઉપલબ્ધ નથી'), 'Must report honest unavailable state when backend fails (no fake Ready)');
 
-console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + asset parity OK)');
+console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + soft-delete/restore + BackHandler + asset parity OK)');

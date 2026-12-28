@@ -164,10 +164,15 @@
   ];
 
   const state = {
-    view: 'HIDDEN', // 'HIDDEN' | 'SUBJECTS' | 'CHAPTERS' | 'CONTENT'
+    view: 'HIDDEN', // 'HIDDEN' | 'SUBJECTS' | 'CHAPTERS' | 'CONTENT' | 'QUIZ' | 'PROFILE' | 'DEVELOPER'
     subjects: loadJsonCache(CATALOG_CACHE_KEY)?.subjects || DEFAULT_SUBJECTS.map((s) => ({ ...s })),
     chapters: loadJsonCache(CATALOG_CACHE_KEY)?.chapters || DEFAULT_CHAPTERS.map((c) => ({ ...c })),
+    archivedChapters: loadJsonCache(CATALOG_CACHE_KEY)?.archivedChapters || [],
     contentItems: loadJsonCache(CONTENT_CACHE_KEY) || [],
+    archivedContent: [],
+    expandedChapters: {}, // { [chapterId]: true }
+    showArchivedTray: false,
+    busyKeys: {}, // Prevent duplicate taps during async saves
     selectedSubjectId: null,
     selectedChapterId: null,
     contentTab: 'all', // 'all' | 'notes' | 'pyq' | 'lab' | 'videos'
@@ -480,10 +485,21 @@
     return state.subjects.find((s) => s.subjectId === id) || DEFAULT_SUBJECTS.find((s) => s.subjectId === id) || null;
   }
 
+  function isItemDeleted(it) {
+    if (!it || typeof it !== 'object') return true;
+    const st = String(it.status || '').trim().toLowerCase();
+    return Boolean(it.__deleted || it.isDeleted === true || it.isArchived === true || st === 'deleted' || st === 'archived');
+  }
+
+  function isItemLocked(it) {
+    if (!it || typeof it !== 'object') return false;
+    return Boolean(it.isLocked === true || it.premiumOnly === true || it.requiresPremium === true || it.isPro === true);
+  }
+
   function getVisibleSubjects() {
     const isDev = isVerifiedDeveloper();
     return [...state.subjects]
-      .filter((s) => isDev || s.isPublished !== false)
+      .filter((s) => !isItemDeleted(s) && (isDev || s.isPublished !== false))
       .sort((a, b) => (Number(a.sortOrder || 99) - Number(b.sortOrder || 99)) || String(a.name).localeCompare(String(b.name)));
   }
 
@@ -491,15 +507,15 @@
     const sid = normSubjectId(subjectId);
     const isDev = isVerifiedDeveloper();
     return [...state.chapters]
-      .filter((c) => normSubjectId(c.subjectId) === sid && (isDev || c.isPublished !== false))
+      .filter((c) => !isItemDeleted(c) && normSubjectId(c.subjectId) === sid && (isDev || c.isPublished !== false))
       .sort((a, b) => (Number(a.sortOrder || a.chapterNumber || 99) - Number(b.sortOrder || b.chapterNumber || 99)) || (Number(a.chapterNumber || 99) - Number(b.chapterNumber || 99)));
   }
 
   function isItemPublished(it) {
-    if (!it || typeof it !== 'object' || it.__deleted) return false;
+    if (isItemDeleted(it)) return false;
     const st = String(it.status || '').trim().toLowerCase();
     if (it.isPublished === false || it.published === false) return false;
-    if (st === 'draft' || st === 'unpublished' || st === 'hidden' || st === 'archived') return false;
+    if (st === 'draft' || st === 'unpublished' || st === 'hidden' || st === 'archived' || st === 'deleted') return false;
     if (it.isPublished === true || it.published === true || st === 'published') return true;
     // Legacy documents stored directly in published_content without explicit flag remain visible
     return it.isPublished === undefined && it.published === undefined && !st;
@@ -512,26 +528,27 @@
     return Number.isFinite(parsed) ? parsed : 0;
   }
 
-  function getItemsForSubject(subjectId) {
+  function getItemsForSubject(subjectId, opts) {
     const sid = normSubjectId(subjectId);
     const isDev = isVerifiedDeveloper();
+    const publishedOnly = Boolean(opts && opts.publishedOnly);
     // No courseId / branch / batch / semester restriction — globally visible to all signed-in students
     return state.contentItems
       .filter((it) => {
-        if (!it || it.__deleted) return false;
+        if (isItemDeleted(it)) return false;
         const itSub = normSubjectId(it.subjectId);
         if (itSub !== sid && itSub !== 'all_subjects') return false;
-        if (!isDev && !isItemPublished(it)) return false;
+        if (publishedOnly || !isDev) return isItemPublished(it);
         return true;
       })
       .sort((a, b) => getItemSortTime(b) - getItemSortTime(a));
   }
 
-  function getItemsForChapter(subjectId, chapter) {
+  function getItemsForChapter(subjectId, chapter, opts) {
     const sid = normSubjectId(subjectId);
     const chId = String(chapter.chapterId || '');
     const chNum = String(chapter.chapterNumber || '');
-    return getItemsForSubject(sid).filter((it) => {
+    return getItemsForSubject(sid, opts).filter((it) => {
       const itCh = String(it.subjectChapterId || it.chapterId || '');
       const rawCh = String(it.chapterId || '');
       return itCh === chId || rawCh === chId || (normSubjectId(it.subjectId) === sid && rawCh === chNum) || (normSubjectId(it.subjectId) === 'all_subjects' && (rawCh === chNum || !rawCh));
@@ -938,13 +955,18 @@
         }
       }
 
-      state.subjects = Array.from(mergedSubs.values())
-        .filter((s) => s && !s.__deleted)
+      const allSubs = Array.from(mergedSubs.values());
+      const allChs = Array.from(mergedChs.values());
+      state.subjects = allSubs
+        .filter((s) => s && !isItemDeleted(s))
         .sort((a, b) => (Number(a.sortOrder || 99) - Number(b.sortOrder || 99)));
-      state.chapters = Array.from(mergedChs.values())
-        .filter((c) => c && !c.__deleted)
+      state.chapters = allChs
+        .filter((c) => c && !isItemDeleted(c))
         .sort((a, b) => (Number(a.sortOrder || a.chapterNumber || 99) - Number(b.sortOrder || b.chapterNumber || 99)));
-      saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+      state.archivedChapters = allChs
+        .filter((c) => c && isItemDeleted(c))
+        .sort((a, b) => String(b.deletedAt || b.updatedAt || '').localeCompare(String(a.deletedAt || a.updatedAt || '')));
+      saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, archivedChapters: state.archivedChapters, ts: Date.now() });
 
       // UNION merge Content Items: Worker + RTDB published_content (+ Firestore REST fallback if neither responded)
       const mergedItems = new Map();
@@ -984,9 +1006,13 @@
       }
 
       if (gotContentSource) {
-        state.contentItems = Array.from(mergedItems.values())
-          .filter((it) => it && !it.__deleted)
+        const allCnt = Array.from(mergedItems.values());
+        state.contentItems = allCnt
+          .filter((it) => it && !isItemDeleted(it))
           .sort((a, b) => getItemSortTime(b) - getItemSortTime(a));
+        state.archivedContent = allCnt
+          .filter((it) => it && isItemDeleted(it))
+          .sort((a, b) => String(b.deletedAt || b.updatedAt || '').localeCompare(String(a.deletedAt || a.updatedAt || '')));
         saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
       }
 
@@ -1295,39 +1321,119 @@
     const chapters = getSubjectChapters(sub.subjectId);
 
     const rowsHtml = chapters.map((ch) => {
-      const items = getItemsForChapter(sub.subjectId, ch);
+      const pubItems = getItemsForChapter(sub.subjectId, ch, { publishedOnly: true });
+      const allChItems = isDev ? getItemsForChapter(sub.subjectId, ch) : pubItems;
+      const draftCount = Math.max(0, allChItems.length - pubItems.length);
+      const isExpanded = isDev && Boolean(state.expandedChapters[ch.chapterId]);
       const badge = !ch.isPublished
         ? `<span class="gtu-badge gtu-draft">DRAFT</span>`
-        : (ch.isLocked ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
+        : (isItemLocked(ch) ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
+      const countTxt = isDev
+        ? `${pubItems.length} published${draftCount ? ` • ${draftCount} draft` : ''}`
+        : `${pubItems.length} item${pubItems.length === 1 ? '' : 's'}`;
+      const chBusyPub = Boolean(state.busyKeys[`ch_pub_${ch.chapterId}`]);
+      const chBusyLock = Boolean(state.busyKeys[`ch_lock_${ch.chapterId}`]);
+      const chBusyDel = Boolean(state.busyKeys[`ch_del_${ch.chapterId}`]);
       const adminRow = isDev ? `
         <div class="gtu-admin-row" onclick="event.stopPropagation()">
-          <button class="gtu-mini-btn" data-ch-pub="${esc(ch.chapterId)}">${ch.isPublished ? 'Unpublish' : 'Publish'}</button>
-          <button class="gtu-mini-btn" data-ch-lock="${esc(ch.chapterId)}">${ch.isLocked ? 'Unlock' : 'Lock Pro'}</button>
-          <button class="gtu-mini-btn" data-ch-edit="${esc(ch.chapterId)}">Edit</button>
-          <button class="gtu-mini-btn danger" data-ch-del="${esc(ch.chapterId)}">🗑️</button>
+          <button type="button" class="gtu-mini-btn" data-ch-pub="${esc(ch.chapterId)}" ${chBusyPub ? 'disabled' : ''}>${chBusyPub ? '...' : (ch.isPublished ? 'Unpublish' : 'Publish')}</button>
+          <button type="button" class="gtu-mini-btn" data-ch-lock="${esc(ch.chapterId)}" ${chBusyLock ? 'disabled' : ''}>${chBusyLock ? '...' : (isItemLocked(ch) ? 'Unlock' : 'Lock Pro')}</button>
+          <button type="button" class="gtu-mini-btn" data-ch-edit="${esc(ch.chapterId)}">Edit</button>
+          <button type="button" class="gtu-mini-btn danger" data-ch-del="${esc(ch.chapterId)}" ${chBusyDel ? 'disabled' : ''}>${chBusyDel ? '...' : 'Delete'}</button>
+        </div>
+      ` : '';
+      const expandedPanel = isExpanded ? `
+        <div onclick="event.stopPropagation()" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11px;font-weight:800;color:#7DD3FC;">Content in CH ${esc(ch.chapterNumber)} (${allChItems.length})</span>
+            <button type="button" class="gtu-mini-btn primary" data-ch-add-cnt="${esc(ch.chapterId)}">+ Add Item</button>
+          </div>
+          ${allChItems.map((it) => {
+            const itPub = isItemPublished(it);
+            const itLock = isItemLocked(it);
+            const itBusy = Boolean(state.busyKeys[`it_pub_${it.contentId}`] || state.busyKeys[`it_lock_${it.contentId}`] || state.busyKeys[`it_del_${it.contentId}`]);
+            return `
+              <div style="background:rgba(2,6,23,0.68);border:1px solid rgba(148,163,184,0.16);border-radius:11px;padding:9px 10px;">
+                <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:4px;">
+                  <span class="gtu-badge gtu-code" style="font-size:9px;">${esc(inferTab(it).toUpperCase())}</span>
+                  ${itPub ? `<span class="gtu-badge gtu-free" style="font-size:9px;">PUBLISHED</span>` : `<span class="gtu-badge gtu-draft" style="font-size:9px;">DRAFT</span>`}
+                  ${itLock ? `<span class="gtu-badge gtu-pro" style="font-size:9px;">PRO</span>` : `<span class="gtu-badge gtu-code" style="font-size:9px;">FREE</span>`}
+                </div>
+                <div style="font-size:12.5px;font-weight:800;color:#F8FAFC;">${esc(it.title)}</div>
+                ${it.statement ? `<div style="font-size:11px;color:#94A3B8;margin-top:2px;">${esc(it.statement).slice(0, 90)}</div>` : ''}
+                <div class="gtu-admin-row" style="margin-top:6px;">
+                  <button type="button" class="gtu-mini-btn" data-it-pub="${esc(it.contentId)}" ${itBusy ? 'disabled' : ''}>${itPub ? 'Unpublish' : 'Publish'}</button>
+                  <button type="button" class="gtu-mini-btn" data-it-lock="${esc(it.contentId)}" ${itBusy ? 'disabled' : ''}>${itLock ? 'Unlock' : 'Lock Pro'}</button>
+                  <button type="button" class="gtu-mini-btn" data-it-edit="${esc(it.contentId)}" data-it-ch="${esc(ch.chapterId)}">Edit</button>
+                  <button type="button" class="gtu-mini-btn danger" data-it-del="${esc(it.contentId)}" ${itBusy ? 'disabled' : ''}>Delete</button>
+                </div>
+              </div>
+            `;
+          }).join('') || `<div style="font-size:11.5px;color:#94A3B8;padding:4px 0;">No items in this chapter yet. Tap "+ Add Item".</div>`}
         </div>
       ` : '';
       return `
-        <div class="gtu-ch-row" style="--sub-accent:${esc(sub.accent)};" data-open-ch="${esc(ch.chapterId)}">
-          <div style="min-width:0;flex:1;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
-              <span class="gtu-badge gtu-code">CH ${esc(ch.chapterNumber)}</span>
-              ${badge}
-              <span style="font-size:11px;color:#94A3B8;font-weight:700;">${items.length} item${items.length === 1 ? '' : 's'}</span>
+        <div class="gtu-ch-row" style="--sub-accent:${esc(sub.accent)};flex-direction:column;align-items:stretch;" data-open-ch="${esc(ch.chapterId)}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                <span class="gtu-badge gtu-code">CH ${esc(ch.chapterNumber)}</span>
+                ${badge}
+                <span style="font-size:11px;color:#94A3B8;font-weight:700;">${esc(countTxt)}</span>
+              </div>
+              <div style="font-size:14px;font-weight:800;color:#F8FAFC;line-height:1.35;">${esc(ch.title)}</div>
+              ${ch.description ? `<div style="font-size:11.5px;color:#94A3B8;margin-top:2px;">${esc(ch.description)}</div>` : ''}
+              ${ch.syllabusRef ? `<div style="font-size:10.5px;color:#7DD3FC;margin-top:2px;">Ref: ${esc(ch.syllabusRef)}</div>` : ''}
+              ${adminRow}
             </div>
-            <div style="font-size:14px;font-weight:800;color:#F8FAFC;line-height:1.35;">${esc(ch.title)}</div>
-            ${adminRow}
+            ${isDev
+              ? `<button type="button" class="gtu-icon-btn" style="padding:6px 10px;font-size:14px;flex-shrink:0;" title="Expand / Collapse chapter items" data-ch-expand="${esc(ch.chapterId)}">${isExpanded ? '▾' : '▸'}</button>`
+              : `<span style="font-size:18px;color:#64748B;">›</span>`}
           </div>
-          <span style="font-size:18px;color:#64748B;">›</span>
+          ${expandedPanel}
         </div>
       `;
     }).join('') || `<div style="text-align:center;padding:28px;color:#94A3B8;">No chapters added yet.</div>`;
+
+    const archivedChs = isDev ? (state.archivedChapters || []).filter((c) => normSubjectId(c.subjectId) === sub.subjectId) : [];
+    const archivedCnt = isDev ? (state.archivedContent || []).filter((it) => normSubjectId(it.subjectId) === sub.subjectId) : [];
+    const totalArchived = archivedChs.length + archivedCnt.length;
+    const archivedTrayHtml = isDev && totalArchived > 0 ? `
+      <div class="gtu-res-card" style="margin-top:16px;border-color:rgba(245,158,11,0.35);">
+        <div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;" id="gtuToggleArchivedBtn">
+          <div style="font-size:13px;font-weight:900;color:#FCD34D;">🗄️ Archived / Deleted Records (${totalArchived})</div>
+          <span style="font-size:13px;color:#FCD34D;">${state.showArchivedTray ? '▾ Hide' : '▸ Show'}</span>
+        </div>
+        ${state.showArchivedTray ? `
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+            ${archivedChs.map((c) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(2,6,23,0.6);">
+                <div style="min-width:0;">
+                  <div style="font-size:12px;font-weight:800;color:#E2E8F0;">[CH ${esc(c.chapterNumber)}] ${esc(c.title)}</div>
+                  <div style="font-size:10.5px;color:#94A3B8;">Archived Chapter</div>
+                </div>
+                <button type="button" class="gtu-mini-btn primary" data-restore-ch="${esc(c.chapterId)}">↩ Restore</button>
+              </div>
+            `).join('')}
+            ${archivedCnt.map((it) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(2,6,23,0.6);">
+                <div style="min-width:0;">
+                  <div style="font-size:12px;font-weight:800;color:#E2E8F0;">${esc(it.title)}</div>
+                  <div style="font-size:10.5px;color:#94A3B8;">Archived ${esc(inferTab(it).toUpperCase())} • Files preserved</div>
+                </div>
+                <button type="button" class="gtu-mini-btn primary" data-restore-it="${esc(it.contentId)}">↩ Restore</button>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
+    ` : '';
 
     const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('subjects') : '';
     ov.innerHTML = `
       <div class="gtu-shell" style="padding-bottom:108px;">
         <div class="gtu-topbar">
-          <button class="gtu-back-pill" id="gtuBackSubsBtn">← All Subjects</button>
+          <button type="button" class="gtu-back-pill" id="gtuBackSubsBtn">← All Subjects</button>
           <div style="text-align:right;min-width:0;">
             <div style="font-size:14.5px;font-weight:900;color:#F8FAFC;">${esc(sub.icon)} ${esc(sub.shortName)}</div>
             <div style="font-size:10.5px;color:#94A3B8;">${esc(sub.code)}</div>
@@ -1341,14 +1447,14 @@
               <div style="font-size:19px;font-weight:900;">${esc(sub.name)}</div>
               <div style="font-size:12px;color:#CBD5E1;margin-top:4px;">${chapters.length} Chapters • Notes, PYQs, Lab &amp; Video Lectures</div>
             </div>
-            ${(sub.syllabusPdfUrl || sub.localSyllabusPath) ? `<button class="gtu-icon-btn" style="background:${esc(sub.accent)};color:#041221;border:none;padding:9px 14px;" id="gtuOpenSubSyllabus">📄 Syllabus PDF</button>` : ''}
+            ${(sub.syllabusPdfUrl || sub.localSyllabusPath) ? `<button type="button" class="gtu-icon-btn" style="background:${esc(sub.accent)};color:#041221;border:none;padding:9px 14px;" id="gtuOpenSubSyllabus">📄 Syllabus PDF</button>` : ''}
           </div>
         </div>
 
         ${isDev ? `
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-            <button class="gtu-mini-btn primary" style="padding:8px 12px;font-size:12px;" id="gtuAddChBtn">+ Add New Chapter</button>
-            <button class="gtu-mini-btn primary" style="padding:8px 12px;font-size:12px;" id="gtuAddSubContentBtn">+ Publish Content in ${esc(sub.shortName)}</button>
+            <button type="button" class="gtu-mini-btn primary" style="padding:8px 12px;font-size:12px;" id="gtuAddChBtn">+ Add New Chapter</button>
+            <button type="button" class="gtu-mini-btn primary" style="padding:8px 12px;font-size:12px;" id="gtuAddSubContentBtn">+ Publish Content in ${esc(sub.shortName)}</button>
           </div>
         ` : ''}
 
@@ -1363,12 +1469,13 @@
                 <div style="font-size:15.5px;font-weight:900;color:#F8FAFC;">🧠 GTU Study - Sem 1 Maths 1 Quiz</div>
                 <div style="font-size:11.5px;color:#E2E8F0;margin-top:2px;">5 Chapter Quizzes + Full Syllabus Master Test • KaTeX Step-by-Step Solutions</div>
               </div>
-              <button class="gtu-icon-btn" style="background:#EC4899;color:#FDF2F8;border:none;padding:9px 14px;font-weight:900;">Open Quizzes →</button>
+              <button type="button" class="gtu-icon-btn" style="background:#EC4899;color:#FDF2F8;border:none;padding:9px 14px;font-weight:900;">Open Quizzes →</button>
             </div>
           </div>
         ` : ''}
 
         ${rowsHtml}
+        ${archivedTrayHtml}
       </div>
       ${bNav}
     `;
@@ -1389,17 +1496,51 @@
     if (isDev) {
       ov.querySelector('#gtuAddChBtn')?.addEventListener('click', () => openChapterModal(sub.subjectId, null));
       ov.querySelector('#gtuAddSubContentBtn')?.addEventListener('click', () => openContentModal(null, sub.subjectId, chapters[0]?.chapterId || ''));
+      ov.querySelectorAll('[data-ch-expand]').forEach((b) => {
+        b.onclick = (e) => {
+          if (e) { e.preventDefault(); e.stopPropagation(); }
+          const cid = b.dataset.chExpand;
+          state.expandedChapters[cid] = !state.expandedChapters[cid];
+          renderSubjectChapters();
+        };
+      });
+      ov.querySelectorAll('[data-ch-add-cnt]').forEach((b) => {
+        b.onclick = (e) => { if (e) e.stopPropagation(); openContentModal(null, sub.subjectId, b.dataset.chAddCnt); };
+      });
       ov.querySelectorAll('[data-ch-pub]').forEach((b) => {
-        b.onclick = () => toggleChapterFlag(b.dataset.chPub, 'isPublished');
+        b.onclick = (e) => { if (e) e.stopPropagation(); toggleChapterFlag(b.dataset.chPub, 'isPublished'); };
       });
       ov.querySelectorAll('[data-ch-lock]').forEach((b) => {
-        b.onclick = () => toggleChapterFlag(b.dataset.chLock, 'isLocked');
+        b.onclick = (e) => { if (e) e.stopPropagation(); toggleChapterFlag(b.dataset.chLock, 'isLocked'); };
       });
       ov.querySelectorAll('[data-ch-edit]').forEach((b) => {
-        b.onclick = () => openChapterModal(sub.subjectId, state.chapters.find((c) => c.chapterId === b.dataset.chEdit));
+        b.onclick = (e) => { if (e) e.stopPropagation(); openChapterModal(sub.subjectId, state.chapters.find((c) => c.chapterId === b.dataset.chEdit)); };
       });
       ov.querySelectorAll('[data-ch-del]').forEach((b) => {
-        b.onclick = () => deleteChapter(b.dataset.chDel);
+        b.onclick = (e) => { if (e) e.stopPropagation(); deleteChapter(b.dataset.chDel); };
+      });
+      // Inline expanded content actions
+      ov.querySelectorAll('[data-it-pub]').forEach((b) => {
+        b.onclick = (e) => { if (e) e.stopPropagation(); toggleContentFlag(b.dataset.itPub, 'isPublished'); };
+      });
+      ov.querySelectorAll('[data-it-lock]').forEach((b) => {
+        b.onclick = (e) => { if (e) e.stopPropagation(); toggleContentFlag(b.dataset.itLock, 'isLocked'); };
+      });
+      ov.querySelectorAll('[data-it-edit]').forEach((b) => {
+        b.onclick = (e) => { if (e) e.stopPropagation(); openContentModal(state.contentItems.find((i) => i.contentId === b.dataset.itEdit), sub.subjectId, b.dataset.itCh || ''); };
+      });
+      ov.querySelectorAll('[data-it-del]').forEach((b) => {
+        b.onclick = (e) => { if (e) e.stopPropagation(); deleteContentItem(b.dataset.itDel); };
+      });
+      ov.querySelector('#gtuToggleArchivedBtn')?.addEventListener('click', () => {
+        state.showArchivedTray = !state.showArchivedTray;
+        renderSubjectChapters();
+      });
+      ov.querySelectorAll('[data-restore-ch]').forEach((b) => {
+        b.onclick = (e) => { if (e) e.stopPropagation(); restoreChapter(b.dataset.restoreCh); };
+      });
+      ov.querySelectorAll('[data-restore-it]').forEach((b) => {
+        b.onclick = (e) => { if (e) e.stopPropagation(); restoreContentItem(b.dataset.restoreIt); };
       });
     }
   }
@@ -1408,7 +1549,12 @@
     const ov = ensureShell();
     const sub = getSubject(state.selectedSubjectId);
     const ch = state.chapters.find((c) => c.chapterId === state.selectedChapterId);
-    if (!sub || !ch) { openSubjectsHomeScreen(); return; }
+    if (!sub || !ch || isItemDeleted(ch)) {
+      toast('This chapter is no longer available.');
+      if (sub && !isItemDeleted(sub)) openSubject(sub.subjectId);
+      else openSubjectsHomeScreen();
+      return;
+    }
     const isDev = isVerifiedDeveloper();
     const allItems = getItemsForChapter(sub.subjectId, ch);
     const filtered = state.contentTab === 'all' ? allItems : allItems.filter((it) => inferTab(it) === state.contentTab);
@@ -1425,9 +1571,11 @@
       const tab = inferTab(it);
       const url = it.fileUrl || it.attachmentUrl || '';
       const ytId = tab === 'videos' ? getYouTubeEmbedId(url) : '';
-      const badge = !it.isPublished
+      const itPub = isItemPublished(it);
+      const itLock = isItemLocked(it);
+      const badge = !itPub
         ? `<span class="gtu-badge gtu-draft">DRAFT</span>`
-        : ((it.isLocked || it.premiumOnly) ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
+        : (itLock ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
       const isLegacy = String(url).includes('firebasestorage.googleapis.com');
       const provBadge = ytId ? 'YouTube' : (String(url).includes('res.cloudinary.com') ? 'Cloudinary' : (isLegacy ? 'Legacy Cloud' : (String(url).includes('github') ? 'GitHub PDF' : (url ? 'Link' : 'Text'))));
       const preview = ytId
@@ -1435,12 +1583,13 @@
         : (it.thumbnailUrl && /\.(png|jpe?g|webp|gif)|\/image\/upload\//i.test(it.thumbnailUrl) && !/\.pdf/i.test(it.thumbnailUrl)
             ? `<img src="${esc(it.thumbnailUrl)}" alt="${esc(it.title)}" style="margin-top:10px;width:100%;max-height:220px;object-fit:contain;border-radius:10px;background:#020617;" loading="lazy" />`
             : '');
+      const busy = Boolean(state.busyKeys[`it_pub_${it.contentId}`] || state.busyKeys[`it_lock_${it.contentId}`] || state.busyKeys[`it_del_${it.contentId}`]);
       const adminRow = isDev ? `
         <div class="gtu-admin-row" style="margin-top:10px;">
-          <button class="gtu-mini-btn" data-it-pub="${esc(it.contentId)}">${it.isPublished ? 'Unpublish' : 'Publish'}</button>
-          <button class="gtu-mini-btn" data-it-lock="${esc(it.contentId)}">${(it.isLocked || it.premiumOnly) ? 'Unlock' : 'Lock Pro'}</button>
-          <button class="gtu-mini-btn" data-it-edit="${esc(it.contentId)}">Edit</button>
-          <button class="gtu-mini-btn danger" data-it-del="${esc(it.contentId)}">🗑️</button>
+          <button type="button" class="gtu-mini-btn" data-it-pub="${esc(it.contentId)}" ${busy ? 'disabled' : ''}>${itPub ? 'Unpublish' : 'Publish'}</button>
+          <button type="button" class="gtu-mini-btn" data-it-lock="${esc(it.contentId)}" ${busy ? 'disabled' : ''}>${itLock ? 'Unlock' : 'Lock Pro'}</button>
+          <button type="button" class="gtu-mini-btn" data-it-edit="${esc(it.contentId)}">Edit</button>
+          <button type="button" class="gtu-mini-btn danger" data-it-del="${esc(it.contentId)}" ${busy ? 'disabled' : ''}>Delete</button>
         </div>
       ` : '';
       return `
@@ -1453,7 +1602,7 @@
           <div style="font-size:15px;font-weight:900;color:#F8FAFC;">${esc(it.title)}</div>
           ${it.statement ? `<div style="font-size:12.5px;color:#CBD5E1;margin-top:5px;line-height:1.45;">${esc(it.statement)}</div>` : ''}
           ${preview}
-          ${url ? `<div style="margin-top:10px;"><button class="gtu-mini-btn primary" style="padding:7px 14px;font-size:12px;" data-open-url="${esc(url)}" data-open-lock="${(it.isLocked || it.premiumOnly) ? '1' : '0'}" data-open-title="${esc(it.title)}">${tab === 'videos' ? '▶ Open Video' : '📄 Open / Download'}</button></div>` : ''}
+          ${url ? `<div style="margin-top:10px;"><button type="button" class="gtu-mini-btn primary" style="padding:7px 14px;font-size:12px;" data-open-url="${esc(url)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}">${tab === 'videos' ? '▶ Open Video' : '📄 Open / Download'}</button></div>` : ''}
           ${adminRow}
         </div>
       `;
@@ -1469,12 +1618,12 @@
     ov.innerHTML = `
       <div class="gtu-shell" style="padding-bottom:108px;">
         <div class="gtu-topbar">
-          <button class="gtu-back-pill" id="gtuBackChBtn">← ${esc(sub.shortName)}</button>
+          <button type="button" class="gtu-back-pill" id="gtuBackChBtn">← ${esc(sub.shortName)}</button>
           <span class="gtu-badge gtu-code">CH ${esc(ch.chapterNumber)}</span>
         </div>
         <div style="font-size:18px;font-weight:900;color:#F8FAFC;margin-bottom:6px;">${esc(ch.title)}</div>
-        <div class="gtu-tabs">${tabs.map((t) => `<button class="gtu-tab ${state.contentTab === t.id ? 'active' : ''}" data-tab="${t.id}">${esc(t.label)}</button>`).join('')}</div>
-        ${isDev ? `<div style="margin-bottom:12px;"><button class="gtu-mini-btn primary" style="padding:8px 14px;font-size:12.5px;" id="gtuAddChContentBtn">+ Publish Content (Cloudinary / URL)</button></div>` : ''}
+        <div class="gtu-tabs">${tabs.map((t) => `<button type="button" class="gtu-tab ${state.contentTab === t.id ? 'active' : ''}" data-tab="${t.id}">${esc(t.label)}</button>`).join('')}</div>
+        ${isDev ? `<div style="margin-bottom:12px;"><button type="button" class="gtu-mini-btn primary" style="padding:8px 14px;font-size:12.5px;" id="gtuAddChContentBtn">+ Publish Content (Cloudinary / URL)</button></div>` : ''}
         ${itemsHtml}
       </div>
       ${bNav}
@@ -1545,98 +1694,217 @@
     } else toast('❌ ' + (res.data?.error || 'Delete failed.'));
   }
 
+  function refreshActiveCatalogView() {
+    if (state.view === 'CONTENT') renderChapterContent();
+    else if (state.view === 'CHAPTERS') renderSubjectChapters();
+    else if (state.view === 'SUBJECTS') renderSubjectsHome();
+  }
+
   async function toggleChapterFlag(chapterId, key) {
     const ch = state.chapters.find((c) => c.chapterId === chapterId);
     if (!ch) return;
-    const nextVal = !Boolean(ch[key]);
-    let res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', { subjectId: ch.subjectId, chapterId: ch.chapterId, [key]: nextVal }).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
-      const fb = await persistAdminUpsert('subject_chapters', ch.chapterId, { ...ch, [key]: nextVal });
-      if (fb.ok) res = { ok: true, data: { chapter: { ...ch, [key]: nextVal } } };
-      else res = { ok: false, data: { error: fb.error || res.data?.error } };
+    const bk = `ch_${key === 'isPublished' ? 'pub' : 'lock'}_${chapterId}`;
+    if (state.busyKeys[bk]) return;
+    state.busyKeys[bk] = true;
+    refreshActiveCatalogView();
+    try {
+      const nextVal = key === 'isLocked' ? !isItemLocked(ch) : !Boolean(ch[key]);
+      const nowIso = new Date().toISOString();
+      const body = { subjectId: ch.subjectId, chapterId: ch.chapterId, [key]: nextVal, updatedAt: nowIso };
+      if (key === 'isLocked') body.isPro = nextVal;
+      let res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', body).catch(() => ({ ok: false, status: 0, data: {} }));
+      if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+        const merged = { ...ch, ...body };
+        const fb = await persistAdminUpsert('subject_chapters', ch.chapterId, merged);
+        if (fb.ok) res = { ok: true, data: { chapter: merged } };
+        else res = { ok: false, data: { error: fb.error || res.data?.error } };
+      }
+      if (res.ok) {
+        ch[key] = nextVal;
+        if (key === 'isLocked') ch.isPro = nextVal;
+        ch.updatedAt = nowIso;
+        saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, archivedChapters: state.archivedChapters, ts: Date.now() });
+        toast(`Updated ${ch.title}.`);
+      } else {
+        toast('❌ ' + (res.data?.error || 'Update failed.'));
+      }
+    } finally {
+      delete state.busyKeys[bk];
+      refreshActiveCatalogView();
     }
-    if (res.ok) {
-      ch[key] = nextVal;
-      saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
-      renderSubjectChapters();
-      toast(`Updated ${ch.title}.`);
-    } else toast('❌ ' + (res.data?.error || 'Update failed.'));
   }
 
   async function deleteChapter(chapterId) {
     const ch = state.chapters.find((c) => c.chapterId === chapterId);
-    if (!ch || !window.confirm(`Remove chapter "${ch.title}"?`)) return;
-    let res = await workerReq('/api/admin/subject-chapters/delete', 'POST', { chapterId: ch.chapterId, confirmed: true }).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (!ch || !window.confirm(`Archive / delete chapter "${ch.title}"?\nStudents will no longer see it. Existing files & content records stay safe and you can restore it anytime.`)) return;
+    const bk = `ch_del_${chapterId}`;
+    if (state.busyKeys[bk]) return;
+    state.busyKeys[bk] = true;
+    refreshActiveCatalogView();
+    try {
+      const nowIso = new Date().toISOString();
+      const archived = { ...ch, isDeleted: true, isArchived: true, __deleted: true, isPublished: false, status: 'archived', deletedAt: nowIso, updatedAt: nowIso };
+      let res = await workerReq('/api/admin/subject-chapters/delete', 'POST', { chapterId: ch.chapterId, confirmed: true, softDelete: true }).catch(() => ({ ok: false, status: 0, data: {} }));
+      if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+        const fb = await persistAdminUpsert('subject_chapters', ch.chapterId, archived);
+        if (fb.ok) res = { ok: true };
+      }
+      if (res.ok) {
+        state.chapters = state.chapters.filter((x) => x.chapterId !== ch.chapterId);
+        state.archivedChapters = [archived, ...(state.archivedChapters || []).filter((x) => x.chapterId !== ch.chapterId)];
+        saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, archivedChapters: state.archivedChapters, ts: Date.now() });
+        toast('Chapter archived safely. Use Archived section to restore.');
+      } else {
+        toast('❌ ' + (res.data?.error || 'Archive failed.'));
+      }
+    } finally {
+      delete state.busyKeys[bk];
+      refreshActiveCatalogView();
+    }
+  }
+
+  async function restoreChapter(chapterId) {
+    const ch = (state.archivedChapters || []).find((c) => c.chapterId === chapterId);
+    if (!ch) return;
+    const nowIso = new Date().toISOString();
+    const restored = { ...ch, isDeleted: false, isArchived: false, __deleted: false, deletedAt: '', isPublished: false, status: 'draft', updatedAt: nowIso };
+    let res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', restored).catch(() => ({ ok: false, status: 0, data: {} }));
     if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
-      const fbFs = await directFsDelete('subject_chapters', ch.chapterId);
-      const fbRt = await rtdbPatch('subject_chapters', ch.chapterId, { chapterId: ch.chapterId, subjectId: ch.subjectId, __deleted: true });
-      if (fbFs.ok || fbRt.ok) res = { ok: true };
+      const fb = await persistAdminUpsert('subject_chapters', ch.chapterId, restored);
+      if (fb.ok) res = { ok: true, data: { chapter: restored } };
     }
     if (res.ok) {
-      state.chapters = state.chapters.filter((x) => x.chapterId !== ch.chapterId);
-      saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+      state.archivedChapters = state.archivedChapters.filter((x) => x.chapterId !== ch.chapterId);
+      state.chapters.push(restored);
+      state.chapters.sort((a, b) => (Number(a.sortOrder || a.chapterNumber || 99) - Number(b.sortOrder || b.chapterNumber || 99)));
+      saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, archivedChapters: state.archivedChapters, ts: Date.now() });
       renderSubjectChapters();
-      toast('Chapter removed.');
-    } else toast('❌ ' + (res.data?.error || 'Delete failed.'));
+      toast(`↩ Restored "${ch.title}" as Draft!`);
+    } else toast('❌ ' + (res.data?.error || 'Restore failed.'));
   }
 
   async function toggleContentFlag(contentId, key) {
     const it = state.contentItems.find((x) => x.contentId === contentId);
     if (!it) return;
-    const nextVal = key === 'isLocked' ? !(Boolean(it.isLocked) || Boolean(it.premiumOnly)) : !Boolean(it[key]);
-    const nowIso = new Date().toISOString();
-    const payload = { contentId: it.contentId, [key]: nextVal, notifyStudents: false, updatedAt: nowIso };
-    if (key === 'isPublished') {
-      payload.published = nextVal;
-      payload.status = nextVal ? 'published' : 'draft';
-      if (nextVal) payload.publishedAt = it.publishedAt || nowIso;
-    }
-    if (key === 'isLocked') payload.premiumOnly = nextVal;
-    let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
-      const patch = { ...it, [key]: nextVal, updatedAt: nowIso };
+    const bk = `it_${key === 'isPublished' ? 'pub' : 'lock'}_${contentId}`;
+    if (state.busyKeys[bk]) return;
+    state.busyKeys[bk] = true;
+    refreshActiveCatalogView();
+    try {
+      const nextVal = key === 'isLocked' ? !isItemLocked(it) : !isItemPublished(it);
+      const nowIso = new Date().toISOString();
+      const payload = { contentId: it.contentId, [key]: nextVal, notifyStudents: false, isDeleted: false, isArchived: false, updatedAt: nowIso };
       if (key === 'isPublished') {
-        patch.published = nextVal;
-        patch.status = nextVal ? 'published' : 'draft';
-        if (nextVal) patch.publishedAt = it.publishedAt || nowIso;
+        payload.published = nextVal;
+        payload.status = nextVal ? 'published' : 'draft';
+        if (nextVal) payload.publishedAt = it.publishedAt || nowIso;
       }
-      if (key === 'isLocked') patch.premiumOnly = nextVal;
-      const fb = await persistAdminUpsert('published_content', it.contentId, patch);
-      if (fb.ok) res = { ok: true };
-      else res = { ok: false, data: { error: fb.error || res.data?.error } };
+      if (key === 'isLocked') {
+        payload.premiumOnly = nextVal;
+        payload.isPro = nextVal;
+      }
+      let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
+      if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+        const patch = { ...it, ...payload, __deleted: false };
+        const fb = await persistAdminUpsert('published_content', it.contentId, patch);
+        if (fb.ok) res = { ok: true };
+        else res = { ok: false, data: { error: fb.error || res.data?.error } };
+      }
+      if (res.ok) {
+        it[key] = nextVal;
+        it.updatedAt = nowIso;
+        it.isDeleted = false;
+        it.isArchived = false;
+        it.__deleted = false;
+        if (key === 'isPublished') {
+          it.published = nextVal;
+          it.status = nextVal ? 'published' : 'draft';
+          if (nextVal) it.publishedAt = it.publishedAt || nowIso;
+        }
+        if (key === 'isLocked') {
+          it.premiumOnly = nextVal;
+          it.isPro = nextVal;
+        }
+        saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+        if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
+        toast(`Updated "${it.title}".`);
+      } else {
+        toast('❌ ' + (res.data?.error || 'Update failed.'));
+      }
+    } finally {
+      delete state.busyKeys[bk];
+      refreshActiveCatalogView();
     }
-    if (res.ok) {
-      it[key] = nextVal;
-      it.updatedAt = nowIso;
-      if (key === 'isPublished') {
-        it.published = nextVal;
-        it.status = nextVal ? 'published' : 'draft';
-        if (nextVal) it.publishedAt = it.publishedAt || nowIso;
-      }
-      if (key === 'isLocked') it.premiumOnly = nextVal;
-      saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
-      if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
-      renderChapterContent();
-      toast(`Updated "${it.title}".`);
-    } else toast('❌ ' + (res.data?.error || 'Update failed.'));
   }
 
   async function deleteContentItem(contentId) {
     const it = state.contentItems.find((x) => x.contentId === contentId);
-    if (!it || !window.confirm(`Remove "${it.title}"?`)) return;
-    let res = await workerReq('/api/admin/content/delete', 'POST', { contentId: it.contentId, folderId: it.folderId || '', confirmed: true }).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (!it || !window.confirm(`Archive / delete "${it.title}"?\nStudents will no longer see it. Original file URLs are safely preserved for recovery.`)) return;
+    const bk = `it_del_${contentId}`;
+    if (state.busyKeys[bk]) return;
+    state.busyKeys[bk] = true;
+    refreshActiveCatalogView();
+    try {
+      const nowIso = new Date().toISOString();
+      const archived = {
+        ...it,
+        isDeleted: true,
+        isArchived: true,
+        __deleted: true,
+        isPublished: false,
+        published: false,
+        status: 'archived',
+        deletedAt: nowIso,
+        updatedAt: nowIso
+      };
+      let res = await workerReq('/api/admin/content/delete', 'POST', { contentId: it.contentId, folderId: it.folderId || '', confirmed: true, softDelete: true }).catch(() => ({ ok: false, status: 0, data: {} }));
+      if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+        const fb = await persistAdminUpsert('published_content', it.contentId, archived);
+        if (fb.ok) res = { ok: true };
+      }
+      if (res.ok) {
+        state.contentItems = state.contentItems.filter((x) => x.contentId !== it.contentId);
+        state.archivedContent = [archived, ...(state.archivedContent || []).filter((x) => x.contentId !== it.contentId)];
+        saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+        if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
+        toast('Item archived safely. Original file preserved — restore anytime.');
+      } else {
+        toast('❌ ' + (res.data?.error || 'Archive failed.'));
+      }
+    } finally {
+      delete state.busyKeys[bk];
+      refreshActiveCatalogView();
+    }
+  }
+
+  async function restoreContentItem(contentId) {
+    const it = (state.archivedContent || []).find((x) => x.contentId === contentId);
+    if (!it) return;
+    const nowIso = new Date().toISOString();
+    const restored = {
+      ...it,
+      isDeleted: false,
+      isArchived: false,
+      __deleted: false,
+      deletedAt: '',
+      isPublished: false,
+      published: false,
+      status: 'draft',
+      updatedAt: nowIso
+    };
+    let res = await workerReq('/api/admin/content/upsert', 'POST', restored).catch(() => ({ ok: false, status: 0, data: {} }));
     if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
-      const fbFs = await directFsDelete('published_content', it.contentId);
-      const fbRt = await rtdbPatch('published_content', it.contentId, { contentId: it.contentId, __deleted: true, updatedAt: new Date().toISOString() });
-      if (fbFs.ok || fbRt.ok) res = { ok: true };
+      const fb = await persistAdminUpsert('published_content', it.contentId, restored);
+      if (fb.ok) res = { ok: true };
     }
     if (res.ok) {
-      state.contentItems = state.contentItems.filter((x) => x.contentId !== it.contentId);
+      state.archivedContent = state.archivedContent.filter((x) => x.contentId !== it.contentId);
+      state.contentItems.unshift(restored);
       saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
       if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
-      renderChapterContent();
-      toast('Item deleted safely.');
-    } else toast('❌ ' + (res.data?.error || 'Delete failed.'));
+      refreshActiveCatalogView();
+      toast(`↩ Restored "${it.title}" as Draft!`);
+    } else toast('❌ ' + (res.data?.error || 'Restore failed.'));
   }
 
   function closeModal(id) { document.getElementById(id)?.remove(); }
@@ -1720,21 +1988,50 @@
     bg.id = 'gtuChapterModal';
     bg.className = 'gtu-modal-bg';
     const nextNum = existing?.chapterNumber || (getSubjectChapters(subjectId).length + 1);
+    const nextOrder = existing?.sortOrder ?? nextNum;
+    const isPubInit = existing ? existing.isPublished !== false : true;
+    const isLockInit = existing ? isItemLocked(existing) : false;
     bg.innerHTML = `
-      <div class="gtu-modal">
+      <div class="gtu-modal" onclick="event.stopPropagation()">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-size:16px;font-weight:900;">${existing ? 'Edit Chapter' : '+ Add New Chapter'}</div>
-          <button class="gtu-mini-btn" id="gtuCmClose">✕</button>
+          <button type="button" class="gtu-mini-btn" id="gtuCmClose">✕</button>
         </div>
-        <label class="gtu-lbl">Chapter Number</label>
-        <input id="gtuCmNum" type="number" class="gtu-inp" value="${esc(nextNum)}" />
+        <div style="display:flex;gap:10px;">
+          <div style="flex:1;">
+            <label class="gtu-lbl">Chapter Number</label>
+            <input id="gtuCmNum" type="number" min="1" class="gtu-inp" value="${esc(nextNum)}" />
+          </div>
+          <div style="flex:1;">
+            <label class="gtu-lbl">Display Order</label>
+            <input id="gtuCmOrder" type="number" min="1" class="gtu-inp" value="${esc(nextOrder)}" />
+          </div>
+        </div>
+        <label class="gtu-lbl">Subject ID</label>
+        <input id="gtuCmSub" class="gtu-inp" value="${esc(existing?.subjectId || subjectId)}" readonly style="opacity:0.75;" />
         <label class="gtu-lbl">Chapter Title</label>
         <input id="gtuCmTitle" class="gtu-inp" value="${esc(existing?.title || '')}" placeholder="Ch ${nextNum}: ..." />
-        <div style="display:flex;gap:14px;margin-top:12px;font-size:13px;">
-          <label><input type="checkbox" id="gtuCmPub" ${existing ? (existing.isPublished ? 'checked' : '') : 'checked'} /> Published</label>
-          <label><input type="checkbox" id="gtuCmLock" ${existing?.isLocked ? 'checked' : ''} /> Pro Locked</label>
+        <label class="gtu-lbl">Description (optional)</label>
+        <textarea id="gtuCmDesc" class="gtu-inp" rows="2" placeholder="Brief summary of chapter topics...">${esc(existing?.description || '')}</textarea>
+        <label class="gtu-lbl">Syllabus / Unit Reference (optional)</label>
+        <input id="gtuCmRef" class="gtu-inp" value="${esc(existing?.syllabusRef || '')}" placeholder="e.g. Unit ${nextNum} / Module ${nextNum}" />
+        <div style="display:flex;gap:10px;margin-top:6px;">
+          <div style="flex:1;">
+            <label class="gtu-lbl">Status</label>
+            <select id="gtuCmStatus" class="gtu-inp">
+              <option value="published" ${isPubInit ? 'selected' : ''}>Published</option>
+              <option value="draft" ${!isPubInit ? 'selected' : ''}>Draft</option>
+            </select>
+          </div>
+          <div style="flex:1;">
+            <label class="gtu-lbl">Access</label>
+            <select id="gtuCmAccess" class="gtu-inp">
+              <option value="free" ${!isLockInit ? 'selected' : ''}>Free</option>
+              <option value="pro" ${isLockInit ? 'selected' : ''}>Pro Locked</option>
+            </select>
+          </div>
         </div>
-        <button class="gtu-mini-btn primary" style="width:100%;margin-top:14px;padding:10px;font-size:13.5px;" id="gtuCmSave">Save Chapter</button>
+        <button type="button" class="gtu-mini-btn primary" style="width:100%;margin-top:14px;padding:10px;font-size:13.5px;" id="gtuCmSave">Save Chapter</button>
       </div>
     `;
     document.body.appendChild(bg);
@@ -1742,16 +2039,27 @@
     bg.querySelector('#gtuCmSave').onclick = async () => {
       const saveBtn = bg.querySelector('#gtuCmSave');
       const chNum = Math.max(1, Number(bg.querySelector('#gtuCmNum').value || nextNum) || nextNum);
+      const sortOrder = Math.max(1, Number(bg.querySelector('#gtuCmOrder').value || chNum) || chNum);
       const normSub = normSubjectId(existing?.subjectId || subjectId);
       const chId = existing?.chapterId || `${normSub}_ch${chNum}_${Date.now().toString(36).slice(-4)}`;
+      const isPub = bg.querySelector('#gtuCmStatus').value === 'published';
+      const isLock = bg.querySelector('#gtuCmAccess').value === 'pro';
+      const nowIso = new Date().toISOString();
       const payload = {
         subjectId: normSub,
         chapterId: chId,
         chapterNumber: chNum,
         title: bg.querySelector('#gtuCmTitle').value.trim(),
-        sortOrder: existing?.sortOrder ?? chNum,
-        isPublished: bg.querySelector('#gtuCmPub').checked,
-        isLocked: bg.querySelector('#gtuCmLock').checked
+        description: bg.querySelector('#gtuCmDesc').value.trim(),
+        syllabusRef: bg.querySelector('#gtuCmRef').value.trim(),
+        sortOrder,
+        isPublished: isPub,
+        isLocked: isLock,
+        isPro: isLock,
+        isDeleted: false,
+        isArchived: false,
+        __deleted: false,
+        updatedAt: nowIso
       };
       if (!payload.title) { toast('Chapter title is required.'); return; }
       saveBtn.disabled = true;
@@ -1768,7 +2076,7 @@
           const idx = state.chapters.findIndex((x) => x.chapterId === saved.chapterId);
           if (idx >= 0) state.chapters[idx] = { ...state.chapters[idx], ...saved };
           else state.chapters.push(saved);
-          saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+          saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, archivedChapters: state.archivedChapters, ts: Date.now() });
           closeModal('gtuChapterModal');
           renderSubjectChapters();
           toast('✅ Chapter saved!');
@@ -1895,6 +2203,10 @@
           status: isPub ? 'published' : 'draft',
           isLocked: isLock,
           premiumOnly: isLock,
+          isPro: isLock,
+          isDeleted: false,
+          isArchived: false,
+          __deleted: false,
           notifyStudents: !existing,
           publishedAt: isPub ? (existing?.publishedAt || nowIso) : '',
           createdAt: existing?.createdAt || nowIso,
@@ -1965,10 +2277,41 @@
     pauseBannerCarousel,
     setExternalView: (v) => { pauseBannerCarousel(); state.view = String(v || 'QUIZ'); },
     isItemPublished,
+    isItemDeleted,
+    isItemLocked,
+    restoreChapter,
+    restoreContentItem,
     getState: () => state
   };
   window.openSubjectsHomeScreen = openSubjectsHomeScreen;
   window.openGtuSubjectsHome = openSubjectsHomeScreen;
+
+  // Android hardware/gesture Back button integration — never close active quiz or exit app unexpectedly
+  const _prevAndroidBack = window.handleAndroidBackPress;
+  window.handleAndroidBackPress = function () {
+    for (const mid of ['gtuContentModal', 'gtuChapterModal', 'gtuSubjectModal', 'gtuOfficialReceiptModal']) {
+      const m = document.getElementById(mid);
+      if (m) { m.remove(); return 'HANDLED'; }
+    }
+    if (state.view === 'QUIZ' && window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.handleBackPress === 'function') {
+      if (window.GTU_MATHS1_QUIZ.handleBackPress()) return 'HANDLED';
+    }
+    if (state.view === 'CONTENT') {
+      const sub = getSubject(state.selectedSubjectId);
+      if (sub) { openSubject(sub.subjectId); return 'HANDLED'; }
+      openSubjectsHomeScreen();
+      return 'HANDLED';
+    }
+    if (state.view === 'CHAPTERS' || state.view === 'PROFILE' || state.view === 'DEVELOPER') {
+      openSubjectsHomeScreen();
+      return 'HANDLED';
+    }
+    if (state.view === 'SUBJECTS') {
+      return 'AT_HOME';
+    }
+    if (typeof _prevAndroidBack === 'function') return _prevAndroidBack();
+    return 'AT_HOME';
+  };
 
   // Watch authentication state so SubjectsHomeScreen becomes the primary landing screen right after login
   setInterval(maybeAutoOpenSubjectsHome, 900);
