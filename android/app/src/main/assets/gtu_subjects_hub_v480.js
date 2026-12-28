@@ -495,15 +495,36 @@
       .sort((a, b) => (Number(a.sortOrder || a.chapterNumber || 99) - Number(b.sortOrder || b.chapterNumber || 99)) || (Number(a.chapterNumber || 99) - Number(b.chapterNumber || 99)));
   }
 
+  function isItemPublished(it) {
+    if (!it || typeof it !== 'object' || it.__deleted) return false;
+    const st = String(it.status || '').trim().toLowerCase();
+    if (it.isPublished === false || it.published === false) return false;
+    if (st === 'draft' || st === 'unpublished' || st === 'hidden' || st === 'archived') return false;
+    if (it.isPublished === true || it.published === true || st === 'published') return true;
+    // Legacy documents stored directly in published_content without explicit flag remain visible
+    return it.isPublished === undefined && it.published === undefined && !st;
+  }
+
+  function getItemSortTime(it) {
+    const raw = it && (it.publishedAt || it.createdAt || it.updatedAt || '');
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+    const parsed = Date.parse(String(raw || ''));
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
   function getItemsForSubject(subjectId) {
     const sid = normSubjectId(subjectId);
     const isDev = isVerifiedDeveloper();
-    return state.contentItems.filter((it) => {
-      const itSub = normSubjectId(it.subjectId);
-      if (itSub !== sid && itSub !== 'all_subjects') return false;
-      if (!isDev && (it.isPublished === false || it.status === 'draft')) return false;
-      return true;
-    });
+    // No courseId / branch / batch / semester restriction — globally visible to all signed-in students
+    return state.contentItems
+      .filter((it) => {
+        if (!it || it.__deleted) return false;
+        const itSub = normSubjectId(it.subjectId);
+        if (itSub !== sid && itSub !== 'all_subjects') return false;
+        if (!isDev && !isItemPublished(it)) return false;
+        return true;
+      })
+      .sort((a, b) => getItemSortTime(b) - getItemSortTime(a));
   }
 
   function getItemsForChapter(subjectId, chapter) {
@@ -756,8 +777,15 @@
     }
   }
 
+  function pauseBannerCarousel() {
+    if (state.bannerTimer) {
+      clearInterval(state.bannerTimer);
+      state.bannerTimer = null;
+    }
+  }
+
   function startBannerCarousel() {
-    if (state.bannerTimer) clearInterval(state.bannerTimer);
+    pauseBannerCarousel();
     state.bannerTimer = setInterval(() => {
       if (state.view !== 'SUBJECTS') return;
       state.bannerIndex = (state.bannerIndex + 1) % BANNERS.length;
@@ -765,71 +793,213 @@
     }, 5500);
   }
 
+  function parseFsRestValue(v) {
+    if (!v || typeof v !== 'object') return undefined;
+    if ('stringValue' in v) return String(v.stringValue || '');
+    if ('booleanValue' in v) return Boolean(v.booleanValue);
+    if ('integerValue' in v) return Number(v.integerValue);
+    if ('doubleValue' in v) return Number(v.doubleValue);
+    if ('timestampValue' in v) return String(v.timestampValue || '');
+    if ('arrayValue' in v) return Array.isArray(v.arrayValue?.values) ? v.arrayValue.values.map(parseFsRestValue) : [];
+    return undefined;
+  }
+
+  function parseFsRestDoc(doc) {
+    if (!doc || !doc.fields || typeof doc.fields !== 'object') return null;
+    const out = {};
+    for (const [k, val] of Object.entries(doc.fields)) out[k] = parseFsRestValue(val);
+    if (doc.name) {
+      const id = String(doc.name).split('/').pop();
+      if (!out.contentId && doc.name.includes('/published_content/')) out.contentId = id;
+      if (!out.subjectId && doc.name.includes('/subjects/')) out.subjectId = id;
+      if (!out.chapterId && doc.name.includes('/subject_chapters/')) out.chapterId = id;
+    }
+    return out;
+  }
+
+  async function fsRestListCollection(collectionName) {
+    try {
+      const token = await getAuthToken();
+      if (!token) return { ok: false, status: 0, items: [] };
+      const r = await fetch(`${FS_REST_BASE}/${encodeURIComponent(collectionName)}?pageSize=300`, {
+        headers: { Authorization: 'Bearer ' + token }
+      });
+      if (!r.ok) {
+        console.warn(`[GTU Sync] Firestore REST ${collectionName} read returned HTTP ${r.status}`);
+        return { ok: false, status: r.status, items: [] };
+      }
+      const d = await r.json().catch(() => ({}));
+      const items = (Array.isArray(d.documents) ? d.documents : []).map(parseFsRestDoc).filter(Boolean);
+      return { ok: true, status: 200, items };
+    } catch (err) {
+      console.error(`[GTU Sync] Firestore REST ${collectionName} read error:`, err);
+      return { ok: false, status: 0, items: [] };
+    }
+  }
+
+  function pickNewerRecord(a, b) {
+    if (!a) return b;
+    if (!b) return a;
+    if (b.__deleted) {
+      const tA = getItemSortTime(a);
+      const tB = getItemSortTime(b);
+      return tB >= tA ? b : a;
+    }
+    if (a.__deleted) {
+      const tA = getItemSortTime(a);
+      const tB = getItemSortTime(b);
+      return tB > tA ? b : a;
+    }
+    const tA = Date.parse(String(a.updatedAt || a.publishedAt || a.createdAt || '')) || 0;
+    const tB = Date.parse(String(b.updatedAt || b.publishedAt || b.createdAt || '')) || 0;
+    if (tB > tA) return { ...a, ...b };
+    if (tA > tB) return { ...b, ...a };
+    return { ...a, ...b };
+  }
+
+  let _contentSyncInFlight = false;
+  let _liveContentPollHandle = null;
+
+  function ensureLiveContentSyncLoop() {
+    if (_liveContentPollHandle) return;
+    _liveContentPollHandle = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      if (state.view === 'SUBJECTS' || state.view === 'CHAPTERS' || state.view === 'CONTENT') {
+        syncCatalogAndContent(false);
+      }
+    }, 15000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && (state.view === 'SUBJECTS' || state.view === 'CHAPTERS' || state.view === 'CONTENT')) {
+        syncCatalogAndContent(false);
+      }
+    });
+  }
+
   async function syncCatalogAndContent(force = false) {
+    if (_contentSyncInFlight && !force) return;
+    _contentSyncInFlight = true;
     try {
       verifyLegacyProEmailAsync().catch(() => {});
-      const [catRes, cntRes] = await Promise.all([
-        workerReq('/api/subjects/catalog').catch(() => ({ ok: false, status: 0 })),
-        workerReq('/api/content/list').catch(() => ({ ok: false, status: 0 }))
+      const [catRes, cntRes, rtCat, rtCnt] = await Promise.all([
+        workerReq('/api/subjects/catalog').catch((err) => { console.warn('[GTU Sync] Worker catalog error:', err); return { ok: false, status: 0 }; }),
+        workerReq('/api/content/list').catch((err) => { console.warn('[GTU Sync] Worker content error:', err); return { ok: false, status: 0 }; }),
+        rtdbGet('public_chapter_folders/gtu_catalog_v1'),
+        rtdbGet('published_content')
       ]);
+
+      // UNION merge Subjects & Chapters: Worker + RTDB mirror (+ Firestore fallback only if both fail)
+      const mergedSubs = new Map(DEFAULT_SUBJECTS.map((s) => [s.subjectId, { ...s }]));
+      const mergedChs = new Map(DEFAULT_CHAPTERS.map((c) => [c.chapterId, { ...c }]));
+      let gotCatalog = false;
+
       if (catRes.ok && Array.isArray(catRes.data?.subjects)) {
-        state.subjects = catRes.data.subjects;
-        state.chapters = Array.isArray(catRes.data.chapters) ? catRes.data.chapters : state.chapters;
-        saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
-      } else {
-        // Fallback to existing live RTDB mirror (zero Firestore 429 quota burn & works before Worker deploy)
-        const rtCat = await rtdbGet('public_chapter_folders/gtu_catalog_v1');
-        if (rtCat.ok && rtCat.data && typeof rtCat.data === 'object') {
-          if (rtCat.data.subjects && typeof rtCat.data.subjects === 'object') {
-            const mergedSubs = new Map(DEFAULT_SUBJECTS.map((s) => [s.subjectId, { ...s }]));
-            for (const [k, v] of Object.entries(rtCat.data.subjects)) {
-              if (v && typeof v === 'object') {
-                if (v.__deleted) mergedSubs.delete(k);
-                else mergedSubs.set(v.subjectId || k, { ...(mergedSubs.get(v.subjectId || k) || {}), ...v });
-              }
-            }
-            state.subjects = Array.from(mergedSubs.values()).sort((a, b) => (Number(a.sortOrder || 99) - Number(b.sortOrder || 99)));
+        gotCatalog = true;
+        for (const s of catRes.data.subjects) {
+          if (s && s.subjectId) mergedSubs.set(s.subjectId, pickNewerRecord(mergedSubs.get(s.subjectId), s));
+        }
+        if (Array.isArray(catRes.data.chapters)) {
+          for (const c of catRes.data.chapters) {
+            if (c && c.chapterId) mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), c));
           }
-          if (rtCat.data.chapters && typeof rtCat.data.chapters === 'object') {
-            const mergedChs = new Map(DEFAULT_CHAPTERS.map((c) => [c.chapterId, { ...c }]));
-            for (const [k, v] of Object.entries(rtCat.data.chapters)) {
-              if (v && typeof v === 'object') {
-                if (v.__deleted) mergedChs.delete(k);
-                else mergedChs.set(v.chapterId || k, { ...(mergedChs.get(v.chapterId || k) || {}), ...v });
-              }
-            }
-            state.chapters = Array.from(mergedChs.values()).sort((a, b) => (Number(a.sortOrder || a.chapterNumber || 99) - Number(b.sortOrder || b.chapterNumber || 99)));
-          }
-          saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
         }
       }
+      if (rtCat.ok && rtCat.data && typeof rtCat.data === 'object') {
+        gotCatalog = true;
+        if (rtCat.data.subjects && typeof rtCat.data.subjects === 'object') {
+          for (const [k, v] of Object.entries(rtCat.data.subjects)) {
+            if (v && typeof v === 'object') {
+              const sid = v.subjectId || k;
+              mergedSubs.set(sid, pickNewerRecord(mergedSubs.get(sid), { ...v, subjectId: sid }));
+            }
+          }
+        }
+        if (rtCat.data.chapters && typeof rtCat.data.chapters === 'object') {
+          for (const [k, v] of Object.entries(rtCat.data.chapters)) {
+            if (v && typeof v === 'object') {
+              const cid = v.chapterId || k;
+              mergedChs.set(cid, pickNewerRecord(mergedChs.get(cid), { ...v, chapterId: cid }));
+            }
+          }
+        }
+      } else if (!rtCat.ok && rtCat.status !== 404 && rtCat.status !== 0) {
+        console.warn('[GTU Sync] RTDB catalog read returned HTTP', rtCat.status);
+      }
+
+      if (!gotCatalog) {
+        const [fsSubs, fsChs] = await Promise.all([
+          fsRestListCollection('subjects'),
+          fsRestListCollection('subject_chapters')
+        ]);
+        for (const s of fsSubs.items) {
+          if (s && s.subjectId) mergedSubs.set(s.subjectId, pickNewerRecord(mergedSubs.get(s.subjectId), s));
+        }
+        for (const c of fsChs.items) {
+          if (c && c.chapterId) mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), c));
+        }
+      }
+
+      state.subjects = Array.from(mergedSubs.values())
+        .filter((s) => s && !s.__deleted)
+        .sort((a, b) => (Number(a.sortOrder || 99) - Number(b.sortOrder || 99)));
+      state.chapters = Array.from(mergedChs.values())
+        .filter((c) => c && !c.__deleted)
+        .sort((a, b) => (Number(a.sortOrder || a.chapterNumber || 99) - Number(b.sortOrder || b.chapterNumber || 99)));
+      saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+
+      // UNION merge Content Items: Worker + RTDB published_content (+ Firestore REST fallback if neither responded)
+      const mergedItems = new Map();
+      let gotContentSource = false;
+
       if (cntRes.ok && Array.isArray(cntRes.data?.items)) {
-        state.contentItems = cntRes.data.items.map((it) => ({
-          ...it,
-          subjectId: normSubjectId(it.subjectId)
-        }));
-        saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
-      } else {
-        // Fallback to existing live RTDB published_content node
-        const rtCnt = await rtdbGet('published_content');
-        if (rtCnt.ok && rtCnt.data && typeof rtCnt.data === 'object') {
-          const items = Object.entries(rtCnt.data)
-            .filter(([, v]) => v && typeof v === 'object' && !v.__deleted)
-            .map(([k, v]) => ({
-              ...v,
-              contentId: v.contentId || k,
-              subjectId: normSubjectId(v.subjectId)
-            }));
-          state.contentItems = items;
-          saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+        gotContentSource = true;
+        for (const raw of cntRes.data.items) {
+          const cid = String(raw?.contentId || raw?.id || '').trim();
+          if (!cid) continue;
+          const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
+          mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
         }
       }
+      if (rtCnt.ok && rtCnt.data && typeof rtCnt.data === 'object') {
+        gotContentSource = true;
+        for (const [k, raw] of Object.entries(rtCnt.data)) {
+          if (!raw || typeof raw !== 'object') continue;
+          const cid = String(raw.contentId || raw.id || k).trim();
+          const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
+          mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
+        }
+      } else if (!rtCnt.ok && rtCnt.status !== 404 && rtCnt.status !== 0) {
+        console.error('[GTU Sync] RTDB published_content read failed (HTTP ' + rtCnt.status + ')');
+      }
+
+      if (!gotContentSource) {
+        const fsCnt = await fsRestListCollection('published_content');
+        if (fsCnt.ok) {
+          gotContentSource = true;
+          for (const raw of fsCnt.items) {
+            const cid = String(raw.contentId || raw.id || '').trim();
+            if (!cid) continue;
+            mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) }));
+          }
+        }
+      }
+
+      if (gotContentSource) {
+        state.contentItems = Array.from(mergedItems.values())
+          .filter((it) => it && !it.__deleted)
+          .sort((a, b) => getItemSortTime(b) - getItemSortTime(a));
+        saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+      }
+
+      // Strictly only re-render catalog views — NEVER overwrite active QUIZ, PROFILE, DEVELOPER, or EGD screens
       if (state.view === 'SUBJECTS') renderSubjectsHome();
       else if (state.view === 'CHAPTERS') renderSubjectChapters();
       else if (state.view === 'CONTENT') renderChapterContent();
       if (force) toast('✅ Synced latest 6-subject catalog & resources!');
-    } catch (_) {
+    } catch (err) {
+      console.error('[GTU Sync] Catalog/Content sync exception:', err);
       if (force) toast('Using cached offline catalog.');
+    } finally {
+      _contentSyncInFlight = false;
     }
   }
 
@@ -849,6 +1019,7 @@
     updateEgdBackButtonVisibility();
     renderSubjectsHome();
     startBannerCarousel();
+    ensureLiveContentSyncLoop();
     syncCatalogAndContent(false);
   }
 
@@ -1053,7 +1224,10 @@
     `;
 
     if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
-    ov.querySelector('#gtuOpenMaths1QuizHome')?.addEventListener('click', () => {
+    ov.querySelector('#gtuOpenMaths1QuizHome')?.addEventListener('click', (e) => {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      pauseBannerCarousel();
+      state.view = 'QUIZ';
       if (window.GTU_MATHS1_QUIZ) window.GTU_MATHS1_QUIZ.openMaths1QuizHub();
       else toast('Maths 1 Quiz module loading...');
     });
@@ -1200,7 +1374,10 @@
     `;
     if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
 
-    ov.querySelector('#gtuOpenMaths1QuizSub')?.addEventListener('click', () => {
+    ov.querySelector('#gtuOpenMaths1QuizSub')?.addEventListener('click', (e) => {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      pauseBannerCarousel();
+      state.view = 'QUIZ';
       if (window.GTU_MATHS1_QUIZ) window.GTU_MATHS1_QUIZ.openMaths1QuizHub();
       else toast('Maths 1 Quiz module loading...');
     });
@@ -1407,13 +1584,22 @@
     const it = state.contentItems.find((x) => x.contentId === contentId);
     if (!it) return;
     const nextVal = key === 'isLocked' ? !(Boolean(it.isLocked) || Boolean(it.premiumOnly)) : !Boolean(it[key]);
-    const payload = { contentId: it.contentId, [key]: nextVal, notifyStudents: false };
-    if (key === 'isPublished') payload.status = nextVal ? 'published' : 'draft';
+    const nowIso = new Date().toISOString();
+    const payload = { contentId: it.contentId, [key]: nextVal, notifyStudents: false, updatedAt: nowIso };
+    if (key === 'isPublished') {
+      payload.published = nextVal;
+      payload.status = nextVal ? 'published' : 'draft';
+      if (nextVal) payload.publishedAt = it.publishedAt || nowIso;
+    }
     if (key === 'isLocked') payload.premiumOnly = nextVal;
     let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
     if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
-      const patch = { ...it, [key]: nextVal };
-      if (key === 'isPublished') patch.status = nextVal ? 'published' : 'draft';
+      const patch = { ...it, [key]: nextVal, updatedAt: nowIso };
+      if (key === 'isPublished') {
+        patch.published = nextVal;
+        patch.status = nextVal ? 'published' : 'draft';
+        if (nextVal) patch.publishedAt = it.publishedAt || nowIso;
+      }
       if (key === 'isLocked') patch.premiumOnly = nextVal;
       const fb = await persistAdminUpsert('published_content', it.contentId, patch);
       if (fb.ok) res = { ok: true };
@@ -1421,9 +1607,15 @@
     }
     if (res.ok) {
       it[key] = nextVal;
-      if (key === 'isPublished') it.status = nextVal ? 'published' : 'draft';
+      it.updatedAt = nowIso;
+      if (key === 'isPublished') {
+        it.published = nextVal;
+        it.status = nextVal ? 'published' : 'draft';
+        if (nextVal) it.publishedAt = it.publishedAt || nowIso;
+      }
       if (key === 'isLocked') it.premiumOnly = nextVal;
       saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+      if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
       renderChapterContent();
       toast(`Updated "${it.title}".`);
     } else toast('❌ ' + (res.data?.error || 'Update failed.'));
@@ -1434,12 +1626,14 @@
     if (!it || !window.confirm(`Remove "${it.title}"?`)) return;
     let res = await workerReq('/api/admin/content/delete', 'POST', { contentId: it.contentId, folderId: it.folderId || '', confirmed: true }).catch(() => ({ ok: false, status: 0, data: {} }));
     if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
-      const fb = await persistAdminDelete('published_content', it.contentId);
-      if (fb.ok) res = { ok: true };
+      const fbFs = await directFsDelete('published_content', it.contentId);
+      const fbRt = await rtdbPatch('published_content', it.contentId, { contentId: it.contentId, __deleted: true, updatedAt: new Date().toISOString() });
+      if (fbFs.ok || fbRt.ok) res = { ok: true };
     }
     if (res.ok) {
       state.contentItems = state.contentItems.filter((x) => x.contentId !== it.contentId);
       saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+      if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
       renderChapterContent();
       toast('Item deleted safely.');
     } else toast('❌ ' + (res.data?.error || 'Delete failed.'));
@@ -1682,6 +1876,7 @@
         const isPub = bg.querySelector('#gtuCntPub').checked;
         const isLock = bg.querySelector('#gtuCntLock').checked;
         const contentId = existing?.contentId || `cnt_${normSubjectId(subSel.value)}_${Date.now().toString(36)}`;
+        const nowIso = new Date().toISOString();
         const payload = {
           contentId,
           subjectId: subSel.value,
@@ -1696,11 +1891,14 @@
           cloudinaryPublicId,
           preserveExistingFile: !pickedFile && Boolean(existing?.fileUrl),
           isPublished: isPub,
+          published: isPub,
           status: isPub ? 'published' : 'draft',
           isLocked: isLock,
           premiumOnly: isLock,
           notifyStudents: !existing,
-          updatedAt: new Date().toISOString()
+          publishedAt: isPub ? (existing?.publishedAt || nowIso) : '',
+          createdAt: existing?.createdAt || nowIso,
+          updatedAt: nowIso
         };
         let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
         if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
@@ -1714,6 +1912,7 @@
         if (idx >= 0) state.contentItems[idx] = savedItem;
         else state.contentItems.unshift(savedItem);
         saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+        if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
         closeModal('gtuContentModal');
         if (state.view === 'CONTENT') renderChapterContent();
         else if (state.view === 'CHAPTERS') renderSubjectChapters();
@@ -1763,6 +1962,9 @@
     openChapterModal,
     openContentModal,
     syncCatalogAndContent,
+    pauseBannerCarousel,
+    setExternalView: (v) => { pauseBannerCarousel(); state.view = String(v || 'QUIZ'); },
+    isItemPublished,
     getState: () => state
   };
   window.openSubjectsHomeScreen = openSubjectsHomeScreen;

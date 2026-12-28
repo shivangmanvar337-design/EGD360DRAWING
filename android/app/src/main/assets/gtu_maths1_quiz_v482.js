@@ -174,9 +174,24 @@
     try { localStorage.removeItem(key); } catch (_) {}
   }
   function getActiveDraft(quizId) {
-    const data = loadJson(getActiveStorageKey(quizId));
-    if (!data || data.submitted) return null;
-    if (!data.startTimeMs || !data.maxDurationMs) return null;
+    const key = getActiveStorageKey(quizId);
+    const data = loadJson(key);
+    if (!data || typeof data !== 'object' || data.submitted) {
+      if (data && data.submitted) removeKey(key);
+      return null;
+    }
+    const startMs = Number(data.startTimeMs);
+    const maxMs = Number(data.maxDurationMs);
+    if (!Number.isFinite(startMs) || startMs <= 0 || !Number.isFinite(maxMs) || maxMs <= 0 || startMs > Date.now() + 60000) {
+      removeKey(key);
+      return null;
+    }
+    const remainingMs = (startMs + maxMs) - Date.now();
+    if (remainingMs <= 1000) {
+      // Stale expired draft from an earlier abandoned attempt — clear it so opening a quiz starts cleanly
+      removeKey(key);
+      return null;
+    }
     return data;
   }
   function saveActiveDraft(session) {
@@ -275,32 +290,42 @@
       if (f[k].doubleValue !== undefined) return Number(f[k].doubleValue);
       return 0;
     };
+    const uid = str('uid') || str('userId');
+    const timeTakenMs = num('timeTakenMs') || num('timeTaken');
     return {
       quizId: str('quizId'),
-      uid: str('uid'),
+      uid,
+      userId: uid,
       displayName: str('displayName') || 'GTU Student',
       score: num('score'),
       totalQuestions: num('totalQuestions'),
       rightCount: num('rightCount'),
       wrongCount: num('wrongCount'),
       unansweredCount: num('unansweredCount'),
-      timeTakenMs: num('timeTakenMs'),
-      submittedAt: num('submittedAt')
+      timeTakenMs,
+      timeTaken: timeTakenMs,
+      submittedAt: num('submittedAt'),
+      status: str('status') || 'submitted'
     };
   }
 
   function toFsRestFields(entry) {
+    const uid = String(entry.uid || entry.userId || '');
+    const timeMs = Math.round(Number(entry.timeTakenMs || entry.timeTaken || 0));
     return {
       quizId: { stringValue: String(entry.quizId) },
-      uid: { stringValue: String(entry.uid) },
+      uid: { stringValue: uid },
+      userId: { stringValue: uid },
       displayName: { stringValue: String(entry.displayName || 'GTU Student').slice(0, 80) },
       score: { integerValue: String(Math.round(entry.score)) },
       totalQuestions: { integerValue: String(Math.round(entry.totalQuestions)) },
       rightCount: { integerValue: String(Math.round(entry.rightCount)) },
       wrongCount: { integerValue: String(Math.round(entry.wrongCount)) },
       unansweredCount: { integerValue: String(Math.round(entry.unansweredCount)) },
-      timeTakenMs: { integerValue: String(Math.round(entry.timeTakenMs)) },
-      submittedAt: { integerValue: String(Math.round(entry.submittedAt)) }
+      timeTakenMs: { integerValue: String(timeMs) },
+      timeTaken: { integerValue: String(timeMs) },
+      submittedAt: { integerValue: String(Math.round(entry.submittedAt)) },
+      status: { stringValue: String(entry.status || 'submitted') }
     };
   }
 
@@ -405,6 +430,7 @@
     const payload = {
       quizId: entry.quizId,
       uid: user.uid,
+      userId: user.uid,
       displayName: user.displayName,
       score: Math.round(entry.score),
       totalQuestions: Math.round(entry.totalQuestions),
@@ -412,7 +438,9 @@
       wrongCount: Math.round(entry.wrongCount),
       unansweredCount: Math.round(entry.unansweredCount),
       timeTakenMs: Math.max(1, Math.round(entry.timeTakenMs)),
-      submittedAt: Math.round(entry.submittedAt)
+      timeTaken: Math.max(1, Math.round(entry.timeTakenMs)),
+      submittedAt: Math.round(entry.submittedAt),
+      status: 'submitted'
     };
 
     // Try RTDB first (zero Spark 429 Firestore read quota burn), then Worker, then Firestore REST
@@ -434,7 +462,9 @@
         }
         await ref.set(payload, { merge: false });
         return { saved: true, method: 'sdk' };
-      } catch (_) {}
+      } catch (err) {
+        console.warn('[Quiz LB] Compat SDK save failed:', err);
+      }
     }
 
     // Authenticated Named Firestore REST fallback
@@ -444,6 +474,7 @@
     try {
       const getRes = await fetch(docUrl, { headers: { Authorization: `Bearer ${token}` } });
       if (getRes.status === 403 || getRes.status === 401 || getRes.status === 429) {
+        console.warn('[Quiz LB] Firestore REST get status:', getRes.status);
         return { saved: false, reason: 'http_' + getRes.status };
       }
       let existing = null;
@@ -457,8 +488,10 @@
         body: JSON.stringify({ fields: toFsRestFields(payload) })
       });
       if (patchRes.ok) return { saved: true, method: 'rest' };
+      console.warn('[Quiz LB] Firestore REST patch status:', patchRes.status);
       return { saved: false, reason: 'http_' + patchRes.status };
-    } catch (_) {
+    } catch (err) {
+      console.warn('[Quiz LB] Save network error:', err);
       return { saved: false, reason: 'network' };
     }
   }
@@ -475,7 +508,17 @@
   }
 
   function applyLeaderboardEntries(quizId, rawEntries, status) {
-    const ranked = assignRanks(rawEntries.filter((e) => e && e.quizId === quizId));
+    const normalized = rawEntries
+      .filter((e) => e && e.quizId === quizId)
+      .map((e) => ({
+        ...e,
+        uid: e.uid || e.userId || '',
+        userId: e.userId || e.uid || '',
+        timeTakenMs: Number(e.timeTakenMs || e.timeTaken || 0),
+        timeTaken: Number(e.timeTakenMs || e.timeTaken || 0),
+        status: e.status || 'submitted'
+      }));
+    const ranked = assignRanks(normalized);
     qState.leaderboard = ranked;
     qState.leaderboardQuizId = quizId;
     qState.leaderboardStatus = status;
@@ -490,6 +533,7 @@
     const token = await getIdToken();
     if (!token) {
       qState.leaderboardStatus = getCurrentUser().isSignedIn ? 'offline' : 'guest';
+      qState.leaderboardErr = '';
       updateLiveLeaderboardSlots();
       return;
     }
@@ -497,7 +541,7 @@
     if (await fetchLeaderboardViaRtdb(quizId)) return;
     // 2. Try Worker OAuth endpoint
     if (await fetchLeaderboardViaWorker(quizId)) return;
-    // 3. Try Named Firestore REST query
+    // 3. Try Named Firestore REST query (single equality filter, sorted client-side — zero index failures)
     try {
       const r = await fetch(`${FS_REST_BASE}:runQuery`, {
         method: 'POST',
@@ -520,19 +564,9 @@
         })
       });
       if (!r.ok) {
-        if (r.status === 429) {
-          qState.leaderboardStatus = 'syncing';
-          qState.leaderboardErr = isQuizDevUser()
-            ? 'Firestore daily quota reached (HTTP 429). Deploy RTDB/Worker once from PC to switch live rank off Firestore quota.'
-            : 'લાઇવ રેન્કિંગ સર્વર વ્યસ્ત છે — તમારો સ્કોર અને સમય સુરક્ષિત સેવ થયો છે. થોડી વાર પછી ફરી ચેક કરો.';
-        } else if (r.status === 403 || r.status === 404) {
-          qState.leaderboardStatus = 'syncing';
-          qState.leaderboardErr = isQuizDevUser()
-            ? 'Admin Setup: Run "npx wrangler deploy" (worker/) & "firebase deploy --only firestore:rules,database" (website/) once from PC.'
-            : 'લાઇવ રેન્કિંગ સર્વર અપડેટ ચાલુ છે — તમારો સ્કોર અને સમય તમારા ફોનમાં સુરક્ષિત સેવ થયો છે!';
-        } else {
-          qState.leaderboardStatus = 'offline';
-        }
+        console.warn(`[Quiz LB] Backend leaderboard unavailable (HTTP ${r.status}); keeping clean student state.`);
+        qState.leaderboardStatus = 'ready';
+        qState.leaderboardErr = '';
         updateLiveLeaderboardSlots();
         return;
       }
@@ -545,8 +579,10 @@
         }
       }
       applyLeaderboardEntries(quizId, parsed, 'polling');
-    } catch (_) {
+    } catch (err) {
+      console.warn('[Quiz LB] REST leaderboard network error:', err);
       qState.leaderboardStatus = 'offline';
+      qState.leaderboardErr = '';
       updateLiveLeaderboardSlots();
     }
   }
@@ -706,13 +742,24 @@
     document.head.appendChild(st);
   }
 
+  function markHubInQuizMode() {
+    const hub = window.GTU_SUBJECTS_HUB;
+    if (!hub) return;
+    if (typeof hub.pauseBannerCarousel === 'function') hub.pauseBannerCarousel();
+    if (typeof hub.setExternalView === 'function') hub.setExternalView('QUIZ');
+    else if (typeof hub.getState === 'function') hub.getState().view = 'QUIZ';
+  }
+
   function ensureOverlay() {
     injectStyles();
+    markHubInQuizMode();
     const hub = window.GTU_SUBJECTS_HUB;
-    const ov = document.getElementById('gtuSubjectsOverlay') || (() => {
-      if (hub && typeof hub.openSubjectsHomeScreen === 'function') hub.openSubjectsHomeScreen();
-      return document.getElementById('gtuSubjectsOverlay');
-    })();
+    let ov = document.getElementById('gtuSubjectsOverlay');
+    if (!ov && hub && typeof hub.openSubjectsHomeScreen === 'function') {
+      hub.openSubjectsHomeScreen();
+      markHubInQuizMode();
+      ov = document.getElementById('gtuSubjectsOverlay');
+    }
     if (ov) {
       ov.style.display = '';
       ov.classList.add('gtu-open');
@@ -737,16 +784,24 @@
   function startQuizTimer() {
     stopQuizTimer();
     const tick = () => {
-      if (!qState.activeSession || qState.activeSession.submitted || qState.view !== 'active') {
-        stopQuizTimer();
+      const s = qState.activeSession;
+      if (!s || s.submitted || !s.isStarted || !s.questionsLoaded || qState.isLoading || qState.view !== 'active') {
+        if (qState.view !== 'active' || (s && s.submitted)) stopQuizTimer();
         return;
       }
-      const rem = (qState.activeSession.startTimeMs + qState.activeSession.maxDurationMs) - Date.now();
+      const startMs = Number(s.startTimeMs);
+      const maxMs = Number(s.maxDurationMs);
+      if (!Number.isFinite(startMs) || startMs <= 0 || !Number.isFinite(maxMs) || maxMs <= 0) {
+        return;
+      }
+      const elapsedMs = Date.now() - startMs;
+      const rem = (startMs + maxMs) - Date.now();
       const pill = document.getElementById('m1TimerPill');
       const txt = document.getElementById('m1TimerVal');
       if (txt) txt.textContent = formatCountdownMMSS(rem);
       if (pill) pill.classList.toggle('danger', rem < 120000);
-      if (rem <= 0) {
+      // Grace guard: never auto-submit during the first 1000ms of a fresh start
+      if (elapsedMs >= 1000 && rem <= 0) {
         stopQuizTimer();
         submitActiveQuiz(true);
       }
@@ -769,6 +824,8 @@
   function openMaths1QuizHub() {
     stopQuizTimer();
     stopLeaderboardListeners();
+    markHubInQuizMode();
+    qState.isLoading = false;
     qState.view = 'hub';
     qState.selectedQuizId = null;
     renderQuizHub();
@@ -777,49 +834,59 @@
   function openQuizIntro(quizId) {
     stopQuizTimer();
     stopLeaderboardListeners();
-    const draft = getActiveDraft(quizId);
-    if (draft) {
-      // Check if expired while away
-      const rem = (draft.startTimeMs + draft.maxDurationMs) - Date.now();
-      if (rem <= 0) {
-        qState.activeSession = draft;
-        qState.selectedQuizId = quizId;
-        submitActiveQuiz(true);
-        return;
-      }
-    }
+    markHubInQuizMode();
+    // Never auto-submit on opening intro — getActiveDraft automatically clears stale/expired keys
+    getActiveDraft(quizId);
+    qState.isLoading = false;
     qState.selectedQuizId = quizId;
     qState.view = 'intro';
     renderQuizIntro();
   }
 
   function startOrResumeQuiz(quizId) {
+    markHubInQuizMode();
     const quiz = getQuiz(quizId);
-    if (!quiz) return;
+    if (!quiz) {
+      console.warn('[Quiz] Quiz metadata missing for:', quizId);
+      qState.selectedQuizId = quizId;
+      qState.view = 'active';
+      renderActiveQuiz();
+      return;
+    }
+    const questions = getQuizQuestions(quizId);
     const uid = getEffectiveUid();
     let session = getActiveDraft(quizId);
     if (!session) {
+      // Fresh attempt — clear any leftover stale timer key and initialize startTimeMs cleanly
+      removeKey(getActiveStorageKey(quizId, uid));
       session = {
         quizId,
         uid,
         startTimeMs: Date.now(),
-        maxDurationMs: quiz.maxDurationMs,
+        maxDurationMs: Math.max(60000, Number(quiz.maxDurationMs || quiz.timeLimitMin * 60000 || 1800000)),
         answers: {},
         currentIndex: 0,
-        submitted: false
+        submitted: false,
+        isStarted: true,
+        questionsLoaded: questions.length > 0
       };
-      saveActiveDraft(session);
+      if (questions.length > 0) saveActiveDraft(session);
+    } else {
+      session.isStarted = true;
+      session.questionsLoaded = questions.length > 0;
     }
+    qState.isLoading = false;
     qState.selectedQuizId = quizId;
     qState.activeSession = session;
     qState.view = 'active';
     qState.showPalette = false;
     renderActiveQuiz();
-    startQuizTimer();
+    if (questions.length > 0) startQuizTimer();
   }
 
   function openStandaloneLeaderboard(quizId) {
     stopQuizTimer();
+    markHubInQuizMode();
     qState.selectedQuizId = quizId;
     qState.view = 'leaderboard';
     subscribeLeaderboard(quizId);
@@ -967,26 +1034,34 @@
       ${bNav}
     `;
     if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
-    ov.querySelector('#m1BackBtn').onclick = backToMathsOrHome;
+    ov.querySelector('#m1BackBtn').onclick = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } backToMathsOrHome(); };
     ov.querySelectorAll('[data-m1-open]').forEach((b) => {
-      b.onclick = () => {
+      b.onclick = (e) => {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
         const qid = b.dataset.m1Open;
         if (getActiveDraft(qid)) startOrResumeQuiz(qid);
         else openQuizIntro(qid);
       };
     });
     ov.querySelectorAll('[data-m1-lb]').forEach((b) => {
-      b.onclick = () => openStandaloneLeaderboard(b.dataset.m1Lb);
+      b.onclick = (e) => {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        openStandaloneLeaderboard(b.dataset.m1Lb);
+      };
     });
   }
 
   function renderQuizIntro() {
     const ov = ensureOverlay();
     const quiz = getQuiz(qState.selectedQuizId);
-    if (!quiz) { openMaths1QuizHub(); return; }
+    if (!quiz) {
+      ov.innerHTML = `<div class="gtu-shell"><div class="gtu-topbar"><button class="gtu-back-pill" id="m1IntroBack">← બધી ક્વિઝ</button></div><div class="m1-q-card" style="text-align:center;color:#CBD5E1;">ક્વિઝ લોડ થઈ રહી છે અથવા ઉપલબ્ધ નથી. કૃપા કરીને ફરી પ્રયાસ કરો.</div></div>`;
+      ov.querySelector('#m1IntroBack')?.addEventListener('click', (e) => { e.stopPropagation(); openMaths1QuizHub(); });
+      return;
+    }
     const last = getSavedResult(quiz.quizId);
     ov.innerHTML = `
-      <div class="gtu-shell" style="padding-bottom:96px;">
+      <div class="gtu-shell" style="padding-bottom:96px;" onclick="event.stopPropagation()">
         <div class="gtu-topbar">
           <button class="gtu-back-pill" id="m1IntroBack">← બધી ક્વિઝ</button>
           <span class="gtu-badge" style="background:rgba(236,72,153,0.2);color:#F9A8D4;">${esc(quiz.slideRange)}</span>
@@ -1021,15 +1096,15 @@
           </div>
 
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
-            <button class="gtu-mini-btn primary" style="flex:1;padding:13px 16px;font-size:14px;font-weight:900;" id="m1StartBtn">
+            <button type="button" class="gtu-mini-btn primary" style="flex:1;padding:13px 16px;font-size:14px;font-weight:900;" id="m1StartBtn">
               ટેસ્ટ શરૂ કરો (Start Test) →
             </button>
-            <button class="gtu-mini-btn" style="padding:13px 16px;font-size:13px;" id="m1IntroLbBtn">🏆 લાઇવ રેન્ક જુઓ</button>
+            <button type="button" class="gtu-mini-btn" style="padding:13px 16px;font-size:13px;" id="m1IntroLbBtn">🏆 લાઇવ રેન્ક જુઓ</button>
           </div>
 
           ${last ? `
             <div style="margin-top:12px;text-align:center;">
-              <button class="gtu-mini-btn" style="padding:8px 14px;font-size:12px;" id="m1ViewLastBtn">
+              <button type="button" class="gtu-mini-btn" style="padding:8px 14px;font-size:12px;" id="m1ViewLastBtn">
                 છેલ્લું રિઝલ્ટ જુઓ (${last.score}/${last.totalQuestions} • ${formatElapsedMMmSSs(last.timeTakenMs)})
               </button>
             </div>
@@ -1037,10 +1112,11 @@
         </div>
       </div>
     `;
-    ov.querySelector('#m1IntroBack').onclick = openMaths1QuizHub;
-    ov.querySelector('#m1StartBtn').onclick = () => startOrResumeQuiz(quiz.quizId);
-    ov.querySelector('#m1IntroLbBtn').onclick = () => openStandaloneLeaderboard(quiz.quizId);
-    ov.querySelector('#m1ViewLastBtn')?.addEventListener('click', () => {
+    ov.querySelector('#m1IntroBack').onclick = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } openMaths1QuizHub(); };
+    ov.querySelector('#m1StartBtn').onclick = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } startOrResumeQuiz(quiz.quizId); };
+    ov.querySelector('#m1IntroLbBtn').onclick = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } openStandaloneLeaderboard(quiz.quizId); };
+    ov.querySelector('#m1ViewLastBtn')?.addEventListener('click', (e) => {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
       qState.lastResult = last;
       qState.reviewFilter = 'all';
       qState.resultSubTab = 'leaderboard';
@@ -1056,7 +1132,28 @@
     if (!session) { openMaths1QuizHub(); return; }
     const quiz = getQuiz(session.quizId);
     const questions = getQuizQuestions(session.quizId);
-    if (!quiz || !questions.length) { openMaths1QuizHub(); return; }
+    // Do NOT auto-close/redirect when loading or briefly empty — show explicit retry card
+    if (qState.isLoading) {
+      ov.innerHTML = `<div class="gtu-shell"><div class="m1-q-card" style="text-align:center;color:#CBD5E1;padding:28px;">પ્રશ્નો લોડ થઈ રહ્યા છે...</div></div>`;
+      return;
+    }
+    if (!quiz || !questions.length) {
+      ov.innerHTML = `
+        <div class="gtu-shell" onclick="event.stopPropagation()">
+          <div class="gtu-topbar">
+            <button type="button" class="gtu-back-pill" id="m1EmptyBack">← બધી ક્વિઝ</button>
+          </div>
+          <div class="m1-q-card" style="text-align:center;color:#CBD5E1;padding:28px;">
+            <div style="font-size:15px;font-weight:800;color:#F8FAFC;margin-bottom:8px;">પ્રશ્નો લોડ થઈ શક્યા નથી.</div>
+            <div style="font-size:12.5px;color:#94A3B8;margin-bottom:14px;">કૃપા કરીને ઇન્ટરનેટ/ડેટા ચેક કરી ફરી પ્રયાસ કરો.</div>
+            <button type="button" class="gtu-mini-btn primary" id="m1EmptyRetry">↻ ફરી પ્રયાસ કરો</button>
+          </div>
+        </div>
+      `;
+      ov.querySelector('#m1EmptyBack')?.addEventListener('click', (e) => { e.stopPropagation(); openMaths1QuizHub(); });
+      ov.querySelector('#m1EmptyRetry')?.addEventListener('click', (e) => { e.stopPropagation(); startOrResumeQuiz(session.quizId); });
+      return;
+    }
 
     const idx = Math.max(0, Math.min(questions.length - 1, Number(session.currentIndex || 0)));
     session.currentIndex = idx;
@@ -1072,13 +1169,13 @@
       <div class="m1-pal-grid">
         ${questions.map((item, i) => {
           const isAns = Object.prototype.hasOwnProperty.call(session.answers || {}, item.questionId);
-          return `<button class="m1-pal-btn ${isAns ? 'ans' : ''} ${i === idx ? 'cur' : ''}" data-m1-jump="${i}">${i + 1}</button>`;
+          return `<button type="button" class="m1-pal-btn ${isAns ? 'ans' : ''} ${i === idx ? 'cur' : ''}" data-m1-jump="${i}">${i + 1}</button>`;
         }).join('')}
       </div>
     ` : '';
 
     ov.innerHTML = `
-      <div class="gtu-shell" style="padding-bottom:64px;">
+      <div class="gtu-shell" style="padding-bottom:64px;" onclick="event.stopPropagation()">
         <div class="m1-sticky-timer">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span id="m1TimerPill" class="m1-timer-pill ${remMs < 120000 ? 'danger' : ''}">
@@ -1087,8 +1184,8 @@
             <span class="gtu-badge gtu-code">જવાબ: ${answeredCount} / ${questions.length}</span>
           </div>
           <div style="display:flex;gap:6px;">
-            <button class="gtu-mini-btn" style="padding:7px 11px;font-size:12px;" id="m1TogglePalBtn">${qState.showPalette ? '✕ બંધ' : '⊞ નંબર'}</button>
-            <button class="gtu-mini-btn" style="padding:7px 12px;font-size:12px;background:#10B981;border-color:#10B981;color:#052E16;font-weight:900;" id="m1SubmitBtn">સબમિટ કરો (Submit)</button>
+            <button type="button" class="gtu-mini-btn" style="padding:7px 11px;font-size:12px;" id="m1TogglePalBtn">${qState.showPalette ? '✕ બંધ' : '⊞ નંબર'}</button>
+            <button type="button" class="gtu-mini-btn" style="padding:7px 12px;font-size:12px;background:#10B981;border-color:#10B981;color:#052E16;font-weight:900;" id="m1SubmitBtn">સબમિટ કરો (Submit)</button>
           </div>
         </div>
 
@@ -1109,7 +1206,7 @@
 
           <div style="margin-top:8px;">
             ${q.options.map((opt, oi) => `
-              <button class="m1-opt ${selected === oi ? 'selected' : ''}" data-m1-opt="${oi}">
+              <button type="button" class="m1-opt ${selected === oi ? 'selected' : ''}" data-m1-opt="${oi}">
                 <span class="m1-opt-key">${optLetters[oi]}</span>
                 <span style="flex:1;min-width:0;">${renderRichMath(opt)}</span>
               </button>
@@ -1117,9 +1214,9 @@
           </div>
 
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:16px;">
-            <button class="gtu-mini-btn" style="padding:10px 14px;font-size:12.5px;" id="m1PrevBtn" ${idx === 0 ? 'disabled' : ''}>← પાછલું</button>
-            <button class="gtu-mini-btn" style="padding:10px 12px;font-size:12px;" id="m1ClearBtn">જવાબ સાફ કરો</button>
-            <button class="gtu-mini-btn primary" style="padding:10px 16px;font-size:12.5px;" id="m1NextBtn">
+            <button type="button" class="gtu-mini-btn" style="padding:10px 14px;font-size:12.5px;" id="m1PrevBtn" ${idx === 0 ? 'disabled' : ''}>← પાછલું</button>
+            <button type="button" class="gtu-mini-btn" style="padding:10px 12px;font-size:12px;" id="m1ClearBtn">જવાબ સાફ કરો</button>
+            <button type="button" class="gtu-mini-btn primary" style="padding:10px 16px;font-size:12.5px;" id="m1NextBtn">
               ${idx === questions.length - 1 ? 'સબમિટ કરો →' : 'આગળ →'}
             </button>
           </div>
@@ -1127,28 +1224,32 @@
       </div>
     `;
 
-    ov.querySelector('#m1TogglePalBtn').onclick = () => { qState.showPalette = !qState.showPalette; renderActiveQuiz(); };
+    ov.querySelector('#m1TogglePalBtn').onclick = (e) => { if (e) e.stopPropagation(); qState.showPalette = !qState.showPalette; renderActiveQuiz(); };
     ov.querySelectorAll('[data-m1-jump]').forEach((b) => {
-      b.onclick = () => { session.currentIndex = Number(b.dataset.m1Jump); saveActiveDraft(session); renderActiveQuiz(); };
+      b.onclick = (e) => { if (e) e.stopPropagation(); session.currentIndex = Number(b.dataset.m1Jump); saveActiveDraft(session); renderActiveQuiz(); };
     });
     ov.querySelectorAll('[data-m1-opt]').forEach((b) => {
-      b.onclick = () => {
+      b.onclick = (e) => {
+        if (e) e.stopPropagation();
         if (session.submitted) return;
         session.answers[q.questionId] = Number(b.dataset.m1Opt);
         saveActiveDraft(session);
         renderActiveQuiz();
       };
     });
-    ov.querySelector('#m1ClearBtn').onclick = () => {
+    ov.querySelector('#m1ClearBtn').onclick = (e) => {
+      if (e) e.stopPropagation();
       if (session.submitted) return;
       delete session.answers[q.questionId];
       saveActiveDraft(session);
       renderActiveQuiz();
     };
-    ov.querySelector('#m1PrevBtn').onclick = () => {
+    ov.querySelector('#m1PrevBtn').onclick = (e) => {
+      if (e) e.stopPropagation();
       if (idx > 0) { session.currentIndex = idx - 1; saveActiveDraft(session); renderActiveQuiz(); }
     };
-    ov.querySelector('#m1NextBtn').onclick = () => {
+    ov.querySelector('#m1NextBtn').onclick = (e) => {
+      if (e) e.stopPropagation();
       if (idx < questions.length - 1) {
         session.currentIndex = idx + 1;
         saveActiveDraft(session);
@@ -1157,7 +1258,7 @@
         confirmAndSubmit();
       }
     };
-    ov.querySelector('#m1SubmitBtn').onclick = confirmAndSubmit;
+    ov.querySelector('#m1SubmitBtn').onclick = (e) => { if (e) e.stopPropagation(); confirmAndSubmit(); };
   }
 
   function confirmAndSubmit() {
@@ -1178,13 +1279,11 @@
     const list = (qState.leaderboardQuizId === quizId) ? qState.leaderboard : [];
     const st = qState.leaderboardStatus;
     let statusBadge = '';
-    if (st === 'live') statusBadge = `<span class="gtu-badge gtu-free">● LIVE onSnapshot</span>`;
-    else if (st === 'polling') statusBadge = `<span class="gtu-badge" style="background:rgba(56,189,248,0.18);color:#38BDF8;">● LIVE Sync (5s)</span>`;
+    if (st === 'live') statusBadge = `<span class="gtu-badge gtu-free">● LIVE</span>`;
+    else if (st === 'polling') statusBadge = `<span class="gtu-badge" style="background:rgba(56,189,248,0.18);color:#38BDF8;">● LIVE Sync</span>`;
     else if (st === 'loading') statusBadge = `<span class="gtu-badge gtu-code">લોડ થઈ રહ્યું છે...</span>`;
     else if (st === 'guest') statusBadge = `<span class="gtu-badge gtu-pro">લોગિન જરૂરી</span>`;
-    else if (st === 'syncing') statusBadge = `<span class="gtu-badge gtu-pro">${isQuizDevUser() ? 'Setup Pending' : 'સિંક ચાલુ'}</span>`;
-    else if (st === 'error') statusBadge = `<span class="gtu-badge gtu-draft">${isQuizDevUser() ? 'Rules Pending' : 'સિંક ચાલુ'}</span>`;
-    else statusBadge = `<span class="gtu-badge gtu-code">Offline Cache</span>`;
+    else statusBadge = `<span class="gtu-badge gtu-free">તૈયાર</span>`;
 
     const myRes = qState.lastResult && qState.lastResult.quizId === quizId ? qState.lastResult : null;
     const syncNote = myRes && myRes.syncStatus === 'kept_best'
@@ -1215,7 +1314,6 @@
           ${statusBadge}
         </div>
         ${syncNote}
-        ${qState.leaderboardErr ? `<div style="font-size:11.5px;color:#FCA5A5;margin-bottom:8px;">${esc(qState.leaderboardErr)}</div>` : ''}
         <div style="font-size:11px;color:#94A3B8;margin-bottom:10px;">ક્રમ નિયમ: ૧) વધુ ગુણ (Score DESC) • ૨) ઓછો સમય (Time ASC Tie-Breaker) • ૩) વહેલું સબમિટ</div>
         ${list.length ? `
           <div style="overflow-x:auto;">
@@ -1225,13 +1323,15 @@
             </table>
           </div>
         ` : `<div style="text-align:center;padding:22px;color:#94A3B8;font-size:12.5px;">
-          ${st === 'guest' ? 'લાઇવ રેન્કિંગ જોવા અને સેવ કરવા માટે કૃપા કરીને લોગિન કરો.' : 'હજી સુધી કોઈ વિદ્યાર્થીએ આ ટેસ્ટ સબમિટ કર્યો નથી. પ્રથમ રેન્ક મેળવો!'}
+          ${st === 'guest' ? 'લાઇવ રેન્કિંગ જોવા અને સેવ કરવા માટે કૃપા કરીને લોગિન કરો.' : 'હજુ સુધી કોઈ વિદ્યાર્થીએ આ ટેસ્ટ સબમિટ કર્યો નથી. પ્રથમ રેન્ક મેળવો!'}
         </div>`}
       </div>
     `;
   }
 
   function updateLiveLeaderboardSlots() {
+    // Never touch DOM or unmount while a student is actively answering a quiz
+    if (qState.view !== 'result' && qState.view !== 'leaderboard') return;
     const qid = qState.view === 'result'
       ? (qState.lastResult && qState.lastResult.quizId)
       : qState.selectedQuizId;
@@ -1239,9 +1339,7 @@
     const lbSlot = document.getElementById('m1LiveLbSlot');
     const rankEl = document.getElementById('m1MyLiveRankVal');
     if (!lbSlot && !rankEl) {
-      if (qState.view === 'result' || qState.view === 'leaderboard') {
-        stopLeaderboardListeners();
-      }
+      stopLeaderboardListeners();
       return;
     }
     if (lbSlot) lbSlot.innerHTML = buildLeaderboardHtml(qid);

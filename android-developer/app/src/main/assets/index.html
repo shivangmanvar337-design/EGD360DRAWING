@@ -21926,7 +21926,18 @@ window.handleAndroidBackPress = function() {
         body: JSON.stringify(payload)
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.ok !== true) throw new Error(result.error || `Central content save failed (HTTP ${response.status}).`);
+      let usedRtdbPublishFallback = false;
+      if (!response.ok || result.ok !== true) {
+        if ((response.status === 404 || response.status === 429 || response.status >= 500) && typeof FB_RTDB_URL !== "undefined" && publishImmediate) {
+          const fbId = String(payload.contentId || contentId);
+          const fbBody = { ...payload, contentId: fbId, id: fbId, subjectId: payload.subjectId || "egd", published: true, isPublished: true, status: "published", publishedAt: new Date().toISOString(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+          const fbResp = await fetch(`${FB_RTDB_URL}/published_content/${encodeURIComponent(fbId)}.json?auth=${encodeURIComponent(token)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(fbBody) });
+          if (fbResp.ok) { result.ok = true; result.contentId = fbId; usedRtdbPublishFallback = true; }
+          else { console.error("[EGD Publish] RTDB fallback failed:", fbResp.status); throw new Error(result.error || `Central content save failed (HTTP ${response.status}).`); }
+        } else {
+          throw new Error(result.error || `Central content save failed (HTTP ${response.status}).`);
+        }
+      }
 
       const chapter = (typeof EGD_DATA !== 'undefined' && EGD_DATA.chapters || []).find(c => String(c.id) === chapterId) || {};
       const record = {
@@ -21953,7 +21964,13 @@ window.handleAndroidBackPress = function() {
         attachmentType: pendingAttachment?.mimeType || '',
         attachmentUrl,
         attachmentDataUrl: attachmentUrl,
+        subjectId: payload.subjectId || "egd",
+        isPublished: !!publishImmediate,
+        status: publishImmediate ? "published" : "draft",
         published: !!publishImmediate,
+        publishedAt: publishImmediate ? new Date().toISOString() : "",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
         centralized: true,
         steps: (typeof EGD_DATA !== 'undefined' && EGD_DATA.questions?.[0]?.steps) || []
       };
@@ -22056,8 +22073,8 @@ window.handleAndroidBackPress = function() {
       verifiedPyq: item.verifiedPyq,
       premiumOnly: item.premiumOnly,
       isLocked: Boolean(item.isLocked),
-      isPublished: item.isPublished !== false && item.status !== 'draft',
-      status: item.status || 'published',
+      isPublished: (item.isPublished === true || item.published === true || String(item.status || "").toLowerCase() === "published" || (item.isPublished === undefined && item.published === undefined && !item.status)) && item.isPublished !== false && item.published !== false && String(item.status || "").toLowerCase() !== "draft" && String(item.status || "").toLowerCase() !== "unpublished",
+      status: item.status || (item.isPublished === false || item.published === false ? "draft" : "published"),
       fileUrl: effUrl,
       attachmentUrl: effUrl,
       attachmentDataUrl: effUrl,
@@ -22066,7 +22083,7 @@ window.handleAndroidBackPress = function() {
       storagePath: item.storagePath || '',
       fileProvider: item.fileProvider || (effUrl && window.EGD_CLOUDINARY ? window.EGD_CLOUDINARY.inferFileProvider(effUrl) : ''),
       attachmentType: effUrl ? (mediaInfo.isPdf ? 'application/pdf' : (mediaInfo.isImage ? 'image/*' : 'text/uri-list')) : '',
-      published: item.isPublished !== false && item.status !== 'draft',
+      published: (item.isPublished === true || item.published === true || String(item.status || "").toLowerCase() === "published" || (item.isPublished === undefined && item.published === undefined && !item.status)) && item.isPublished !== false && item.published !== false && String(item.status || "").toLowerCase() !== "draft" && String(item.status || "").toLowerCase() !== "unpublished",
       centralized: true
     };
   }
@@ -22096,17 +22113,51 @@ window.handleAndroidBackPress = function() {
       const token = await getIdToken();
       if (!token) return;
       const qs = new URLSearchParams({ chapterId: String(chapter.id), category });
-      const response = await fetch(WORKER() + '/api/content/list?' + qs.toString(), {
-        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store'
-      });
-      if (!response.ok) return;
-      const data = await response.json().catch(() => ({}));
-      const items = (Array.isArray(data.items) ? data.items : []).filter(it => !String(it.customFolderId || '').trim());
+      const merged = new Map();
+      const normPub = (it) => {
+        if (!it || it.__deleted) return false;
+        const st = String(it.status || "").trim().toLowerCase();
+        if (it.isPublished === false || it.published === false || st === "draft" || st === "unpublished") return false;
+        return it.isPublished === true || it.published === true || st === "published" || (it.isPublished === undefined && it.published === undefined && !st);
+      };
+      const [workerResp, rtdbResp] = await Promise.all([
+        fetch(WORKER() + '/api/content/list?' + qs.toString(), {
+          headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' }, cache: 'no-store'
+        }).catch((e) => { console.warn("[EGD Content] Worker list error:", e); return null; }),
+        (typeof FB_RTDB_URL !== "undefined" ? fetch(`${FB_RTDB_URL}/published_content.json?auth=${encodeURIComponent(token)}`, { cache: "no-store" }).catch((e) => { console.warn("[EGD Content] RTDB list error:", e); return null; }) : Promise.resolve(null))
+      ]);
+      if (workerResp && workerResp.ok) {
+        const data = await workerResp.json().catch(() => ({}));
+        for (const it of (Array.isArray(data.items) ? data.items : [])) {
+          const cid = String(it?.contentId || it?.id || "").trim();
+          if (cid && !String(it.customFolderId || "").trim() && normPub(it)) merged.set(cid, it);
+        }
+      } else if (workerResp) {
+        console.warn("[EGD Content] Worker /api/content/list HTTP", workerResp.status);
+      }
+      if (rtdbResp && rtdbResp.ok) {
+        const rtObj = await rtdbResp.json().catch(() => null);
+        if (rtObj && typeof rtObj === "object") {
+          for (const [k, raw] of Object.entries(rtObj)) {
+            if (!raw || typeof raw !== "object" || raw.__deleted) continue;
+            const cid = String(raw.contentId || raw.id || k).trim();
+            const catRaw = String(raw.category || raw.rawCategory || "").toUpperCase();
+            const matchCh = String(raw.chapterId || "") === String(chapter.id);
+            const matchCat = catRaw === category || String(raw.folder || "") === folderLabel || String(raw.category || "") === folderLabel;
+            if (cid && matchCh && matchCat && !String(raw.customFolderId || "").trim() && normPub(raw)) {
+              merged.set(cid, { ...(merged.get(cid) || {}), ...raw, contentId: cid });
+            }
+          }
+        }
+      } else if (rtdbResp) {
+        console.warn("[EGD Content] RTDB published_content HTTP", rtdbResp.status);
+      }
+      const items = Array.from(merged.values()).sort((a, b) => String(b.publishedAt || b.createdAt || b.updatedAt || "").localeCompare(String(a.publishedAt || a.createdAt || a.updatedAt || "")));
       writeCentralDiskCache(key, items);
       const mapped = items.map(item => mapCentralItem(item, chapter, folderLabel));
       applyMappedCentralItems(chapter, folderLabel, mapped);
       centralCache.set(key, { time: Date.now() });
-    })().catch(() => {});
+    })().catch((err) => { console.error("[EGD Content] loadCentralQuestionContent error:", err); });
     centralCache.set(key, { promise });
     return promise;
   }

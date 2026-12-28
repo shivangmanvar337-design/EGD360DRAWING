@@ -291,6 +291,9 @@ function parseContentDoc(doc) {
   const chapterId = f.chapterId?.stringValue || '1';
   const subjectChapterId = f.subjectChapterId?.stringValue || (subjectId !== 'egd' && subjectId !== 'all_subjects' && !chapterId.includes('_') ? `${subjectId}_ch${chapterId}` : chapterId);
   const contentTab = inferContentTab(category, fileUrl, f.contentTab?.stringValue);
+  const rawStatus = String(f.status?.stringValue || '').trim().toLowerCase();
+  const hasExplicitFalse = f.isPublished?.booleanValue === false || f.published?.booleanValue === false || rawStatus === 'draft' || rawStatus === 'unpublished' || rawStatus === 'hidden' || rawStatus === 'archived';
+  const normalizedPublished = !hasExplicitFalse && (f.isPublished?.booleanValue === true || f.published?.booleanValue === true || rawStatus === 'published' || (f.isPublished === undefined && f.published === undefined && !rawStatus));
   return {
     contentId: f.contentId?.stringValue || (doc.name ? doc.name.split('/').pop() : ''),
     subjectId,
@@ -324,12 +327,14 @@ function parseContentDoc(doc) {
     storagePath,
     fileProvider,
     premiumOnly: Boolean(f.premiumOnly?.booleanValue || f.requiresPremium?.booleanValue),
-    isPublished: Boolean(f.isPublished?.booleanValue ?? (f.status?.stringValue === 'published')),
+    isPublished: normalizedPublished,
+    published: normalizedPublished,
     isLocked: Boolean(f.isLocked?.booleanValue),
-    status: f.status?.stringValue || 'published',
+    status: normalizedPublished ? 'published' : (rawStatus || 'draft'),
     createdBy: f.createdBy?.stringValue || '',
-    createdAt: f.createdAt?.timestampValue || '',
-    updatedAt: f.updatedAt?.timestampValue || ''
+    publishedAt: f.publishedAt?.timestampValue || f.publishedAt?.stringValue || f.createdAt?.timestampValue || f.createdAt?.stringValue || '',
+    createdAt: f.createdAt?.timestampValue || f.createdAt?.stringValue || '',
+    updatedAt: f.updatedAt?.timestampValue || f.updatedAt?.stringValue || ''
   };
 }
 
@@ -388,9 +393,13 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
   if (categoryFilter) items = items.filter((it) => it.category === categoryFilter);
   if (customFolderFilter) items = items.filter((it) => String(it.customFolderId || '') === customFolderFilter);
 
-  // Student access is based on publish and lock state, never on who uploaded content.
+  // Student access is based on publish and lock state, never on who uploaded content or course/branch/batch/semester.
   if (!isDev) {
-    items = items.filter((it) => it.isPublished === true && it.status === 'published' && it.isLocked !== true);
+    items = items.filter((it) => {
+      const st = String(it.status || '').trim().toLowerCase();
+      const pub = it.isPublished === true || it.published === true || st === 'published';
+      return pub && st !== 'draft' && st !== 'unpublished' && it.isLocked !== true;
+    });
     // Deduplicate entitlement checks per (chapterId, category, contentId) and run in parallel
     const gateCache = new Map();
     const checks = await Promise.all(items.map(async (item) => {
@@ -411,7 +420,7 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
     }));
     items = checks.filter((x) => x.allowed).map((x) => x.item);
   }
-  items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  items.sort((a, b) => String(b.publishedAt || b.createdAt || b.updatedAt || '').localeCompare(String(a.publishedAt || a.createdAt || a.updatedAt || '')));
 
   const bySubject = {};
   for (const it of items) {
@@ -600,6 +609,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     isLocked: fsBool(isLocked),
     status: fsStr(isPublished ? 'published' : 'draft'),
     createdBy: fsStr(existing?.createdBy || user.uid),
+    ...(isPublished || existing?.publishedAt ? { publishedAt: { timestampValue: body.publishedAt || existing?.publishedAt || now } } : {}),
     createdAt: { timestampValue: body.createdAt || existing?.createdAt || now },
     updatedAt: { timestampValue: now }
   };

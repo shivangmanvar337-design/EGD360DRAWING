@@ -187,7 +187,8 @@ for (const file of ['maths1_quiz_data_v482.js', 'gtu_maths1_quiz_v482.js', 'gtu_
 }
 const rules = fs.readFileSync(path.join(repoRoot, 'website/firestore.rules'), 'utf8');
 assert.ok(rules.includes('match /quizLeaderboard/{entryId}'), 'Missing quizLeaderboard rule');
-assert.ok(rules.includes('request.resource.data.timeTakenMs < resource.data.timeTakenMs'), 'Missing time tie-breaker rule');
+assert.ok(rules.includes('entryTimeMs(request.resource.data) < entryTimeMs(resource.data)'), 'Missing time tie-breaker rule');
+assert.ok(rules.includes('match /quizzes/{quizId}') && rules.includes('match /leaderboard/{entryId}') && rules.includes('match /quizAttempts/{attemptId}'), 'Missing quiz/leaderboard collection rules');
 
 // 6. Verify all 7 real-world bug fixes across frontend & Worker
 const hubJs = fs.readFileSync(path.join(repoRoot, 'website/gtu_subjects_hub_v480.js'), 'utf8');
@@ -231,5 +232,16 @@ for (const [name, src] of [
   assert.ok(src.includes(EXACT_FS_DB), `${name} must use exact named Firestore DB ID ${EXACT_FS_DB}`);
   assert.ok(!src.includes('egd360st-3bd1-4a49'), `${name} must not contain truncated Firestore DB ID`);
 }
+
+// 7. Regression guards for Quiz auto-close fix, Rules Pending removal & global content union sync
+assert.ok(hubJs.includes('pauseBannerCarousel') && hubJs.includes('setExternalView') && hubJs.includes('isItemPublished'), 'Subjects hub must pause banner carousel and normalize publish state');
+assert.ok(hubJs.includes('ensureLiveContentSyncLoop') && hubJs.includes("rtdbGet('published_content')"), 'Subjects hub must union-merge RTDB published_content and poll live');
+assert.ok(quizJs.includes('markHubInQuizMode'), 'Quiz must lock hub view to QUIZ so banner/sync never wipe active quiz');
+assert.ok(quizJs.includes('elapsedMs >= 1000 && rem <= 0'), 'Quiz timer must guard against instant auto-submit on open');
+assert.ok(!quizJs.includes('Rules Pending') && !quizJs.includes('firebase deploy') && !quizJs.includes('wrangler deploy'), 'Quiz student UI must never show Rules Pending or CLI deploy commands');
+assert.ok(quizJs.includes('હજુ સુધી કોઈ વિદ્યાર્થીએ આ ટેસ્ટ સબમિટ કર્યો નથી. પ્રથમ રેન્ક મેળવો!'), 'Quiz empty state must match exact Gujarati copy');
+assert.ok(quizJs.includes('timeTaken:') && quizJs.includes('userId:') && quizJs.includes("status: 'submitted'"), 'Quiz payload must include matching timeTaken, userId, and status fields');
+const idxJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'website/firestore.indexes.json'), 'utf8'));
+assert.ok(idxJson.indexes.some((ix) => ix.collectionGroup === 'quizLeaderboard' && ix.fields.some((f) => f.fieldPath === 'timeTaken')), 'Missing quizLeaderboard composite index');
 
 console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + asset parity OK)');

@@ -322,11 +322,17 @@
   function bindBottomNav(rootEl) {
     if (!rootEl) return;
     rootEl.querySelectorAll('[data-gnav]').forEach((btn) => {
-      btn.onclick = () => {
+      btn.onclick = (e) => {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
         const k = btn.dataset.gnav;
         const hub = window.GTU_SUBJECTS_HUB;
+        if (k !== 'subjects' && hub && typeof hub.pauseBannerCarousel === 'function') {
+          hub.pauseBannerCarousel();
+        }
         if (k === 'subjects') hub.openSubjectsHomeScreen();
         else if (k === 'quiz') {
+          if (hub && typeof hub.setExternalView === 'function') hub.setExternalView('QUIZ');
+          else if (hub && hub.getState) hub.getState().view = 'QUIZ';
           if (window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.openMaths1QuizHub === 'function') {
             window.GTU_MATHS1_QUIZ.openMaths1QuizHub();
           } else {
@@ -428,6 +434,7 @@
     if (!isVerifiedDeveloper()) { toast('Developer access required.'); return; }
     if (initialTab) mState.adminTab = initialTab;
     const hub = window.GTU_SUBJECTS_HUB;
+    if (hub && typeof hub.pauseBannerCarousel === 'function') hub.pauseBannerCarousel();
     hub.getState().view = 'DEVELOPER';
     const ov = ensureOverlay();
     ov.classList.add('gtu-open');
@@ -760,6 +767,7 @@
   // ---- STUDENT PROFILE + "MY PRO RECEIPT" + PRO CODE REDEMPTION ----
   function openStudentProfile() {
     const hub = window.GTU_SUBJECTS_HUB;
+    if (hub && typeof hub.pauseBannerCarousel === 'function') hub.pauseBannerCarousel();
     hub.getState().view = 'PROFILE';
     const ov = ensureOverlay();
     ov.classList.add('gtu-open');

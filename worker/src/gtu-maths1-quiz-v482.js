@@ -44,32 +44,42 @@ function parseEntry(doc) {
   const f = doc?.fields || {};
   const str = (k) => String(f[k]?.stringValue || '');
   const num = (k) => Number(f[k]?.integerValue ?? f[k]?.doubleValue ?? 0);
+  const uid = str('uid') || str('userId');
+  const timeTakenMs = num('timeTakenMs') || num('timeTaken');
   return {
     quizId: str('quizId'),
-    uid: str('uid'),
+    uid,
+    userId: uid,
     displayName: str('displayName') || 'GTU Student',
     score: num('score'),
     totalQuestions: num('totalQuestions'),
     rightCount: num('rightCount'),
     wrongCount: num('wrongCount'),
     unansweredCount: num('unansweredCount'),
-    timeTakenMs: num('timeTakenMs'),
-    submittedAt: num('submittedAt')
+    timeTakenMs,
+    timeTaken: timeTakenMs,
+    submittedAt: num('submittedAt'),
+    status: str('status') || 'submitted'
   };
 }
 
 function toFields(e) {
+  const timeMs = Number(e.timeTakenMs || e.timeTaken || 0);
+  const uid = String(e.uid || e.userId || '');
   return {
     quizId: { stringValue: e.quizId },
-    uid: { stringValue: e.uid },
+    uid: { stringValue: uid },
+    userId: { stringValue: uid },
     displayName: { stringValue: e.displayName },
     score: { integerValue: String(e.score) },
     totalQuestions: { integerValue: String(e.totalQuestions) },
     rightCount: { integerValue: String(e.rightCount) },
     wrongCount: { integerValue: String(e.wrongCount) },
     unansweredCount: { integerValue: String(e.unansweredCount) },
-    timeTakenMs: { integerValue: String(e.timeTakenMs) },
-    submittedAt: { integerValue: String(e.submittedAt) }
+    timeTakenMs: { integerValue: String(timeMs) },
+    timeTaken: { integerValue: String(timeMs) },
+    submittedAt: { integerValue: String(e.submittedAt) },
+    status: { stringValue: String(e.status || 'submitted') }
   };
 }
 
@@ -138,7 +148,7 @@ export async function handlePostQuizLeaderboard(body, user, env, hdrs) {
   const rightCount = Math.round(Number(body?.rightCount ?? score));
   const wrongCount = Math.round(Number(body?.wrongCount ?? 0));
   const unansweredCount = Math.round(Number(body?.unansweredCount ?? 0));
-  const timeTakenMs = Math.round(Number(body?.timeTakenMs || 0));
+  const timeTakenMs = Math.round(Number(body?.timeTakenMs ?? body?.timeTaken ?? 0));
   const submittedAt = Math.round(Number(body?.submittedAt || Date.now()));
 
   if (
@@ -157,6 +167,7 @@ export async function handlePostQuizLeaderboard(body, user, env, hdrs) {
   const entry = {
     quizId,
     uid: user.uid,
+    userId: user.uid,
     displayName,
     score,
     totalQuestions,
@@ -164,7 +175,9 @@ export async function handlePostQuizLeaderboard(body, user, env, hdrs) {
     wrongCount,
     unansweredCount,
     timeTakenMs,
-    submittedAt: submittedAt > 0 ? submittedAt : Date.now()
+    timeTaken: timeTakenMs,
+    submittedAt: submittedAt > 0 ? submittedAt : Date.now(),
+    status: 'submitted'
   };
 
   const docId = `${quizId}_${user.uid}`;
