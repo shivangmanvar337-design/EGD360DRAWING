@@ -53,10 +53,10 @@ if (!/applicationId\s+["']com\.egd360\.app["']/.test(gradle)) {
 
 const stringsPath = path.join(devDir, 'app', 'src', 'main', 'res', 'values', 'strings.xml');
 const stringsXml = fs.readFileSync(stringsPath, 'utf8');
-if (!stringsXml.includes('<string name="app_name">EGD Drafting Studio Developer</string>')) {
-  fail('android-developer strings.xml must set app_name to "EGD Drafting Studio Developer"');
+if (!stringsXml.includes('<string name="app_name">GTU STUDY SEM 1 DEVELOPER</string>')) {
+  fail('android-developer strings.xml must set app_name to "GTU STUDY SEM 1 DEVELOPER"');
 } else {
-  pass('Verified Developer app_name "EGD Drafting Studio Developer"');
+  pass('Verified Developer app_name "GTU STUDY SEM 1 DEVELOPER"');
 }
 
 const gsPath = path.join(devDir, 'app', 'google-services.json');

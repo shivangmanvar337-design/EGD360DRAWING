@@ -54,6 +54,15 @@ import {
   handleAdminUpsertSubjectChapter,
   handleAdminDeleteSubjectChapter
 } from './gtu-subjects-v480.js';
+import {
+  handleAdminGtuDashboard,
+  handleAdminGtuStudentPro,
+  handleAdminGtuGenerateCode,
+  handleAdminGtuDeleteCode,
+  handleAdminGtuRevokeReceipt,
+  handleStudentMyReceipts,
+  handleStudentRedeemGtuCode
+} from './gtu-monetization-v481.js';
 
 const UNIFIED_AUTH_PATHS = new Set([
   '/api/auth/unified-signup',
@@ -392,6 +401,32 @@ export default {
       if (req.method === 'POST' && url.pathname === '/api/admin/subject-chapters/delete') {
         const sBody = await req.json().catch(() => ({}));
         return handleAdminDeleteSubjectChapter(sBody, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/gtu/dashboard') {
+        return handleAdminGtuDashboard(url, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/gtu/student-pro') {
+        const gBody = await req.json().catch(() => ({}));
+        return handleAdminGtuStudentPro(gBody, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/gtu/codes/generate') {
+        const gBody = await req.json().catch(() => ({}));
+        return handleAdminGtuGenerateCode(gBody, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/gtu/codes/delete') {
+        const gBody = await req.json().catch(() => ({}));
+        return handleAdminGtuDeleteCode(gBody, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/gtu/receipts/revoke') {
+        const gBody = await req.json().catch(() => ({}));
+        return handleAdminGtuRevokeReceipt(gBody, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/gtu/my-receipts') {
+        return handleStudentMyReceipts(url, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/gtu/pro/redeem') {
+        const gBody = await req.json().catch(() => ({}));
+        return handleStudentRedeemGtuCode(gBody, user, env, hdrs);
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/content/upsert') {
         const cBody = await req.json().catch(() => ({}));

@@ -1,28 +1,28 @@
 {
-  "appName": "EGD Drafting Studio Developer",
+  "appName": "GTU STUDY SEM 1 DEVELOPER",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.8.0",
-  "latestVersionCode": 444,
-  "minimumSupportedVersionCode": 444,
+  "latestVersionName": "4.8.1",
+  "latestVersionCode": 445,
+  "minimumSupportedVersionCode": 445,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio Developer v4.8.0 (444) — GTU STUDY SEM 1 6-Subject Admin Hub (Subjects, Chapters, Cloudinary Content Publishing) & Strict Individual Notification Isolation.",
+  "updateMessage": "GTU STUDY SEM 1 DEVELOPER v4.8.1 (445) — New Official Logo, Sleek Dark Developer Dashboard, Student Pro Control, Pro Receipt List & Verified Publish/Unpublish/Lock/Unlock.",
   "releaseNotes": [
-    "EGD Drafting Studio Developer v4.8.0 (444) — GTU STUDY SEM 1 6-Subject Admin Hub (Subjects, Chapters, Cloudinary Content Publishing) & Strict Individual Notification Isolation."
+    "GTU STUDY SEM 1 DEVELOPER v4.8.1 (445) — New Official Logo, Sleek Dark Developer Dashboard, Student Pro Control, Pro Receipt List & Verified Publish/Unpublish/Lock/Unlock."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.0/EGD-DEVELOPER-RELEASE.apk",
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.0/EGD-DEVELOPER-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.1/EGD-DEVELOPER-RELEASE.apk",
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.1/EGD-DEVELOPER-RELEASE.apk",
   "sha256": "",
-  "versionName": "4.8.0",
-  "versionCode": 444,
-  "publishedAt": "2026-12-28T08:10:00Z",
+  "versionName": "4.8.1",
+  "versionCode": 445,
+  "publishedAt": "2026-12-28T10:35:00Z",
   "android": {
-    "latestVersionCode": 444,
-    "latestVersionName": "4.8.0",
-    "minSupportedVersionCode": 444,
+    "latestVersionCode": 445,
+    "latestVersionName": "4.8.1",
+    "minSupportedVersionCode": 445,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.0/EGD-DEVELOPER-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.1/EGD-DEVELOPER-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio Developer v4.8.0 (444) — GTU STUDY SEM 1 6-Subject Admin Hub (Subjects, Chapters, Cloudinary Content Publishing) & Strict Individual Notification Isolation."
+    "releaseNotes": "GTU STUDY SEM 1 DEVELOPER v4.8.1 (445) — New Official Logo, Sleek Dark Developer Dashboard, Student Pro Control, Pro Receipt List & Verified Publish/Unpublish/Lock/Unlock."
   }
 }

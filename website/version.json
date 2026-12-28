@@ -2,35 +2,35 @@
   "appName": "GTU STUDY SEM 1",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.8.0",
-  "latestVersionCode": 440,
-  "minimumSupportedVersionCode": 440,
+  "latestVersionName": "4.8.1",
+  "latestVersionCode": 441,
+  "minimumSupportedVersionCode": 441,
   "forceUpdate": true,
-  "updateMessage": "GTU STUDY SEM 1 v4.8.0 (440) — Complete 6-Subject GTU Learning Platform (EGD, PPS, PHYSICS, IPDC, BEE, MATHS), Bundled Official GTU Syllabus PDFs, Pre-Seeded Syllabus Chapters, Cloudinary Unsigned Uploads & Strict Individual Notification Isolation.",
+  "updateMessage": "GTU STUDY SEM 1 v4.8.1 (441) — New Official App Logo, Unified Developer Dashboard, Student Pro Control, Student Pro Receipt List & My Pro Receipt in Sleek Dark UI.",
   "releaseNotes": [
-    "GTU STUDY SEM 1 v4.8.0 (440) — Complete 6-Subject GTU Learning Platform (EGD, PPS, PHYSICS, IPDC, BEE, MATHS), Bundled Official GTU Syllabus PDFs, Pre-Seeded Syllabus Chapters, Cloudinary Unsigned Uploads & Strict Individual Notification Isolation."
+    "GTU STUDY SEM 1 v4.8.1 (441) — New Official App Logo, Unified Developer Dashboard, Student Pro Control, Student Pro Receipt List & My Pro Receipt in Sleek Dark UI."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.0/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.1/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-28T08:10:00Z",
+  "publishedAt": "2026-12-28T10:35:00Z",
   "android": {
-    "latestVersionCode": 440,
-    "latestVersionName": "4.8.0",
-    "minSupportedVersionCode": 440,
+    "latestVersionCode": 441,
+    "latestVersionName": "4.8.1",
+    "minSupportedVersionCode": 441,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.0/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.1/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "GTU STUDY SEM 1 v4.8.0 (440) — Complete 6-Subject GTU Learning Platform (EGD, PPS, PHYSICS, IPDC, BEE, MATHS), Bundled Official GTU Syllabus PDFs, Pre-Seeded Syllabus Chapters, Cloudinary Unsigned Uploads & Strict Individual Notification Isolation."
+    "releaseNotes": "GTU STUDY SEM 1 v4.8.1 (441) — New Official App Logo, Unified Developer Dashboard, Student Pro Control, Student Pro Receipt List & My Pro Receipt in Sleek Dark UI."
   },
   "website": {
-    "latestVersion": "4.8.0",
-    "buildTimestamp": "2026-12-28T13:40:00+05:30",
+    "latestVersion": "4.8.1",
+    "buildTimestamp": "2026-12-28T16:05:00+05:30",
     "forceReload": true,
-    "releaseNotes": "GTU STUDY SEM 1 v4.8.0 (440) — Complete 6-Subject GTU Learning Platform (EGD, PPS, PHYSICS, IPDC, BEE, MATHS), Bundled Official GTU Syllabus PDFs, Pre-Seeded Syllabus Chapters, Cloudinary Unsigned Uploads & Strict Individual Notification Isolation."
+    "releaseNotes": "GTU STUDY SEM 1 v4.8.1 (441) — New Official App Logo, Unified Developer Dashboard, Student Pro Control, Student Pro Receipt List & My Pro Receipt in Sleek Dark UI."
   },
-  "versionName": "4.8.0",
-  "versionCode": 440,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.0/EGD-PRO-RELEASE.apk",
-  "buildTimestamp": "2026-12-28T13:40:00+05:30",
-  "updatedAt": "2026-12-28T08:10:00Z"
+  "versionName": "4.8.1",
+  "versionCode": 441,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.1/EGD-PRO-RELEASE.apk",
+  "buildTimestamp": "2026-12-28T16:05:00+05:30",
+  "updatedAt": "2026-12-28T10:35:00Z"
 }

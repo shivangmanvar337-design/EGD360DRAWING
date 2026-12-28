@@ -182,7 +182,7 @@ async function runTests() {
       const stuStrings = fs.readFileSync(path.join(repoRoot, 'android/app/src/main/res/values/strings.xml'), 'utf8');
       const devStrings = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/res/values/strings.xml'), 'utf8');
       assert.ok(stuStrings.includes('<string name="app_name">GTU STUDY SEM 1</string>'));
-      assert.ok(devStrings.includes('<string name="app_name">EGD Drafting Studio Developer</string>'));
+      assert.ok(devStrings.includes('<string name="app_name">GTU STUDY SEM 1 DEVELOPER</string>'));
 
       const stuHtml = fs.readFileSync(path.join(repoRoot, 'android/app/src/main/assets/index.html'), 'utf8');
       const devHtml = fs.readFileSync(path.join(repoRoot, 'android-developer/app/src/main/assets/index.html'), 'utf8');

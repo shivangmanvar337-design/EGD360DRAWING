@@ -700,18 +700,26 @@
       `;
     }).join('') || `<div style="grid-column:1/-1;text-align:center;padding:30px;color:#94A3B8;font-size:14px;">No subjects match "${esc(state.searchQuery)}".</div>`;
 
+    const logoSrc = String(window.EGD_APP_CHANNEL || '').toLowerCase() === 'developer'
+      ? 'icons/gtu-sem1-dev-icon-192.png'
+      : 'icons/gtu-sem1-icon-192.png';
+    const headerTitle = String(window.EGD_APP_CHANNEL || '').toLowerCase() === 'developer'
+      ? 'GTU STUDY SEM 1 DEVELOPER'
+      : APP_NAME;
+    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('subjects') : '';
+
     ov.innerHTML = `
-      <div class="gtu-shell">
+      <div class="gtu-shell" style="padding-bottom:108px;">
         <div class="gtu-topbar">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-            <div style="width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#0EA5E9,#2563EB);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">🎓</div>
+            <img src="${esc(logoSrc)}" alt="${esc(headerTitle)}" style="width:38px;height:38px;border-radius:11px;border:1px solid rgba(56,189,248,0.35);flex-shrink:0;" onerror="this.style.display='none'" />
             <div style="min-width:0;">
-              <div style="font-size:15.5px;font-weight:900;letter-spacing:0.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(APP_NAME)}</div>
+              <div style="font-size:14.5px;font-weight:900;letter-spacing:0.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(headerTitle)}</div>
               <div style="font-size:10.5px;color:#94A3B8;font-weight:700;">GTU NEP-2024 • All 6 Subjects</div>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-            ${proBadge}
+            ${isDev ? `<button class="gtu-icon-btn" style="border-color:rgba(245,158,11,0.55);color:#FCD34D;" title="Developer Dashboard" id="gtuTopAdminBtn">🛠️</button>` : proBadge}
             <button class="gtu-icon-btn" title="Notifications" id="gtuBellBtn">🔔</button>
             <button class="gtu-icon-btn" title="Share App" id="gtuShareBtn">↗</button>
           </div>
@@ -741,8 +749,13 @@
 
         <div id="gtuSubjectsGrid" class="gtu-grid">${cardsHtml}</div>
       </div>
+      ${bNav}
     `;
 
+    if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
+    ov.querySelector('#gtuTopAdminBtn')?.addEventListener('click', () => {
+      if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.openDeveloperDashboard('pro_control');
+    });
     ov.querySelector('#gtuBellBtn')?.addEventListener('click', () => {
       if (window.egdNotifications && typeof window.egdNotifications.openNotificationModal === 'function') {
         window.egdNotifications.openNotificationModal();
@@ -832,8 +845,9 @@
       `;
     }).join('') || `<div style="text-align:center;padding:28px;color:#94A3B8;">No chapters added yet.</div>`;
 
+    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('subjects') : '';
     ov.innerHTML = `
-      <div class="gtu-shell">
+      <div class="gtu-shell" style="padding-bottom:108px;">
         <div class="gtu-topbar">
           <button class="gtu-back-pill" id="gtuBackSubsBtn">← All Subjects</button>
           <div style="text-align:right;min-width:0;">
@@ -862,7 +876,9 @@
 
         ${rowsHtml}
       </div>
+      ${bNav}
     `;
+    if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
 
     ov.querySelector('#gtuBackSubsBtn').onclick = openSubjectsHomeScreen;
     ov.querySelector('#gtuOpenSubSyllabus')?.addEventListener('click', () => openSyllabusPdf(sub));
@@ -921,7 +937,7 @@
       const adminRow = isDev ? `
         <div class="gtu-admin-row" style="margin-top:10px;">
           <button class="gtu-mini-btn" data-it-pub="${esc(it.contentId)}">${it.isPublished ? 'Unpublish' : 'Publish'}</button>
-          <button class="gtu-mini-btn" data-it-lock="${esc(it.contentId)}">${it.isLocked ? 'Unlock' : 'Lock Pro'}</button>
+          <button class="gtu-mini-btn" data-it-lock="${esc(it.contentId)}">${(it.isLocked || it.premiumOnly) ? 'Unlock' : 'Lock Pro'}</button>
           <button class="gtu-mini-btn" data-it-edit="${esc(it.contentId)}">Edit</button>
           <button class="gtu-mini-btn danger" data-it-del="${esc(it.contentId)}">🗑️</button>
         </div>
@@ -948,8 +964,9 @@
       </div>
     `;
 
+    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('subjects') : '';
     ov.innerHTML = `
-      <div class="gtu-shell">
+      <div class="gtu-shell" style="padding-bottom:108px;">
         <div class="gtu-topbar">
           <button class="gtu-back-pill" id="gtuBackChBtn">← ${esc(sub.shortName)}</button>
           <span class="gtu-badge gtu-code">CH ${esc(ch.chapterNumber)}</span>
@@ -959,7 +976,9 @@
         ${isDev ? `<div style="margin-bottom:12px;"><button class="gtu-mini-btn primary" style="padding:8px 14px;font-size:12.5px;" id="gtuAddChContentBtn">+ Publish Content (Cloudinary / URL)</button></div>` : ''}
         ${itemsHtml}
       </div>
+      ${bNav}
     `;
+    if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
 
     ov.querySelector('#gtuBackChBtn').onclick = () => openSubject(sub.subjectId);
     ov.querySelectorAll('[data-tab]').forEach((b) => {
@@ -997,7 +1016,7 @@
     if (res.ok) {
       s[key] = nextVal;
       saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
-      renderSubjectsHome();
+      if (state.view === 'SUBJECTS') renderSubjectsHome();
       toast(`Updated ${s.shortName}.`);
     } else toast('❌ ' + (res.data.error || 'Update failed. Deploy Worker first.'));
   }
@@ -1043,13 +1062,15 @@
   async function toggleContentFlag(contentId, key) {
     const it = state.contentItems.find((x) => x.contentId === contentId);
     if (!it) return;
-    const nextVal = !Boolean(it[key]);
+    const nextVal = key === 'isLocked' ? !(Boolean(it.isLocked) || Boolean(it.premiumOnly)) : !Boolean(it[key]);
     const payload = { contentId: it.contentId, [key]: nextVal, notifyStudents: false };
     if (key === 'isPublished') payload.status = nextVal ? 'published' : 'draft';
+    if (key === 'isLocked') payload.premiumOnly = nextVal;
     const res = await workerReq('/api/admin/content/upsert', 'POST', payload);
     if (res.ok) {
       it[key] = nextVal;
       if (key === 'isPublished') it.status = nextVal ? 'published' : 'draft';
+      if (key === 'isLocked') it.premiumOnly = nextVal;
       saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
       renderChapterContent();
       toast(`Updated "${it.title}".`);
@@ -1319,6 +1340,12 @@
     openEgdWorkspace,
     openSubject,
     openChapter,
+    toggleSubjectFlag,
+    toggleChapterFlag,
+    toggleContentFlag,
+    openSubjectModal,
+    openChapterModal,
+    openContentModal,
     syncCatalogAndContent,
     getState: () => state
   };
