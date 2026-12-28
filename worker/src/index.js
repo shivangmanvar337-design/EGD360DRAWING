@@ -46,6 +46,14 @@ import {
   handleAdminListDrmSecurityEvents
 } from './drm-service.js';
 import { listFolders, upsertFolder, renameFolder, copyFolder, setFolderPublishState, setFolderLockState, getFolderPreview, getStudentFolderContents, deleteFolderCascade } from './folder-service.js';
+import {
+  handleGetSubjectsCatalog,
+  handleAdminSeedSubjects,
+  handleAdminUpsertSubject,
+  handleAdminDeleteSubject,
+  handleAdminUpsertSubjectChapter,
+  handleAdminDeleteSubjectChapter
+} from './gtu-subjects-v480.js';
 
 const UNIFIED_AUTH_PATHS = new Set([
   '/api/auth/unified-signup',
@@ -361,6 +369,29 @@ export default {
       }
       if (req.method === 'GET' && url.pathname === '/api/content/list') {
         return handleListCentralizedContent(url, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/subjects/catalog') {
+        return handleGetSubjectsCatalog(url, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/subjects/seed') {
+        const sBody = await req.json().catch(() => ({}));
+        return handleAdminSeedSubjects(sBody, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/subjects/upsert') {
+        const sBody = await req.json().catch(() => ({}));
+        return handleAdminUpsertSubject(sBody, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/subjects/delete') {
+        const sBody = await req.json().catch(() => ({}));
+        return handleAdminDeleteSubject(sBody, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/subject-chapters/upsert') {
+        const sBody = await req.json().catch(() => ({}));
+        return handleAdminUpsertSubjectChapter(sBody, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/admin/subject-chapters/delete') {
+        const sBody = await req.json().catch(() => ({}));
+        return handleAdminDeleteSubjectChapter(sBody, user, env, hdrs);
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/content/upsert') {
         const cBody = await req.json().catch(() => ({}));

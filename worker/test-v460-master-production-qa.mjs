@@ -228,10 +228,10 @@ async function run() {
 
     const stuVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/version.json'), 'utf8'));
     const devVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'website/developer-version.json'), 'utf8'));
-    assert.equal(stuVer.versionName, '4.7.0');
-    assert.equal(stuVer.versionCode, 439);
-    assert.equal(devVer.versionName, '4.7.0');
-    assert.equal(devVer.versionCode, 443);
+    assert.equal(stuVer.versionName, '4.8.0');
+    assert.equal(stuVer.versionCode, 440);
+    assert.equal(devVer.versionName, '4.8.0');
+    assert.equal(devVer.versionCode, 444);
     pass('7. v4.6.2 UI rules, Refund Policy, scoped-storage ReceiptDownloadManager, and v4.6.2 versions verified');
   }
 

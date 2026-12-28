@@ -36,7 +36,7 @@ class AppFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
-        val title = (d["title"] ?: n?.title).orEmpty().trim().ifBlank { "EGD Drafting Studio" }
+        val title = (d["title"] ?: n?.title).orEmpty().trim().ifBlank { "GTU STUDY SEM 1" }
         val body = (d["body"] ?: n?.body).orEmpty().trim().ifBlank { "You have a new update." }
         val imageUrl = (d["image_url"] ?: d["imageUrl"] ?: d["image"] ?: n?.imageUrl?.toString()).orEmpty().trim()
         val iconUrl = (d["icon_url"] ?: d["iconUrl"]).orEmpty().trim()

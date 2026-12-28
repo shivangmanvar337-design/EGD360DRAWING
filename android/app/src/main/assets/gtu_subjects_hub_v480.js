@@ -1,0 +1,1335 @@
+/* ============================================================================
+ * GTU STUDY SEM 1 — 6-SUBJECT GTU ENGINEERING LEARNING PLATFORM (v4.8.0)
+ * Shared across Website (https://egd360drawing.web.app), Student APK (com.egd.app)
+ * & Developer APK (com.egd360.app)
+ *
+ * - Primary post-login landing screen: SubjectsHomeScreen (Sleek Dark UI)
+ * - 6 Default Subject Folders: EGD, PPS, PHYSICS, IPDC, BEE, MATHS
+ * - Clicking EGD launches the ENTIRE existing EGD Drafting Studio app untouched
+ *   with a clean sticky "← All Subjects" header button to switch back anytime
+ * - Pre-seeded deterministic GTU Sem-1 (NEP-2024) chapters for PPS/PHYSICS/IPDC/BEE/MATHS
+ * - Official GTU Syllabus PDFs bundled locally (offline-ready, zero Storage quota)
+ * - Zero-cost Cloudinary Unsigned Uploads (0-100% progress bar) + Direct URL option
+ * - Legacy published content missing subjectId automatically defaults to "egd"
+ * - Fast localStorage + in-memory cache (<0.1s subject/chapter switching, 0 index errors)
+ * - Admin controls STRICTLY hidden on Student App (X-EGD-App-Channel: student)
+ * ============================================================================ */
+(function initGtuSubjectsHubV480() {
+  if (window.__gtuSubjectsHubV480Loaded) return;
+  window.__gtuSubjectsHubV480Loaded = true;
+
+  const APP_NAME = 'GTU STUDY SEM 1';
+  const EGD_WORKSPACE_NAME = 'EGD Drafting Studio';
+  const SHARE_URL = 'https://egd360drawing.web.app';
+  const WORKER_BASE = () => (window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev');
+  const CATALOG_CACHE_KEY = 'gtu_sem1_catalog_cache_v1';
+  const CONTENT_CACHE_KEY = 'gtu_sem1_content_cache_v1';
+  const DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+
+  const DEFAULT_SUBJECTS = [
+    {
+      subjectId: 'egd', code: 'BE01000061', altCodes: ['BE01R00061'], shortName: 'EGD',
+      name: 'Engineering Graphics & Design',
+      description: 'Full EGD Drafting Studio • 7 GTU Units, 3D/Orthographic Views, AutoCAD Pro & All Legacy Content.',
+      accent: '#38BDF8', icon: '📐',
+      syllabusPdfUrl: 'https://egd360drawing.web.app/syllabus/BE01000061.pdf',
+      localSyllabusPath: 'syllabus/BE01000061.pdf',
+      isFlagshipWorkspace: true, isCore: true, sortOrder: 1, isPublished: true, isLocked: false
+    },
+    {
+      subjectId: 'pps', code: 'BE01R00121', altCodes: ['BE01000121'], shortName: 'PPS',
+      name: 'Programming for Problem Solving',
+      description: 'C programming fundamentals, branching, loops, arrays, strings, functions, pointers & files.',
+      accent: '#10B981', icon: '💻',
+      syllabusPdfUrl: 'https://egd360drawing.web.app/syllabus/BE01R00121.pdf',
+      localSyllabusPath: 'syllabus/BE01R00121.pdf',
+      isFlagshipWorkspace: false, isCore: false, sortOrder: 2, isPublished: true, isLocked: false
+    },
+    {
+      subjectId: 'physics', code: 'BE01RR0021', altCodes: ['BE01R00021'], shortName: 'PHYSICS',
+      name: 'Engineering Physics',
+      description: 'Elasticity, waves & acoustics, ultrasonics/NDT, superconductivity, lasers, optics & quantum.',
+      accent: '#8B5CF6', icon: '🔬',
+      syllabusPdfUrl: 'https://egd360drawing.web.app/syllabus/BE01RR0021.pdf',
+      localSyllabusPath: 'syllabus/BE01RR0021.pdf',
+      isFlagshipWorkspace: false, isCore: false, sortOrder: 3, isPublished: true, isLocked: false
+    },
+    {
+      subjectId: 'ipdc', code: 'BE01R00161', altCodes: [], shortName: 'IPDC',
+      name: 'Integrated Personality Development Course',
+      description: 'Thoughts & habits, resilience, financial wisdom, leadership, communication & social values.',
+      accent: '#F59E0B', icon: '🌟',
+      syllabusPdfUrl: 'https://egd360drawing.web.app/syllabus/BE01R00161.pdf',
+      localSyllabusPath: 'syllabus/BE01R00161.pdf',
+      isFlagshipWorkspace: false, isCore: false, sortOrder: 4, isPublished: true, isLocked: false
+    },
+    {
+      subjectId: 'bee', code: 'BE01R00051', altCodes: [], shortName: 'BEE',
+      name: 'Basic Electrical Engineering',
+      description: 'DC/AC circuits, network theorems, transformers, DC & induction motors, earthing & safety.',
+      accent: '#EF4444', icon: '⚡',
+      syllabusPdfUrl: 'https://egd360drawing.web.app/syllabus/BE01R00051.pdf',
+      localSyllabusPath: 'syllabus/BE01R00051.pdf',
+      isFlagshipWorkspace: false, isCore: false, sortOrder: 5, isPublished: true, isLocked: false
+    },
+    {
+      subjectId: 'maths', code: 'BE01R00041', altCodes: [], shortName: 'MATHS',
+      name: 'Mathematics-I',
+      description: 'Indeterminate forms, infinite series, Fourier series, partial diff, multiple integrals & matrices.',
+      accent: '#EC4899', icon: '➗',
+      syllabusPdfUrl: 'https://egd360drawing.web.app/syllabus/BE01R00041.pdf',
+      localSyllabusPath: 'syllabus/BE01R00041.pdf',
+      isFlagshipWorkspace: false, isCore: false, sortOrder: 6, isPublished: true, isLocked: false
+    }
+  ];
+
+  const mkCh = (s, n, t) => ({ chapterId: `${s}_ch${n}`, subjectId: s, chapterNumber: n, title: t, sortOrder: n, isPublished: true, isLocked: false });
+  const DEFAULT_CHAPTERS = [
+    mkCh('egd', 1, 'Ch 1: Introduction & Engineering Scales'),
+    mkCh('egd', 2, 'Ch 2: Engineering Curves'),
+    mkCh('egd', 3, 'Ch 3: Projections of Points & Lines'),
+    mkCh('egd', 4, 'Ch 4: Projections of Planes'),
+    mkCh('egd', 5, 'Ch 5: Projections of Solids'),
+    mkCh('egd', 6, 'Ch 6: Orthographic Projections'),
+    mkCh('egd', 7, 'Ch 7: AutoCAD & Isometric Views'),
+
+    mkCh('pps', 1, 'Ch 1: Introduction to Computer & Programming'),
+    mkCh('pps', 2, 'Ch 2: Fundamentals of C (Operators, Data Types & I/O)'),
+    mkCh('pps', 3, 'Ch 3: Decision Making & Branching (if-else, switch)'),
+    mkCh('pps', 4, 'Ch 4: Looping & Control Structures (for, while, do-while)'),
+    mkCh('pps', 5, 'Ch 5: Arrays & Strings (1D, 2D & String Functions)'),
+    mkCh('pps', 6, 'Ch 6: User-Defined Functions & Recursion'),
+    mkCh('pps', 7, 'Ch 7: Pointers, Structures & Unions'),
+    mkCh('pps', 8, 'Ch 8: File Management & Dynamic Memory Allocation'),
+
+    mkCh('physics', 1, 'Ch 1: Properties of Matter & Elasticity'),
+    mkCh('physics', 2, 'Ch 2: Waves, Motion & Acoustics'),
+    mkCh('physics', 3, 'Ch 3: Ultrasonic & Non-Destructive Testing (NDT)'),
+    mkCh('physics', 4, 'Ch 4: Superconductivity & Electronic Materials'),
+    mkCh('physics', 5, 'Ch 5: Lasers & Fiber Optics'),
+    mkCh('physics', 6, 'Ch 6: Quantum Mechanics & Semiconductors'),
+
+    mkCh('ipdc', 1, 'Ch 1: Remaking Yourself & Restructuring Thoughts'),
+    mkCh('ipdc', 2, 'Ch 2: Power of Habits & Time Management'),
+    mkCh('ipdc', 3, 'Ch 3: Learning from Legends & Facing Failures'),
+    mkCh('ipdc', 4, 'Ch 4: Financial Wisdom & Career Planning'),
+    mkCh('ipdc', 5, 'Ch 5: Teamwork, Leadership & Communication Skills'),
+    mkCh('ipdc', 6, 'Ch 6: My India My Pride & Social Responsibility'),
+
+    mkCh('bee', 1, 'Ch 1: DC Circuits & Network Theorems'),
+    mkCh('bee', 2, 'Ch 2: AC Circuits (Single-Phase & Three-Phase)'),
+    mkCh('bee', 3, 'Ch 3: Transformers (Construction, Working & Efficiency)'),
+    mkCh('bee', 4, 'Ch 4: Electrical Machines (DC & Induction Motors)'),
+    mkCh('bee', 5, 'Ch 5: Electrical Installations, Earthing & Safety'),
+
+    mkCh('maths', 1, 'Ch 1: Indeterminate Forms & Improper Integrals'),
+    mkCh('maths', 2, 'Ch 2: Sequences and Infinite Series'),
+    mkCh('maths', 3, 'Ch 3: Fourier Series & Applications'),
+    mkCh('maths', 4, 'Ch 4: Partial Differentiation & Applications (Lagrange Multipliers)'),
+    mkCh('maths', 5, 'Ch 5: Multiple Integrals (Double & Triple Integration)'),
+    mkCh('maths', 6, 'Ch 6: Matrices & System of Linear Equations')
+  ];
+
+  const BANNERS = [
+    {
+      badge: 'NEP-2024 • SEM 1',
+      title: 'All 6 GTU Engineering Subjects',
+      sub: 'EGD • PPS • Physics • IPDC • BEE • Maths with official syllabus PDFs & chapter-wise study material.',
+      grad: 'linear-gradient(135deg,#0B3EA8 0%,#1E293B 55%,#0EA5E9 100%)',
+      actionLabel: 'Browse Subjects',
+      action: () => document.getElementById('gtuSubjectsGrid')?.scrollIntoView({ behavior: 'smooth' })
+    },
+    {
+      badge: 'FLAGSHIP WORKSPACE',
+      title: EGD_WORKSPACE_NAME + ' (BE01000061)',
+      sub: 'Interactive Orthographic/3D views, AutoCAD Pro canvas, Sheet Builder & 100% of legacy published items.',
+      grad: 'linear-gradient(135deg,#0F172A 0%,#0369A1 60%,#38BDF8 100%)',
+      actionLabel: 'Open EGD Studio →',
+      action: () => openEgdWorkspace()
+    },
+    {
+      badge: 'ZERO-WAIT OFFLINE CACHE',
+      title: 'Official GTU Syllabus PDFs Ready',
+      sub: 'Open all 6 syllabus PDFs instantaneously without using storage quotas. Switch subjects in < 0.1s.',
+      grad: 'linear-gradient(135deg,#312E81 0%,#5B21B6 55%,#EC4899 100%)',
+      actionLabel: 'View EGD Syllabus',
+      action: () => openSyllabusPdf(getSubject('egd'))
+    }
+  ];
+
+  const state = {
+    view: 'HIDDEN', // 'HIDDEN' | 'SUBJECTS' | 'CHAPTERS' | 'CONTENT'
+    subjects: loadJsonCache(CATALOG_CACHE_KEY)?.subjects || DEFAULT_SUBJECTS.map((s) => ({ ...s })),
+    chapters: loadJsonCache(CATALOG_CACHE_KEY)?.chapters || DEFAULT_CHAPTERS.map((c) => ({ ...c })),
+    contentItems: loadJsonCache(CONTENT_CACHE_KEY) || [],
+    selectedSubjectId: null,
+    selectedChapterId: null,
+    contentTab: 'all', // 'all' | 'notes' | 'pyq' | 'lab' | 'videos'
+    searchQuery: '',
+    bannerIndex: 0,
+    bannerTimer: null,
+    autoOpenedOnce: false,
+    userClosedToEgd: false
+  };
+
+  function loadJsonCache(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  function saveJsonCache(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+  }
+
+  function esc(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function toast(msg) {
+    if (typeof window.showToast === 'function') window.showToast(msg);
+  }
+
+  function isAndroidApp() {
+    try {
+      return Boolean(
+        window.AndroidFileBridge || window.AndroidGoogleAuthBridge || window.AndroidNativeBridge ||
+        /EGD360App|wv\)/i.test(navigator.userAgent || '') || (location && location.protocol === 'file:')
+      );
+    } catch (_) { return false; }
+  }
+
+  function isVerifiedDeveloper() {
+    try {
+      if (String(window.EGD_APP_CHANNEL || '').toLowerCase() === 'student') return false;
+      const u = (window.STATE && window.STATE.user) || {};
+      return Boolean(
+        window.STATE && window.STATE.isAuthenticated &&
+        u.uid === DEV_UID && u.backendAdminVerified === true && u.backendAdminUid === DEV_UID
+      );
+    } catch (_) { return false; }
+  }
+
+  function hasProAccess() {
+    try {
+      if (isVerifiedDeveloper()) return true;
+      const u = (window.STATE && window.STATE.user) || {};
+      return Boolean(u.isPremium || u.isPro || (window.EGD_PRO_STATE && window.EGD_PRO_STATE.isPro));
+    } catch (_) { return false; }
+  }
+
+  async function getAuthToken() {
+    try {
+      if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+        const t = await window.refreshFirebaseIdTokenForFcm(false);
+        if (t) return t;
+      }
+    } catch (_) {}
+    try {
+      if (window.firebase && firebase.auth && firebase.auth().currentUser) {
+        return await firebase.auth().currentUser.getIdToken(false);
+      }
+    } catch (_) {}
+    return (window.STATE && window.STATE.user && window.STATE.user.idToken) ||
+      localStorage.getItem('egd_id_token') || localStorage.getItem('egd_fb_id_token') || '';
+  }
+
+  async function workerReq(path, method = 'GET', body = null) {
+    const token = await getAuthToken();
+    const hdrs = {
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(window.EGD_APP_CHANNEL ? { 'X-EGD-App-Channel': String(window.EGD_APP_CHANNEL) } : {})
+    };
+    const r = await fetch(WORKER_BASE() + path, {
+      method,
+      headers: hdrs,
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    const data = await r.json().catch(() => ({}));
+    return { ok: r.ok && data.ok !== false, status: r.status, data };
+  }
+
+  function normSubjectId(raw) {
+    const c = String(raw || '').trim().toLowerCase();
+    if (!c) return 'egd'; // Preserve legacy content under EGD
+    if (c === 'all_subjects' || c === 'all') return 'all_subjects';
+    return c.replace(/[^a-z0-9_-]/g, '') || 'egd';
+  }
+
+  function inferTab(item) {
+    const t = String(item.contentTab || '').toLowerCase();
+    if (t === 'notes' || t === 'pyq' || t === 'lab' || t === 'videos') return t;
+    const cat = String(item.category || '').toUpperCase();
+    const u = String(item.fileUrl || item.attachmentUrl || '').toLowerCase();
+    if (cat === 'VIDEO' || u.includes('youtube.com') || u.includes('youtu.be') || u.includes('youtube-nocookie.com')) return 'videos';
+    if (cat === 'PYQ') return 'pyq';
+    if (cat === 'LAB' || cat === 'ASSIGNMENT_QUESTION' || cat === 'SHEET_QUESTION') return 'lab';
+    return 'notes';
+  }
+
+  function getYouTubeEmbedId(url) {
+    const s = String(url || '').trim();
+    const m = s.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+    return m ? m[1] : '';
+  }
+
+  function getSubject(subjectId) {
+    const id = normSubjectId(subjectId);
+    return state.subjects.find((s) => s.subjectId === id) || DEFAULT_SUBJECTS.find((s) => s.subjectId === id) || null;
+  }
+
+  function getVisibleSubjects() {
+    const isDev = isVerifiedDeveloper();
+    return [...state.subjects]
+      .filter((s) => isDev || s.isPublished !== false)
+      .sort((a, b) => (Number(a.sortOrder || 99) - Number(b.sortOrder || 99)) || String(a.name).localeCompare(String(b.name)));
+  }
+
+  function getSubjectChapters(subjectId) {
+    const sid = normSubjectId(subjectId);
+    const isDev = isVerifiedDeveloper();
+    return [...state.chapters]
+      .filter((c) => normSubjectId(c.subjectId) === sid && (isDev || c.isPublished !== false))
+      .sort((a, b) => (Number(a.sortOrder || a.chapterNumber || 99) - Number(b.sortOrder || b.chapterNumber || 99)) || (Number(a.chapterNumber || 99) - Number(b.chapterNumber || 99)));
+  }
+
+  function getItemsForSubject(subjectId) {
+    const sid = normSubjectId(subjectId);
+    const isDev = isVerifiedDeveloper();
+    return state.contentItems.filter((it) => {
+      const itSub = normSubjectId(it.subjectId);
+      if (itSub !== sid && itSub !== 'all_subjects') return false;
+      if (!isDev && (it.isPublished === false || it.status === 'draft')) return false;
+      return true;
+    });
+  }
+
+  function getItemsForChapter(subjectId, chapter) {
+    const sid = normSubjectId(subjectId);
+    const chId = String(chapter.chapterId || '');
+    const chNum = String(chapter.chapterNumber || '');
+    return getItemsForSubject(sid).filter((it) => {
+      const itCh = String(it.subjectChapterId || it.chapterId || '');
+      const rawCh = String(it.chapterId || '');
+      return itCh === chId || rawCh === chId || (normSubjectId(it.subjectId) === sid && rawCh === chNum) || (normSubjectId(it.subjectId) === 'all_subjects' && (rawCh === chNum || !rawCh));
+    });
+  }
+
+  function openExternalOrPdf(rawUrl, title = 'Document') {
+    const url = String(rawUrl || '').trim();
+    if (!url) { toast('No file link available.'); return; }
+    try {
+      if (window.AndroidFileBridge && typeof window.AndroidFileBridge.openExternalUrl === 'function' && /^https?:\/\//i.test(url)) {
+        window.AndroidFileBridge.openExternalUrl(url);
+        return;
+      }
+    } catch (_) {}
+    try {
+      const w = window.open(url, '_blank', 'noopener');
+      if (!w) window.location.href = url;
+    } catch (_) {
+      window.location.href = url;
+    }
+  }
+
+  function openSyllabusPdf(subject) {
+    if (!subject) return;
+    const isLocalBundle = isAndroidApp() && Boolean(subject.localSyllabusPath);
+    const target = isLocalBundle ? subject.localSyllabusPath : (subject.syllabusPdfUrl || subject.localSyllabusPath);
+    if (!target) { toast('Syllabus PDF not attached yet for ' + subject.shortName); return; }
+    if (isLocalBundle) {
+      // On Android WebView, show inline iframe/object or open hosted HTTPS PDF cleanly
+      openExternalOrPdf(subject.syllabusPdfUrl || ('file:///android_asset/' + subject.localSyllabusPath), subject.shortName + ' Syllabus');
+      return;
+    }
+    openExternalOrPdf(target, `${subject.shortName} Official GTU Syllabus`);
+  }
+
+  function shareApp() {
+    const shareText = `Check out ${APP_NAME} — Complete 6-Subject GTU Engineering Learning Platform (EGD, PPS, PHYSICS, IPDC, BEE, MATHS) with official syllabi & ${EGD_WORKSPACE_NAME}! ${SHARE_URL}`;
+    if (navigator.share) {
+      navigator.share({ title: APP_NAME, text: shareText, url: SHARE_URL }).catch(() => {});
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareText).then(() => toast('📋 Share link copied for ' + APP_NAME + '!')).catch(() => toast(shareText));
+      return;
+    }
+    toast(APP_NAME + ': ' + SHARE_URL);
+  }
+
+  function promptUpgrade(label) {
+    if (window.EGD_UPI_PAYMENT && typeof window.EGD_UPI_PAYMENT.openPaymentFlow === 'function') {
+      window.EGD_UPI_PAYMENT.openPaymentFlow(label || 'GTU STUDY SEM 1 PRO');
+      return;
+    }
+    if (typeof window.openProUpgradeModal === 'function') {
+      window.openProUpgradeModal();
+      return;
+    }
+    toast('🔒 ' + (label || 'This item') + ' requires Pro access.');
+  }
+
+  function ensureStyles() {
+    if (document.getElementById('gtuSubjectsHubStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'gtuSubjectsHubStyles';
+    st.textContent = `
+      #gtuSubjectsOverlay {
+        position: fixed; inset: 0; z-index: 99980;
+        background: radial-gradient(circle at top right, #0f1d38 0%, #070d19 52%, #050912 100%);
+        color: #F8FAFC; overflow-y: auto; -webkit-overflow-scrolling: touch;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        display: none;
+      }
+      #gtuSubjectsOverlay.gtu-open { display: block; }
+      .gtu-shell { max-width: 980px; margin: 0 auto; padding: 0 14px 90px; }
+      .gtu-topbar {
+        position: sticky; top: 0; z-index: 20;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 12px 14px; margin: 0 -14px 14px;
+        background: rgba(7, 13, 25, 0.88); backdrop-filter: blur(14px);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      }
+      .gtu-icon-btn {
+        border: 1px solid rgba(148,163,184,0.25); background: rgba(30,41,59,0.75);
+        color: #F1F5F9; border-radius: 11px; padding: 7px 10px; font-size: 13px;
+        font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+      }
+      .gtu-icon-btn:hover { background: rgba(51,65,85,0.92); }
+      .gtu-back-pill {
+        border: 1px solid rgba(56,189,248,0.45); background: rgba(14,116,144,0.24);
+        color: #BAE6FD; border-radius: 999px; padding: 7px 13px; font-size: 12.5px;
+        font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      }
+      .gtu-banner {
+        border-radius: 18px; padding: 18px 18px 16px; margin-bottom: 14px;
+        border: 1px solid rgba(255,255,255,0.14);
+        box-shadow: 0 14px 36px rgba(2,6,23,0.55); position: relative; overflow: hidden;
+      }
+      .gtu-dots { display: flex; gap: 6px; margin-top: 12px; }
+      .gtu-dot { width: 18px; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.28); cursor: pointer; border: none; padding: 0; }
+      .gtu-dot.active { background: #FACC15; width: 28px; }
+      .gtu-search {
+        width: 100%; box-sizing: border-box; padding: 12px 14px 12px 40px;
+        border-radius: 14px; border: 1px solid rgba(148,163,184,0.26);
+        background: rgba(15,23,42,0.88); color: #F8FAFC; font-size: 14px; outline: none;
+      }
+      .gtu-search:focus { border-color: #38BDF8; box-shadow: 0 0 0 3px rgba(56,189,248,0.18); }
+      .gtu-grid {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px;
+      }
+      @media (min-width: 720px) { .gtu-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
+      .gtu-card {
+        background: linear-gradient(160deg, rgba(15,23,42,0.96) 0%, rgba(15,23,42,0.78) 100%);
+        border: 1px solid rgba(148,163,184,0.2); border-radius: 18px;
+        padding: 14px; display: flex; flex-direction: column; justify-content: space-between;
+        gap: 10px; position: relative; overflow: hidden; cursor: pointer;
+        transition: transform 0.14s ease, border-color 0.14s ease;
+        box-shadow: 0 10px 26px rgba(2,6,23,0.4);
+      }
+      .gtu-card:hover { transform: translateY(-2px); border-color: var(--sub-accent, #38BDF8); }
+      .gtu-card::before {
+        content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+        background: var(--sub-accent, #38BDF8);
+      }
+      .gtu-badge {
+        display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 900;
+        padding: 3px 8px; border-radius: 999px; letter-spacing: 0.4px;
+      }
+      .gtu-free { background: rgba(16,185,129,0.18); color: #6EE7B7; border: 1px solid rgba(16,185,129,0.4); }
+      .gtu-pro { background: rgba(245,158,11,0.2); color: #FCD34D; border: 1px solid rgba(245,158,11,0.45); }
+      .gtu-draft { background: rgba(244,63,94,0.2); color: #FDA4AF; border: 1px solid rgba(244,63,94,0.45); }
+      .gtu-code { background: rgba(148,163,184,0.14); color: #E2E8F0; border: 1px solid rgba(148,163,184,0.28); }
+      .gtu-admin-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+      .gtu-mini-btn {
+        font-size: 10.5px; font-weight: 800; padding: 4px 8px; border-radius: 8px;
+        border: 1px solid rgba(148,163,184,0.28); background: rgba(30,41,59,0.88);
+        color: #E2E8F0; cursor: pointer;
+      }
+      .gtu-mini-btn.danger { border-color: rgba(239,68,68,0.45); color: #FCA5A5; }
+      .gtu-mini-btn.primary { border-color: rgba(56,189,248,0.5); background: rgba(2,132,199,0.28); color: #BAE6FD; }
+      .gtu-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin: 10px 0 14px; }
+      .gtu-tab {
+        white-space: nowrap; padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 800;
+        border: 1px solid rgba(148,163,184,0.26); background: rgba(15,23,42,0.85); color: #CBD5E1; cursor: pointer;
+      }
+      .gtu-tab.active { background: #0EA5E9; border-color: #38BDF8; color: #041221; }
+      .gtu-ch-row {
+        background: rgba(15,23,42,0.9); border: 1px solid rgba(148,163,184,0.2);
+        border-radius: 15px; padding: 13px 14px; margin-bottom: 10px;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer;
+      }
+      .gtu-ch-row:hover { border-color: var(--sub-accent, #38BDF8); }
+      .gtu-res-card {
+        background: rgba(15,23,42,0.92); border: 1px solid rgba(148,163,184,0.22);
+        border-radius: 15px; padding: 14px; margin-bottom: 11px;
+      }
+      #gtuEgdFloatingBack {
+        position: fixed; bottom: 18px; left: 12px; z-index: 99940;
+        display: none; border: 1.5px solid rgba(56,189,248,0.65);
+        background: linear-gradient(135deg, #0B1933 0%, #0E3A6E 100%);
+        color: #E0F2FE; border-radius: 999px; padding: 9px 14px;
+        font-size: 12.5px; font-weight: 900; cursor: pointer;
+        box-shadow: 0 10px 24px rgba(2,6,23,0.55);
+      }
+      #gtuEgdFloatingBack.visible { display: inline-flex; align-items: center; gap: 6px; }
+      .gtu-modal-bg {
+        position: fixed; inset: 0; z-index: 2147483640; background: rgba(2,6,23,0.78);
+        display: flex; align-items: center; justify-content: center; padding: 12px;
+      }
+      .gtu-modal {
+        width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto;
+        background: #0F172A; color: #F8FAFC; border: 1px solid rgba(148,163,184,0.28);
+        border-radius: 18px; padding: 18px; box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+      }
+      .gtu-inp {
+        width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px;
+        border: 1px solid rgba(148,163,184,0.3); background: #070D19; color: #F8FAFC; font-size: 13.5px;
+      }
+      .gtu-lbl { display: block; font-size: 11.5px; font-weight: 800; color: #94A3B8; margin: 10px 0 4px; }
+      .gtu-prog { width: 100%; height: 10px; border-radius: 999px; background: #1E293B; overflow: hidden; margin-top: 8px; }
+      .gtu-prog-bar { height: 100%; width: 0%; background: linear-gradient(90deg,#38BDF8,#10B981); transition: width 0.15s ease; }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function ensureShell() {
+    ensureStyles();
+    let ov = document.getElementById('gtuSubjectsOverlay');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'gtuSubjectsOverlay';
+      document.body.appendChild(ov);
+    }
+    let backBtn = document.getElementById('gtuEgdFloatingBack');
+    if (!backBtn) {
+      backBtn = document.createElement('button');
+      backBtn.id = 'gtuEgdFloatingBack';
+      backBtn.type = 'button';
+      backBtn.textContent = '← All Subjects';
+      backBtn.onclick = () => openSubjectsHomeScreen();
+      document.body.appendChild(backBtn);
+    }
+    return ov;
+  }
+
+  function updateEgdBackButtonVisibility() {
+    const backBtn = document.getElementById('gtuEgdFloatingBack');
+    if (!backBtn) return;
+    const isAuth = Boolean(window.STATE && window.STATE.isAuthenticated);
+    const inEgdWorkspace = state.view === 'HIDDEN' && isAuth && window.STATE.screen !== 'SPLASH' && window.STATE.screen !== 'AUTH';
+    backBtn.classList.toggle('visible', inEgdWorkspace);
+    // Also inject an inline back pill at the top of the EGD Home header when present
+    if (inEgdWorkspace) {
+      const topBar = document.querySelector('.mob-home-top, .photo-home-header, header, .egd-topbar');
+      if (topBar && !document.getElementById('gtuInlineHeaderBack')) {
+        const inlineBtn = document.createElement('button');
+        inlineBtn.id = 'gtuInlineHeaderBack';
+        inlineBtn.type = 'button';
+        inlineBtn.className = 'gtu-back-pill';
+        inlineBtn.style.cssText = 'margin-right:8px;padding:5px 10px;font-size:11.5px;white-space:nowrap;flex-shrink:0;';
+        inlineBtn.textContent = '← All Subjects';
+        inlineBtn.onclick = (e) => { e.stopPropagation(); openSubjectsHomeScreen(); };
+        topBar.insertBefore(inlineBtn, topBar.firstChild);
+      }
+    }
+  }
+
+  function startBannerCarousel() {
+    if (state.bannerTimer) clearInterval(state.bannerTimer);
+    state.bannerTimer = setInterval(() => {
+      if (state.view !== 'SUBJECTS') return;
+      state.bannerIndex = (state.bannerIndex + 1) % BANNERS.length;
+      renderSubjectsHome();
+    }, 5500);
+  }
+
+  async function syncCatalogAndContent(force = false) {
+    try {
+      const [catRes, cntRes] = await Promise.all([
+        workerReq('/api/subjects/catalog').catch(() => ({ ok: false, status: 0 })),
+        workerReq('/api/content/list').catch(() => ({ ok: false, status: 0 }))
+      ]);
+      if (catRes.ok && Array.isArray(catRes.data?.subjects)) {
+        state.subjects = catRes.data.subjects;
+        state.chapters = Array.isArray(catRes.data.chapters) ? catRes.data.chapters : state.chapters;
+        saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+      }
+      if (cntRes.ok && Array.isArray(cntRes.data?.items)) {
+        state.contentItems = cntRes.data.items.map((it) => ({
+          ...it,
+          subjectId: normSubjectId(it.subjectId)
+        }));
+        saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+      }
+      if (state.view === 'SUBJECTS') renderSubjectsHome();
+      else if (state.view === 'CHAPTERS') renderSubjectChapters();
+      else if (state.view === 'CONTENT') renderChapterContent();
+      if (force) toast('✅ Synced latest 6-subject catalog & resources!');
+    } catch (_) {
+      if (force) toast('Using cached offline catalog.');
+    }
+  }
+
+  function openSubjectsHomeScreen() {
+    state.view = 'SUBJECTS';
+    state.selectedSubjectId = null;
+    state.selectedChapterId = null;
+    state.userClosedToEgd = false;
+    const ov = ensureShell();
+    ov.classList.add('gtu-open');
+    document.body.style.overflow = 'hidden';
+    updateEgdBackButtonVisibility();
+    renderSubjectsHome();
+    startBannerCarousel();
+    syncCatalogAndContent(false);
+  }
+
+  function openEgdWorkspace() {
+    state.view = 'HIDDEN';
+    state.userClosedToEgd = true;
+    const ov = document.getElementById('gtuSubjectsOverlay');
+    if (ov) ov.classList.remove('gtu-open');
+    document.body.style.overflow = '';
+    if (typeof window.navigateHome === 'function') window.navigateHome();
+    setTimeout(updateEgdBackButtonVisibility, 120);
+  }
+
+  function openSubject(subjectId) {
+    const sub = getSubject(subjectId);
+    if (!sub) return;
+    if (sub.isLocked && !hasProAccess()) {
+      promptUpgrade(`${sub.shortName} — ${sub.name}`);
+      return;
+    }
+    if (sub.subjectId === 'egd' || sub.isFlagshipWorkspace) {
+      openEgdWorkspace();
+      return;
+    }
+    state.view = 'CHAPTERS';
+    state.selectedSubjectId = sub.subjectId;
+    state.selectedChapterId = null;
+    ensureShell().classList.add('gtu-open');
+    document.body.style.overflow = 'hidden';
+    updateEgdBackButtonVisibility();
+    renderSubjectChapters();
+  }
+
+  function openChapter(subjectId, chapterId) {
+    const sub = getSubject(subjectId);
+    const ch = state.chapters.find((c) => c.chapterId === chapterId);
+    if (!sub || !ch) return;
+    if (ch.isLocked && !hasProAccess()) {
+      promptUpgrade(`${sub.shortName} • ${ch.title}`);
+      return;
+    }
+    state.view = 'CONTENT';
+    state.selectedSubjectId = sub.subjectId;
+    state.selectedChapterId = ch.chapterId;
+    state.contentTab = 'all';
+    renderChapterContent();
+  }
+
+  function renderSubjectsHome() {
+    const ov = ensureShell();
+    const isDev = isVerifiedDeveloper();
+    const banner = BANNERS[state.bannerIndex % BANNERS.length];
+    const q = state.searchQuery.trim().toLowerCase();
+    const visibleSubs = getVisibleSubjects().filter((s) => {
+      if (!q) return true;
+      const hay = [s.subjectId, s.shortName, s.name, s.code, ...(s.altCodes || []), s.description].join(' ').toLowerCase();
+      if (hay.includes(q)) return true;
+      return getSubjectChapters(s.subjectId).some((c) => String(c.title).toLowerCase().includes(q));
+    });
+
+    const proBadge = hasProAccess()
+      ? `<span class="gtu-badge gtu-pro">★ PRO</span>`
+      : `<button class="gtu-icon-btn" style="border-color:rgba(245,158,11,0.55);color:#FCD34D;" id="gtuTopProBtn">★ Pro</button>`;
+
+    const adminBar = isDev ? `
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding:10px 12px;border-radius:14px;background:rgba(14,116,144,0.16);border:1px solid rgba(56,189,248,0.32);">
+        <div style="font-size:11.5px;font-weight:900;color:#7DD3FC;display:flex;align-items:center;margin-right:auto;">🛠️ Developer Controls</div>
+        <button class="gtu-mini-btn primary" id="gtuAddSubjectBtn">+ Add New Subject</button>
+        <button class="gtu-mini-btn primary" id="gtuQuickPublishBtn">+ Publish Content</button>
+        <button class="gtu-mini-btn" id="gtuReseedBtn">↻ Seed Defaults</button>
+      </div>
+    ` : '';
+
+    const cardsHtml = visibleSubs.map((s) => {
+      const chList = getSubjectChapters(s.subjectId);
+      const resList = getItemsForSubject(s.subjectId);
+      const statusBadge = !s.isPublished
+        ? `<span class="gtu-badge gtu-draft">DRAFT</span>`
+        : (s.isLocked ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
+      const adminBtns = isDev ? `
+        <div class="gtu-admin-row" onclick="event.stopPropagation()">
+          <button class="gtu-mini-btn" data-sub-pub="${esc(s.subjectId)}">${s.isPublished ? 'Unpublish' : 'Publish'}</button>
+          <button class="gtu-mini-btn" data-sub-lock="${esc(s.subjectId)}">${s.isLocked ? 'Unlock' : 'Lock Pro'}</button>
+          <button class="gtu-mini-btn" data-sub-edit="${esc(s.subjectId)}">Edit</button>
+          ${s.subjectId !== 'egd' ? `<button class="gtu-mini-btn danger" data-sub-del="${esc(s.subjectId)}">🗑️</button>` : ''}
+        </div>
+      ` : '';
+      return `
+        <div class="gtu-card" style="--sub-accent:${esc(s.accent || '#38BDF8')};" data-open-sub="${esc(s.subjectId)}">
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;">
+              <span style="font-size:26px;line-height:1;">${esc(s.icon || '📘')}</span>
+              ${statusBadge}
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:4px;">
+              <span style="font-size:17px;font-weight:900;color:#F8FAFC;">${esc(s.shortName)}</span>
+              <span class="gtu-badge gtu-code">${esc(s.code)}</span>
+            </div>
+            <div style="font-size:12.5px;font-weight:700;color:#CBD5E1;line-height:1.3;">${esc(s.name)}</div>
+            <div style="font-size:11px;color:#94A3B8;margin-top:6px;">
+              ${s.subjectId === 'egd' ? `${chList.length} Chapters • Full Studio` : `${chList.length} Chapters • ${resList.length} Resources`}
+            </div>
+          </div>
+          <div>
+            <div style="display:flex;gap:6px;align-items:center;" onclick="event.stopPropagation()">
+              <button class="gtu-mini-btn primary" style="flex:1;" data-open-sub="${esc(s.subjectId)}">${s.subjectId === 'egd' ? 'Open Studio →' : 'Open Chapters →'}</button>
+              ${(s.syllabusPdfUrl || s.localSyllabusPath) ? `<button class="gtu-mini-btn" title="Official GTU Syllabus PDF" data-syllabus-sub="${esc(s.subjectId)}">📄</button>` : ''}
+            </div>
+            ${adminBtns}
+          </div>
+        </div>
+      `;
+    }).join('') || `<div style="grid-column:1/-1;text-align:center;padding:30px;color:#94A3B8;font-size:14px;">No subjects match "${esc(state.searchQuery)}".</div>`;
+
+    ov.innerHTML = `
+      <div class="gtu-shell">
+        <div class="gtu-topbar">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <div style="width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#0EA5E9,#2563EB);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">🎓</div>
+            <div style="min-width:0;">
+              <div style="font-size:15.5px;font-weight:900;letter-spacing:0.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(APP_NAME)}</div>
+              <div style="font-size:10.5px;color:#94A3B8;font-weight:700;">GTU NEP-2024 • All 6 Subjects</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            ${proBadge}
+            <button class="gtu-icon-btn" title="Notifications" id="gtuBellBtn">🔔</button>
+            <button class="gtu-icon-btn" title="Share App" id="gtuShareBtn">↗</button>
+          </div>
+        </div>
+
+        <div class="gtu-banner" style="background:${banner.grad};">
+          <div class="gtu-badge" style="background:rgba(255,255,255,0.16);color:#F8FAFC;margin-bottom:8px;">${esc(banner.badge)}</div>
+          <div style="font-size:20px;font-weight:900;line-height:1.2;">${esc(banner.title)}</div>
+          <div style="font-size:12.5px;color:#E2E8F0;margin-top:6px;line-height:1.45;max-width:600px;">${esc(banner.sub)}</div>
+          <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <button class="gtu-icon-btn" style="background:#FACC15;color:#0F172A;border:none;padding:8px 14px;" id="gtuBannerCta">${esc(banner.actionLabel)}</button>
+            <div class="gtu-dots">${BANNERS.map((_, i) => `<button class="gtu-dot ${i === state.bannerIndex ? 'active' : ''}" data-dot="${i}" aria-label="Slide ${i + 1}"></button>`).join('')}</div>
+          </div>
+        </div>
+
+        <div style="position:relative;">
+          <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:15px;opacity:0.75;">🔍</span>
+          <input id="gtuSearchInp" class="gtu-search" placeholder="Search subjects (EGD, PPS, BEE), codes (BE01000061), or chapters..." value="${esc(state.searchQuery)}" />
+        </div>
+
+        ${adminBar}
+
+        <div style="display:flex;align-items:center;justify-content:space-between;margin:16px 2px 0;">
+          <div style="font-size:14px;font-weight:900;color:#E2E8F0;">All Subjects (${visibleSubs.length})</div>
+          <div style="font-size:11px;color:#94A3B8;font-weight:700;">Tap EGD for Full Drafting Studio</div>
+        </div>
+
+        <div id="gtuSubjectsGrid" class="gtu-grid">${cardsHtml}</div>
+      </div>
+    `;
+
+    ov.querySelector('#gtuBellBtn')?.addEventListener('click', () => {
+      if (window.egdNotifications && typeof window.egdNotifications.openNotificationModal === 'function') {
+        window.egdNotifications.openNotificationModal();
+      } else { toast('Notifications opening...'); }
+    });
+    ov.querySelector('#gtuShareBtn')?.addEventListener('click', shareApp);
+    ov.querySelector('#gtuTopProBtn')?.addEventListener('click', () => promptUpgrade(APP_NAME + ' PRO'));
+    ov.querySelector('#gtuBannerCta')?.addEventListener('click', () => banner.action());
+    ov.querySelectorAll('[data-dot]').forEach((b) => {
+      b.onclick = () => { state.bannerIndex = Number(b.dataset.dot); renderSubjectsHome(); };
+    });
+    const searchEl = ov.querySelector('#gtuSearchInp');
+    if (searchEl) {
+      searchEl.oninput = () => {
+        state.searchQuery = searchEl.value;
+        const pos = searchEl.selectionStart;
+        renderSubjectsHome();
+        const next = document.getElementById('gtuSearchInp');
+        if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
+      };
+    }
+    ov.querySelectorAll('[data-open-sub]').forEach((el) => {
+      el.onclick = (e) => { e.stopPropagation(); openSubject(el.dataset.openSub); };
+    });
+    ov.querySelectorAll('[data-syllabus-sub]').forEach((el) => {
+      el.onclick = (e) => { e.stopPropagation(); openSyllabusPdf(getSubject(el.dataset.syllabusSub)); };
+    });
+
+    if (isDev) {
+      ov.querySelector('#gtuAddSubjectBtn')?.addEventListener('click', () => openSubjectModal(null));
+      ov.querySelector('#gtuQuickPublishBtn')?.addEventListener('click', () => openContentModal(null, 'pps', 'pps_ch1'));
+      ov.querySelector('#gtuReseedBtn')?.addEventListener('click', async () => {
+        const res = await workerReq('/api/admin/subjects/seed', 'POST', { force: true });
+        if (res.ok) {
+          toast(`Seeded ${res.data.subjectsSeeded} subject(s), ${res.data.chaptersSeeded} chapter(s).`);
+          syncCatalogAndContent(true);
+        } else toast('❌ ' + (res.data.error || 'Deploy Worker to seed Firestore.'));
+      });
+      ov.querySelectorAll('[data-sub-pub]').forEach((b) => {
+        b.onclick = () => toggleSubjectFlag(b.dataset.subPub, 'isPublished');
+      });
+      ov.querySelectorAll('[data-sub-lock]').forEach((b) => {
+        b.onclick = () => toggleSubjectFlag(b.dataset.subLock, 'isLocked');
+      });
+      ov.querySelectorAll('[data-sub-edit]').forEach((b) => {
+        b.onclick = () => openSubjectModal(getSubject(b.dataset.subEdit));
+      });
+      ov.querySelectorAll('[data-sub-del]').forEach((b) => {
+        b.onclick = () => deleteSubject(b.dataset.subDel);
+      });
+    }
+  }
+
+  function renderSubjectChapters() {
+    const ov = ensureShell();
+    const sub = getSubject(state.selectedSubjectId);
+    if (!sub) { openSubjectsHomeScreen(); return; }
+    const isDev = isVerifiedDeveloper();
+    const chapters = getSubjectChapters(sub.subjectId);
+
+    const rowsHtml = chapters.map((ch) => {
+      const items = getItemsForChapter(sub.subjectId, ch);
+      const badge = !ch.isPublished
+        ? `<span class="gtu-badge gtu-draft">DRAFT</span>`
+        : (ch.isLocked ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
+      const adminRow = isDev ? `
+        <div class="gtu-admin-row" onclick="event.stopPropagation()">
+          <button class="gtu-mini-btn" data-ch-pub="${esc(ch.chapterId)}">${ch.isPublished ? 'Unpublish' : 'Publish'}</button>
+          <button class="gtu-mini-btn" data-ch-lock="${esc(ch.chapterId)}">${ch.isLocked ? 'Unlock' : 'Lock Pro'}</button>
+          <button class="gtu-mini-btn" data-ch-edit="${esc(ch.chapterId)}">Edit</button>
+          <button class="gtu-mini-btn danger" data-ch-del="${esc(ch.chapterId)}">🗑️</button>
+        </div>
+      ` : '';
+      return `
+        <div class="gtu-ch-row" style="--sub-accent:${esc(sub.accent)};" data-open-ch="${esc(ch.chapterId)}">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+              <span class="gtu-badge gtu-code">CH ${esc(ch.chapterNumber)}</span>
+              ${badge}
+              <span style="font-size:11px;color:#94A3B8;font-weight:700;">${items.length} item${items.length === 1 ? '' : 's'}</span>
+            </div>
+            <div style="font-size:14px;font-weight:800;color:#F8FAFC;line-height:1.35;">${esc(ch.title)}</div>
+            ${adminRow}
+          </div>
+          <span style="font-size:18px;color:#64748B;">›</span>
+        </div>
+      `;
+    }).join('') || `<div style="text-align:center;padding:28px;color:#94A3B8;">No chapters added yet.</div>`;
+
+    ov.innerHTML = `
+      <div class="gtu-shell">
+        <div class="gtu-topbar">
+          <button class="gtu-back-pill" id="gtuBackSubsBtn">← All Subjects</button>
+          <div style="text-align:right;min-width:0;">
+            <div style="font-size:14.5px;font-weight:900;color:#F8FAFC;">${esc(sub.icon)} ${esc(sub.shortName)}</div>
+            <div style="font-size:10.5px;color:#94A3B8;">${esc(sub.code)}</div>
+          </div>
+        </div>
+
+        <div class="gtu-banner" style="background:linear-gradient(135deg,#0F172A 0%,${esc(sub.accent)}44 100%);border-color:${esc(sub.accent)}66;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <div class="gtu-badge gtu-code" style="margin-bottom:6px;">OFFICIAL GTU SYLLABUS • ${esc(sub.code)}</div>
+              <div style="font-size:19px;font-weight:900;">${esc(sub.name)}</div>
+              <div style="font-size:12px;color:#CBD5E1;margin-top:4px;">${chapters.length} Chapters • Notes, PYQs, Lab &amp; Video Lectures</div>
+            </div>
+            ${(sub.syllabusPdfUrl || sub.localSyllabusPath) ? `<button class="gtu-icon-btn" style="background:${esc(sub.accent)};color:#041221;border:none;padding:9px 14px;" id="gtuOpenSubSyllabus">📄 Syllabus PDF</button>` : ''}
+          </div>
+        </div>
+
+        ${isDev ? `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <button class="gtu-mini-btn primary" style="padding:8px 12px;font-size:12px;" id="gtuAddChBtn">+ Add New Chapter</button>
+            <button class="gtu-mini-btn primary" style="padding:8px 12px;font-size:12px;" id="gtuAddSubContentBtn">+ Publish Content in ${esc(sub.shortName)}</button>
+          </div>
+        ` : ''}
+
+        ${rowsHtml}
+      </div>
+    `;
+
+    ov.querySelector('#gtuBackSubsBtn').onclick = openSubjectsHomeScreen;
+    ov.querySelector('#gtuOpenSubSyllabus')?.addEventListener('click', () => openSyllabusPdf(sub));
+    ov.querySelectorAll('[data-open-ch]').forEach((el) => {
+      el.onclick = () => openChapter(sub.subjectId, el.dataset.openCh);
+    });
+    if (isDev) {
+      ov.querySelector('#gtuAddChBtn')?.addEventListener('click', () => openChapterModal(sub.subjectId, null));
+      ov.querySelector('#gtuAddSubContentBtn')?.addEventListener('click', () => openContentModal(null, sub.subjectId, chapters[0]?.chapterId || ''));
+      ov.querySelectorAll('[data-ch-pub]').forEach((b) => {
+        b.onclick = () => toggleChapterFlag(b.dataset.chPub, 'isPublished');
+      });
+      ov.querySelectorAll('[data-ch-lock]').forEach((b) => {
+        b.onclick = () => toggleChapterFlag(b.dataset.chLock, 'isLocked');
+      });
+      ov.querySelectorAll('[data-ch-edit]').forEach((b) => {
+        b.onclick = () => openChapterModal(sub.subjectId, state.chapters.find((c) => c.chapterId === b.dataset.chEdit));
+      });
+      ov.querySelectorAll('[data-ch-del]').forEach((b) => {
+        b.onclick = () => deleteChapter(b.dataset.chDel);
+      });
+    }
+  }
+
+  function renderChapterContent() {
+    const ov = ensureShell();
+    const sub = getSubject(state.selectedSubjectId);
+    const ch = state.chapters.find((c) => c.chapterId === state.selectedChapterId);
+    if (!sub || !ch) { openSubjectsHomeScreen(); return; }
+    const isDev = isVerifiedDeveloper();
+    const allItems = getItemsForChapter(sub.subjectId, ch);
+    const filtered = state.contentTab === 'all' ? allItems : allItems.filter((it) => inferTab(it) === state.contentTab);
+
+    const tabs = [
+      { id: 'all', label: `All (${allItems.length})` },
+      { id: 'notes', label: `Notes / PDF (${allItems.filter((i) => inferTab(i) === 'notes').length})` },
+      { id: 'pyq', label: `PYQ Papers (${allItems.filter((i) => inferTab(i) === 'pyq').length})` },
+      { id: 'lab', label: `Lab / Assignments (${allItems.filter((i) => inferTab(i) === 'lab').length})` },
+      { id: 'videos', label: `Videos (${allItems.filter((i) => inferTab(i) === 'videos').length})` }
+    ];
+
+    const itemsHtml = filtered.map((it) => {
+      const tab = inferTab(it);
+      const url = it.fileUrl || it.attachmentUrl || '';
+      const ytId = tab === 'videos' ? getYouTubeEmbedId(url) : '';
+      const badge = !it.isPublished
+        ? `<span class="gtu-badge gtu-draft">DRAFT</span>`
+        : ((it.isLocked || it.premiumOnly) ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
+      const isLegacy = String(url).includes('firebasestorage.googleapis.com');
+      const provBadge = ytId ? 'YouTube' : (String(url).includes('res.cloudinary.com') ? 'Cloudinary' : (isLegacy ? 'Legacy Cloud' : (String(url).includes('github') ? 'GitHub PDF' : (url ? 'Link' : 'Text'))));
+      const preview = ytId
+        ? `<div style="margin-top:10px;border-radius:12px;overflow:hidden;background:#020617;aspect-ratio:16/9;"><iframe src="https://www.youtube-nocookie.com/embed/${esc(ytId)}" style="width:100%;height:100%;border:0;" allowfullscreen loading="lazy"></iframe></div>`
+        : (it.thumbnailUrl && /\.(png|jpe?g|webp|gif)|\/image\/upload\//i.test(it.thumbnailUrl) && !/\.pdf/i.test(it.thumbnailUrl)
+            ? `<img src="${esc(it.thumbnailUrl)}" alt="${esc(it.title)}" style="margin-top:10px;width:100%;max-height:220px;object-fit:contain;border-radius:10px;background:#020617;" loading="lazy" />`
+            : '');
+      const adminRow = isDev ? `
+        <div class="gtu-admin-row" style="margin-top:10px;">
+          <button class="gtu-mini-btn" data-it-pub="${esc(it.contentId)}">${it.isPublished ? 'Unpublish' : 'Publish'}</button>
+          <button class="gtu-mini-btn" data-it-lock="${esc(it.contentId)}">${it.isLocked ? 'Unlock' : 'Lock Pro'}</button>
+          <button class="gtu-mini-btn" data-it-edit="${esc(it.contentId)}">Edit</button>
+          <button class="gtu-mini-btn danger" data-it-del="${esc(it.contentId)}">🗑️</button>
+        </div>
+      ` : '';
+      return `
+        <div class="gtu-res-card">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <span class="gtu-badge gtu-code">${esc(tab.toUpperCase())}</span>
+            <span class="gtu-badge gtu-code">${esc(provBadge)}</span>
+            ${badge}
+          </div>
+          <div style="font-size:15px;font-weight:900;color:#F8FAFC;">${esc(it.title)}</div>
+          ${it.statement ? `<div style="font-size:12.5px;color:#CBD5E1;margin-top:5px;line-height:1.45;">${esc(it.statement)}</div>` : ''}
+          ${preview}
+          ${url ? `<div style="margin-top:10px;"><button class="gtu-mini-btn primary" style="padding:7px 14px;font-size:12px;" data-open-url="${esc(url)}" data-open-lock="${(it.isLocked || it.premiumOnly) ? '1' : '0'}" data-open-title="${esc(it.title)}">${tab === 'videos' ? '▶ Open Video' : '📄 Open / Download'}</button></div>` : ''}
+          ${adminRow}
+        </div>
+      `;
+    }).join('') || `
+      <div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:28px;">
+        <div style="font-size:28px;margin-bottom:6px;">📂</div>
+        <div style="font-size:14px;font-weight:800;color:#E2E8F0;">No resources in this tab yet</div>
+        <div style="font-size:12px;margin-top:4px;">${isDev ? 'Click "+ Publish Content" below to upload via Cloudinary or paste a YouTube / GitHub PDF link.' : 'New Notes, PYQs, Lab sheets, and Videos will appear here as soon as published.'}</div>
+      </div>
+    `;
+
+    ov.innerHTML = `
+      <div class="gtu-shell">
+        <div class="gtu-topbar">
+          <button class="gtu-back-pill" id="gtuBackChBtn">← ${esc(sub.shortName)}</button>
+          <span class="gtu-badge gtu-code">CH ${esc(ch.chapterNumber)}</span>
+        </div>
+        <div style="font-size:18px;font-weight:900;color:#F8FAFC;margin-bottom:6px;">${esc(ch.title)}</div>
+        <div class="gtu-tabs">${tabs.map((t) => `<button class="gtu-tab ${state.contentTab === t.id ? 'active' : ''}" data-tab="${t.id}">${esc(t.label)}</button>`).join('')}</div>
+        ${isDev ? `<div style="margin-bottom:12px;"><button class="gtu-mini-btn primary" style="padding:8px 14px;font-size:12.5px;" id="gtuAddChContentBtn">+ Publish Content (Cloudinary / URL)</button></div>` : ''}
+        ${itemsHtml}
+      </div>
+    `;
+
+    ov.querySelector('#gtuBackChBtn').onclick = () => openSubject(sub.subjectId);
+    ov.querySelectorAll('[data-tab]').forEach((b) => {
+      b.onclick = () => { state.contentTab = b.dataset.tab; renderChapterContent(); };
+    });
+    ov.querySelectorAll('[data-open-url]').forEach((b) => {
+      b.onclick = () => {
+        if (b.dataset.openLock === '1' && !hasProAccess()) { promptUpgrade(b.dataset.openTitle); return; }
+        openExternalOrPdf(b.dataset.openUrl, b.dataset.openTitle);
+      };
+    });
+    if (isDev) {
+      ov.querySelector('#gtuAddChContentBtn')?.addEventListener('click', () => openContentModal(null, sub.subjectId, ch.chapterId));
+      ov.querySelectorAll('[data-it-pub]').forEach((b) => {
+        b.onclick = () => toggleContentFlag(b.dataset.itPub, 'isPublished');
+      });
+      ov.querySelectorAll('[data-it-lock]').forEach((b) => {
+        b.onclick = () => toggleContentFlag(b.dataset.itLock, 'isLocked');
+      });
+      ov.querySelectorAll('[data-it-edit]').forEach((b) => {
+        b.onclick = () => openContentModal(state.contentItems.find((i) => i.contentId === b.dataset.itEdit), sub.subjectId, ch.chapterId);
+      });
+      ov.querySelectorAll('[data-it-del]').forEach((b) => {
+        b.onclick = () => deleteContentItem(b.dataset.itDel);
+      });
+    }
+  }
+
+  // ---- ADMIN ACTIONS (STRICTLY VERIFIED DEVELOPER ONLY) ----
+  async function toggleSubjectFlag(subjectId, key) {
+    const s = getSubject(subjectId);
+    if (!s) return;
+    const nextVal = !Boolean(s[key]);
+    const res = await workerReq('/api/admin/subjects/upsert', 'POST', { subjectId: s.subjectId, [key]: nextVal });
+    if (res.ok) {
+      s[key] = nextVal;
+      saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+      renderSubjectsHome();
+      toast(`Updated ${s.shortName}.`);
+    } else toast('❌ ' + (res.data.error || 'Update failed. Deploy Worker first.'));
+  }
+
+  async function deleteSubject(subjectId) {
+    if (normSubjectId(subjectId) === 'egd') { toast('Core EGD workspace is protected.'); return; }
+    const s = getSubject(subjectId);
+    if (!s || !window.confirm(`Remove subject "${s.shortName} — ${s.name}"?`)) return;
+    const res = await workerReq('/api/admin/subjects/delete', 'POST', { subjectId: s.subjectId, confirmed: true });
+    if (res.ok) {
+      state.subjects = state.subjects.filter((x) => x.subjectId !== s.subjectId);
+      saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+      renderSubjectsHome();
+      toast(`Removed ${s.shortName}.`);
+    } else toast('❌ ' + (res.data.error || 'Delete failed.'));
+  }
+
+  async function toggleChapterFlag(chapterId, key) {
+    const ch = state.chapters.find((c) => c.chapterId === chapterId);
+    if (!ch) return;
+    const nextVal = !Boolean(ch[key]);
+    const res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', { subjectId: ch.subjectId, chapterId: ch.chapterId, [key]: nextVal });
+    if (res.ok) {
+      ch[key] = nextVal;
+      saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+      renderSubjectChapters();
+      toast(`Updated ${ch.title}.`);
+    } else toast('❌ ' + (res.data.error || 'Update failed.'));
+  }
+
+  async function deleteChapter(chapterId) {
+    const ch = state.chapters.find((c) => c.chapterId === chapterId);
+    if (!ch || !window.confirm(`Remove chapter "${ch.title}"?`)) return;
+    const res = await workerReq('/api/admin/subject-chapters/delete', 'POST', { chapterId: ch.chapterId, confirmed: true });
+    if (res.ok) {
+      state.chapters = state.chapters.filter((x) => x.chapterId !== ch.chapterId);
+      saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+      renderSubjectChapters();
+      toast('Chapter removed.');
+    } else toast('❌ ' + (res.data.error || 'Delete failed.'));
+  }
+
+  async function toggleContentFlag(contentId, key) {
+    const it = state.contentItems.find((x) => x.contentId === contentId);
+    if (!it) return;
+    const nextVal = !Boolean(it[key]);
+    const payload = { contentId: it.contentId, [key]: nextVal, notifyStudents: false };
+    if (key === 'isPublished') payload.status = nextVal ? 'published' : 'draft';
+    const res = await workerReq('/api/admin/content/upsert', 'POST', payload);
+    if (res.ok) {
+      it[key] = nextVal;
+      if (key === 'isPublished') it.status = nextVal ? 'published' : 'draft';
+      saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+      renderChapterContent();
+      toast(`Updated "${it.title}".`);
+    } else toast('❌ ' + (res.data.error || 'Update failed.'));
+  }
+
+  async function deleteContentItem(contentId) {
+    const it = state.contentItems.find((x) => x.contentId === contentId);
+    if (!it || !window.confirm(`Remove "${it.title}"?`)) return;
+    // Safe delete: deletes Firestore doc only — never crashes on legacy/empty Firebase Storage paths
+    const res = await workerReq('/api/admin/content/delete', 'POST', { contentId: it.contentId, folderId: it.folderId || '', confirmed: true });
+    if (res.ok) {
+      state.contentItems = state.contentItems.filter((x) => x.contentId !== it.contentId);
+      saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+      renderChapterContent();
+      toast('Item deleted safely.');
+    } else toast('❌ ' + (res.data.error || 'Delete failed.'));
+  }
+
+  function closeModal(id) { document.getElementById(id)?.remove(); }
+
+  function openSubjectModal(existing) {
+    closeModal('gtuSubjectModal');
+    const bg = document.createElement('div');
+    bg.id = 'gtuSubjectModal';
+    bg.className = 'gtu-modal-bg';
+    bg.innerHTML = `
+      <div class="gtu-modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-size:16px;font-weight:900;">${existing ? 'Edit Subject' : '+ Add New Subject'}</div>
+          <button class="gtu-mini-btn" id="gtuSmClose">✕</button>
+        </div>
+        <label class="gtu-lbl">Short Name (e.g. EGD, PPS, BME)</label>
+        <input id="gtuSmShort" class="gtu-inp" value="${esc(existing?.shortName || '')}" />
+        <label class="gtu-lbl">Subject Code (e.g. BE01R00121)</label>
+        <input id="gtuSmCode" class="gtu-inp" value="${esc(existing?.code || '')}" />
+        <label class="gtu-lbl">Full Subject Name</label>
+        <input id="gtuSmName" class="gtu-inp" value="${esc(existing?.name || '')}" />
+        <label class="gtu-lbl">Syllabus PDF URL (optional)</label>
+        <input id="gtuSmPdf" class="gtu-inp" value="${esc(existing?.syllabusPdfUrl || '')}" placeholder="https://..." />
+        <div style="display:flex;gap:10px;">
+          <div style="flex:1;"><label class="gtu-lbl">Icon Emoji</label><input id="gtuSmIcon" class="gtu-inp" value="${esc(existing?.icon || '📘')}" /></div>
+          <div style="flex:1;"><label class="gtu-lbl">Accent Hex</label><input id="gtuSmAccent" class="gtu-inp" value="${esc(existing?.accent || '#38BDF8')}" /></div>
+        </div>
+        <div style="display:flex;gap:14px;margin-top:12px;font-size:13px;">
+          <label><input type="checkbox" id="gtuSmPub" ${existing ? (existing.isPublished ? 'checked' : '') : 'checked'} /> Published</label>
+          <label><input type="checkbox" id="gtuSmLock" ${existing?.isLocked ? 'checked' : ''} /> Pro Locked</label>
+        </div>
+        <button class="gtu-mini-btn primary" style="width:100%;margin-top:14px;padding:10px;font-size:13.5px;" id="gtuSmSave">Save Subject</button>
+      </div>
+    `;
+    document.body.appendChild(bg);
+    bg.querySelector('#gtuSmClose').onclick = () => closeModal('gtuSubjectModal');
+    bg.querySelector('#gtuSmSave').onclick = async () => {
+      const payload = {
+        subjectId: existing?.subjectId || bg.querySelector('#gtuSmShort').value.trim().toLowerCase(),
+        shortName: bg.querySelector('#gtuSmShort').value.trim().toUpperCase(),
+        code: bg.querySelector('#gtuSmCode').value.trim().toUpperCase(),
+        name: bg.querySelector('#gtuSmName').value.trim(),
+        syllabusPdfUrl: bg.querySelector('#gtuSmPdf').value.trim(),
+        icon: bg.querySelector('#gtuSmIcon').value.trim() || '📘',
+        accent: bg.querySelector('#gtuSmAccent').value.trim() || '#38BDF8',
+        isPublished: bg.querySelector('#gtuSmPub').checked,
+        isLocked: bg.querySelector('#gtuSmLock').checked
+      };
+      if (!payload.shortName || !payload.name) { toast('Enter Short Name and Full Name.'); return; }
+      const res = await workerReq('/api/admin/subjects/upsert', 'POST', payload);
+      if (res.ok && res.data?.subject) {
+        const idx = state.subjects.findIndex((x) => x.subjectId === res.data.subject.subjectId);
+        if (idx >= 0) state.subjects[idx] = res.data.subject; else state.subjects.push(res.data.subject);
+        saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+        closeModal('gtuSubjectModal');
+        renderSubjectsHome();
+        toast('✅ Subject saved!');
+      } else toast('❌ ' + (res.data.error || 'Save failed.'));
+    };
+  }
+
+  function openChapterModal(subjectId, existing) {
+    closeModal('gtuChapterModal');
+    const bg = document.createElement('div');
+    bg.id = 'gtuChapterModal';
+    bg.className = 'gtu-modal-bg';
+    const nextNum = existing?.chapterNumber || (getSubjectChapters(subjectId).length + 1);
+    bg.innerHTML = `
+      <div class="gtu-modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-size:16px;font-weight:900;">${existing ? 'Edit Chapter' : '+ Add New Chapter'}</div>
+          <button class="gtu-mini-btn" id="gtuCmClose">✕</button>
+        </div>
+        <label class="gtu-lbl">Chapter Number</label>
+        <input id="gtuCmNum" type="number" class="gtu-inp" value="${esc(nextNum)}" />
+        <label class="gtu-lbl">Chapter Title</label>
+        <input id="gtuCmTitle" class="gtu-inp" value="${esc(existing?.title || '')}" placeholder="Ch ${nextNum}: ..." />
+        <div style="display:flex;gap:14px;margin-top:12px;font-size:13px;">
+          <label><input type="checkbox" id="gtuCmPub" ${existing ? (existing.isPublished ? 'checked' : '') : 'checked'} /> Published</label>
+          <label><input type="checkbox" id="gtuCmLock" ${existing?.isLocked ? 'checked' : ''} /> Pro Locked</label>
+        </div>
+        <button class="gtu-mini-btn primary" style="width:100%;margin-top:14px;padding:10px;font-size:13.5px;" id="gtuCmSave">Save Chapter</button>
+      </div>
+    `;
+    document.body.appendChild(bg);
+    bg.querySelector('#gtuCmClose').onclick = () => closeModal('gtuChapterModal');
+    bg.querySelector('#gtuCmSave').onclick = async () => {
+      const payload = {
+        subjectId,
+        chapterId: existing?.chapterId || '',
+        chapterNumber: Number(bg.querySelector('#gtuCmNum').value || nextNum),
+        title: bg.querySelector('#gtuCmTitle').value.trim(),
+        isPublished: bg.querySelector('#gtuCmPub').checked,
+        isLocked: bg.querySelector('#gtuCmLock').checked
+      };
+      if (!payload.title) { toast('Chapter title is required.'); return; }
+      const res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', payload);
+      if (res.ok && res.data?.chapter) {
+        const idx = state.chapters.findIndex((x) => x.chapterId === res.data.chapter.chapterId);
+        if (idx >= 0) state.chapters[idx] = res.data.chapter; else state.chapters.push(res.data.chapter);
+        saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+        closeModal('gtuChapterModal');
+        renderSubjectChapters();
+        toast('✅ Chapter saved!');
+      } else toast('❌ ' + (res.data.error || 'Save failed.'));
+    };
+  }
+
+  function openContentModal(existing, defaultSubId, defaultChId) {
+    closeModal('gtuContentModal');
+    const bg = document.createElement('div');
+    bg.id = 'gtuContentModal';
+    bg.className = 'gtu-modal-bg';
+    const subId = existing?.subjectId || defaultSubId || 'pps';
+    const subsOpts = [
+      ...state.subjects.map((s) => `<option value="${esc(s.subjectId)}" ${s.subjectId === subId ? 'selected' : ''}>${esc(s.shortName)} — ${esc(s.name)}</option>`),
+      `<option value="all_subjects" ${subId === 'all_subjects' ? 'selected' : ''}>ALL_SUBJECTS</option>`
+    ].join('');
+    const cat = existing?.category || 'NOTES';
+    bg.innerHTML = `
+      <div class="gtu-modal">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-size:16px;font-weight:900;">${existing ? 'Edit Content' : '+ Publish Content (Cloudinary)'}</div>
+          <button class="gtu-mini-btn" id="gtuCntClose">✕</button>
+        </div>
+        <label class="gtu-lbl">Target Subject</label>
+        <select id="gtuCntSub" class="gtu-inp">${subsOpts}</select>
+        <label class="gtu-lbl">Target Chapter</label>
+        <select id="gtuCntCh" class="gtu-inp"></select>
+        <label class="gtu-lbl">Category</label>
+        <select id="gtuCntCat" class="gtu-inp">
+          <option value="NOTES" ${cat === 'NOTES' || cat === 'THEORY' || cat === 'PDF' ? 'selected' : ''}>Notes / PDF</option>
+          <option value="PYQ" ${cat === 'PYQ' ? 'selected' : ''}>PYQ Papers</option>
+          <option value="LAB" ${cat === 'LAB' || cat === 'ASSIGNMENT_QUESTION' || cat === 'SHEET_QUESTION' ? 'selected' : ''}>Lab / Assignments</option>
+          <option value="VIDEO" ${cat === 'VIDEO' ? 'selected' : ''}>Videos (YouTube Unlisted)</option>
+          <option value="IMAGE" ${cat === 'IMAGE' ? 'selected' : ''}>Image / Diagram</option>
+        </select>
+        <label class="gtu-lbl">Title</label>
+        <input id="gtuCntTitle" class="gtu-inp" value="${esc(existing?.title || '')}" placeholder="e.g. Unit 1 Complete Notes PDF" />
+        <label class="gtu-lbl">Description (optional)</label>
+        <textarea id="gtuCntDesc" class="gtu-inp" rows="2">${esc(existing?.statement || '')}</textarea>
+        <label class="gtu-lbl">Upload PDF / Image (Cloudinary Unsigned — Zero Firebase Storage)</label>
+        <input id="gtuCntFile" type="file" class="gtu-inp" accept=".pdf,image/*" />
+        <div class="gtu-prog"><div id="gtuCntProgBar" class="gtu-prog-bar"></div></div>
+        <div id="gtuCntProgTxt" style="font-size:11px;color:#94A3B8;margin-top:4px;">${existing?.fileUrl ? 'Existing file preserved unless you upload/paste a new one.' : 'Ready (upload or paste direct URL below)'}</div>
+        <label class="gtu-lbl">OR Paste Direct URL (YouTube / GitHub Releases PDF)</label>
+        <input id="gtuCntUrl" class="gtu-inp" value="${esc(existing?.fileUrl || existing?.attachmentUrl || '')}" placeholder="https://..." />
+        <div style="display:flex;gap:14px;margin-top:12px;font-size:13px;">
+          <label><input type="checkbox" id="gtuCntPub" ${existing ? (existing.isPublished ? 'checked' : '') : 'checked'} /> Published</label>
+          <label><input type="checkbox" id="gtuCntLock" ${existing?.isLocked || existing?.premiumOnly ? 'checked' : ''} /> Pro Locked</label>
+        </div>
+        <button class="gtu-mini-btn primary" style="width:100%;margin-top:14px;padding:10px;font-size:13.5px;" id="gtuCntSave">${existing ? 'Save Changes' : 'Upload & Publish'}</button>
+      </div>
+    `;
+    document.body.appendChild(bg);
+    const subSel = bg.querySelector('#gtuCntSub');
+    const chSel = bg.querySelector('#gtuCntCh');
+    const populateCh = () => {
+      const chs = subSel.value === 'all_subjects' ? [{ chapterId: '1', chapterNumber: 1, title: 'All Subjects General' }] : getSubjectChapters(subSel.value);
+      chSel.innerHTML = chs.map((c) => `<option value="${esc(c.chapterId)}" ${(c.chapterId === (existing?.subjectChapterId || defaultChId)) ? 'selected' : ''}>${esc(c.title)}</option>`).join('');
+    };
+    subSel.onchange = populateCh;
+    populateCh();
+
+    bg.querySelector('#gtuCntClose').onclick = () => closeModal('gtuContentModal');
+    bg.querySelector('#gtuCntSave').onclick = async () => {
+      const btn = bg.querySelector('#gtuCntSave');
+      const title = bg.querySelector('#gtuCntTitle').value.trim();
+      if (!title) { toast('Title is required.'); return; }
+      const fileInp = bg.querySelector('#gtuCntFile');
+      const pickedFile = fileInp?.files?.[0] || null;
+      let fileUrl = bg.querySelector('#gtuCntUrl').value.trim();
+      let cloudinaryPublicId = existing?.cloudinaryPublicId || '';
+      const bar = bg.querySelector('#gtuCntProgBar');
+      const txt = bg.querySelector('#gtuCntProgTxt');
+      btn.disabled = true;
+
+      try {
+        if (pickedFile) {
+          if (window.EgdCloudinaryUpload && typeof window.EgdCloudinaryUpload.uploadFileToCloudinary === 'function') {
+            const up = await window.EgdCloudinaryUpload.uploadFileToCloudinary(pickedFile, {
+              onProgress: (pct) => {
+                if (bar) bar.style.width = `${pct}%`;
+                if (txt) txt.textContent = `Uploading to Cloudinary... ${pct}%`;
+              }
+            });
+            fileUrl = up.secure_url || up.fileUrl;
+            cloudinaryPublicId = up.public_id || up.cloudinaryPublicId || '';
+          } else {
+            throw new Error('Cloudinary uploader module not loaded.');
+          }
+        }
+        const selectedCh = state.chapters.find((c) => c.chapterId === chSel.value);
+        const catVal = bg.querySelector('#gtuCntCat').value;
+        const tabMap = { NOTES: 'notes', PYQ: 'pyq', LAB: 'lab', VIDEO: 'videos', IMAGE: 'notes' };
+        const res = await workerReq('/api/admin/content/upsert', 'POST', {
+          contentId: existing?.contentId || '',
+          subjectId: subSel.value,
+          subjectChapterId: chSel.value,
+          chapterId: String(selectedCh?.chapterNumber || '1'),
+          category: catVal,
+          contentTab: tabMap[catVal] || 'notes',
+          title,
+          statement: bg.querySelector('#gtuCntDesc').value.trim(),
+          fileUrl,
+          cloudinaryPublicId,
+          preserveExistingFile: !pickedFile && Boolean(existing?.fileUrl),
+          isPublished: bg.querySelector('#gtuCntPub').checked,
+          isLocked: bg.querySelector('#gtuCntLock').checked,
+          premiumOnly: bg.querySelector('#gtuCntLock').checked,
+          notifyStudents: !existing
+        });
+        if (!res.ok) throw new Error(res.data?.error || 'Publish failed.');
+        closeModal('gtuContentModal');
+        toast(existing ? '✅ Content updated!' : '✅ Content published!');
+        await syncCatalogAndContent(false);
+      } catch (err) {
+        if (txt) txt.textContent = '❌ ' + (err.message || 'Upload error');
+        toast('❌ ' + (err.message || 'Upload error'));
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+
+  function hasExplicitEgdDeepLink() {
+    try {
+      const qs = new URLSearchParams(location.search || '');
+      return Boolean(qs.get('chapter') || qs.get('screen') || qs.get('contentId') || qs.get('folder'));
+    } catch (_) { return false; }
+  }
+
+  function maybeAutoOpenSubjectsHome() {
+    try {
+      const isAuth = Boolean(window.STATE && window.STATE.isAuthenticated);
+      if (isAuth && !state.autoOpenedOnce && !state.userClosedToEgd && !hasExplicitEgdDeepLink()) {
+        state.autoOpenedOnce = true;
+        openSubjectsHomeScreen();
+      }
+      updateEgdBackButtonVisibility();
+    } catch (_) {}
+  }
+
+  window.GTU_SUBJECTS_HUB = {
+    appName: APP_NAME,
+    workspaceName: EGD_WORKSPACE_NAME,
+    DEFAULT_SUBJECTS,
+    DEFAULT_CHAPTERS,
+    openSubjectsHomeScreen,
+    openEgdWorkspace,
+    openSubject,
+    openChapter,
+    syncCatalogAndContent,
+    getState: () => state
+  };
+  window.openSubjectsHomeScreen = openSubjectsHomeScreen;
+  window.openGtuSubjectsHome = openSubjectsHomeScreen;
+
+  // Watch authentication state so SubjectsHomeScreen becomes the primary landing screen right after login
+  setInterval(maybeAutoOpenSubjectsHome, 900);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(maybeAutoOpenSubjectsHome, 350));
+  } else {
+    setTimeout(maybeAutoOpenSubjectsHome, 350);
+  }
+})();

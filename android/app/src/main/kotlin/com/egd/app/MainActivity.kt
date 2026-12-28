@@ -864,8 +864,8 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
                     val checkout = Checkout()
                     checkout.setKeyID(keyId)
                     val options = JSONObject().apply {
-                        put("name", "EGD DRAFTING STUDIO")
-                        put("description", "EGD Drafting Studio PRO Version")
+                        put("name", "GTU STUDY SEM 1")
+                        put("description", "GTU STUDY SEM 1 PRO Version")
                         put("order_id", orderId)
                         put("currency", currency.ifBlank { "INR" })
                         put("remember_customer", false)
@@ -1296,7 +1296,7 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
                     super.onBackPressed()
                 } else {
                     lastBackPressTime = now
-                    Toast.makeText(this, "Press Back again to exit EGD Drafting Studio", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Press Back again to exit GTU STUDY SEM 1", Toast.LENGTH_SHORT).show()
                 }
             }
         }

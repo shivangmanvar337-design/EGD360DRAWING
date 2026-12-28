@@ -473,7 +473,7 @@
       if (typeof messaging.onMessage === 'function' && !window.__egdWebOnMessageBound) {
         window.__egdWebOnMessageBound = true;
         messaging.onMessage((payload) => {
-          const title = (payload.notification && payload.notification.title) || (payload.data && payload.data.title) || 'EGD Drafting Studio';
+          const title = (payload.notification && payload.notification.title) || (payload.data && payload.data.title) || 'GTU STUDY SEM 1';
           const body = (payload.notification && payload.notification.body) || (payload.data && payload.data.body) || 'New update published!';
           if (typeof window.showToast === 'function') window.showToast(`🔔 ${title}: ${body}`);
           refreshNotifications(true);

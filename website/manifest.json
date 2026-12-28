@@ -1,0 +1,25 @@
+{
+  "name": "GTU STUDY SEM 1",
+  "short_name": "GTU Sem 1",
+  "description": "Complete 6-Subject GTU Semester 1 Engineering Learning Platform (EGD, PPS, PHYSICS, IPDC, BEE, MATHS) with official GTU syllabi and EGD Drafting Studio.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#070D19",
+  "theme_color": "#070D19",
+  "icons": [
+    {
+      "src": "/icons/gtu-sem1-icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/gtu-sem1-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

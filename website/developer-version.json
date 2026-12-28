@@ -2,27 +2,27 @@
   "appName": "EGD Drafting Studio Developer",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.7.0",
-  "latestVersionCode": 443,
-  "minimumSupportedVersionCode": 443,
+  "latestVersionName": "4.8.0",
+  "latestVersionCode": 444,
+  "minimumSupportedVersionCode": 444,
   "forceUpdate": true,
-  "updateMessage": "EGD Drafting Studio Developer v4.7.0 (443) — Verified Paid Pro Code Receipt & Email Trigger, Clean Home Screen (Duplicate Buttons Removed) & Copyright Footer.",
+  "updateMessage": "EGD Drafting Studio Developer v4.8.0 (444) — GTU STUDY SEM 1 6-Subject Admin Hub (Subjects, Chapters, Cloudinary Content Publishing) & Strict Individual Notification Isolation.",
   "releaseNotes": [
-    "EGD Drafting Studio Developer v4.7.0 (443) — Verified Paid Pro Code Receipt & Email Trigger, Clean Home Screen (Duplicate Buttons Removed) & Copyright Footer."
+    "EGD Drafting Studio Developer v4.8.0 (444) — GTU STUDY SEM 1 6-Subject Admin Hub (Subjects, Chapters, Cloudinary Content Publishing) & Strict Individual Notification Isolation."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.7.0/EGD-DEVELOPER-RELEASE.apk",
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.7.0/EGD-DEVELOPER-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.0/EGD-DEVELOPER-RELEASE.apk",
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.0/EGD-DEVELOPER-RELEASE.apk",
   "sha256": "",
-  "versionName": "4.7.0",
-  "versionCode": 443,
-  "publishedAt": "2026-12-24T02:25:00Z",
+  "versionName": "4.8.0",
+  "versionCode": 444,
+  "publishedAt": "2026-12-28T08:10:00Z",
   "android": {
-    "latestVersionCode": 443,
-    "latestVersionName": "4.7.0",
-    "minSupportedVersionCode": 443,
+    "latestVersionCode": 444,
+    "latestVersionName": "4.8.0",
+    "minSupportedVersionCode": 444,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.7.0/EGD-DEVELOPER-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.0/EGD-DEVELOPER-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "EGD Drafting Studio Developer v4.7.0 (443) — Verified Paid Pro Code Receipt & Email Trigger, Clean Home Screen (Duplicate Buttons Removed) & Copyright Footer."
+    "releaseNotes": "EGD Drafting Studio Developer v4.8.0 (444) — GTU STUDY SEM 1 6-Subject Admin Hub (Subjects, Chapters, Cloudinary Content Publishing) & Strict Individual Notification Isolation."
   }
 }
