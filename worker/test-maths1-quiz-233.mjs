@@ -247,5 +247,9 @@ assert.ok(hubJs.includes('data-ch-expand') && hubJs.includes('restoreChapter') &
 assert.ok(hubJs.includes('window.handleAndroidBackPress') && quizJs.includes('handleBackPress'), 'Must integrate Android BackHandler safely');
 assert.ok(quizJs.includes("qState.leaderboardStatus = 'unavailable'") && quizJs.includes('સિંક ઉપલબ્ધ નથી'), 'Must report honest unavailable state when backend fails (no fake Ready)');
 assert.ok(hubJs.includes("state.view === 'HIDDEN' && !state.autoOpenedOnce") && hubJs.includes("setExternalView: (v) => { state.autoOpenedOnce = true;"), 'maybeAutoOpenSubjectsHome must not overwrite deep-linked or early-opened views');
+assert.ok(hubJs.includes('function renderEgdSubjectPage()') && hubJs.includes('function renderEgdChapterContent()'), 'EGD tab must render unified modern dark Subject/Chapter UI');
+assert.ok(hubJs.includes('function openEgdSyllabusModal()') && hubJs.includes('function openPyqAnswerModal(') && hubJs.includes('function launchEgdDrawing(') && hubJs.includes('function returnFromEgdTool()'), 'EGD must wire Syllabus PDF, PYQ answers, and Interactive Drawings cleanly');
+assert.ok(hubJs.includes("'egdFavourites'") && hubJs.includes("'egdProgress'") && hubJs.includes('bottom: 76px !important'), 'EGD must sync favourites/progress and pin #egdAiFab above bottom nav');
+assert.ok(rules.includes('match /egdProgress/{docId}') && rules.includes('match /egdFavourites/{docId}'), 'firestore.rules must allow owner-scoped egdProgress and egdFavourites');
 
-console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + soft-delete/restore + BackHandler + auto-open race guard + asset parity OK)');
+console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + soft-delete/restore + BackHandler + auto-open race guard + unified EGD dark UI + asset parity OK)');

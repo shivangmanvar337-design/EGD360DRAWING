@@ -35,7 +35,7 @@
 
   const DEFAULT_SUBJECTS = [
     {
-      subjectId: 'egd', code: 'BE01000061', altCodes: ['BE01R00061'], shortName: 'EGD',
+      subjectId: 'egd', code: 'BE01000061', altCodes: ['BE01R00061', 'BE02100061'], shortName: 'EGD',
       name: 'Engineering Graphics & Design',
       description: 'Full EGD Drafting Studio • 7 GTU Units, 3D/Orthographic Views, AutoCAD Pro & All Legacy Content.',
       accent: '#38BDF8', icon: '📐',
@@ -180,7 +180,18 @@
     bannerIndex: 0,
     bannerTimer: null,
     autoOpenedOnce: false,
-    userClosedToEgd: false
+    userClosedToEgd: false,
+    egdFilterPill: 'chapters', // 'chapters' | 'pyq' | 'drawings' | 'favs' | 'progress'
+    egdPyqUnit: 'ALL',
+    egdPyqYear: 'ALL',
+    egdPyqSearch: '',
+    egdDrawCh: 'ALL',
+    egdDrawSearch: '',
+    egdFavTab: 'ALL',
+    egdFavSearch: '',
+    egdChTab: 'all', // 'all' | 'sheet' | 'assignment' | 'pyq' | 'theory' | 'files'
+    egdReturnCtx: null,
+    egdSyncLoadedUid: ''
   };
 
   function loadJsonCache(key) {
@@ -748,6 +759,61 @@
       .gtu-lbl { display: block; font-size: 11.5px; font-weight: 800; color: #94A3B8; margin: 10px 0 4px; }
       .gtu-prog { width: 100%; height: 10px; border-radius: 999px; background: #1E293B; overflow: hidden; margin-top: 8px; }
       .gtu-prog-bar { height: 100%; width: 0%; background: linear-gradient(90deg,#38BDF8,#10B981); transition: width 0.15s ease; }
+      .gtu-egd-pills { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; margin: 2px 0 12px; scrollbar-width: none; }
+      .gtu-egd-pills::-webkit-scrollbar { display: none; }
+      .gtu-egd-pill {
+        white-space: nowrap; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
+        padding: 8px 13px; border-radius: 999px; font-size: 12px; font-weight: 800; cursor: pointer;
+        border: 1px solid rgba(148,163,184,0.28); background: rgba(15,23,42,0.88); color: #CBD5E1;
+        transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      }
+      .gtu-egd-pill:hover { border-color: rgba(56,189,248,0.55); color: #F8FAFC; }
+      .gtu-egd-pill.active { background: linear-gradient(135deg,#0284C7,#0EA5E9); border-color: #7DD3FC; color: #041221; }
+      .gtu-egd-purple-btn {
+        background: linear-gradient(135deg,#7C3AED,#9333EA); color: #FFFFFF; border: 1px solid rgba(196,181,253,0.45);
+        border-radius: 12px; padding: 10px 15px; font-size: 12.5px; font-weight: 900; cursor: pointer;
+        display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 8px 20px rgba(124,58,237,0.35);
+      }
+      .gtu-egd-purple-btn:hover { filter: brightness(1.08); }
+      .gtu-egd-ch-play {
+        width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(56,189,248,0.32);
+        background: rgba(14,116,144,0.18); color: #7DD3FC; font-size: 13px; font-weight: 900;
+        display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer;
+      }
+      .gtu-egd-tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+      @media (min-width: 720px) { .gtu-egd-tools-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+      .gtu-egd-tool-card {
+        background: linear-gradient(160deg, rgba(15,23,42,0.96), rgba(30,41,59,0.72));
+        border: 1px solid rgba(148,163,184,0.22); border-radius: 14px; padding: 12px;
+        text-align: left; color: #F8FAFC; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
+      }
+      .gtu-egd-tool-card:hover { border-color: #38BDF8; }
+      .gtu-egd-star-btn, .gtu-egd-solve-btn {
+        border: 1px solid rgba(148,163,184,0.28); background: rgba(30,41,59,0.85); color: #CBD5E1;
+        border-radius: 9px; padding: 5px 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+        display: inline-flex; align-items: center; gap: 4px;
+      }
+      .gtu-egd-star-btn.active { border-color: rgba(250,204,21,0.7); background: rgba(250,204,21,0.18); color: #FDE047; }
+      .gtu-egd-solve-btn.active { border-color: rgba(16,185,129,0.65); background: rgba(16,185,129,0.2); color: #6EE7B7; }
+      #gtuEgdToolBackBar {
+        position: sticky; top: 0; z-index: 99950;
+        background: linear-gradient(90deg,#070D19 0%,#0F172A 100%);
+        border-bottom: 1px solid rgba(56,189,248,0.35);
+        padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      }
+      body.gtu-egd-tool-active #egdwSheetBackBar,
+      body.gtu-egd-tool-active .egdw-topbar,
+      body.gtu-egd-tool-active #gtuEgdFloatingBack { display: none !important; }
+      body.gtu-egd-tool-active #gtuSubjectsOverlay { display: none !important; }
+      /* Keep floating AI Tutor pill cleanly above the persistent 5-tab bottom bar on ALL viewports */
+      #egdAiFab {
+        bottom: 76px !important;
+        right: 14px !important;
+        z-index: 99991 !important;
+      }
+      body.gtu-subjects-open .mob-bottom-nav,
+      body.gtu-subjects-open .egdw-topbar,
+      body.gtu-subjects-open .egdw-shell-header { display: none !important; }
     `;
     document.head.appendChild(st);
   }
@@ -1049,15 +1115,190 @@
     syncCatalogAndContent(false);
   }
 
-  function openEgdWorkspace() {
+  // ============================================================================
+  // UNIFIED EGD SUBJECT HUB (NEW DARK UI + 100% LEGACY EGD DATA & TOOLS)
+  // ============================================================================
+  function getEgdQuestions() {
+    return Array.isArray(window.EGD_DATA?.questions) ? window.EGD_DATA.questions : [];
+  }
+  function getEgdDrawings(chFilter = 'ALL') {
+    const all = getEgdQuestions().filter((q) => Array.isArray(q.steps) && q.steps.length > 0);
+    if (chFilter === 'ALL' || chFilter === '' || chFilter == null) return all;
+    return all.filter((q) => Number(q.chapterId) === Number(chFilter));
+  }
+  function getEgdPyqs(unitFilter = 'ALL') {
+    const all = Array.isArray(window.GTU_PYQ_BANK_2018_2026) ? window.GTU_PYQ_BANK_2018_2026 : [];
+    if (unitFilter === 'ALL' || unitFilter === '' || unitFilter == null) return all;
+    return all.filter((p) => Number(p.unit) === Number(unitFilter));
+  }
+  function getEgdChaptersData() {
+    return Array.isArray(window.EGD_DATA?.chapters) ? window.EGD_DATA.chapters : [];
+  }
+  function getEgdAuthUid() {
+    try {
+      return String(window.STATE?.user?.uid || window.firebase?.auth?.()?.currentUser?.uid || '').trim();
+    } catch (_) { return ''; }
+  }
+  function getEgdFirestore() {
+    try {
+      if (typeof window.firebase === 'undefined' || typeof window.firebase.firestore !== 'function') return null;
+      return window.firebase.firestore();
+    } catch (_) { return null; }
+  }
+  function safeFsDocId(id) {
+    return String(id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120) || 'item';
+  }
+  function getEgdFavMap() {
+    const out = {};
+    try {
+      const raw = JSON.parse(localStorage.getItem('egd_favorites') || '{}');
+      if (Array.isArray(raw)) raw.forEach((k) => { if (k) out[String(k)] = true; });
+      else if (raw && typeof raw === 'object') Object.keys(raw).forEach((k) => { if (raw[k]) out[k] = true; });
+    } catch (_) {}
+    const stFav = window.STATE?.favorites;
+    if (Array.isArray(stFav)) stFav.forEach((k) => { if (k) out[String(k)] = true; });
+    else if (stFav && typeof stFav === 'object') Object.keys(stFav).forEach((k) => { if (stFav[k]) out[k] = true; });
+    return out;
+  }
+  function getEgdSolvedMap() {
+    const out = {};
+    try {
+      const raw = JSON.parse(localStorage.getItem('egd_completed') || '{}');
+      if (raw && typeof raw === 'object') Object.keys(raw).forEach((k) => { if (raw[k]) out[k] = true; });
+    } catch (_) {}
+    const stComp = window.STATE?.completed;
+    if (stComp && typeof stComp === 'object') Object.keys(stComp).forEach((k) => { if (stComp[k]) out[k] = true; });
+    return out;
+  }
+  function getEgdFavCount() {
+    return Object.keys(getEgdFavMap()).length;
+  }
+  function getEgdSolvedCount() {
+    const solved = getEgdSolvedMap();
+    const qs = getEgdDrawings('ALL');
+    if (qs.length === 0) return Object.keys(solved).length;
+    return qs.filter((q) => solved[q.questionId]).length;
+  }
+  function persistEgdFavLocal(favMap) {
+    try { localStorage.setItem('egd_favorites', JSON.stringify(favMap)); } catch (_) {}
+    if (window.STATE) {
+      if (Array.isArray(window.STATE.favorites)) {
+        window.STATE.favorites = Object.keys(favMap).filter((k) => favMap[k]);
+      } else {
+        window.STATE.favorites = { ...favMap };
+      }
+    }
+    try { if (typeof window.saveState === 'function') window.saveState(); } catch (_) {}
+  }
+  function persistEgdSolvedLocal(solvedMap) {
+    try { localStorage.setItem('egd_completed', JSON.stringify(solvedMap)); } catch (_) {}
+    if (window.STATE) window.STATE.completed = { ...solvedMap };
+    try { if (typeof window.saveState === 'function') window.saveState(); } catch (_) {}
+  }
+  async function toggleEgdFav(itemId, meta = {}) {
+    const id = String(itemId || '').trim();
+    if (!id) return false;
+    const favMap = getEgdFavMap();
+    const next = !favMap[id];
+    if (next) favMap[id] = true;
+    else delete favMap[id];
+    persistEgdFavLocal(favMap);
+    toast(next ? '★ Saved to Favourites' : 'Removed from Favourites');
+    const uid = getEgdAuthUid();
+    const db = getEgdFirestore();
+    if (uid && db) {
+      try {
+        const ref = db.collection('users').doc(uid).collection('egdFavourites').doc(safeFsDocId(id));
+        if (next) await ref.set({ itemId: id, kind: String(meta.kind || 'DRAWINGS'), title: String(meta.title || '').slice(0, 160), updatedAt: Date.now() }, { merge: true });
+        else await ref.delete();
+      } catch (_) {}
+    }
+    refreshActiveCatalogView();
+    return next;
+  }
+  async function toggleEgdSolved(itemId, meta = {}) {
+    const id = String(itemId || '').trim();
+    if (!id) return false;
+    const solvedMap = getEgdSolvedMap();
+    const next = !solvedMap[id];
+    if (next) solvedMap[id] = true;
+    else delete solvedMap[id];
+    persistEgdSolvedLocal(solvedMap);
+    toast(next ? '✅ Marked as Solved' : 'Marked as Unsolved');
+    const uid = getEgdAuthUid();
+    const db = getEgdFirestore();
+    if (uid && db) {
+      try {
+        await db.collection('users').doc(uid).collection('egdProgress').doc(safeFsDocId(id)).set({
+          itemId: id,
+          chapterId: Number(meta.chapterId || 0) || 0,
+          solved: next,
+          updatedAt: Date.now()
+        }, { merge: true });
+      } catch (_) {}
+    }
+    refreshActiveCatalogView();
+    return next;
+  }
+  async function syncEgdUserProgressFromFirestore() {
+    const uid = getEgdAuthUid();
+    if (!uid || state.egdSyncLoadedUid === uid) return;
+    const db = getEgdFirestore();
+    if (!db) return;
+    state.egdSyncLoadedUid = uid;
+    try {
+      const [favSnap, progSnap, legacyProgSnap] = await Promise.all([
+        db.collection('users').doc(uid).collection('egdFavourites').get().catch(() => null),
+        db.collection('users').doc(uid).collection('egdProgress').get().catch(() => null),
+        db.collection('users').doc(uid).collection('progress').get().catch(() => null)
+      ]);
+      const favMap = getEgdFavMap();
+      let favChanged = false;
+      if (favSnap && !favSnap.empty) {
+        favSnap.forEach((doc) => {
+          const d = doc.data() || {};
+          const k = String(d.itemId || doc.id || '').trim();
+          if (k && !favMap[k]) { favMap[k] = true; favChanged = true; }
+        });
+      }
+      if (favChanged) persistEgdFavLocal(favMap);
+
+      const solvedMap = getEgdSolvedMap();
+      let progChanged = false;
+      if (progSnap && !progSnap.empty) {
+        progSnap.forEach((doc) => {
+          const d = doc.data() || {};
+          const k = String(d.itemId || doc.id || '').trim();
+          if (k && d.solved === true && !solvedMap[k]) { solvedMap[k] = true; progChanged = true; }
+        });
+      }
+      if (legacyProgSnap && !legacyProgSnap.empty) {
+        legacyProgSnap.forEach((doc) => {
+          const d = doc.data() || {};
+          const k = String(d.activityId || doc.id || '').trim();
+          if (k && (d.completed === true || d.solved === true) && !solvedMap[k]) { solvedMap[k] = true; progChanged = true; }
+        });
+      }
+      if (progChanged) persistEgdSolvedLocal(solvedMap);
+      if ((favChanged || progChanged) && state.selectedSubjectId === 'egd') refreshActiveCatalogView();
+    } catch (_) {}
+  }
+
+  function getEgdYearRangeLabel(pyqs) {
+    const yrs = [...new Set(pyqs.map((p) => Number(p.year)).filter((n) => n >= 2000 && n <= 2030))].sort((a, b) => a - b);
+    if (!yrs.length) return '2024–2026';
+    return yrs.length === 1 ? String(yrs[0]) : `${yrs[0]}–${yrs[yrs.length - 1]}`;
+  }
+
+  function hideOverlayForEgdTool() {
     state.view = 'HIDDEN';
     state.autoOpenedOnce = true;
     state.userClosedToEgd = true;
-    if (state.bannerTimer) { clearInterval(state.bannerTimer); state.bannerTimer = null; }
+    pauseBannerCarousel();
     if (window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.stopBackgroundTasks === 'function') {
       window.GTU_MATHS1_QUIZ.stopBackgroundTasks();
     }
-    ['gtuSubjectModal', 'gtuChapterModal', 'gtuContentModal', 'gtuOfficialReceiptModal'].forEach(closeModal);
+    ['gtuSubjectModal', 'gtuChapterModal', 'gtuContentModal', 'gtuOfficialReceiptModal', 'gtuPyqAnswerModal', 'gtuEgdSyllabusModal'].forEach(closeModal);
     const ov = document.getElementById('gtuSubjectsOverlay');
     if (ov) {
       ov.style.display = '';
@@ -1072,11 +1313,924 @@
       appView.style.visibility = 'visible';
       appView.style.opacity = '1';
     }
-    if (typeof window.navigateHome === 'function') {
-      try { window.navigateHome(); } catch (err) { console.warn('navigateHome error:', err); }
+  }
+
+  function returnFromEgdTool() {
+    document.body.classList.remove('gtu-egd-tool-active');
+    document.getElementById('gtuEgdToolBackBar')?.remove();
+    document.getElementById('egdwSheetBackBar')?.remove();
+    const ctx = state.egdReturnCtx;
+    state.egdReturnCtx = null;
+    if (ctx && ctx.view === 'CONTENT' && ctx.chapterId) {
+      state.egdChTab = ctx.egdChTab || 'all';
+      openChapter('egd', ctx.chapterId);
+      return;
     }
-    setTimeout(updateEgdBackButtonVisibility, 120);
-    setTimeout(updateEgdBackButtonVisibility, 450);
+    state.egdFilterPill = ctx?.egdFilterPill || 'chapters';
+    openEgdWorkspace();
+  }
+
+  function launchEgdDrawing(qid, title = '') {
+    const id = String(qid || '').trim();
+    if (!id) return;
+    state.egdReturnCtx = {
+      view: state.view,
+      subjectId: 'egd',
+      chapterId: state.selectedChapterId,
+      egdFilterPill: state.egdFilterPill,
+      egdChTab: state.egdChTab
+    };
+    const backLabel = state.view === 'CONTENT' && state.selectedChapterId
+      ? `← Back to CH ${state.chapters.find((c) => c.chapterId === state.selectedChapterId)?.chapterNumber || ''}`
+      : '← Back to EGD';
+    hideOverlayForEgdTool();
+    document.body.classList.add('gtu-egd-tool-active');
+    if (typeof window.openWorkspace === 'function') {
+      try {
+        window.openWorkspace(id, 1);
+      } catch (err) {
+        console.warn('[GTU EGD] openWorkspace error:', err);
+        toast('Could not open interactive drawing: ' + id);
+        returnFromEgdTool();
+        return;
+      }
+      setTimeout(() => {
+        document.getElementById('gtuEgdToolBackBar')?.remove();
+        document.getElementById('egdwSheetBackBar')?.remove();
+        const bar = document.createElement('div');
+        bar.id = 'gtuEgdToolBackBar';
+        bar.innerHTML = `
+          <button type="button" class="gtu-back-pill" id="gtuEgdToolReturnBtn">${esc(backLabel)}</button>
+          <div style="font-size:12px;font-weight:800;color:#7DD3FC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58%;">${esc(title || id)}</div>
+          <button type="button" class="gtu-egd-star-btn ${getEgdFavMap()[id] ? 'active' : ''}" id="gtuEgdToolFavBtn">${getEgdFavMap()[id] ? '★ Saved' : '☆ Save'}</button>
+        `;
+        document.body.insertBefore(bar, document.body.firstChild);
+        bar.querySelector('#gtuEgdToolReturnBtn').onclick = returnFromEgdTool;
+        bar.querySelector('#gtuEgdToolFavBtn').onclick = async () => {
+          const saved = await toggleEgdFav(id, { kind: 'DRAWINGS', title: title || id });
+          const fb = document.getElementById('gtuEgdToolFavBtn');
+          if (fb) {
+            fb.classList.toggle('active', saved);
+            fb.textContent = saved ? '★ Saved' : '☆ Save';
+          }
+        };
+      }, 40);
+    } else {
+      toast('Interactive CAD engine is still loading.');
+      returnFromEgdTool();
+    }
+  }
+
+  function launchEgdPdfPage(pdfPage) {
+    state.egdReturnCtx = {
+      view: state.view,
+      subjectId: 'egd',
+      chapterId: state.selectedChapterId,
+      egdFilterPill: state.egdFilterPill,
+      egdChTab: state.egdChTab
+    };
+    if (typeof window.openPdfViewer === 'function') {
+      hideOverlayForEgdTool();
+      document.body.classList.add('gtu-egd-tool-active');
+      window.openPdfViewer(pdfPage);
+      setTimeout(() => {
+        document.getElementById('gtuEgdToolBackBar')?.remove();
+        const bar = document.createElement('div');
+        bar.id = 'gtuEgdToolBackBar';
+        bar.innerHTML = `<button type="button" class="gtu-back-pill" id="gtuEgdToolReturnBtn">← Back to EGD</button><div style="font-size:12px;font-weight:800;color:#E2E8F0;">Manual Page ${esc(pdfPage)}</div>`;
+        document.body.insertBefore(bar, document.body.firstChild);
+        bar.querySelector('#gtuEgdToolReturnBtn').onclick = returnFromEgdTool;
+      }, 40);
+    } else {
+      openSyllabusPdf(getSubject('egd'));
+    }
+  }
+
+  function openPyqAnswerModal(pyqId) {
+    const item = getEgdPyqs('ALL').find((x) => x.id === pyqId);
+    if (!item) { toast('PYQ details not found.'); return; }
+    closeModal('gtuPyqAnswerModal');
+    const ans = item.ans || {};
+    const cadId = ans.cadId || item.sheetId || '';
+    const isFav = Boolean(getEgdFavMap()[item.id]);
+    const bg = document.createElement('div');
+    bg.id = 'gtuPyqAnswerModal';
+    bg.className = 'gtu-modal-bg';
+    bg.innerHTML = `
+      <div class="gtu-modal" style="max-width:560px;background:linear-gradient(165deg,#0B1426 0%,#070D19 100%);border-color:rgba(56,189,248,0.45);">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">
+          <div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:5px;">
+              <span class="gtu-badge gtu-code">${esc(item.session || '')} • ${esc(item.qCode || '')}</span>
+              <span class="gtu-badge gtu-pro">${esc(item.marks || 7)} Marks</span>
+              <span class="gtu-badge gtu-free">CH ${esc(item.unit)}</span>
+            </div>
+            <div style="font-size:15.5px;font-weight:900;color:#F8FAFC;">GTU Verified PYQ Solution</div>
+          </div>
+          <button type="button" class="gtu-icon-btn" id="gtuClosePyqAns">✕</button>
+        </div>
+
+        <div style="background:rgba(14,116,144,0.16);border-left:3.5px solid #38BDF8;border-radius:0 12px 12px 0;padding:10px 12px;font-size:13px;font-weight:700;color:#E0F2FE;line-height:1.5;margin-bottom:12px;">
+          ${esc(item.text)}
+        </div>
+
+        ${ans.given ? `
+          <div style="margin-bottom:10px;">
+            <div style="font-size:11px;font-weight:900;color:#FCD34D;text-transform:uppercase;margin-bottom:4px;">1. Given / Concept</div>
+            <div style="font-size:12.5px;color:#CBD5E1;line-height:1.5;">${esc(ans.given)}</div>
+          </div>
+        ` : ''}
+
+        ${Array.isArray(ans.steps) && ans.steps.length ? `
+          <div style="margin-bottom:10px;">
+            <div style="font-size:11px;font-weight:900;color:#7DD3FC;text-transform:uppercase;margin-bottom:6px;">2. Step-by-Step Solution</div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${ans.steps.map((st, idx) => `<div style="background:rgba(15,23,42,0.92);border:1px solid rgba(148,163,184,0.18);border-left:3px solid #38BDF8;border-radius:0 9px 9px 0;padding:7px 10px;font-size:12.3px;color:#E2E8F0;line-height:1.45;"><strong>${idx + 1}.</strong> ${esc(st)}</div>`).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        ${ans.result ? `
+          <div style="background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.45);border-radius:12px;padding:10px 12px;font-size:12.8px;font-weight:800;color:#6EE7B7;margin-bottom:12px;">
+            ✅ ${esc(ans.result)}
+          </div>
+        ` : ''}
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="gtu-egd-star-btn ${isFav ? 'active' : ''}" id="gtuPyqAnsFavBtn" style="padding:9px 14px;">${isFav ? '★ Saved' : '☆ Favourite'}</button>
+          ${cadId ? `<button type="button" class="gtu-mini-btn primary" id="gtuPyqOpenCadBtn" style="flex:1;padding:9px 14px;font-size:12.5px;">📐 Open Interactive CAD (${esc(cadId)})</button>` : ''}
+        </div>
+      </div>
+    `;
+    bg.onclick = (e) => { if (e.target === bg) closeModal('gtuPyqAnswerModal'); };
+    document.body.appendChild(bg);
+    bg.querySelector('#gtuClosePyqAns').onclick = () => closeModal('gtuPyqAnswerModal');
+    bg.querySelector('#gtuPyqAnsFavBtn').onclick = async () => {
+      const saved = await toggleEgdFav(item.id, { kind: 'PYQS', title: item.text });
+      const b = document.getElementById('gtuPyqAnsFavBtn');
+      if (b) { b.classList.toggle('active', saved); b.textContent = saved ? '★ Saved' : '☆ Favourite'; }
+    };
+    bg.querySelector('#gtuPyqOpenCadBtn')?.addEventListener('click', () => {
+      closeModal('gtuPyqAnswerModal');
+      launchEgdDrawing(cadId, `${item.session} • ${item.qCode}`);
+    });
+  }
+
+  function openEgdSyllabusModal() {
+    const sub = getSubject('egd') || DEFAULT_SUBJECTS[0];
+    closeModal('gtuEgdSyllabusModal');
+    const basics = getEgdDrawings(0);
+    const pages = Array.isArray(window.EGD_DATA?.pages) ? window.EGD_DATA.pages : [];
+    const bg = document.createElement('div');
+    bg.id = 'gtuEgdSyllabusModal';
+    bg.className = 'gtu-modal-bg';
+    bg.innerHTML = `
+      <div class="gtu-modal" style="max-width:580px;background:linear-gradient(165deg,#0B1426 0%,#070D19 100%);border-color:rgba(139,92,246,0.5);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+          <div>
+            <div class="gtu-badge" style="background:rgba(139,92,246,0.22);color:#DDD6FE;border:1px solid rgba(139,92,246,0.45);margin-bottom:4px;">OFFICIAL GTU SYLLABUS • ${esc(sub.code)}</div>
+            <div style="font-size:16.5px;font-weight:900;color:#F8FAFC;">Engineering Graphics &amp; Design</div>
+          </div>
+          <button type="button" class="gtu-icon-btn" id="gtuCloseEgdSyl">✕</button>
+        </div>
+
+        <button type="button" class="gtu-egd-purple-btn" id="gtuOpenEgdOfficialPdf" style="width:100%;justify-content:center;padding:12px 16px;font-size:13.5px;margin-bottom:14px;">
+          📄 Open Complete GTU Syllabus PDF (${esc(sub.code)}.pdf)
+        </button>
+
+        <div style="font-size:12px;font-weight:900;color:#7DD3FC;margin-bottom:8px;">📐 Basic Concepts &amp; Drawing Standards (Pages 1–6)</div>
+        <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:14px;">
+          ${basics.map((q) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(15,23,42,0.9);border:1px solid rgba(148,163,184,0.2);border-radius:11px;padding:9px 11px;">
+              <div style="min-width:0;">
+                <div style="font-size:12.5px;font-weight:800;color:#F8FAFC;">${esc(q.title)}</div>
+                <div style="font-size:10.5px;color:#94A3B8;">${esc(q.questionId)} • ${esc(q.totalSteps || q.steps?.length || 0)} Steps</div>
+              </div>
+              <button type="button" class="gtu-mini-btn primary" data-syl-draw="${esc(q.questionId)}" data-syl-title="${esc(q.title)}">▶ Open</button>
+            </div>
+          `).join('') || `<div style="font-size:12px;color:#94A3B8;">Basic concept sheets are loaded inside the PDF manual.</div>`}
+        </div>
+
+        ${pages.length ? `
+          <div style="font-size:12px;font-weight:900;color:#C4B5FD;margin-bottom:8px;">📚 Manual Index (${pages.length} Reference Pages)</div>
+          <div style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;">
+            ${pages.map((p) => `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(2,6,23,0.65);border:1px solid rgba(148,163,184,0.16);border-radius:9px;padding:7px 10px;">
+                <div style="font-size:11.5px;color:#E2E8F0;min-width:0;"><strong>P.${esc(p.page)}:</strong> ${esc(p.title)}</div>
+                <button type="button" class="gtu-mini-btn" data-syl-page="${esc(p.page)}">View</button>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+    bg.onclick = (e) => { if (e.target === bg) closeModal('gtuEgdSyllabusModal'); };
+    document.body.appendChild(bg);
+    bg.querySelector('#gtuCloseEgdSyl').onclick = () => closeModal('gtuEgdSyllabusModal');
+    bg.querySelector('#gtuOpenEgdOfficialPdf').onclick = () => openSyllabusPdf(sub);
+    bg.querySelectorAll('[data-syl-draw]').forEach((b) => {
+      b.onclick = () => { closeModal('gtuEgdSyllabusModal'); launchEgdDrawing(b.dataset.sylDraw, b.dataset.sylTitle); };
+    });
+    bg.querySelectorAll('[data-syl-page]').forEach((b) => {
+      b.onclick = () => { closeModal('gtuEgdSyllabusModal'); launchEgdPdfPage(Number(b.dataset.sylPage)); };
+    });
+  }
+
+  function renderEgdToolsStrip() {
+    return `
+      <div style="margin-top:16px;">
+        <div style="font-size:12px;font-weight:900;color:#7DD3FC;letter-spacing:0.4px;text-transform:uppercase;margin-bottom:6px;">🛠️ Drafting Studio &amp; Pro CAD Tools</div>
+        <div class="gtu-egd-tools-grid">
+          <button type="button" class="gtu-egd-tool-card" id="gtuEgdToolAutoCad" style="border-color:rgba(56,189,248,0.4);">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:19px;">🖥️</span><span class="gtu-badge gtu-pro" style="font-size:9px;">PRO</span></div>
+            <div style="font-size:12.5px;font-weight:900;">AutoCAD Studio Pro</div>
+            <div style="font-size:10.5px;color:#94A3B8;">2D Drafting • 3D CSG • DXF</div>
+          </button>
+          <button type="button" class="gtu-egd-tool-card" id="gtuEgdToolOrtho" style="border-color:rgba(99,102,241,0.45);">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:19px;">📐</span><span class="gtu-badge gtu-pro" style="font-size:9px;">PRO</span></div>
+            <div style="font-size:12.5px;font-weight:900;">Orthographic Pro</div>
+            <div style="font-size:10.5px;color:#94A3B8;">6 Views • 1st &amp; 3rd Angle</div>
+          </button>
+          <button type="button" class="gtu-egd-tool-card" id="gtuEgdToolExam">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:19px;">📋</span><span class="gtu-badge gtu-free" style="font-size:9px;">TOOLS</span></div>
+            <div style="font-size:12.5px;font-weight:900;">Sheet &amp; Exam Tools</div>
+            <div style="font-size:10.5px;color:#94A3B8;">A2 Builder • Viva • Calc</div>
+          </button>
+          <button type="button" class="gtu-egd-tool-card" id="gtuEgdToolOffline">
+            <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:19px;">📥</span><span class="gtu-badge gtu-code" style="font-size:9px;">VAULT</span></div>
+            <div style="font-size:12.5px;font-weight:900;">Offline Vault</div>
+            <div style="font-size:10.5px;color:#94A3B8;">Cached Sheets &amp; Notes</div>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindEgdToolsStrip(ov) {
+    ov.querySelector('#gtuEgdToolAutoCad')?.addEventListener('click', () => {
+      if (window.EGD_MASTER_V460 && typeof window.EGD_MASTER_V460.openAutoCadStudioPro === 'function') {
+        window.EGD_MASTER_V460.openAutoCadStudioPro();
+      } else { promptUpgrade('AutoCAD Studio Pro'); }
+    });
+    ov.querySelector('#gtuEgdToolOrtho')?.addEventListener('click', () => {
+      if (window.EGD_MASTER_V460 && typeof window.EGD_MASTER_V460.openOrthographicPro === 'function') {
+        window.EGD_MASTER_V460.openOrthographicPro();
+      } else { promptUpgrade('Orthographic Pro'); }
+    });
+    ov.querySelector('#gtuEgdToolExam')?.addEventListener('click', () => {
+      if (window.EGD_EXAM_TOOLS && typeof window.EGD_EXAM_TOOLS.open === 'function') {
+        window.EGD_EXAM_TOOLS.open();
+      } else if (window.EGD_SHEET_BUILDER && typeof window.EGD_SHEET_BUILDER.open === 'function') {
+        window.EGD_SHEET_BUILDER.open();
+      } else toast('Studio tools loading...');
+    });
+    ov.querySelector('#gtuEgdToolOffline')?.addEventListener('click', () => {
+      if (typeof window.openEgdOfflineDownloadsModal === 'function') {
+        window.openEgdOfflineDownloadsModal();
+      } else toast('Offline sheets and favourites are saved in local cache.');
+    });
+  }
+
+  function renderEgdSubjectPage() {
+    const ov = ensureShell();
+    const sub = getSubject('egd') || DEFAULT_SUBJECTS[0];
+    const isDev = isVerifiedDeveloper();
+    const chapters = getSubjectChapters('egd');
+    const allDrawings = getEgdDrawings('ALL');
+    const allPyqs = getEgdPyqs('ALL');
+    const favMap = getEgdFavMap();
+    const solvedMap = getEgdSolvedMap();
+    const favCount = Object.keys(favMap).length;
+    const solvedCount = allDrawings.length ? allDrawings.filter((q) => solvedMap[q.questionId]).length : 0;
+    const yrRange = getEgdYearRangeLabel(allPyqs);
+    const pill = state.egdFilterPill || 'chapters';
+    const totalPyqLabel = allPyqs.length ? `${allPyqs.length}` : '0';
+    const totalDrawLabel = allDrawings.length ? `${allDrawings.length}` : '30+';
+
+    let bodyHtml = '';
+
+    if (pill === 'chapters') {
+      const rowsHtml = chapters.map((ch) => {
+        const chNum = Number(ch.chapterNumber);
+        const cloudPub = getItemsForChapter('egd', ch, { publishedOnly: true });
+        const cloudAll = isDev ? getItemsForChapter('egd', ch) : cloudPub;
+        const builtinDraw = getEgdDrawings(chNum).length;
+        const builtinPyq = getEgdPyqs(chNum).length;
+        const builtinTotal = builtinDraw + builtinPyq + 1; // +1 Theory & Formulas
+        const totalForStudent = builtinTotal + cloudPub.length;
+        const draftCount = Math.max(0, cloudAll.length - cloudPub.length);
+        const isExpanded = isDev && Boolean(state.expandedChapters[ch.chapterId]);
+        const badge = !ch.isPublished
+          ? `<span class="gtu-badge gtu-draft">DRAFT</span>`
+          : (isItemLocked(ch) ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
+        const countTxt = isDev
+          ? `${totalForStudent} items${cloudPub.length || draftCount ? ` (${cloudPub.length} cloud${draftCount ? `, ${draftCount} draft` : ''})` : ''}`
+          : `${totalForStudent} items • ${builtinDraw} drawings • ${builtinPyq} PYQs`;
+        const chBusyPub = Boolean(state.busyKeys[`ch_pub_${ch.chapterId}`]);
+        const chBusyLock = Boolean(state.busyKeys[`ch_lock_${ch.chapterId}`]);
+        const chBusyDel = Boolean(state.busyKeys[`ch_del_${ch.chapterId}`]);
+        const adminRow = isDev ? `
+          <div class="gtu-admin-row" onclick="event.stopPropagation()">
+            <button type="button" class="gtu-mini-btn" data-ch-pub="${esc(ch.chapterId)}" ${chBusyPub ? 'disabled' : ''}>${chBusyPub ? '...' : (ch.isPublished ? 'Unpublish' : 'Publish')}</button>
+            <button type="button" class="gtu-mini-btn" data-ch-lock="${esc(ch.chapterId)}" ${chBusyLock ? 'disabled' : ''}>${chBusyLock ? '...' : (isItemLocked(ch) ? 'Unlock' : 'Lock Pro')}</button>
+            <button type="button" class="gtu-mini-btn" data-ch-edit="${esc(ch.chapterId)}">Edit</button>
+            <button type="button" class="gtu-mini-btn danger" data-ch-del="${esc(ch.chapterId)}" ${chBusyDel ? 'disabled' : ''}>${chBusyDel ? '...' : 'Delete'}</button>
+          </div>
+        ` : '';
+        const expandedPanel = isExpanded ? `
+          <div onclick="event.stopPropagation()" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.18);display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:11px;font-weight:800;color:#7DD3FC;">Cloud Items in CH ${esc(ch.chapterNumber)} (${cloudAll.length}) • Built-in: ${builtinDraw} drawings, ${builtinPyq} PYQs</span>
+              <button type="button" class="gtu-mini-btn primary" data-ch-add-cnt="${esc(ch.chapterId)}">+ Add Item</button>
+            </div>
+            ${cloudAll.map((it) => {
+              const itPub = isItemPublished(it);
+              const itLock = isItemLocked(it);
+              const itBusy = Boolean(state.busyKeys[`it_pub_${it.contentId}`] || state.busyKeys[`it_lock_${it.contentId}`] || state.busyKeys[`it_del_${it.contentId}`]);
+              return `
+                <div style="background:rgba(2,6,23,0.68);border:1px solid rgba(148,163,184,0.16);border-radius:11px;padding:9px 10px;">
+                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:4px;">
+                    <span class="gtu-badge gtu-code" style="font-size:9px;">${esc(inferTab(it).toUpperCase())}</span>
+                    ${itPub ? `<span class="gtu-badge gtu-free" style="font-size:9px;">PUBLISHED</span>` : `<span class="gtu-badge gtu-draft" style="font-size:9px;">DRAFT</span>`}
+                    ${itLock ? `<span class="gtu-badge gtu-pro" style="font-size:9px;">PRO</span>` : `<span class="gtu-badge gtu-code" style="font-size:9px;">FREE</span>`}
+                  </div>
+                  <div style="font-size:12.5px;font-weight:800;color:#F8FAFC;">${esc(it.title)}</div>
+                  <div class="gtu-admin-row" style="margin-top:6px;">
+                    <button type="button" class="gtu-mini-btn" data-it-pub="${esc(it.contentId)}" ${itBusy ? 'disabled' : ''}>${itPub ? 'Unpublish' : 'Publish'}</button>
+                    <button type="button" class="gtu-mini-btn" data-it-lock="${esc(it.contentId)}" ${itBusy ? 'disabled' : ''}>${itLock ? 'Unlock' : 'Lock Pro'}</button>
+                    <button type="button" class="gtu-mini-btn" data-it-edit="${esc(it.contentId)}" data-it-ch="${esc(ch.chapterId)}">Edit</button>
+                    <button type="button" class="gtu-mini-btn danger" data-it-del="${esc(it.contentId)}" ${itBusy ? 'disabled' : ''}>Delete</button>
+                  </div>
+                </div>
+              `;
+            }).join('') || `<div style="font-size:11.5px;color:#94A3B8;padding:4px 0;">No extra cloud items in CH ${esc(ch.chapterNumber)} yet. Tap "+ Add Item" to publish via Cloudinary or URL.</div>`}
+          </div>
+        ` : '';
+        return `
+          <div class="gtu-ch-row" style="--sub-accent:#38BDF8;flex-direction:column;align-items:stretch;" data-open-ch="${esc(ch.chapterId)}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                  <span class="gtu-badge gtu-code">CH ${esc(ch.chapterNumber)}</span>
+                  ${badge}
+                  <span style="font-size:11px;color:#94A3B8;font-weight:700;">${esc(countTxt)}</span>
+                </div>
+                <div style="font-size:14px;font-weight:800;color:#F8FAFC;line-height:1.35;">${esc(ch.title)}</div>
+                ${ch.description ? `<div style="font-size:11.5px;color:#94A3B8;margin-top:2px;">${esc(ch.description)}</div>` : ''}
+                ${adminRow}
+              </div>
+              ${isDev
+                ? `<button type="button" class="gtu-icon-btn" style="padding:6px 10px;font-size:14px;flex-shrink:0;" title="Expand / Collapse chapter items" data-ch-expand="${esc(ch.chapterId)}">${isExpanded ? '▾' : '▸'}</button>`
+                : `<span class="gtu-egd-ch-play" aria-hidden="true">▶</span>`}
+            </div>
+            ${expandedPanel}
+          </div>
+        `;
+      }).join('');
+
+      const archivedChs = isDev ? (state.archivedChapters || []).filter((c) => normSubjectId(c.subjectId) === 'egd') : [];
+      const archivedCnt = isDev ? (state.archivedContent || []).filter((it) => normSubjectId(it.subjectId) === 'egd') : [];
+      const totalArchived = archivedChs.length + archivedCnt.length;
+      const archivedTrayHtml = isDev && totalArchived > 0 ? `
+        <div class="gtu-res-card" style="margin-top:16px;border-color:rgba(245,158,11,0.35);">
+          <div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;" id="gtuToggleArchivedBtn">
+            <div style="font-size:13px;font-weight:900;color:#FCD34D;">🗄️ Archived / Deleted Records (${totalArchived})</div>
+            <span style="font-size:13px;color:#FCD34D;">${state.showArchivedTray ? '▾ Hide' : '▸ Show'}</span>
+          </div>
+          ${state.showArchivedTray ? `
+            <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+              ${archivedChs.map((c) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(2,6,23,0.6);">
+                  <div style="min-width:0;"><div style="font-size:12px;font-weight:800;color:#E2E8F0;">[CH ${esc(c.chapterNumber)}] ${esc(c.title)}</div><div style="font-size:10.5px;color:#94A3B8;">Archived Chapter</div></div>
+                  <button type="button" class="gtu-mini-btn primary" data-restore-ch="${esc(c.chapterId)}">↩ Restore</button>
+                </div>`).join('')}
+              ${archivedCnt.map((it) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(2,6,23,0.6);">
+                  <div style="min-width:0;"><div style="font-size:12px;font-weight:800;color:#E2E8F0;">${esc(it.title)}</div><div style="font-size:10.5px;color:#94A3B8;">Archived ${esc(inferTab(it).toUpperCase())} • Files preserved</div></div>
+                  <button type="button" class="gtu-mini-btn primary" data-restore-it="${esc(it.contentId)}">↩ Restore</button>
+                </div>`).join('')}
+            </div>` : ''}
+        </div>` : '';
+
+      bodyHtml = rowsHtml + renderEgdToolsStrip() + archivedTrayHtml;
+    } else if (pill === 'pyq') {
+      const years = [...new Set(allPyqs.map((p) => String(p.year)))].sort((a, b) => b.localeCompare(a));
+      const kw = (state.egdPyqSearch || '').trim().toLowerCase();
+      const filtered = allPyqs.filter((p) => {
+        if (state.egdPyqUnit !== 'ALL' && Number(p.unit) !== Number(state.egdPyqUnit)) return false;
+        if (state.egdPyqYear !== 'ALL' && String(p.year) !== String(state.egdPyqYear)) return false;
+        if (kw && ![p.text, p.session, p.qCode, p.id].join(' ').toLowerCase().includes(kw)) return false;
+        return true;
+      });
+      bodyHtml = `
+        <div style="position:relative;margin-bottom:10px;">
+          <span style="position:absolute;left:13px;top:12px;font-size:14px;">🔍</span>
+          <input type="text" class="gtu-search" id="gtuEgdPyqSearchInp" value="${esc(state.egdPyqSearch)}" placeholder="Search verified GTU PYQs by topic, year, Q code..." />
+        </div>
+        <div class="gtu-egd-pills" style="margin-bottom:6px;">
+          <button type="button" class="gtu-egd-pill ${state.egdPyqUnit === 'ALL' ? 'active' : ''}" data-pyq-unit="ALL">All Units (${allPyqs.length})</button>
+          ${[1, 2, 3, 4, 5, 6, 7].map((u) => {
+            const cnt = allPyqs.filter((p) => Number(p.unit) === u).length;
+            return `<button type="button" class="gtu-egd-pill ${String(state.egdPyqUnit) === String(u) ? 'active' : ''}" data-pyq-unit="${u}">CH ${u} (${cnt})</button>`;
+          }).join('')}
+        </div>
+        <div class="gtu-egd-pills" style="margin-bottom:12px;">
+          <button type="button" class="gtu-egd-pill ${state.egdPyqYear === 'ALL' ? 'active' : ''}" data-pyq-yr="ALL">All Years</button>
+          ${years.map((yr) => `<button type="button" class="gtu-egd-pill ${String(state.egdPyqYear) === String(yr) ? 'active' : ''}" data-pyq-yr="${esc(yr)}">${esc(yr)}</button>`).join('')}
+        </div>
+        <div style="font-size:11.5px;color:#94A3B8;font-weight:700;margin-bottom:8px;">Showing ${filtered.length} of ${allPyqs.length} verified GTU PYQs (${esc(yrRange)})</div>
+        ${filtered.map((q, idx) => {
+          const isFav = Boolean(favMap[q.id]);
+          const cadId = q.ans?.cadId || q.sheetId || '';
+          return `
+            <div class="gtu-res-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  <span class="gtu-badge gtu-code">#${idx + 1} • ${esc(q.session)} • ${esc(q.qCode)}</span>
+                  <span class="gtu-badge gtu-free">CH ${esc(q.unit)}</span>
+                  <span class="gtu-badge gtu-pro">${esc(q.marks || 7)}M</span>
+                </div>
+                <button type="button" class="gtu-egd-star-btn ${isFav ? 'active' : ''}" data-egd-fav="${esc(q.id)}" data-fav-kind="PYQS" data-fav-title="${esc(q.text)}">${isFav ? '★' : '☆'}</button>
+              </div>
+              <div style="font-size:13.2px;font-weight:700;color:#E2E8F0;line-height:1.5;margin-bottom:10px;">${esc(q.text)}</div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="gtu-mini-btn primary" style="flex:1;padding:8px 12px;font-size:12px;" data-open-pyq-ans="${esc(q.id)}">💡 View Verified Answer</button>
+                ${cadId ? `<button type="button" class="gtu-mini-btn" style="flex:1;padding:8px 12px;font-size:12px;border-color:rgba(16,185,129,0.5);color:#6EE7B7;" data-launch-cad="${esc(cadId)}" data-cad-title="${esc(q.session + ' • ' + q.qCode)}">📐 Interactive CAD</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('') || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:28px;">No PYQs matched your filter.</div>`}
+      `;
+    } else if (pill === 'drawings') {
+      const kw = (state.egdDrawSearch || '').trim().toLowerCase();
+      const filtered = allDrawings.filter((q) => {
+        if (state.egdDrawCh !== 'ALL' && Number(q.chapterId) !== Number(state.egdDrawCh)) return false;
+        if (kw && ![q.questionId, q.title, q.questionText, q.category].join(' ').toLowerCase().includes(kw)) return false;
+        return true;
+      });
+      bodyHtml = `
+        <div style="position:relative;margin-bottom:10px;">
+          <span style="position:absolute;left:13px;top:12px;font-size:14px;">🔍</span>
+          <input type="text" class="gtu-search" id="gtuEgdDrawSearchInp" value="${esc(state.egdDrawSearch)}" placeholder="Search step-by-step interactive drawings..." />
+        </div>
+        <div class="gtu-egd-pills" style="margin-bottom:12px;">
+          <button type="button" class="gtu-egd-pill ${state.egdDrawCh === 'ALL' ? 'active' : ''}" data-draw-ch="ALL">All (${allDrawings.length})</button>
+          <button type="button" class="gtu-egd-pill ${String(state.egdDrawCh) === '0' ? 'active' : ''}" data-draw-ch="0">Basic (${getEgdDrawings(0).length})</button>
+          ${[1, 2, 3, 4, 5, 6, 7].map((u) => `<button type="button" class="gtu-egd-pill ${String(state.egdDrawCh) === String(u) ? 'active' : ''}" data-draw-ch="${u}">CH ${u} (${getEgdDrawings(u).length})</button>`).join('')}
+        </div>
+        ${filtered.map((q) => {
+          const isFav = Boolean(favMap[q.questionId]);
+          const isSolved = Boolean(solvedMap[q.questionId]);
+          const stepCnt = q.totalSteps || q.steps?.length || 0;
+          return `
+            <div class="gtu-res-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  <span class="gtu-badge gtu-code">${esc(q.questionId)}</span>
+                  <span class="gtu-badge gtu-free">${esc(q.category || 'Sheet')}</span>
+                  <span class="gtu-badge" style="background:rgba(139,92,246,0.2);color:#DDD6FE;border:1px solid rgba(139,92,246,0.45);">${esc(stepCnt)} Steps</span>
+                </div>
+                <div style="display:flex;gap:5px;">
+                  <button type="button" class="gtu-egd-solve-btn ${isSolved ? 'active' : ''}" data-egd-solve="${esc(q.questionId)}" data-solve-ch="${esc(q.chapterId)}">${isSolved ? '✓ Solved' : 'Mark Solved'}</button>
+                  <button type="button" class="gtu-egd-star-btn ${isFav ? 'active' : ''}" data-egd-fav="${esc(q.questionId)}" data-fav-kind="DRAWINGS" data-fav-title="${esc(q.title)}">${isFav ? '★' : '☆'}</button>
+                </div>
+              </div>
+              <div style="font-size:14px;font-weight:800;color:#F8FAFC;margin-bottom:4px;">${esc(q.title)}</div>
+              ${q.questionText ? `<div style="font-size:12px;color:#94A3B8;line-height:1.45;margin-bottom:10px;">${esc(q.questionText).slice(0, 180)}</div>` : ''}
+              <button type="button" class="gtu-mini-btn primary" style="width:100%;padding:9px 12px;font-size:12.5px;" data-launch-cad="${esc(q.questionId)}" data-cad-title="${esc(q.title)}">▶ Open Interactive Drawing (Zoom • Pan • Layers)</button>
+            </div>
+          `;
+        }).join('') || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:28px;">No drawings matched your filter.</div>`}
+        ${renderEgdToolsStrip()}
+      `;
+    } else if (pill === 'favs') {
+      const kw = (state.egdFavSearch || '').trim().toLowerCase();
+      const favItems = Object.keys(favMap).map((fid) => {
+        const dq = getEgdQuestions().find((x) => x.questionId === fid);
+        if (dq) return { id: fid, kind: 'DRAWINGS', title: dq.title, sub: `${dq.questionId} • CH ${dq.chapterId} • ${dq.category}`, cadId: fid, pyqId: '' };
+        const pq = allPyqs.find((x) => x.id === fid);
+        if (pq) return { id: fid, kind: 'PYQS', title: pq.text, sub: `${pq.session} • ${pq.qCode} (${pq.marks || 7}M) • CH ${pq.unit}`, cadId: pq.ans?.cadId || pq.sheetId || '', pyqId: pq.id };
+        return null;
+      }).filter(Boolean).filter((it) => {
+        if (state.egdFavTab !== 'ALL' && it.kind !== state.egdFavTab) return false;
+        if (kw && ![it.title, it.sub, it.id].join(' ').toLowerCase().includes(kw)) return false;
+        return true;
+      });
+      bodyHtml = `
+        <div style="position:relative;margin-bottom:10px;">
+          <span style="position:absolute;left:13px;top:12px;font-size:14px;">🔍</span>
+          <input type="text" class="gtu-search" id="gtuEgdFavSearchInp" value="${esc(state.egdFavSearch)}" placeholder="Search saved favourites..." />
+        </div>
+        <div class="gtu-egd-pills" style="margin-bottom:12px;">
+          <button type="button" class="gtu-egd-pill ${state.egdFavTab === 'ALL' ? 'active' : ''}" data-fav-tab="ALL">All Saved (${favCount})</button>
+          <button type="button" class="gtu-egd-pill ${state.egdFavTab === 'DRAWINGS' ? 'active' : ''}" data-fav-tab="DRAWINGS">Drawings</button>
+          <button type="button" class="gtu-egd-pill ${state.egdFavTab === 'PYQS' ? 'active' : ''}" data-fav-tab="PYQS">PYQs</button>
+        </div>
+        ${favItems.map((it) => `
+          <div class="gtu-res-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+              <span class="gtu-badge ${it.kind === 'PYQS' ? 'gtu-pro' : 'gtu-free'}">${esc(it.sub)}</span>
+              <button type="button" class="gtu-egd-star-btn active" data-egd-fav="${esc(it.id)}" data-fav-kind="${esc(it.kind)}" data-fav-title="${esc(it.title)}">★ Remove</button>
+            </div>
+            <div style="font-size:13.5px;font-weight:800;color:#F8FAFC;line-height:1.45;margin-bottom:10px;">${esc(it.title)}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${it.pyqId ? `<button type="button" class="gtu-mini-btn primary" style="flex:1;padding:8px 12px;" data-open-pyq-ans="${esc(it.pyqId)}">💡 View Answer</button>` : ''}
+              ${it.cadId ? `<button type="button" class="gtu-mini-btn primary" style="flex:1;padding:8px 12px;" data-launch-cad="${esc(it.cadId)}" data-cad-title="${esc(it.title)}">▶ Open Drawing</button>` : ''}
+            </div>
+          </div>
+        `).join('') || `
+          <div class="gtu-res-card" style="text-align:center;padding:34px 18px;color:#94A3B8;">
+            <div style="font-size:32px;margin-bottom:8px;">★</div>
+            <div style="font-size:14.5px;font-weight:800;color:#E2E8F0;">No saved favourites yet</div>
+            <div style="font-size:12px;margin-top:4px;">Tap the star button on any EGD drawing or PYQ to sync it to your account.</div>
+          </div>
+        `}
+      `;
+    } else if (pill === 'progress') {
+      const totalQ = allDrawings.length || 50;
+      const pct = totalQ > 0 ? Math.min(100, Math.round((solvedCount / totalQ) * 100)) : 0;
+      const circ = 2 * Math.PI * 42;
+      const offset = circ - (pct / 100) * circ;
+      const chBars = chapters.map((ch) => {
+        const chQs = getEgdDrawings(ch.chapterNumber);
+        const chDone = chQs.filter((q) => solvedMap[q.questionId]).length;
+        const chPct = chQs.length ? Math.round((chDone / chQs.length) * 100) : 0;
+        return `
+          <div style="margin-bottom:10px;">
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;margin-bottom:4px;">
+              <span style="color:#E2E8F0;">CH ${esc(ch.chapterNumber)}: ${esc(String(ch.title).replace(/^Ch\s*\d+:\s*/i, ''))}</span>
+              <span style="color:#7DD3FC;">${chDone} / ${chQs.length}</span>
+            </div>
+            <div class="gtu-prog" style="margin-top:0;height:8px;"><div class="gtu-prog-bar" style="width:${chPct}%;"></div></div>
+          </div>
+        `;
+      }).join('');
+      bodyHtml = `
+        <div class="gtu-res-card" style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+          <svg width="102" height="102" viewBox="0 0 102 102" style="flex-shrink:0;">
+            <circle cx="51" cy="51" r="42" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="10"/>
+            <circle cx="51" cy="51" r="42" fill="none" stroke="#10B981" stroke-width="10" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 51 51)"/>
+            <text x="51" y="49" text-anchor="middle" font-size="18" font-weight="900" fill="#F8FAFC">${pct}%</text>
+            <text x="51" y="64" text-anchor="middle" font-size="9.5" fill="#94A3B8">Solved</text>
+          </svg>
+          <div style="flex:1;min-width:180px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
+            <div style="background:rgba(2,6,23,0.6);border-radius:11px;padding:10px;"><div style="font-size:10.5px;color:#94A3B8;">Chapters Ready</div><div style="font-size:17px;font-weight:900;color:#38BDF8;">${chapters.length} / 7</div></div>
+            <div style="background:rgba(2,6,23,0.6);border-radius:11px;padding:10px;"><div style="font-size:10.5px;color:#94A3B8;">Solved Drawings</div><div style="font-size:17px;font-weight:900;color:#6EE7B7;">${solvedCount} / ${totalQ}</div></div>
+            <div style="background:rgba(2,6,23,0.6);border-radius:11px;padding:10px;"><div style="font-size:10.5px;color:#94A3B8;">Verified PYQs</div><div style="font-size:17px;font-weight:900;color:#FCD34D;">${allPyqs.length} Q&amp;A</div></div>
+            <div style="background:rgba(2,6,23,0.6);border-radius:11px;padding:10px;"><div style="font-size:10.5px;color:#94A3B8;">★ Favourites</div><div style="font-size:17px;font-weight:900;color:#F9A8D4;">${favCount}</div></div>
+          </div>
+        </div>
+        <div class="gtu-res-card">
+          <div style="font-size:13.5px;font-weight:900;color:#F8FAFC;margin-bottom:10px;">📊 Chapter-Wise Drawing Progress</div>
+          ${chBars}
+          <div style="font-size:11px;color:#94A3B8;margin-top:6px;">${getEgdAuthUid() ? 'Synced with your Firebase account & offline cache.' : 'Saved in local device cache (sign in to sync across devices).'}</div>
+        </div>
+        ${renderEgdToolsStrip()}
+      `;
+    }
+
+    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('egd') : '';
+    ov.innerHTML = `
+      <div class="gtu-shell" style="padding-bottom:122px;">
+        <div class="gtu-topbar">
+          <button type="button" class="gtu-back-pill" id="gtuBackSubsBtn">← All Subjects</button>
+          <div style="text-align:right;min-width:0;">
+            <div style="font-size:14.5px;font-weight:900;color:#F8FAFC;">📐 EGD</div>
+            <div style="font-size:10.5px;color:#94A3B8;">${esc(sub.code)}</div>
+          </div>
+        </div>
+
+        <div class="gtu-banner" style="background:linear-gradient(135deg,#0B1426 0%,#0E2A4F 62%,#0284C744 100%);border-color:rgba(56,189,248,0.45);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="min-width:0;flex:1;">
+              <div class="gtu-badge gtu-code" style="margin-bottom:6px;background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.42);color:#BAE6FD;">OFFICIAL GTU SYLLABUS • ${esc(sub.code)}</div>
+              <div style="font-size:19.5px;font-weight:900;color:#F8FAFC;">Engineering Graphics &amp; Design (EGD)</div>
+              <div style="font-size:12px;color:#CBD5E1;margin-top:4px;line-height:1.45;">${chapters.length} Chapters • ${totalDrawLabel} Interactive Drawings, ${totalPyqLabel} Verified PYQs (${esc(yrRange)}) &amp; Notes</div>
+            </div>
+            <button type="button" class="gtu-egd-purple-btn" id="gtuOpenEgdSyllabusBtn">📄 Syllabus PDF</button>
+          </div>
+        </div>
+
+        <div class="gtu-egd-pills" id="gtuEgdPillRow">
+          <button type="button" class="gtu-egd-pill ${pill === 'chapters' ? 'active' : ''}" data-egd-pill="chapters">All Chapters (${chapters.length})</button>
+          <button type="button" class="gtu-egd-pill ${pill === 'pyq' ? 'active' : ''}" data-egd-pill="pyq">PYQ Bank (${totalPyqLabel} Q&amp;A)</button>
+          <button type="button" class="gtu-egd-pill ${pill === 'drawings' ? 'active' : ''}" data-egd-pill="drawings">${totalDrawLabel} Interactive Drawings</button>
+          <button type="button" class="gtu-egd-pill ${pill === 'favs' ? 'active' : ''}" data-egd-pill="favs">★ Favourites (${favCount})</button>
+          <button type="button" class="gtu-egd-pill ${pill === 'progress' ? 'active' : ''}" data-egd-pill="progress">Progress Overview</button>
+        </div>
+
+        ${isDev ? `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <button type="button" class="gtu-mini-btn primary" style="padding:8px 12px;font-size:12px;" id="gtuAddChBtn">+ Add New Chapter</button>
+            <button type="button" class="gtu-mini-btn primary" style="padding:8px 12px;font-size:12px;" id="gtuAddSubContentBtn">+ Publish Content in EGD</button>
+          </div>
+        ` : ''}
+
+        ${bodyHtml}
+      </div>
+      ${bNav}
+    `;
+    if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
+
+    ov.querySelector('#gtuBackSubsBtn').onclick = openSubjectsHomeScreen;
+    ov.querySelector('#gtuOpenEgdSyllabusBtn')?.addEventListener('click', openEgdSyllabusModal);
+    ov.querySelectorAll('[data-egd-pill]').forEach((b) => {
+      b.onclick = () => { state.egdFilterPill = b.dataset.egdPill; renderEgdSubjectPage(); };
+    });
+    ov.querySelectorAll('[data-open-ch]').forEach((el) => {
+      el.onclick = () => openChapter('egd', el.dataset.openCh);
+    });
+    ov.querySelectorAll('[data-launch-cad]').forEach((b) => {
+      b.onclick = (e) => { e.stopPropagation(); launchEgdDrawing(b.dataset.launchCad, b.dataset.cadTitle || ''); };
+    });
+    ov.querySelectorAll('[data-open-pyq-ans]').forEach((b) => {
+      b.onclick = (e) => { e.stopPropagation(); openPyqAnswerModal(b.dataset.openPyqAns); };
+    });
+    ov.querySelectorAll('[data-egd-fav]').forEach((b) => {
+      b.onclick = (e) => { e.stopPropagation(); toggleEgdFav(b.dataset.egdFav, { kind: b.dataset.favKind, title: b.dataset.favTitle }); };
+    });
+    ov.querySelectorAll('[data-egd-solve]').forEach((b) => {
+      b.onclick = (e) => { e.stopPropagation(); toggleEgdSolved(b.dataset.egdSolve, { chapterId: b.dataset.solveCh }); };
+    });
+    ov.querySelectorAll('[data-pyq-unit]').forEach((b) => {
+      b.onclick = () => { state.egdPyqUnit = b.dataset.pyqUnit; renderEgdSubjectPage(); };
+    });
+    ov.querySelectorAll('[data-pyq-yr]').forEach((b) => {
+      b.onclick = () => { state.egdPyqYear = b.dataset.pyqYr; renderEgdSubjectPage(); };
+    });
+    ov.querySelectorAll('[data-draw-ch]').forEach((b) => {
+      b.onclick = () => { state.egdDrawCh = b.dataset.drawCh; renderEgdSubjectPage(); };
+    });
+    ov.querySelectorAll('[data-fav-tab]').forEach((b) => {
+      b.onclick = () => { state.egdFavTab = b.dataset.favTab; renderEgdSubjectPage(); };
+    });
+    const pyqInp = ov.querySelector('#gtuEgdPyqSearchInp');
+    if (pyqInp) pyqInp.oninput = () => { const pos = pyqInp.selectionStart; state.egdPyqSearch = pyqInp.value; renderEgdSubjectPage(); const el = document.getElementById('gtuEgdPyqSearchInp'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} } };
+    const drawInp = ov.querySelector('#gtuEgdDrawSearchInp');
+    if (drawInp) drawInp.oninput = () => { const pos = drawInp.selectionStart; state.egdDrawSearch = drawInp.value; renderEgdSubjectPage(); const el = document.getElementById('gtuEgdDrawSearchInp'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} } };
+    const favInp = ov.querySelector('#gtuEgdFavSearchInp');
+    if (favInp) favInp.oninput = () => { const pos = favInp.selectionStart; state.egdFavSearch = favInp.value; renderEgdSubjectPage(); const el = document.getElementById('gtuEgdFavSearchInp'); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} } };
+
+    bindEgdToolsStrip(ov);
+
+    if (isDev) {
+      ov.querySelector('#gtuAddChBtn')?.addEventListener('click', () => openChapterModal('egd', null));
+      ov.querySelector('#gtuAddSubContentBtn')?.addEventListener('click', () => openContentModal(null, 'egd', chapters[0]?.chapterId || ''));
+      ov.querySelectorAll('[data-ch-expand]').forEach((b) => {
+        b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); state.expandedChapters[b.dataset.chExpand] = !state.expandedChapters[b.dataset.chExpand]; renderEgdSubjectPage(); };
+      });
+      ov.querySelectorAll('[data-ch-add-cnt]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); openContentModal(null, 'egd', b.dataset.chAddCnt); };
+      });
+      ov.querySelectorAll('[data-ch-pub]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); toggleChapterFlag(b.dataset.chPub, 'isPublished'); };
+      });
+      ov.querySelectorAll('[data-ch-lock]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); toggleChapterFlag(b.dataset.chLock, 'isLocked'); };
+      });
+      ov.querySelectorAll('[data-ch-edit]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); openChapterModal('egd', state.chapters.find((c) => c.chapterId === b.dataset.chEdit)); };
+      });
+      ov.querySelectorAll('[data-ch-del]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); deleteChapter(b.dataset.chDel); };
+      });
+      ov.querySelectorAll('[data-it-pub]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); toggleContentFlag(b.dataset.itPub, 'isPublished'); };
+      });
+      ov.querySelectorAll('[data-it-lock]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); toggleContentFlag(b.dataset.itLock, 'isLocked'); };
+      });
+      ov.querySelectorAll('[data-it-edit]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); openContentModal(state.contentItems.find((i) => i.contentId === b.dataset.itEdit), 'egd', b.dataset.itCh || ''); };
+      });
+      ov.querySelectorAll('[data-it-del]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); deleteContentItem(b.dataset.itDel); };
+      });
+      ov.querySelector('#gtuToggleArchivedBtn')?.addEventListener('click', () => {
+        state.showArchivedTray = !state.showArchivedTray;
+        renderEgdSubjectPage();
+      });
+      ov.querySelectorAll('[data-restore-ch]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); restoreChapter(b.dataset.restoreCh); };
+      });
+      ov.querySelectorAll('[data-restore-it]').forEach((b) => {
+        b.onclick = (e) => { e.stopPropagation(); restoreContentItem(b.dataset.restoreIt); };
+      });
+    }
+  }
+
+  function renderEgdChapterContent() {
+    const ov = ensureShell();
+    const ch = state.chapters.find((c) => c.chapterId === state.selectedChapterId);
+    if (!ch || isItemDeleted(ch)) {
+      toast('This chapter is no longer available.');
+      openEgdWorkspace();
+      return;
+    }
+    const isDev = isVerifiedDeveloper();
+    const chNum = Number(ch.chapterNumber);
+    const chMeta = getEgdChaptersData().find((x) => Number(x.id) === chNum) || null;
+    const chQs = getEgdDrawings(chNum);
+    const sheetQs = chQs.filter((q) => /sheet/i.test(String(q.category || '')));
+    const assignQs = chQs.filter((q) => /assign/i.test(String(q.category || '')));
+    const chPyqs = getEgdPyqs(chNum);
+    const cloudItems = getItemsForChapter('egd', ch);
+    const favMap = getEgdFavMap();
+    const solvedMap = getEgdSolvedMap();
+    const tab = state.egdChTab || 'all';
+    const th = chMeta?.theory || null;
+
+    const tabs = [
+      { id: 'all', label: `All (${sheetQs.length + assignQs.length + chPyqs.length + cloudItems.length + (th ? 1 : 0)})` },
+      { id: 'sheet', label: `Sheet Questions (${sheetQs.length})` },
+      { id: 'assignment', label: `Assignments (${assignQs.length})` },
+      { id: 'pyq', label: `PYQs (${chPyqs.length})` },
+      { id: 'theory', label: 'Theory & Notes' },
+      { id: 'files', label: `Files / Videos (${cloudItems.length})` }
+    ];
+
+    const renderDrawingCard = (q) => {
+      const isFav = Boolean(favMap[q.questionId]);
+      const isSolved = Boolean(solvedMap[q.questionId]);
+      return `
+        <div class="gtu-res-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <span class="gtu-badge gtu-code">${esc(q.questionId)}</span>
+              <span class="gtu-badge gtu-free">${esc(q.category || 'Drawing')}</span>
+              <span class="gtu-badge" style="background:rgba(139,92,246,0.2);color:#DDD6FE;border:1px solid rgba(139,92,246,0.45);">${esc(q.totalSteps || q.steps?.length || 0)} Steps</span>
+            </div>
+            <div style="display:flex;gap:5px;">
+              <button type="button" class="gtu-egd-solve-btn ${isSolved ? 'active' : ''}" data-egd-solve="${esc(q.questionId)}" data-solve-ch="${esc(chNum)}">${isSolved ? '✓ Solved' : 'Mark Solved'}</button>
+              <button type="button" class="gtu-egd-star-btn ${isFav ? 'active' : ''}" data-egd-fav="${esc(q.questionId)}" data-fav-kind="DRAWINGS" data-fav-title="${esc(q.title)}">${isFav ? '★' : '☆'}</button>
+            </div>
+          </div>
+          <div style="font-size:14px;font-weight:800;color:#F8FAFC;margin-bottom:4px;">${esc(q.title)}</div>
+          ${q.questionText ? `<div style="font-size:12px;color:#94A3B8;line-height:1.45;margin-bottom:10px;">${esc(q.questionText)}</div>` : ''}
+          <button type="button" class="gtu-mini-btn primary" style="width:100%;padding:9px 12px;font-size:12.5px;" data-launch-cad="${esc(q.questionId)}" data-cad-title="${esc(q.title)}">▶ Open Interactive Step-by-Step Drawing</button>
+        </div>
+      `;
+    };
+
+    const renderPyqCard = (q) => {
+      const isFav = Boolean(favMap[q.id]);
+      const cadId = q.ans?.cadId || q.sheetId || '';
+      return `
+        <div class="gtu-res-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <span class="gtu-badge gtu-code">${esc(q.session)} • ${esc(q.qCode)}</span>
+              <span class="gtu-badge gtu-pro">${esc(q.marks || 7)}M</span>
+            </div>
+            <button type="button" class="gtu-egd-star-btn ${isFav ? 'active' : ''}" data-egd-fav="${esc(q.id)}" data-fav-kind="PYQS" data-fav-title="${esc(q.text)}">${isFav ? '★' : '☆'}</button>
+          </div>
+          <div style="font-size:13px;font-weight:700;color:#E2E8F0;line-height:1.48;margin-bottom:10px;">${esc(q.text)}</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="gtu-mini-btn primary" style="flex:1;padding:8px 12px;" data-open-pyq-ans="${esc(q.id)}">💡 View Verified Answer</button>
+            ${cadId ? `<button type="button" class="gtu-mini-btn" style="flex:1;padding:8px 12px;border-color:rgba(16,185,129,0.5);color:#6EE7B7;" data-launch-cad="${esc(cadId)}" data-cad-title="${esc(q.session + ' • ' + q.qCode)}">📐 Interactive CAD</button>` : ''}
+          </div>
+        </div>
+      `;
+    };
+
+    const theoryHtml = th ? `
+      <div class="gtu-res-card" style="border-color:rgba(139,92,246,0.45);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <span class="gtu-badge" style="background:rgba(139,92,246,0.22);color:#DDD6FE;border:1px solid rgba(139,92,246,0.45);">THEORY &amp; FORMULAS</span>
+          ${chMeta?.pdfPages?.length ? `<button type="button" class="gtu-mini-btn" data-syl-page="${esc(chMeta.pdfPages[0])}">📄 PDF P.${esc(chMeta.pdfPages.join(', '))}</button>` : ''}
+        </div>
+        <div style="font-size:15px;font-weight:900;color:#F8FAFC;margin-bottom:6px;">${esc(th.title || ch.title)}</div>
+        ${th.summaryEn ? `<div style="font-size:12.5px;color:#CBD5E1;line-height:1.5;margin-bottom:8px;">${esc(th.summaryEn)}</div>` : ''}
+        ${th.summaryGu ? `<div style="font-size:12.5px;color:#6EE7B7;background:rgba(16,185,129,0.1);border-left:3px solid #10B981;padding:8px 10px;border-radius:0 9px 9px 0;margin-bottom:10px;line-height:1.5;"><strong>ગુજરાતી સારાંશ:</strong> ${esc(th.summaryGu)}</div>` : ''}
+        ${Array.isArray(th.formulas) && th.formulas.length ? `
+          <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:10px;">
+            ${th.formulas.map((f) => `<div style="font-size:12px;font-weight:700;color:#BAE6FD;background:rgba(2,6,23,0.7);padding:7px 10px;border-radius:8px;border-left:3px solid #38BDF8;font-family:monospace;">${esc(f)}</div>`).join('')}
+          </div>
+        ` : ''}
+        ${Array.isArray(th.keyTopics) && th.keyTopics.length ? th.keyTopics.map((kt) => `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.16);">
+            <div style="font-size:12.5px;font-weight:800;color:#FDE047;margin-bottom:4px;">${esc(kt.heading)}</div>
+            ${Array.isArray(kt.pointsEn) ? `<ul style="padding-left:18px;margin:0 0 6px;font-size:12px;color:#CBD5E1;line-height:1.5;">${kt.pointsEn.map((pt) => `<li>${esc(pt)}</li>`).join('')}</ul>` : ''}
+          </div>
+        `).join('') : ''}
+        ${th.demoQuestionId ? `<button type="button" class="gtu-mini-btn primary" style="margin-top:8px;padding:8px 12px;" data-launch-cad="${esc(th.demoQuestionId)}" data-cad-title="${esc(th.title || ch.title)}">▶ Launch Interactive Theory Demo (${esc(th.demoQuestionId)})</button>` : ''}
+      </div>
+    ` : '';
+
+    const cloudHtml = cloudItems.map((it) => {
+      const itTab = inferTab(it);
+      const url = it.fileUrl || it.attachmentUrl || '';
+      const itPub = isItemPublished(it);
+      const itLock = isItemLocked(it);
+      const badge = !itPub ? `<span class="gtu-badge gtu-draft">DRAFT</span>` : (itLock ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
+      const busy = Boolean(state.busyKeys[`it_pub_${it.contentId}`] || state.busyKeys[`it_lock_${it.contentId}`] || state.busyKeys[`it_del_${it.contentId}`]);
+      return `
+        <div class="gtu-res-card">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <span class="gtu-badge gtu-code">${esc(itTab.toUpperCase())}</span>${badge}
+          </div>
+          <div style="font-size:14.5px;font-weight:800;color:#F8FAFC;">${esc(it.title)}</div>
+          ${it.statement ? `<div style="font-size:12px;color:#CBD5E1;margin-top:4px;">${esc(it.statement)}</div>` : ''}
+          ${url ? `<div style="margin-top:9px;"><button type="button" class="gtu-mini-btn primary" style="padding:7px 14px;" data-open-url="${esc(url)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}">${itTab === 'videos' ? '▶ Open Video' : '📄 Open / Download'}</button></div>` : ''}
+          ${isDev ? `
+            <div class="gtu-admin-row" style="margin-top:9px;">
+              <button type="button" class="gtu-mini-btn" data-it-pub="${esc(it.contentId)}" ${busy ? 'disabled' : ''}>${itPub ? 'Unpublish' : 'Publish'}</button>
+              <button type="button" class="gtu-mini-btn" data-it-lock="${esc(it.contentId)}" ${busy ? 'disabled' : ''}>${itLock ? 'Unlock' : 'Lock Pro'}</button>
+              <button type="button" class="gtu-mini-btn" data-it-edit="${esc(it.contentId)}">Edit</button>
+              <button type="button" class="gtu-mini-btn danger" data-it-del="${esc(it.contentId)}" ${busy ? 'disabled' : ''}>Delete</button>
+            </div>` : ''}
+        </div>
+      `;
+    }).join('');
+
+    let sectionHtml = '';
+    if (tab === 'all') {
+      sectionHtml = `${theoryHtml}${sheetQs.map(renderDrawingCard).join('')}${assignQs.map(renderDrawingCard).join('')}${chPyqs.map(renderPyqCard).join('')}${cloudHtml}`;
+    } else if (tab === 'sheet') {
+      sectionHtml = sheetQs.map(renderDrawingCard).join('') || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:24px;">No sheet questions in this chapter.</div>`;
+    } else if (tab === 'assignment') {
+      sectionHtml = assignQs.map(renderDrawingCard).join('') || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:24px;">No assignment questions in this chapter.</div>`;
+    } else if (tab === 'pyq') {
+      sectionHtml = chPyqs.map(renderPyqCard).join('') || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:24px;">No PYQs in this chapter yet.</div>`;
+    } else if (tab === 'theory') {
+      sectionHtml = theoryHtml || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:24px;">Theory notes coming soon.</div>`;
+    } else if (tab === 'files') {
+      sectionHtml = cloudHtml || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:24px;">No uploaded files or videos yet.</div>`;
+    }
+
+    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('egd') : '';
+    ov.innerHTML = `
+      <div class="gtu-shell" style="padding-bottom:122px;">
+        <div class="gtu-topbar">
+          <button type="button" class="gtu-back-pill" id="gtuBackChBtn">← EGD</button>
+          <span class="gtu-badge gtu-code">CH ${esc(ch.chapterNumber)}</span>
+        </div>
+        <div style="font-size:18px;font-weight:900;color:#F8FAFC;margin-bottom:6px;">${esc(ch.title)}</div>
+        <div class="gtu-tabs">${tabs.map((t) => `<button type="button" class="gtu-tab ${tab === t.id ? 'active' : ''}" data-egd-chtab="${t.id}">${esc(t.label)}</button>`).join('')}</div>
+        ${isDev ? `<div style="margin-bottom:12px;"><button type="button" class="gtu-mini-btn primary" style="padding:8px 14px;font-size:12.5px;" id="gtuAddChContentBtn">+ Publish Content in CH ${esc(ch.chapterNumber)}</button></div>` : ''}
+        ${sectionHtml}
+      </div>
+      ${bNav}
+    `;
+    if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
+
+    ov.querySelector('#gtuBackChBtn').onclick = () => openEgdWorkspace();
+    ov.querySelectorAll('[data-egd-chtab]').forEach((b) => {
+      b.onclick = () => { state.egdChTab = b.dataset.egdChtab; renderEgdChapterContent(); };
+    });
+    ov.querySelectorAll('[data-launch-cad]').forEach((b) => {
+      b.onclick = () => launchEgdDrawing(b.dataset.launchCad, b.dataset.cadTitle || '');
+    });
+    ov.querySelectorAll('[data-open-pyq-ans]').forEach((b) => {
+      b.onclick = () => openPyqAnswerModal(b.dataset.openPyqAns);
+    });
+    ov.querySelectorAll('[data-syl-page]').forEach((b) => {
+      b.onclick = () => launchEgdPdfPage(Number(b.dataset.sylPage));
+    });
+    ov.querySelectorAll('[data-egd-fav]').forEach((b) => {
+      b.onclick = () => toggleEgdFav(b.dataset.egdFav, { kind: b.dataset.favKind, title: b.dataset.favTitle });
+    });
+    ov.querySelectorAll('[data-egd-solve]').forEach((b) => {
+      b.onclick = () => toggleEgdSolved(b.dataset.egdSolve, { chapterId: b.dataset.solveCh });
+    });
+    ov.querySelectorAll('[data-open-url]').forEach((b) => {
+      b.onclick = () => {
+        if (b.dataset.openLock === '1' && !hasProAccess()) { promptUpgrade(b.dataset.openTitle); return; }
+        openExternalOrPdf(b.dataset.openUrl, b.dataset.openTitle);
+      };
+    });
+    if (isDev) {
+      ov.querySelector('#gtuAddChContentBtn')?.addEventListener('click', () => openContentModal(null, 'egd', ch.chapterId));
+      ov.querySelectorAll('[data-it-pub]').forEach((b) => { b.onclick = () => toggleContentFlag(b.dataset.itPub, 'isPublished'); });
+      ov.querySelectorAll('[data-it-lock]').forEach((b) => { b.onclick = () => toggleContentFlag(b.dataset.itLock, 'isLocked'); });
+      ov.querySelectorAll('[data-it-edit]').forEach((b) => { b.onclick = () => openContentModal(state.contentItems.find((i) => i.contentId === b.dataset.itEdit), 'egd', ch.chapterId); });
+      ov.querySelectorAll('[data-it-del]').forEach((b) => { b.onclick = () => deleteContentItem(b.dataset.itDel); });
+    }
+  }
+
+  function openEgdWorkspace() {
+    document.body.classList.remove('gtu-egd-tool-active');
+    document.getElementById('gtuEgdToolBackBar')?.remove();
+    pauseBannerCarousel();
+    if (window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.stopBackgroundTasks === 'function') {
+      window.GTU_MATHS1_QUIZ.stopBackgroundTasks();
+    }
+    ['gtuSubjectModal', 'gtuChapterModal', 'gtuContentModal', 'gtuOfficialReceiptModal'].forEach(closeModal);
+    state.view = 'CHAPTERS';
+    state.selectedSubjectId = 'egd';
+    state.selectedChapterId = null;
+    state.autoOpenedOnce = true;
+    state.userClosedToEgd = false;
+    const ov = ensureShell();
+    ov.style.display = '';
+    ov.classList.add('gtu-open');
+    document.body.classList.add('gtu-subjects-open');
+    document.body.style.overflow = 'hidden';
+    updateEgdBackButtonVisibility();
+    renderEgdSubjectPage();
+    ensureLiveContentSyncLoop();
+    syncCatalogAndContent(false);
+    syncEgdUserProgressFromFirestore();
   }
 
   function openSubject(subjectId) {
@@ -1087,7 +2241,6 @@
     }
     state.autoOpenedOnce = true;
     pauseBannerCarousel();
-    // Flagship EGD workspace must ALWAYS open; its inner Pro tools (AutoCAD / Orthographic) remain individually Pro-gated
     if (sub.subjectId === 'egd' || sub.isFlagshipWorkspace) {
       openEgdWorkspace();
       return;
@@ -1124,6 +2277,16 @@
     state.view = 'CONTENT';
     state.selectedSubjectId = sub.subjectId;
     state.selectedChapterId = ch.chapterId;
+    if (sub.subjectId === 'egd') {
+      state.egdChTab = 'all';
+      const ov = ensureShell();
+      ov.style.display = '';
+      ov.classList.add('gtu-open');
+      document.body.classList.add('gtu-subjects-open');
+      document.body.style.overflow = 'hidden';
+      renderEgdChapterContent();
+      return;
+    }
     state.contentTab = 'all';
     renderChapterContent();
   }
@@ -1328,6 +2491,7 @@
     const ov = ensureShell();
     const sub = getSubject(state.selectedSubjectId);
     if (!sub) { openSubjectsHomeScreen(); return; }
+    if (sub.subjectId === 'egd') { renderEgdSubjectPage(); return; }
     const isDev = isVerifiedDeveloper();
     const chapters = getSubjectChapters(sub.subjectId);
 
@@ -1560,6 +2724,7 @@
     const ov = ensureShell();
     const sub = getSubject(state.selectedSubjectId);
     const ch = state.chapters.find((c) => c.chapterId === state.selectedChapterId);
+    if (sub && sub.subjectId === 'egd' && ch && !isItemDeleted(ch)) { renderEgdChapterContent(); return; }
     if (!sub || !ch || isItemDeleted(ch)) {
       toast('This chapter is no longer available.');
       if (sub && !isItemDeleted(sub)) openSubject(sub.subjectId);
@@ -2278,6 +3443,14 @@
     openEgdWorkspace,
     openSubject,
     openChapter,
+    openEgdSyllabusModal,
+    openPyqAnswerModal,
+    launchEgdDrawing,
+    returnFromEgdTool,
+    toggleEgdFav,
+    toggleEgdSolved,
+    renderEgdSubjectPage,
+    renderEgdChapterContent,
     toggleSubjectFlag,
     toggleChapterFlag,
     toggleContentFlag,
@@ -2296,13 +3469,18 @@
   };
   window.openSubjectsHomeScreen = openSubjectsHomeScreen;
   window.openGtuSubjectsHome = openSubjectsHomeScreen;
+  window.openEgdWorkspace = openEgdWorkspace;
 
   // Android hardware/gesture Back button integration — never close active quiz or exit app unexpectedly
   const _prevAndroidBack = window.handleAndroidBackPress;
   window.handleAndroidBackPress = function () {
-    for (const mid of ['gtuContentModal', 'gtuChapterModal', 'gtuSubjectModal', 'gtuOfficialReceiptModal']) {
+    for (const mid of ['gtuContentModal', 'gtuChapterModal', 'gtuSubjectModal', 'gtuOfficialReceiptModal', 'gtuPyqAnswerModal', 'gtuEgdSyllabusModal']) {
       const m = document.getElementById(mid);
       if (m) { m.remove(); return 'HANDLED'; }
+    }
+    if (document.getElementById('gtuEgdToolBackBar')) {
+      returnFromEgdTool();
+      return 'HANDLED';
     }
     if (state.view === 'QUIZ' && window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.handleBackPress === 'function') {
       if (window.GTU_MATHS1_QUIZ.handleBackPress()) return 'HANDLED';
@@ -2311,6 +3489,11 @@
       const sub = getSubject(state.selectedSubjectId);
       if (sub) { openSubject(sub.subjectId); return 'HANDLED'; }
       openSubjectsHomeScreen();
+      return 'HANDLED';
+    }
+    if (state.view === 'CHAPTERS' && state.selectedSubjectId === 'egd' && state.egdFilterPill && state.egdFilterPill !== 'chapters') {
+      state.egdFilterPill = 'chapters';
+      renderEgdSubjectPage();
       return 'HANDLED';
     }
     if (state.view === 'CHAPTERS' || state.view === 'PROFILE' || state.view === 'DEVELOPER') {

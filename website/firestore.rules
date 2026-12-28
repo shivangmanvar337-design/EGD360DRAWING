@@ -127,6 +127,12 @@ service cloud.firestore {
       match /aiSolvedQuestions/{questionId} {
         allow read, create, update, delete: if isOwner(uid) || isAdmin();
       }
+      match /egdProgress/{docId} {
+        allow read, create, update, delete: if isOwner(uid) || isAdmin();
+      }
+      match /egdFavourites/{docId} {
+        allow read, create, update, delete: if isOwner(uid) || isAdmin();
+      }
       match /devices/{deviceId} {
         allow read, write: if isOwner(uid) || isAdmin();
       }
