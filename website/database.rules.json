@@ -56,6 +56,14 @@
         ".read": true,
         ".write": "newData.isNumber() && ((data.exists() && newData.val() === data.val() + 1) || (!data.exists() && newData.val() === 1))"
       }
+    },
+    "quizLeaderboard": {
+      "$quizId": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      }
     }
   }
 }

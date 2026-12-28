@@ -48,7 +48,11 @@
       window.AndroidDrmBridge ||
         window.AndroidFileBridge ||
         window.AndroidProBridge ||
-        window.AndroidAdminProBridge
+        window.AndroidAdminProBridge ||
+        window.AndroidGoogleAuthBridge ||
+        window.AndroidNativeBridge ||
+        /EGD360App|wv\)/i.test(navigator.userAgent || '') ||
+        (typeof location !== 'undefined' && location.protocol === 'file:')
     );
   }
 
@@ -118,14 +122,96 @@
     }
   }
 
-  
+  function isProRecordActive(rec) {
+    if (!rec) return false;
+    const rawPro = Boolean(
+      rec.isPro === true ||
+      rec.isPremium === true ||
+      rec.premium === true ||
+      rec.proActive === true ||
+      rec.pro_active === true ||
+      rec.active === true ||
+      String(rec.premiumStatus || '').toUpperCase() === 'ACTIVE' ||
+      String(rec.subscriptionStatus || '').toUpperCase() === 'ACTIVE' ||
+      String(rec.proStatus || '').toUpperCase() === 'ACTIVE' ||
+      (String(rec.plan || '').toUpperCase().includes('PRO') && rec.isPro !== false && rec.isPremium !== false)
+    );
+    if (!rawPro) return false;
+    const expMs = Number(
+      rec.proExpiryMs ||
+      (rec.proExpiry ? Date.parse(rec.proExpiry) : 0) ||
+      (rec.premiumExpiryDate ? Date.parse(rec.premiumExpiryDate) : 0) ||
+      0
+    );
+    return !expMs || expMs > Date.now();
+  }
+
+  function parseFsDocFields(fields) {
+    const out = {};
+    for (const [k, v] of Object.entries(fields || {})) {
+      if (!v) continue;
+      if ('booleanValue' in v) out[k] = Boolean(v.booleanValue);
+      else if ('stringValue' in v) out[k] = v.stringValue;
+      else if ('integerValue' in v) out[k] = Number(v.integerValue);
+      else if ('doubleValue' in v) out[k] = Number(v.doubleValue);
+      else if ('timestampValue' in v) out[k] = v.timestampValue;
+    }
+    return out;
+  }
+
+  async function readFirestoreProFallback(uid, idToken) {
+    if (!uid) return null;
+    const fsBase = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0312185195/databases/ai-studio-android-egd360st-3bd1-4a49-b5fa-4321c759f4f9/documents';
+    for (const col of ['premium_entitlements', 'users', 'students']) {
+      try {
+        if (window.__useCompatDefaultFirestore && window.firebase?.firestore && window.firebase.auth?.()?.currentUser) {
+          const snap = await window.firebase.firestore().collection(col).doc(uid).get();
+          if (snap.exists && isProRecordActive(snap.data())) {
+            const d = snap.data();
+            return { isPro: true, proExpiry: d.proExpiry || d.premiumExpiryDate || '' };
+          }
+        } else if (idToken) {
+          const r = await fetch(`${fsBase}/${col}/${encodeURIComponent(uid)}`, {
+            headers: { Authorization: `Bearer ${idToken}` }
+          });
+          if (r.ok) {
+            const doc = await r.json().catch(() => null);
+            const parsed = parseFsDocFields(doc?.fields);
+            if (isProRecordActive(parsed)) {
+              return { isPro: true, proExpiry: parsed.proExpiry || parsed.premiumExpiryDate || '' };
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function getCachedProFlag(uid) {
+    const u = (window.STATE && window.STATE.user) || {};
+    if (isProRecordActive(u)) return true;
+    if (window.EGD_PRO_STATE && window.EGD_PRO_STATE.isPro) return true;
+    if (window.__egdStudentIsProActive) return true;
+    try {
+      if (uid) {
+        const raw = localStorage.getItem('egd_pro_verified_' + uid);
+        if (raw) {
+          const c = JSON.parse(raw);
+          if (c && c.isPro && (!c.proExpiry || Date.parse(c.proExpiry) > Date.now())) return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
 
   async function checkServerProStatus() {
     if (isDeveloperApp()) return { ok: true, isPro: true, isAdmin: true };
     if (!isAuthenticated()) return { ok: false, isPro: false, unauthenticated: true };
+    const uid = (window.STATE && window.STATE.user && window.STATE.user.uid) || window.firebase?.auth?.()?.currentUser?.uid || '';
+    const cachedPro = getCachedProFlag(uid);
     try {
       const idToken = await getAuthIdToken();
-      if (!idToken) return { ok: false, isPro: Boolean(window.__egdStudentIsProActive) };
+      if (!idToken) return { ok: false, isPro: cachedPro };
       const resp = await fetch(`${WORKER_BASE}/api/pro/authorize-interactive`, {
         method: 'POST',
         headers: {
@@ -138,12 +224,32 @@
           deviceId: window.AndroidDrmBridge?.getDeviceId?.() || '',
         }),
       });
-      const json = await resp.json().catch(() => ({}));
-      const active = Boolean(resp.ok && (json.allowed || json.isPro));
-      window.__egdStudentIsProActive = active;
-      return { ok: resp.ok, isPro: active, detail: json };
+      if (resp.ok) {
+        const json = await resp.json().catch(() => ({}));
+        const active = Boolean(json.allowed || json.isPro);
+        if (active) {
+          window.__egdStudentIsProActive = true;
+          if (uid) { try { localStorage.setItem('egd_pro_verified_' + uid, JSON.stringify({ isPro: true, proExpiry: json.proExpiry || '' })); } catch (_) {} }
+          return { ok: true, isPro: true, proExpiry: json.proExpiry || '', detail: json };
+        }
+      }
+      // If Worker returned 404/5xx (undeployed Worker) or false without revocation, check legacy Firestore records directly
+      const fsCheck = await readFirestoreProFallback(uid, idToken);
+      if (fsCheck && fsCheck.isPro) {
+        window.__egdStudentIsProActive = true;
+        if (window.STATE && window.STATE.user) {
+          window.STATE.user.isPro = true;
+          window.STATE.user.isPremium = true;
+        }
+        if (uid) { try { localStorage.setItem('egd_pro_verified_' + uid, JSON.stringify(fsCheck)); } catch (_) {} }
+        return { ok: true, isPro: true, proExpiry: fsCheck.proExpiry || '', source: 'firestore' };
+      }
+      if (!resp.ok && cachedPro) {
+        return { ok: true, isPro: true, source: 'cached' };
+      }
+      return { ok: resp.ok, isPro: false };
     } catch (_) {
-      return { ok: false, isPro: false };
+      return { ok: false, isPro: cachedPro };
     }
   }
 
@@ -1145,6 +1251,35 @@
           if (typeof window.openEgdAiModal === 'function') window.openEgdAiModal();
           else if (aiFab) aiFab.click();
         };
+      }
+      const existingProTools = document.getElementById('egd-home-pro-tools-row');
+      if (!authed) {
+        if (existingProTools) existingProTools.remove();
+      } else if (!existingProTools && document.getElementById('egd-home-offline-ai-row')) {
+        const proRow = document.createElement('div');
+        proRow.id = 'egd-home-pro-tools-row';
+        proRow.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px;';
+        proRow.innerHTML = `
+          <button id="egdHomeAutoCadBtn" type="button" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px;border:1.5px solid #3B82F6;border-radius:14px;background:linear-gradient(135deg,#0F172A,#1E293B);color:#F8FAFC;text-align:left;cursor:pointer;box-shadow:0 6px 16px rgba(15,23,42,0.2);">
+            <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+              <span style="font-size:20px;">🖥️</span>
+              <span style="background:#F59E0B;color:#0F172A;padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:900;">PRO</span>
+            </div>
+            <div style="font-size:12.5px;font-weight:900;line-height:1.25;">AutoCAD Studio Pro</div>
+            <div style="font-size:10px;color:#93C5FD;font-weight:600;">2D Drafting • 3D CSG • DXF</div>
+          </button>
+          <button id="egdHomeOrthoBtn" type="button" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px;border:1.5px solid #2563EB;border-radius:14px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;text-align:left;cursor:pointer;box-shadow:0 6px 16px rgba(11,62,168,0.2);">
+            <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+              <span style="font-size:20px;">📐</span>
+              <span style="background:#F59E0B;color:#0F172A;padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:900;">PRO</span>
+            </div>
+            <div style="font-size:12.5px;font-weight:900;line-height:1.25;">Orthographic Pro</div>
+            <div style="font-size:10px;color:#DBEAFE;font-weight:600;">6 Views • 1st &amp; 3rd Angle</div>
+          </button>
+        `;
+        document.getElementById('egd-home-offline-ai-row').insertAdjacentElement('afterend', proRow);
+        document.getElementById('egdHomeAutoCadBtn').onclick = () => openProModuleSafely('AUTOCAD');
+        document.getElementById('egdHomeOrthoBtn').onclick = () => openProModuleSafely('ORTHO');
       }
     }
 

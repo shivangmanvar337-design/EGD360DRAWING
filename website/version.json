@@ -2,35 +2,35 @@
   "appName": "GTU STUDY SEM 1",
   "packageId": "com.egd.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.8.1",
-  "latestVersionCode": 441,
-  "minimumSupportedVersionCode": 441,
+  "latestVersionName": "4.8.2",
+  "latestVersionCode": 442,
+  "minimumSupportedVersionCode": 442,
   "forceUpdate": true,
-  "updateMessage": "GTU STUDY SEM 1 v4.8.1 (441) — New Official App Logo, Unified Developer Dashboard, Student Pro Control, Student Pro Receipt List & My Pro Receipt in Sleek Dark UI.",
+  "updateMessage": "GTU STUDY SEM 1 v4.8.2 (442) — Fixed EGD Subject Launch, Restored AutoCAD Studio Pro & Orthographic Pro Access, Legacy Pro Buyer Preservation, Official EGD Payment Gateway, Chapter Edit Save, Maths 1 Quiz (233 Qs) in Bottom Nav & Live Rank Fallback.",
   "releaseNotes": [
-    "GTU STUDY SEM 1 v4.8.1 (441) — New Official App Logo, Unified Developer Dashboard, Student Pro Control, Student Pro Receipt List & My Pro Receipt in Sleek Dark UI."
+    "GTU STUDY SEM 1 v4.8.2 (442) — Fixed EGD Subject Launch, Restored AutoCAD Studio Pro & Orthographic Pro Access, Legacy Pro Buyer Preservation, Official EGD Payment Gateway, Chapter Edit Save, Maths 1 Quiz (233 Qs) in Bottom Nav & Live Rank Fallback."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.1/EGD-PRO-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.2/EGD-PRO-RELEASE.apk",
   "sha256": "",
-  "publishedAt": "2026-12-28T10:35:00Z",
+  "publishedAt": "2026-12-28T11:55:00Z",
   "android": {
-    "latestVersionCode": 441,
-    "latestVersionName": "4.8.1",
-    "minSupportedVersionCode": 441,
+    "latestVersionCode": 442,
+    "latestVersionName": "4.8.2",
+    "minSupportedVersionCode": 442,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.1/EGD-PRO-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.2/EGD-PRO-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "GTU STUDY SEM 1 v4.8.1 (441) — New Official App Logo, Unified Developer Dashboard, Student Pro Control, Student Pro Receipt List & My Pro Receipt in Sleek Dark UI."
+    "releaseNotes": "GTU STUDY SEM 1 v4.8.2 (442) — Fixed EGD Subject Launch, Restored AutoCAD Studio Pro & Orthographic Pro Access, Legacy Pro Buyer Preservation, Official EGD Payment Gateway, Chapter Edit Save, Maths 1 Quiz (233 Qs) in Bottom Nav & Live Rank Fallback."
   },
   "website": {
-    "latestVersion": "4.8.1",
-    "buildTimestamp": "2026-12-28T16:05:00+05:30",
+    "latestVersion": "4.8.2",
+    "buildTimestamp": "2026-12-28T17:25:00+05:30",
     "forceReload": true,
-    "releaseNotes": "GTU STUDY SEM 1 v4.8.1 (441) — New Official App Logo, Unified Developer Dashboard, Student Pro Control, Student Pro Receipt List & My Pro Receipt in Sleek Dark UI."
+    "releaseNotes": "GTU STUDY SEM 1 v4.8.2 (442) — Fixed EGD Subject Launch, Restored AutoCAD Studio Pro & Orthographic Pro Access, Legacy Pro Buyer Preservation, Official EGD Payment Gateway, Chapter Edit Save, Maths 1 Quiz (233 Qs) in Bottom Nav & Live Rank Fallback."
   },
-  "versionName": "4.8.1",
-  "versionCode": 441,
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.1/EGD-PRO-RELEASE.apk",
-  "buildTimestamp": "2026-12-28T16:05:00+05:30",
-  "updatedAt": "2026-12-28T10:35:00Z"
+  "versionName": "4.8.2",
+  "versionCode": 442,
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.8.2/EGD-PRO-RELEASE.apk",
+  "buildTimestamp": "2026-12-28T17:25:00+05:30",
+  "updatedAt": "2026-12-28T11:55:00Z"
 }

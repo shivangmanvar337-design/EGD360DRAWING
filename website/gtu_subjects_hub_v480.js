@@ -212,11 +212,45 @@
     } catch (_) { return false; }
   }
 
+  function isLegacyProRecord(rec) {
+    if (!rec) return false;
+    const raw = Boolean(
+      rec.isPro === true ||
+      rec.isPremium === true ||
+      rec.premium === true ||
+      rec.proActive === true ||
+      rec.pro_active === true ||
+      rec.active === true ||
+      String(rec.premiumStatus || '').toUpperCase() === 'ACTIVE' ||
+      String(rec.subscriptionStatus || '').toUpperCase() === 'ACTIVE' ||
+      String(rec.proStatus || '').toUpperCase() === 'ACTIVE' ||
+      (String(rec.plan || '').toUpperCase().includes('PRO') && rec.isPro !== false && rec.isPremium !== false)
+    );
+    if (!raw) return false;
+    const expMs = Number(
+      rec.proExpiryMs ||
+      (rec.proExpiry ? Date.parse(rec.proExpiry) : 0) ||
+      (rec.premiumExpiryDate ? Date.parse(rec.premiumExpiryDate) : 0) ||
+      0
+    );
+    return !expMs || expMs > Date.now();
+  }
+
   function hasProAccess() {
     try {
       if (isVerifiedDeveloper()) return true;
       const u = (window.STATE && window.STATE.user) || {};
-      return Boolean(u.isPremium || u.isPro || (window.EGD_PRO_STATE && window.EGD_PRO_STATE.isPro));
+      if (isLegacyProRecord(u)) return true;
+      if (window.EGD_PRO_STATE && window.EGD_PRO_STATE.isPro) return true;
+      if (window.__egdStudentIsProActive) return true;
+      if (u.uid) {
+        const raw = localStorage.getItem('egd_pro_verified_' + u.uid);
+        if (raw) {
+          const c = JSON.parse(raw);
+          if (c && c.isPro && (!c.proExpiry || Date.parse(c.proExpiry) > Date.now())) return true;
+        }
+      }
+      return false;
     } catch (_) { return false; }
   }
 
@@ -234,6 +268,69 @@
     } catch (_) {}
     return (window.STATE && window.STATE.user && window.STATE.user.idToken) ||
       localStorage.getItem('egd_id_token') || localStorage.getItem('egd_fb_id_token') || '';
+  }
+
+  const FS_REST_BASE = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0312185195/databases/ai-studio-android-egd360st-3bd1-4a49-b5fa-4321c759f4f9/documents';
+
+  function jsToFsFields(obj) {
+    const out = {};
+    for (const [k, v] of Object.entries(obj || {})) {
+      if (v === undefined || v === null) continue;
+      if (typeof v === 'boolean') out[k] = { booleanValue: v };
+      else if (typeof v === 'number' && Number.isFinite(v)) out[k] = Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+      else if (Array.isArray(v)) out[k] = { arrayValue: { values: v.map((x) => ({ stringValue: String(x) })) } };
+      else out[k] = { stringValue: String(v) };
+    }
+    return out;
+  }
+
+  async function directFsMerge(collectionName, docId, data) {
+    const clean = { ...data, updatedAt: new Date().toISOString() };
+    // Try compat Firestore SDK first (Website)
+    try {
+      if (window.__useCompatDefaultFirestore && window.firebase && typeof window.firebase.firestore === 'function' && window.firebase.auth && window.firebase.auth().currentUser) {
+        await window.firebase.firestore().collection(collectionName).doc(docId).set(clean, { merge: true });
+        return { ok: true, method: 'sdk' };
+      }
+    } catch (err) {
+      console.warn('directFsMerge SDK failed:', err);
+    }
+    // Authenticated Firestore REST PATCH fallback (Android WebView)
+    try {
+      const token = await getAuthToken();
+      if (!token) return { ok: false, error: 'Missing admin auth token.' };
+      const fieldKeys = Object.keys(clean);
+      const mask = fieldKeys.map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
+      const r = await fetch(`${FS_REST_BASE}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?${mask}`, {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: jsToFsFields(clean) })
+      });
+      if (r.ok) return { ok: true, method: 'rest' };
+      return { ok: false, status: r.status, error: r.status === 403 ? 'Permission denied. Deploy firestore.rules or Worker.' : `Firestore HTTP ${r.status}` };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message || err) };
+    }
+  }
+
+  async function directFsDelete(collectionName, docId) {
+    try {
+      if (window.__useCompatDefaultFirestore && window.firebase && typeof window.firebase.firestore === 'function' && window.firebase.auth && window.firebase.auth().currentUser) {
+        await window.firebase.firestore().collection(collectionName).doc(docId).delete();
+        return { ok: true, method: 'sdk' };
+      }
+    } catch (_) {}
+    try {
+      const token = await getAuthToken();
+      if (!token) return { ok: false, error: 'Missing admin auth token.' };
+      const r = await fetch(`${FS_REST_BASE}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer ' + token }
+      });
+      return { ok: r.ok || r.status === 404, status: r.status };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message || err) };
+    }
   }
 
   async function workerReq(path, method = 'GET', body = null) {
@@ -362,8 +459,26 @@
   }
 
   function promptUpgrade(label) {
+    if (window.EGD_MASTER_V460 && typeof window.EGD_MASTER_V460.startRazorpayProCheckout === 'function') {
+      window.EGD_MASTER_V460.startRazorpayProCheckout();
+      return;
+    }
     if (window.EGD_UPI_PAYMENT && typeof window.EGD_UPI_PAYMENT.openPaymentFlow === 'function') {
-      window.EGD_UPI_PAYMENT.openPaymentFlow(label || 'GTU STUDY SEM 1 PRO');
+      window.EGD_UPI_PAYMENT.openPaymentFlow({
+        productId: 'egd_pro_180d',
+        productType: 'PRO_SUBSCRIPTION',
+        productTitle: label || 'GTU STUDY SEM 1 PRO (₹20)',
+        onUnlocked: () => {
+          if (window.STATE && window.STATE.user) {
+            window.STATE.user.isPro = true;
+            window.STATE.user.isPremium = true;
+          }
+          window.__egdStudentIsProActive = true;
+          if (state.view === 'SUBJECTS') renderSubjectsHome();
+          else if (state.view === 'CHAPTERS') renderSubjectChapters();
+          else if (state.view === 'CONTENT') renderChapterContent();
+        }
+      });
       return;
     }
     if (typeof window.openProUpgradeModal === 'function') {
@@ -523,16 +638,16 @@
     const isAuth = Boolean(window.STATE && window.STATE.isAuthenticated);
     const inEgdWorkspace = state.view === 'HIDDEN' && isAuth && window.STATE.screen !== 'SPLASH' && window.STATE.screen !== 'AUTH';
     backBtn.classList.toggle('visible', inEgdWorkspace);
-    // Also inject an inline back pill at the top of the EGD Home header when present
+    // Also inject an inline back pill at the top of the EGD Home header (.mob-appbar, etc.) when present
     if (inEgdWorkspace) {
-      const topBar = document.querySelector('.mob-home-top, .photo-home-header, header, .egd-topbar');
+      const topBar = document.querySelector('.mob-appbar, .mob-home-top, .photo-home-header, header, .egd-topbar');
       if (topBar && !document.getElementById('gtuInlineHeaderBack')) {
         const inlineBtn = document.createElement('button');
         inlineBtn.id = 'gtuInlineHeaderBack';
         inlineBtn.type = 'button';
         inlineBtn.className = 'gtu-back-pill';
-        inlineBtn.style.cssText = 'margin-right:8px;padding:5px 10px;font-size:11.5px;white-space:nowrap;flex-shrink:0;';
-        inlineBtn.textContent = '← All Subjects';
+        inlineBtn.style.cssText = 'margin-right:6px;padding:5px 9px;font-size:11px;white-space:nowrap;flex-shrink:0;';
+        inlineBtn.textContent = '← Subjects';
         inlineBtn.onclick = (e) => { e.stopPropagation(); openSubjectsHomeScreen(); };
         topBar.insertBefore(inlineBtn, topBar.firstChild);
       }
@@ -576,12 +691,17 @@
   }
 
   function openSubjectsHomeScreen() {
+    if (window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.stopBackgroundTasks === 'function') {
+      window.GTU_MATHS1_QUIZ.stopBackgroundTasks();
+    }
     state.view = 'SUBJECTS';
     state.selectedSubjectId = null;
     state.selectedChapterId = null;
     state.userClosedToEgd = false;
     const ov = ensureShell();
+    ov.style.display = '';
     ov.classList.add('gtu-open');
+    document.body.classList.add('gtu-subjects-open');
     document.body.style.overflow = 'hidden';
     updateEgdBackButtonVisibility();
     renderSubjectsHome();
@@ -592,28 +712,51 @@
   function openEgdWorkspace() {
     state.view = 'HIDDEN';
     state.userClosedToEgd = true;
+    if (state.bannerTimer) { clearInterval(state.bannerTimer); state.bannerTimer = null; }
+    if (window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.stopBackgroundTasks === 'function') {
+      window.GTU_MATHS1_QUIZ.stopBackgroundTasks();
+    }
+    ['gtuSubjectModal', 'gtuChapterModal', 'gtuContentModal', 'gtuOfficialReceiptModal'].forEach(closeModal);
     const ov = document.getElementById('gtuSubjectsOverlay');
-    if (ov) ov.classList.remove('gtu-open');
+    if (ov) {
+      ov.style.display = '';
+      ov.classList.remove('gtu-open');
+    }
+    document.body.classList.remove('gtu-subjects-open');
     document.body.style.overflow = '';
-    if (typeof window.navigateHome === 'function') window.navigateHome();
+    document.documentElement.style.overflow = '';
+    const appView = document.getElementById('appView');
+    if (appView) {
+      appView.style.display = '';
+      appView.style.visibility = 'visible';
+      appView.style.opacity = '1';
+    }
+    if (typeof window.navigateHome === 'function') {
+      try { window.navigateHome(); } catch (err) { console.warn('navigateHome error:', err); }
+    }
     setTimeout(updateEgdBackButtonVisibility, 120);
+    setTimeout(updateEgdBackButtonVisibility, 450);
   }
 
   function openSubject(subjectId) {
     const sub = getSubject(subjectId);
     if (!sub) return;
-    if (sub.isLocked && !hasProAccess()) {
-      promptUpgrade(`${sub.shortName} — ${sub.name}`);
-      return;
-    }
+    // Flagship EGD workspace must ALWAYS open; its inner Pro tools (AutoCAD / Orthographic) remain individually Pro-gated
     if (sub.subjectId === 'egd' || sub.isFlagshipWorkspace) {
       openEgdWorkspace();
+      return;
+    }
+    if (sub.isLocked && !hasProAccess()) {
+      promptUpgrade(`${sub.shortName} — ${sub.name}`);
       return;
     }
     state.view = 'CHAPTERS';
     state.selectedSubjectId = sub.subjectId;
     state.selectedChapterId = null;
-    ensureShell().classList.add('gtu-open');
+    const ov = ensureShell();
+    ov.style.display = '';
+    ov.classList.add('gtu-open');
+    document.body.classList.add('gtu-subjects-open');
     document.body.style.overflow = 'hidden';
     updateEgdBackButtonVisibility();
     renderSubjectChapters();
@@ -1050,51 +1193,69 @@
     const s = getSubject(subjectId);
     if (!s) return;
     const nextVal = !Boolean(s[key]);
-    const res = await workerReq('/api/admin/subjects/upsert', 'POST', { subjectId: s.subjectId, [key]: nextVal });
+    let res = await workerReq('/api/admin/subjects/upsert', 'POST', { subjectId: s.subjectId, [key]: nextVal }).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
+      const fb = await directFsMerge('subjects', s.subjectId, { ...s, [key]: nextVal });
+      if (fb.ok) res = { ok: true, data: { subject: { ...s, [key]: nextVal } } };
+      else res = { ok: false, data: { error: fb.error || res.data?.error } };
+    }
     if (res.ok) {
       s[key] = nextVal;
       saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
       if (state.view === 'SUBJECTS') renderSubjectsHome();
       toast(`Updated ${s.shortName}.`);
-    } else toast('❌ ' + (res.data.error || 'Update failed. Deploy Worker first.'));
+    } else toast('❌ ' + (res.data?.error || 'Update failed. Deploy Worker or Firestore rules.'));
   }
 
   async function deleteSubject(subjectId) {
     if (normSubjectId(subjectId) === 'egd') { toast('Core EGD workspace is protected.'); return; }
     const s = getSubject(subjectId);
     if (!s || !window.confirm(`Remove subject "${s.shortName} — ${s.name}"?`)) return;
-    const res = await workerReq('/api/admin/subjects/delete', 'POST', { subjectId: s.subjectId, confirmed: true });
+    let res = await workerReq('/api/admin/subjects/delete', 'POST', { subjectId: s.subjectId, confirmed: true }).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
+      const fb = await directFsDelete('subjects', s.subjectId);
+      if (fb.ok) res = { ok: true };
+    }
     if (res.ok) {
       state.subjects = state.subjects.filter((x) => x.subjectId !== s.subjectId);
       saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
       renderSubjectsHome();
       toast(`Removed ${s.shortName}.`);
-    } else toast('❌ ' + (res.data.error || 'Delete failed.'));
+    } else toast('❌ ' + (res.data?.error || 'Delete failed.'));
   }
 
   async function toggleChapterFlag(chapterId, key) {
     const ch = state.chapters.find((c) => c.chapterId === chapterId);
     if (!ch) return;
     const nextVal = !Boolean(ch[key]);
-    const res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', { subjectId: ch.subjectId, chapterId: ch.chapterId, [key]: nextVal });
+    let res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', { subjectId: ch.subjectId, chapterId: ch.chapterId, [key]: nextVal }).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
+      const fb = await directFsMerge('subject_chapters', ch.chapterId, { ...ch, [key]: nextVal });
+      if (fb.ok) res = { ok: true, data: { chapter: { ...ch, [key]: nextVal } } };
+      else res = { ok: false, data: { error: fb.error || res.data?.error } };
+    }
     if (res.ok) {
       ch[key] = nextVal;
       saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
       renderSubjectChapters();
       toast(`Updated ${ch.title}.`);
-    } else toast('❌ ' + (res.data.error || 'Update failed.'));
+    } else toast('❌ ' + (res.data?.error || 'Update failed.'));
   }
 
   async function deleteChapter(chapterId) {
     const ch = state.chapters.find((c) => c.chapterId === chapterId);
     if (!ch || !window.confirm(`Remove chapter "${ch.title}"?`)) return;
-    const res = await workerReq('/api/admin/subject-chapters/delete', 'POST', { chapterId: ch.chapterId, confirmed: true });
+    let res = await workerReq('/api/admin/subject-chapters/delete', 'POST', { chapterId: ch.chapterId, confirmed: true }).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
+      const fb = await directFsDelete('subject_chapters', ch.chapterId);
+      if (fb.ok) res = { ok: true };
+    }
     if (res.ok) {
       state.chapters = state.chapters.filter((x) => x.chapterId !== ch.chapterId);
       saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
       renderSubjectChapters();
       toast('Chapter removed.');
-    } else toast('❌ ' + (res.data.error || 'Delete failed.'));
+    } else toast('❌ ' + (res.data?.error || 'Delete failed.'));
   }
 
   async function toggleContentFlag(contentId, key) {
@@ -1104,7 +1265,15 @@
     const payload = { contentId: it.contentId, [key]: nextVal, notifyStudents: false };
     if (key === 'isPublished') payload.status = nextVal ? 'published' : 'draft';
     if (key === 'isLocked') payload.premiumOnly = nextVal;
-    const res = await workerReq('/api/admin/content/upsert', 'POST', payload);
+    let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
+      const patch = { [key]: nextVal };
+      if (key === 'isPublished') patch.status = nextVal ? 'published' : 'draft';
+      if (key === 'isLocked') patch.premiumOnly = nextVal;
+      const fb = await directFsMerge('content', it.contentId, patch);
+      if (fb.ok) res = { ok: true };
+      else res = { ok: false, data: { error: fb.error || res.data?.error } };
+    }
     if (res.ok) {
       it[key] = nextVal;
       if (key === 'isPublished') it.status = nextVal ? 'published' : 'draft';
@@ -1112,20 +1281,23 @@
       saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
       renderChapterContent();
       toast(`Updated "${it.title}".`);
-    } else toast('❌ ' + (res.data.error || 'Update failed.'));
+    } else toast('❌ ' + (res.data?.error || 'Update failed.'));
   }
 
   async function deleteContentItem(contentId) {
     const it = state.contentItems.find((x) => x.contentId === contentId);
     if (!it || !window.confirm(`Remove "${it.title}"?`)) return;
-    // Safe delete: deletes Firestore doc only — never crashes on legacy/empty Firebase Storage paths
-    const res = await workerReq('/api/admin/content/delete', 'POST', { contentId: it.contentId, folderId: it.folderId || '', confirmed: true });
+    let res = await workerReq('/api/admin/content/delete', 'POST', { contentId: it.contentId, folderId: it.folderId || '', confirmed: true }).catch(() => ({ ok: false, status: 0, data: {} }));
+    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
+      const fb = await directFsDelete('content', it.contentId);
+      if (fb.ok) res = { ok: true };
+    }
     if (res.ok) {
       state.contentItems = state.contentItems.filter((x) => x.contentId !== it.contentId);
       saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
       renderChapterContent();
       toast('Item deleted safely.');
-    } else toast('❌ ' + (res.data.error || 'Delete failed.'));
+    } else toast('❌ ' + (res.data?.error || 'Delete failed.'));
   }
 
   function closeModal(id) { document.getElementById(id)?.remove(); }
@@ -1163,8 +1335,9 @@
     document.body.appendChild(bg);
     bg.querySelector('#gtuSmClose').onclick = () => closeModal('gtuSubjectModal');
     bg.querySelector('#gtuSmSave').onclick = async () => {
+      const saveBtn = bg.querySelector('#gtuSmSave');
       const payload = {
-        subjectId: existing?.subjectId || bg.querySelector('#gtuSmShort').value.trim().toLowerCase(),
+        subjectId: existing?.subjectId || bg.querySelector('#gtuSmShort').value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_'),
         shortName: bg.querySelector('#gtuSmShort').value.trim().toUpperCase(),
         code: bg.querySelector('#gtuSmCode').value.trim().toUpperCase(),
         name: bg.querySelector('#gtuSmName').value.trim(),
@@ -1175,15 +1348,30 @@
         isLocked: bg.querySelector('#gtuSmLock').checked
       };
       if (!payload.shortName || !payload.name) { toast('Enter Short Name and Full Name.'); return; }
-      const res = await workerReq('/api/admin/subjects/upsert', 'POST', payload);
-      if (res.ok && res.data?.subject) {
-        const idx = state.subjects.findIndex((x) => x.subjectId === res.data.subject.subjectId);
-        if (idx >= 0) state.subjects[idx] = res.data.subject; else state.subjects.push(res.data.subject);
-        saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
-        closeModal('gtuSubjectModal');
-        renderSubjectsHome();
-        toast('✅ Subject saved!');
-      } else toast('❌ ' + (res.data.error || 'Save failed.'));
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+      try {
+        let res = await workerReq('/api/admin/subjects/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
+        if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
+          const merged = { ...(existing || {}), ...payload, sortOrder: existing?.sortOrder ?? (state.subjects.length + 1) };
+          const fb = await directFsMerge('subjects', merged.subjectId, merged);
+          if (fb.ok) res = { ok: true, data: { subject: merged } };
+          else res = { ok: false, data: { error: fb.error || res.data?.error } };
+        }
+        if (res.ok && res.data?.subject) {
+          const idx = state.subjects.findIndex((x) => x.subjectId === res.data.subject.subjectId);
+          if (idx >= 0) state.subjects[idx] = res.data.subject; else state.subjects.push(res.data.subject);
+          saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+          closeModal('gtuSubjectModal');
+          renderSubjectsHome();
+          toast('✅ Subject saved!');
+        } else {
+          toast('❌ ' + (res.data?.error || 'Save failed. Deploy Worker or Firestore rules.'));
+        }
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Subject';
+      }
     };
   }
 
@@ -1213,24 +1401,46 @@
     document.body.appendChild(bg);
     bg.querySelector('#gtuCmClose').onclick = () => closeModal('gtuChapterModal');
     bg.querySelector('#gtuCmSave').onclick = async () => {
+      const saveBtn = bg.querySelector('#gtuCmSave');
+      const chNum = Math.max(1, Number(bg.querySelector('#gtuCmNum').value || nextNum) || nextNum);
+      const normSub = normSubjectId(existing?.subjectId || subjectId);
+      const chId = existing?.chapterId || `${normSub}_ch${chNum}_${Date.now().toString(36).slice(-4)}`;
       const payload = {
-        subjectId,
-        chapterId: existing?.chapterId || '',
-        chapterNumber: Number(bg.querySelector('#gtuCmNum').value || nextNum),
+        subjectId: normSub,
+        chapterId: chId,
+        chapterNumber: chNum,
         title: bg.querySelector('#gtuCmTitle').value.trim(),
+        sortOrder: existing?.sortOrder ?? chNum,
         isPublished: bg.querySelector('#gtuCmPub').checked,
         isLocked: bg.querySelector('#gtuCmLock').checked
       };
       if (!payload.title) { toast('Chapter title is required.'); return; }
-      const res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', payload);
-      if (res.ok && res.data?.chapter) {
-        const idx = state.chapters.findIndex((x) => x.chapterId === res.data.chapter.chapterId);
-        if (idx >= 0) state.chapters[idx] = res.data.chapter; else state.chapters.push(res.data.chapter);
-        saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
-        closeModal('gtuChapterModal');
-        renderSubjectChapters();
-        toast('✅ Chapter saved!');
-      } else toast('❌ ' + (res.data.error || 'Save failed.'));
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+      try {
+        let res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
+        if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
+          // Direct Firestore fallback (also handles editing pre-seeded default chapters before Worker redeploy)
+          const fb = await directFsMerge('subject_chapters', payload.chapterId, payload);
+          if (fb.ok) res = { ok: true, data: { chapter: payload } };
+          else res = { ok: false, data: { error: fb.error || res.data?.error } };
+        }
+        if (res.ok && res.data?.chapter) {
+          const saved = res.data.chapter;
+          const idx = state.chapters.findIndex((x) => x.chapterId === saved.chapterId);
+          if (idx >= 0) state.chapters[idx] = { ...state.chapters[idx], ...saved };
+          else state.chapters.push(saved);
+          saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+          closeModal('gtuChapterModal');
+          renderSubjectChapters();
+          toast('✅ Chapter saved!');
+        } else {
+          toast('❌ ' + (res.data?.error || 'Save failed. Deploy Worker or Firestore rules.'));
+        }
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Chapter';
+      }
     };
   }
 

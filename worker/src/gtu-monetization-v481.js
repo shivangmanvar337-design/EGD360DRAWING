@@ -137,8 +137,14 @@ function normalizeStudentRecord(uid, raw) {
   const isPro = Boolean(
     r.isPro === true ||
     r.isPremium === true ||
+    r.premium === true ||
+    r.proActive === true ||
+    r.pro_active === true ||
+    r.active === true ||
     String(r.premiumStatus || '').toUpperCase() === 'ACTIVE' ||
-    String(r.subscriptionStatus || '').toUpperCase() === 'ACTIVE'
+    String(r.subscriptionStatus || '').toUpperCase() === 'ACTIVE' ||
+    String(r.proStatus || '').toUpperCase() === 'ACTIVE' ||
+    (String(r.plan || '').toUpperCase().includes('PRO') && r.isPro !== false && r.isPremium !== false)
   );
   const devId = String(r.deviceId || r.boundDeviceId || '').trim();
   const proExpiryMs = Number(r.proExpiryMs || (r.proExpiry ? Date.parse(r.proExpiry) : 0) || (r.premiumExpiryDate ? Date.parse(r.premiumExpiryDate) : 0) || 0);

@@ -189,4 +189,31 @@ const rules = fs.readFileSync(path.join(repoRoot, 'website/firestore.rules'), 'u
 assert.ok(rules.includes('match /quizLeaderboard/{entryId}'), 'Missing quizLeaderboard rule');
 assert.ok(rules.includes('request.resource.data.timeTakenMs < resource.data.timeTakenMs'), 'Missing time tie-breaker rule');
 
-console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + asset parity OK)');
+// 6. Verify all 7 real-world bug fixes across frontend & Worker
+const hubJs = fs.readFileSync(path.join(repoRoot, 'website/gtu_subjects_hub_v480.js'), 'utf8');
+const quizJs = fs.readFileSync(path.join(repoRoot, 'website/gtu_maths1_quiz_v482.js'), 'utf8');
+const monJs = fs.readFileSync(path.join(repoRoot, 'website/gtu_admin_monetization_v481.js'), 'utf8');
+const v460Js = fs.readFileSync(path.join(repoRoot, 'website/egd_master_upgrade_v460.js'), 'utf8');
+const workerIdx = fs.readFileSync(path.join(repoRoot, 'worker/src/index.js'), 'utf8');
+
+assert.ok(!quizJs.includes("ov.style.display = 'block'"), 'Quiz overlay must not set inline display block');
+assert.ok(hubJs.includes("ov.style.display = ''") && hubJs.includes("ov.classList.remove('gtu-open')"), 'openEgdWorkspace must clear inline display and gtu-open');
+assert.ok(hubJs.includes("window.EGD_MASTER_V460.startRazorpayProCheckout"), 'promptUpgrade must use old EGD Payment Gateway');
+assert.ok(hubJs.includes("productId: 'egd_pro_180d'"), 'EGD_UPI_PAYMENT.openPaymentFlow must receive an object, not a string');
+assert.ok(hubJs.includes("directFsMerge('subject_chapters', payload.chapterId, payload)"), 'openChapterModal must fall back to Firestore on Worker 404');
+assert.ok(monJs.includes('data-gnav="quiz"'), 'Bottom nav must expose Quiz button for students');
+assert.ok(monJs.includes('id="gtuProfPayBtn"'), 'Student Profile must show EGD Payment Gateway upgrade button');
+assert.ok(monJs.includes('id="gtuProfOldRecBtn"'), 'Student Profile must link to old EGD receipts');
+assert.ok(v460Js.includes('egdHomeAutoCadBtn') && v460Js.includes('egdHomeOrthoBtn'), 'EGD Home must surface AutoCAD Studio Pro & Orthographic Pro');
+assert.ok(v460Js.includes('readFirestoreProFallback'), 'checkServerProStatus must preserve legacy Pro via Firestore fallback');
+assert.ok(workerIdx.includes("url.pathname === '/api/quiz/leaderboard'"), 'Worker must expose /api/quiz/leaderboard');
+
+// Asset parity for all synced JS modules
+for (const file of ['gtu_admin_monetization_v481.js', 'egd_master_upgrade_v460.js', 'egd_upi_payment_v413.js']) {
+  const webBuf = fs.readFileSync(path.join(repoRoot, 'website', file));
+  for (const dir of ['android/app/src/main/assets', 'android-developer/app/src/main/assets']) {
+    assert.ok(webBuf.equals(fs.readFileSync(path.join(repoRoot, dir, file))), `Asset mismatch for ${file} in ${dir}`);
+  }
+}
+
+console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all 7 bug fixes + asset parity OK)');

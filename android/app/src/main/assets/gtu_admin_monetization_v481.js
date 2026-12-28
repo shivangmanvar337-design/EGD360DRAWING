@@ -73,11 +73,40 @@
       return Boolean(window.STATE && window.STATE.isAuthenticated && u.uid === DEV_UID && u.backendAdminVerified === true && u.backendAdminUid === DEV_UID);
     } catch (_) { return false; }
   }
+  function isLegacyProActive(rec) {
+    if (!rec) return false;
+    const raw = Boolean(
+      rec.isPro === true ||
+      rec.isPremium === true ||
+      rec.premium === true ||
+      rec.proActive === true ||
+      rec.pro_active === true ||
+      rec.active === true ||
+      String(rec.premiumStatus || '').toUpperCase() === 'ACTIVE' ||
+      String(rec.subscriptionStatus || '').toUpperCase() === 'ACTIVE' ||
+      String(rec.proStatus || '').toUpperCase() === 'ACTIVE' ||
+      (String(rec.plan || '').toUpperCase().includes('PRO') && rec.isPro !== false && rec.isPremium !== false)
+    );
+    if (!raw) return false;
+    const expMs = Number(rec.proExpiryMs || (rec.proExpiry ? Date.parse(rec.proExpiry) : 0) || (rec.premiumExpiryDate ? Date.parse(rec.premiumExpiryDate) : 0) || 0);
+    return !expMs || expMs > Date.now();
+  }
+
   function hasProAccess() {
     try {
       if (isVerifiedDeveloper()) return true;
       const u = (window.STATE && window.STATE.user) || {};
-      return Boolean(u.isPremium || u.isPro || mState.myData?.profile?.isPro || (window.EGD_PRO_STATE && window.EGD_PRO_STATE.isPro));
+      if (isLegacyProActive(u) || isLegacyProActive(mState.myData?.profile)) return true;
+      if (window.EGD_PRO_STATE && window.EGD_PRO_STATE.isPro) return true;
+      if (window.__egdStudentIsProActive) return true;
+      if (u.uid) {
+        const raw = localStorage.getItem('egd_pro_verified_' + u.uid);
+        if (raw) {
+          const c = JSON.parse(raw);
+          if (c && c.isPro && (!c.proExpiry || Date.parse(c.proExpiry) > Date.now())) return true;
+        }
+      }
+      return false;
     } catch (_) { return false; }
   }
   async function getAuthToken() {
@@ -117,6 +146,10 @@
       if (hub && typeof hub.openSubjectsHomeScreen === 'function') hub.openSubjectsHomeScreen();
       return document.getElementById('gtuSubjectsOverlay');
     })();
+    if (ov) {
+      ov.style.display = '';
+      ov.classList.add('gtu-open');
+    }
     return ov;
   }
 
@@ -124,6 +157,60 @@
     return String(window.EGD_APP_CHANNEL || '').toLowerCase() === 'developer'
       ? 'icons/gtu-sem1-dev-icon-192.png'
       : 'icons/gtu-sem1-icon-192.png';
+  }
+
+  function parseFsFields(fields) {
+    const out = {};
+    for (const [k, v] of Object.entries(fields || {})) {
+      if (!v) continue;
+      if ('booleanValue' in v) out[k] = Boolean(v.booleanValue);
+      else if ('stringValue' in v) out[k] = v.stringValue;
+      else if ('integerValue' in v) out[k] = Number(v.integerValue);
+      else if ('doubleValue' in v) out[k] = Number(v.doubleValue);
+      else if ('timestampValue' in v) out[k] = v.timestampValue;
+    }
+    return out;
+  }
+
+  async function syncProFromFirestoreFallback() {
+    const u = (window.STATE && window.STATE.user) || {};
+    if (!u.uid) return false;
+    const fsBase = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0312185195/databases/ai-studio-android-egd360st-3bd1-4a49-b5fa-4321c759f4f9/documents';
+    const token = await getAuthToken();
+    for (const col of ['premium_entitlements', 'users', 'students']) {
+      try {
+        let data = null;
+        if (window.__useCompatDefaultFirestore && window.firebase?.firestore && window.firebase.auth?.()?.currentUser) {
+          const snap = await window.firebase.firestore().collection(col).doc(u.uid).get();
+          if (snap.exists) data = snap.data();
+        } else if (token) {
+          const r = await fetch(`${fsBase}/${col}/${encodeURIComponent(u.uid)}`, { headers: { Authorization: 'Bearer ' + token } });
+          if (r.ok) {
+            const doc = await r.json().catch(() => null);
+            data = parseFsFields(doc?.fields);
+          }
+        }
+        if (data && isLegacyProActive(data)) {
+          mState.myData.profile = {
+            ...(mState.myData.profile || {}),
+            uid: u.uid,
+            name: data.name || data.displayName || u.displayName || u.name || 'Student',
+            email: data.email || u.email || '',
+            isPro: true,
+            proExpiry: data.proExpiry || data.premiumExpiryDate || ''
+          };
+          saveCache(MY_REC_CACHE_KEY, mState.myData);
+          if (window.STATE && window.STATE.user) {
+            window.STATE.user.isPro = true;
+            window.STATE.user.isPremium = true;
+          }
+          window.__egdStudentIsProActive = true;
+          try { localStorage.setItem('egd_pro_verified_' + u.uid, JSON.stringify({ isPro: true, proExpiry: data.proExpiry || data.premiumExpiryDate || '' })); } catch (_) {}
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
   }
 
   // ---- SYNC HELPERS ----
@@ -161,10 +248,15 @@
       if (res.data.profile && window.STATE && window.STATE.user) {
         window.STATE.user.isPro = Boolean(res.data.profile.isPro);
         window.STATE.user.isPremium = Boolean(res.data.profile.isPro);
+        if (res.data.profile.isPro) {
+          window.__egdStudentIsProActive = true;
+          try { localStorage.setItem('egd_pro_verified_' + window.STATE.user.uid, JSON.stringify({ isPro: true, proExpiry: res.data.profile.proExpiry || '' })); } catch (_) {}
+        }
       }
       if (notify) toast('✅ Profile & receipts updated!');
-    } else if (notify) {
-      toast('Showing cached receipt data.');
+    } else {
+      const foundPro = await syncProFromFirestoreFallback();
+      if (notify) toast(foundPro ? '✅ Legacy Pro status verified!' : 'Showing cached receipt data.');
     }
     const hub = window.GTU_SUBJECTS_HUB;
     if (hub && hub.getState().view === 'PROFILE') renderStudentProfile();
@@ -173,19 +265,22 @@
   function renderBottomNav(activeKey) {
     const isDev = isVerifiedDeveloper();
     return `
-      <div style="position:fixed;bottom:0;left:0;right:0;z-index:99990;background:rgba(7,13,25,0.95);backdrop-filter:blur(16px);border-top:1px solid rgba(148,163,184,0.18);padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));">
-        <div style="max-width:980px;margin:0 auto;display:grid;grid-template-columns:repeat(${isDev ? 4 : 3},1fr);gap:6px;">
-          <button type="button" class="gtu-nav-btn" data-gnav="subjects" style="border:none;border-radius:12px;padding:7px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;background:${activeKey === 'subjects' ? 'rgba(56,189,248,0.18)' : 'transparent'};color:${activeKey === 'subjects' ? '#38BDF8' : '#94A3B8'};font-size:10.5px;font-weight:800;">
+      <div style="position:fixed;bottom:0;left:0;right:0;z-index:99990;background:rgba(7,13,25,0.95);backdrop-filter:blur(16px);border-top:1px solid rgba(148,163,184,0.18);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));">
+        <div style="max-width:980px;margin:0 auto;display:grid;grid-template-columns:repeat(${isDev ? 5 : 4},1fr);gap:4px;">
+          <button type="button" class="gtu-nav-btn" data-gnav="subjects" style="border:none;border-radius:12px;padding:7px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;background:${activeKey === 'subjects' ? 'rgba(56,189,248,0.18)' : 'transparent'};color:${activeKey === 'subjects' ? '#38BDF8' : '#94A3B8'};font-size:10px;font-weight:800;">
             <span style="font-size:17px;">📚</span><span>Subjects</span>
           </button>
-          <button type="button" class="gtu-nav-btn" data-gnav="egd" style="border:none;border-radius:12px;padding:7px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;background:${activeKey === 'egd' ? 'rgba(56,189,248,0.18)' : 'transparent'};color:${activeKey === 'egd' ? '#38BDF8' : '#94A3B8'};font-size:10.5px;font-weight:800;">
-            <span style="font-size:17px;">📐</span><span>EGD Studio</span>
+          <button type="button" class="gtu-nav-btn" data-gnav="quiz" style="border:none;border-radius:12px;padding:7px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;background:${activeKey === 'quiz' ? 'rgba(236,72,153,0.22)' : 'transparent'};color:${activeKey === 'quiz' ? '#F9A8D4' : '#94A3B8'};font-size:10px;font-weight:800;">
+            <span style="font-size:17px;">🧠</span><span>Quiz</span>
           </button>
-          <button type="button" class="gtu-nav-btn" data-gnav="profile" style="border:none;border-radius:12px;padding:7px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;background:${activeKey === 'profile' ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${activeKey === 'profile' ? '#6EE7B7' : '#94A3B8'};font-size:10.5px;font-weight:800;">
+          <button type="button" class="gtu-nav-btn" data-gnav="egd" style="border:none;border-radius:12px;padding:7px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;background:${activeKey === 'egd' ? 'rgba(56,189,248,0.18)' : 'transparent'};color:${activeKey === 'egd' ? '#38BDF8' : '#94A3B8'};font-size:10px;font-weight:800;">
+            <span style="font-size:17px;">📐</span><span>EGD</span>
+          </button>
+          <button type="button" class="gtu-nav-btn" data-gnav="profile" style="border:none;border-radius:12px;padding:7px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;background:${activeKey === 'profile' ? 'rgba(16,185,129,0.18)' : 'transparent'};color:${activeKey === 'profile' ? '#6EE7B7' : '#94A3B8'};font-size:10px;font-weight:800;">
             <span style="font-size:17px;">👤</span><span>Profile</span>
           </button>
           ${isDev ? `
-          <button type="button" class="gtu-nav-btn" data-gnav="admin" style="border:none;border-radius:12px;padding:7px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;background:${activeKey === 'admin' ? 'rgba(245,158,11,0.22)' : 'transparent'};color:${activeKey === 'admin' ? '#FCD34D' : '#94A3B8'};font-size:10.5px;font-weight:800;">
+          <button type="button" class="gtu-nav-btn" data-gnav="admin" style="border:none;border-radius:12px;padding:7px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;background:${activeKey === 'admin' ? 'rgba(245,158,11,0.22)' : 'transparent'};color:${activeKey === 'admin' ? '#FCD34D' : '#94A3B8'};font-size:10px;font-weight:800;">
             <span style="font-size:17px;">🛠️</span><span>Admin</span>
           </button>` : ''}
         </div>
@@ -200,6 +295,13 @@
         const k = btn.dataset.gnav;
         const hub = window.GTU_SUBJECTS_HUB;
         if (k === 'subjects') hub.openSubjectsHomeScreen();
+        else if (k === 'quiz') {
+          if (window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.openMaths1QuizHub === 'function') {
+            window.GTU_MATHS1_QUIZ.openMaths1QuizHub();
+          } else {
+            toast('Maths 1 Quiz loading...');
+          }
+        }
         else if (k === 'egd') hub.openEgdWorkspace();
         else if (k === 'profile') openStudentProfile();
         else if (k === 'admin' && isVerifiedDeveloper()) openDeveloperDashboard();
@@ -683,7 +785,10 @@
         ` : ''}
 
         <div class="gtu-res-card" style="margin-top:12px;">
-          <div style="font-size:14.5px;font-weight:900;color:#F8FAFC;margin-bottom:8px;">🧾 My Pro Receipt (${recs.length})</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <div style="font-size:14.5px;font-weight:900;color:#F8FAFC;">🧾 My Pro Receipt (${recs.length})</div>
+            <button class="gtu-mini-btn primary" id="gtuProfOldRecBtn" style="padding:6px 10px;font-size:11px;">EGD Receipts →</button>
+          </div>
           ${recs.length ? recs.map((r) => `
             <div style="padding:11px 12px;border-radius:12px;background:rgba(7,13,25,0.85);border:1px solid rgba(250,204,21,0.4);margin-top:8px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;" data-my-rec="${esc(r.receiptId)}">
               <div>
@@ -692,17 +797,32 @@
               </div>
               <span class="gtu-badge ${r.isActive ? 'gtu-free' : 'gtu-draft'}">${esc(r.isActive ? 'VIEW →' : 'REVOKED')}</span>
             </div>
-          `).join('') : `<div style="font-size:12.5px;color:#94A3B8;">No Pro activation receipt on this account yet.</div>`}
+          `).join('') : `<div style="font-size:12.5px;color:#94A3B8;">${isPro ? 'Your Pro membership is active! Tap "EGD Receipts →" to view historical payment receipts.' : 'No Pro activation receipt on this account yet.'}</div>`}
         </div>
 
-        <div class="gtu-res-card" style="margin-top:12px;">
-          <div style="font-size:14px;font-weight:900;color:#FCD34D;margin-bottom:6px;">🎟️ Activate with Pro Code (₹20)</div>
-          <div style="display:flex;gap:8px;">
-            <input id="gtuRedeemInp" class="gtu-inp" placeholder="e.g. GTU20-XXXX" style="text-transform:uppercase;" />
-            <button class="gtu-mini-btn primary" id="gtuRedeemBtn" style="padding:0 16px;font-size:12.5px;white-space:nowrap;">Activate</button>
+        ${!isPro ? `
+        <div class="gtu-res-card" style="margin-top:12px;border:1.5px solid rgba(250,204,21,0.45);background:linear-gradient(135deg,rgba(245,158,11,0.12) 0%,rgba(15,23,42,0.95) 100%);">
+          <div style="font-size:14.5px;font-weight:900;color:#FCD34D;margin-bottom:4px;">💳 Upgrade to GTU STUDY SEM 1 PRO (₹20)</div>
+          <div style="font-size:12px;color:#CBD5E1;line-height:1.5;margin-bottom:12px;">Pay securely via the official EGD Payment Gateway (Razorpay / UPI • ₹20 for 180 Days) to unlock AutoCAD Studio Pro, Interactive Orthographic Drawing &amp; all Pro content across all 6 GTU subjects.</div>
+          <button class="gtu-mini-btn primary" id="gtuProfPayBtn" style="width:100%;padding:12px;font-size:13.5px;font-weight:900;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#FFFFFF;border:none;">
+            Pay ₹20 — Open Payment Gateway →
+          </button>
+          <div style="text-align:right;margin-top:8px;">
+            <button type="button" id="gtuToggleLegacyCode" style="background:none;border:none;color:#94A3B8;font-size:11px;text-decoration:underline;cursor:pointer;">Have a developer-issued code?</button>
           </div>
-          <div style="font-size:11px;color:#94A3B8;margin-top:6px;">Unlocks EGD Drafting Studio Pro &amp; all locked Pro content across all 6 GTU subjects.</div>
+          <div id="gtuLegacyCodeBox" style="display:none;margin-top:8px;">
+            <div style="display:flex;gap:8px;">
+              <input id="gtuRedeemInp" class="gtu-inp" placeholder="e.g. GTU20-XXXX" style="text-transform:uppercase;" />
+              <button class="gtu-mini-btn primary" id="gtuRedeemBtn" style="padding:0 16px;font-size:12.5px;white-space:nowrap;">Apply</button>
+            </div>
+          </div>
         </div>
+        ` : `
+        <div class="gtu-res-card" style="margin-top:12px;border:1px solid rgba(16,185,129,0.45);">
+          <div style="font-size:13.5px;font-weight:900;color:#6EE7B7;">✅ Pro Membership Active</div>
+          <div style="font-size:12px;color:#CBD5E1;margin-top:4px;">You have full access to AutoCAD Studio Pro, Interactive Orthographic Drawing &amp; all Pro content across all 6 subjects.</div>
+        </div>
+        `}
       </div>
       ${renderBottomNav('profile')}
     `;
@@ -710,26 +830,56 @@
     bindBottomNav(ov);
     ov.querySelector('#gtuProfSyncBtn').onclick = () => syncMyReceipts(true);
     ov.querySelector('#gtuProfOpenDevBtn')?.addEventListener('click', () => openDeveloperDashboard('pro_control'));
+    ov.querySelector('#gtuProfOldRecBtn')?.addEventListener('click', () => {
+      if (window.EGD_MASTER_V460 && typeof window.EGD_MASTER_V460.openPaymentReceipts === 'function') {
+        window.EGD_MASTER_V460.openPaymentReceipts();
+      } else {
+        toast('Opening receipts...');
+      }
+    });
     ov.querySelectorAll('[data-my-rec]').forEach((el) => {
       el.onclick = () => {
         const rec = recs.find((x) => x.receiptId === el.dataset.myRec);
         if (rec) openReceiptCardModal(rec, false);
       };
     });
-    ov.querySelector('#gtuRedeemBtn').onclick = async () => {
-      const code = (ov.querySelector('#gtuRedeemInp').value || '').trim().toUpperCase();
+    ov.querySelector('#gtuProfPayBtn')?.addEventListener('click', () => {
+      if (window.EGD_MASTER_V460 && typeof window.EGD_MASTER_V460.startRazorpayProCheckout === 'function') {
+        window.EGD_MASTER_V460.startRazorpayProCheckout();
+      } else if (window.EGD_UPI_PAYMENT && typeof window.EGD_UPI_PAYMENT.openPaymentFlow === 'function') {
+        window.EGD_UPI_PAYMENT.openPaymentFlow({
+          productId: 'egd_pro_180d',
+          productType: 'PRO_SUBSCRIPTION',
+          productTitle: 'GTU STUDY SEM 1 PRO (₹20)',
+          onUnlocked: async () => {
+            if (window.STATE && window.STATE.user) { window.STATE.user.isPro = true; window.STATE.user.isPremium = true; }
+            window.__egdStudentIsProActive = true;
+            await syncMyReceipts(false);
+          }
+        });
+      } else {
+        toast('Payment gateway is loading. Please try again in a moment.');
+      }
+    });
+    ov.querySelector('#gtuToggleLegacyCode')?.addEventListener('click', () => {
+      const box = ov.querySelector('#gtuLegacyCodeBox');
+      if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+    });
+    ov.querySelector('#gtuRedeemBtn')?.addEventListener('click', async () => {
+      const code = (ov.querySelector('#gtuRedeemInp')?.value || '').trim().toUpperCase();
       if (!code) { toast('Enter your Pro activation code.'); return; }
       const devId = localStorage.getItem('egd_device_id') || '';
       const res = await apiReq('/api/gtu/pro/redeem', 'POST', { code, deviceId: devId, studentName: displayName });
       if (res.ok) {
         toast('🎉 GTU STUDY SEM 1 Pro Activated!');
         if (window.STATE && window.STATE.user) { window.STATE.user.isPro = true; window.STATE.user.isPremium = true; }
+        window.__egdStudentIsProActive = true;
         if (res.data?.receipt) openReceiptCardModal(res.data.receipt, false);
         await syncMyReceipts(false);
       } else {
         toast('❌ ' + (res.data?.error || 'Invalid or already used code.'));
       }
-    };
+    });
   }
 
   window.GTU_ADMIN_MONETIZATION = {

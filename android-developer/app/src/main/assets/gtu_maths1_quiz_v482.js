@@ -23,7 +23,7 @@
   window.__gtuMaths1QuizV482Loaded = true;
 
   const PROJECT_ID = 'gen-lang-client-0312185195';
-  const FS_REST_BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+  const FS_REST_BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/ai-studio-android-egd360st-3bd1-4a49-b5fa-4321c759f4f9/documents`;
   const COLLECTION = 'quizLeaderboard';
   const RESULT_CACHE_PREFIX = 'gtu_m1_last_result_';
   const LB_CACHE_PREFIX = 'gtu_m1_lb_cache_';
@@ -248,6 +248,9 @@
   }
 
   function hasCompatFirestore() {
+    // Project uses named Firestore database ai-studio-android-*; compat SDK defaults to (default).
+    // Use authenticated Firestore REST API targeting the named database directly unless overridden.
+    if (!window.__useCompatDefaultFirestoreForQuiz) return false;
     try {
       return Boolean(
         window.firebase
@@ -301,6 +304,49 @@
     };
   }
 
+  const WORKER_BASE = () => (window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev');
+
+  async function saveScoreViaWorker(payload) {
+    const token = await getIdToken();
+    if (!token) return { saved: false, reason: 'no_token' };
+    try {
+      const r = await fetch(`${WORKER_BASE()}/api/quiz/leaderboard`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.ok) {
+        return { saved: Boolean(d.saved), reason: d.reason || (d.saved ? 'worker' : 'not_better'), method: 'worker' };
+      }
+      return { saved: false, reason: 'http_' + r.status, error: d.error || '' };
+    } catch (err) {
+      return { saved: false, reason: 'network', error: String(err && err.message || err) };
+    }
+  }
+
+  async function fetchLeaderboardViaWorker(quizId) {
+    const token = await getIdToken();
+    if (!token) return false;
+    try {
+      const r = await fetch(`${WORKER_BASE()}/api/quiz/leaderboard?quizId=${encodeURIComponent(quizId)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!r.ok) return false;
+      const d = await r.json().catch(() => ({}));
+      if (d && d.ok && Array.isArray(d.entries)) {
+        applyLeaderboardEntries(quizId, d.entries, 'polling');
+        return true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function saveScoreToFirestore(entry) {
     const user = getCurrentUser();
     if (!user.isSignedIn) {
@@ -333,7 +379,7 @@
         await ref.set(payload, { merge: false });
         return { saved: true, method: 'sdk' };
       } catch (err) {
-        console.warn('Quiz leaderboard SDK write failed, trying REST:', err);
+        console.warn('Quiz leaderboard SDK write failed, trying REST/Worker:', err);
       }
     }
 
@@ -345,6 +391,9 @@
     const docUrl = `${FS_REST_BASE}/${COLLECTION}/${encodeURIComponent(docId)}`;
     try {
       const getRes = await fetch(docUrl, { headers: { Authorization: `Bearer ${token}` } });
+      if (getRes.status === 403 || getRes.status === 401) {
+        return saveScoreViaWorker(payload);
+      }
       let existing = null;
       if (getRes.ok) {
         existing = fromFsRestDoc(await getRes.json());
@@ -363,10 +412,13 @@
       if (patchRes.ok) {
         return { saved: true, method: 'rest' };
       }
-      const errBody = await patchRes.text().catch(() => '');
-      return { saved: false, reason: 'http_' + patchRes.status, error: errBody };
-    } catch (err) {
-      return { saved: false, reason: 'network', error: String(err && err.message || err) };
+      // Fallback to Worker OAuth path if Firestore client rules aren't deployed yet
+      if (patchRes.status === 403 || patchRes.status === 404) {
+        return saveScoreViaWorker(payload);
+      }
+      return saveScoreViaWorker(payload);
+    } catch (_) {
+      return saveScoreViaWorker(payload);
     }
   }
 
@@ -388,7 +440,6 @@
     qState.leaderboardStatus = status;
     qState.leaderboardErr = '';
     saveJson(`${LB_CACHE_PREFIX}${quizId}`, ranked);
-    // Update live rank in DOM without disturbing scroll or active quiz
     if (qState.view === 'result' || qState.view === 'leaderboard') {
       updateLiveLeaderboardSlots();
     }
@@ -423,11 +474,12 @@
         })
       });
       if (!r.ok) {
+        // Automatically try Worker OAuth endpoint before showing Rules Pending!
+        const okWorker = await fetchLeaderboardViaWorker(quizId);
+        if (okWorker) return;
         if (r.status === 403 || r.status === 404) {
           qState.leaderboardStatus = 'error';
-          qState.leaderboardErr = r.status === 403
-            ? 'Deploy firestore.rules (`firebase deploy --only firestore:rules`) to enable live ranking.'
-            : 'Leaderboard collection not ready yet.';
+          qState.leaderboardErr = 'Live rank rules pending — run: firebase deploy --only firestore:rules (in website/) or npx wrangler deploy (in worker/).';
         } else {
           qState.leaderboardStatus = 'offline';
         }
@@ -444,8 +496,11 @@
       }
       applyLeaderboardEntries(quizId, parsed, 'polling');
     } catch (_) {
-      qState.leaderboardStatus = 'offline';
-      updateLiveLeaderboardSlots();
+      const okWorker = await fetchLeaderboardViaWorker(quizId);
+      if (!okWorker) {
+        qState.leaderboardStatus = 'offline';
+        updateLiveLeaderboardSlots();
+      }
     }
   }
 
@@ -612,10 +667,17 @@
       return document.getElementById('gtuSubjectsOverlay');
     })();
     if (ov) {
-      ov.style.display = 'block';
+      ov.style.display = '';
+      ov.classList.add('gtu-open');
       document.body.classList.add('gtu-subjects-open');
+      document.body.style.overflow = 'hidden';
     }
     return ov;
+  }
+
+  function stopBackgroundTasks() {
+    stopQuizTimer();
+    stopLeaderboardListeners();
   }
 
   function stopQuizTimer() {
@@ -796,7 +858,7 @@
     const ov = ensureOverlay();
     const bank = getBank();
     const quizzes = bank.quizzes || [];
-    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('subjects') : '';
+    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('quiz') : '';
 
     const cardsHtml = quizzes.map((qz) => {
       const isFull = qz.quizId === 'maths1_full_233';
@@ -1214,7 +1276,7 @@
     const list = (qState.leaderboardQuizId === res.quizId) ? qState.leaderboard : [];
     const me = myUid ? list.find((x) => x.uid === myUid) : null;
     const rankStr = me ? `#${me.rank} / ${list.length}` : (list.length ? `— / ${list.length}` : '—');
-    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('subjects') : '';
+    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('quiz') : '';
 
     ov.innerHTML = `
       <div class="gtu-shell" style="padding-bottom:108px;">
@@ -1282,7 +1344,7 @@
     const ov = ensureOverlay();
     const quiz = getQuiz(qState.selectedQuizId);
     if (!quiz) { openMaths1QuizHub(); return; }
-    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('subjects') : '';
+    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('quiz') : '';
     ov.innerHTML = `
       <div class="gtu-shell" style="padding-bottom:108px;">
         <div class="gtu-topbar">
@@ -1307,6 +1369,7 @@
     openQuizIntro,
     startOrResumeQuiz,
     openStandaloneLeaderboard,
+    stopBackgroundTasks,
     // Pure helpers exported for automated verification
     computeTimeTakenMs,
     formatCountdownMMSS,

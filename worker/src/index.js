@@ -63,6 +63,10 @@ import {
   handleStudentMyReceipts,
   handleStudentRedeemGtuCode
 } from './gtu-monetization-v481.js';
+import {
+  handleGetQuizLeaderboard,
+  handlePostQuizLeaderboard
+} from './gtu-maths1-quiz-v482.js';
 
 const UNIFIED_AUTH_PATHS = new Set([
   '/api/auth/unified-signup',
@@ -427,6 +431,13 @@ export default {
       if (req.method === 'POST' && url.pathname === '/api/gtu/pro/redeem') {
         const gBody = await req.json().catch(() => ({}));
         return handleStudentRedeemGtuCode(gBody, user, env, hdrs);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/quiz/leaderboard') {
+        return handleGetQuizLeaderboard(url, user, env, hdrs);
+      }
+      if (req.method === 'POST' && url.pathname === '/api/quiz/leaderboard') {
+        const qBody = await req.json().catch(() => ({}));
+        return handlePostQuizLeaderboard(qBody, user, env, hdrs);
       }
       if (req.method === 'POST' && url.pathname === '/api/admin/content/upsert') {
         const cBody = await req.json().catch(() => ({}));
