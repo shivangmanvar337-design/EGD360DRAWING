@@ -251,5 +251,8 @@ assert.ok(hubJs.includes('function renderEgdSubjectPage()') && hubJs.includes('f
 assert.ok(hubJs.includes('function openEgdSyllabusModal()') && hubJs.includes('function openPyqAnswerModal(') && hubJs.includes('function launchEgdDrawing(') && hubJs.includes('function returnFromEgdTool()'), 'EGD must wire Syllabus PDF, PYQ answers, and Interactive Drawings cleanly');
 assert.ok(hubJs.includes("'egdFavourites'") && hubJs.includes("'egdProgress'") && hubJs.includes('bottom: 76px !important'), 'EGD must sync favourites/progress and pin #egdAiFab above bottom nav');
 assert.ok(rules.includes('match /egdProgress/{docId}') && rules.includes('match /egdFavourites/{docId}'), 'firestore.rules must allow owner-scoped egdProgress and egdFavourites');
+assert.ok(hubJs.includes('function mirrorAdminToRtdb(') && hubJs.includes("await mirrorAdminToRtdb('published_content', contentId, payload)"), 'Admin content publish must ALWAYS mirror to RTDB even when Worker returns 200');
+assert.ok(hubJs.includes('!cntRes.ok || mergedItems.size === 0 || force') && hubJs.includes('function attachRtdbRealtimeListeners()'), 'Student sync must fall back to Firestore REST when Worker fails and attach realtime RTDB listeners');
+assert.ok(hubJs.includes('function extractChapterNum(') && hubJs.includes("compact === 'be01rr0021'"), 'Must normalize GTU subject codes and chapter formats cleanly');
 
-console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + soft-delete/restore + BackHandler + auto-open race guard + unified EGD dark UI + asset parity OK)');
+console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + soft-delete/restore + BackHandler + auto-open race guard + unified EGD dark UI + RTDB realtime content sync + asset parity OK)');

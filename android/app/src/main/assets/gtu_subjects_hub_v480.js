@@ -388,11 +388,20 @@
     }
   }
 
-  async function persistAdminUpsert(collectionName, docId, data) {
-    const fsRes = await directFsMerge(collectionName, docId, data);
-    // Always mirror into existing live RTDB node (already authorized for admin write & student read in database.rules.json)
+  async function mirrorAdminToRtdb(collectionName, docId, data) {
     const rtRes = await rtdbPatch(collectionName, docId, data);
-    if (fsRes.ok || rtRes.ok) return { ok: true, method: fsRes.ok ? fsRes.method : rtRes.method };
+    if (!rtRes.ok) {
+      console.warn(`[GTU Sync] RTDB mirror write failed for ${collectionName}/${docId}:`, rtRes.error || rtRes.status);
+    }
+    return rtRes;
+  }
+
+  async function persistAdminUpsert(collectionName, docId, data) {
+    const [fsRes, rtRes] = await Promise.all([
+      directFsMerge(collectionName, docId, data),
+      mirrorAdminToRtdb(collectionName, docId, data)
+    ]);
+    if (fsRes.ok || rtRes.ok) return { ok: true, method: rtRes.ok ? (fsRes.ok ? 'both' : 'rtdb') : fsRes.method, fsOk: fsRes.ok, rtOk: rtRes.ok };
     return { ok: false, error: fsRes.error || rtRes.error || 'Save failed.' };
   }
 
@@ -471,7 +480,22 @@
     const c = String(raw || '').trim().toLowerCase();
     if (!c) return 'egd'; // Preserve legacy content under EGD
     if (c === 'all_subjects' || c === 'all') return 'all_subjects';
+    const compact = c.replace(/[^a-z0-9]/g, '');
+    if (compact === 'egd' || compact === 'be01000061' || compact === 'be01r00061' || compact === 'be02100061' || compact.includes('engineeringgraphics')) return 'egd';
+    if (compact === 'pps' || compact === 'be01r00121' || compact === 'be01000121' || compact.includes('programmingforproblem')) return 'pps';
+    if (compact === 'physics' || compact === 'phy' || compact === 'be01rr0021' || compact === 'be01r00021' || compact.includes('engineeringphysics')) return 'physics';
+    if (compact === 'ipdc' || compact === 'be01r00161' || compact.includes('personalitydevelopment')) return 'ipdc';
+    if (compact === 'bee' || compact === 'be01r00051' || compact.includes('basicelectrical')) return 'bee';
+    if (compact === 'maths' || compact === 'math' || compact === 'maths1' || compact === 'be01r00041' || compact.includes('mathematics')) return 'maths';
     return c.replace(/[^a-z0-9_-]/g, '') || 'egd';
+  }
+
+  function extractChapterNum(raw) {
+    const s = String(raw ?? '').trim().toLowerCase();
+    if (!s) return '';
+    if (/^\d+$/.test(s)) return String(parseInt(s, 10));
+    const m = s.match(/(?:^|[_:\s-])(?:ch|chapter|unit|mod|module)?\s*0*(\d+)\b/);
+    return m ? String(parseInt(m[1], 10)) : '';
   }
 
   function inferTab(item) {
@@ -532,11 +556,26 @@
     return it.isPublished === undefined && it.published === undefined && !st;
   }
 
-  function getItemSortTime(it) {
-    const raw = it && (it.publishedAt || it.createdAt || it.updatedAt || '');
+  function parseAnyTimeMs(raw) {
     if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+    if (raw && typeof raw === 'object' && Number.isFinite(Number(raw.seconds))) return Number(raw.seconds) * 1000;
     const parsed = Date.parse(String(raw || ''));
     return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  function getItemSortTime(it) {
+    if (!it) return 0;
+    return parseAnyTimeMs(it.publishedAt || it.createdAt || it.updatedAt || it.deletedAt || 0);
+  }
+
+  function getItemFreshnessTime(it) {
+    if (!it) return 0;
+    return Math.max(
+      parseAnyTimeMs(it.updatedAt),
+      parseAnyTimeMs(it.deletedAt),
+      parseAnyTimeMs(it.publishedAt),
+      parseAnyTimeMs(it.createdAt)
+    );
   }
 
   function getItemsForSubject(subjectId, opts) {
@@ -557,12 +596,25 @@
 
   function getItemsForChapter(subjectId, chapter, opts) {
     const sid = normSubjectId(subjectId);
-    const chId = String(chapter.chapterId || '');
-    const chNum = String(chapter.chapterNumber || '');
+    const chId = String(chapter.chapterId || '').trim().toLowerCase();
+    const chNum = extractChapterNum(chapter.chapterNumber || chId);
     return getItemsForSubject(sid, opts).filter((it) => {
-      const itCh = String(it.subjectChapterId || it.chapterId || '');
-      const rawCh = String(it.chapterId || '');
-      return itCh === chId || rawCh === chId || (normSubjectId(it.subjectId) === sid && rawCh === chNum) || (normSubjectId(it.subjectId) === 'all_subjects' && (rawCh === chNum || !rawCh));
+      const itSub = normSubjectId(it.subjectId);
+      const itCh = String(it.subjectChapterId || '').trim().toLowerCase();
+      const rawCh = String(it.chapterId || '').trim().toLowerCase();
+      if (itCh && itCh === chId) return true;
+      if (rawCh && rawCh === chId) return true;
+      const rawNum = extractChapterNum(rawCh);
+      const itChNum = extractChapterNum(itCh);
+      if (itSub === sid) {
+        if (chNum && (itChNum === chNum || rawNum === chNum)) return true;
+        if (!itCh && !rawCh && chNum === '1') return true;
+      }
+      if (itSub === 'all_subjects') {
+        if (!rawCh && !itCh) return true;
+        if (chNum && (rawNum === chNum || itChNum === chNum)) return true;
+      }
+      return false;
     });
   }
 
@@ -923,36 +975,171 @@
   function pickNewerRecord(a, b) {
     if (!a) return b;
     if (!b) return a;
-    if (b.__deleted) {
-      const tA = getItemSortTime(a);
-      const tB = getItemSortTime(b);
-      return tB >= tA ? b : a;
+    if (b.__deleted || b.isDeleted === true || b.isArchived === true) {
+      const tA = getItemFreshnessTime(a);
+      const tB = getItemFreshnessTime(b);
+      return tB >= tA ? { ...a, ...b } : a;
     }
-    if (a.__deleted) {
-      const tA = getItemSortTime(a);
-      const tB = getItemSortTime(b);
-      return tB > tA ? b : a;
+    if (a.__deleted || a.isDeleted === true || a.isArchived === true) {
+      const tA = getItemFreshnessTime(a);
+      const tB = getItemFreshnessTime(b);
+      return tB > tA ? { ...a, ...b } : a;
     }
-    const tA = Date.parse(String(a.updatedAt || a.publishedAt || a.createdAt || '')) || 0;
-    const tB = Date.parse(String(b.updatedAt || b.publishedAt || b.createdAt || '')) || 0;
-    if (tB > tA) return { ...a, ...b };
-    if (tA > tB) return { ...b, ...a };
-    return { ...a, ...b };
+    const tA = getItemFreshnessTime(a);
+    const tB = getItemFreshnessTime(b);
+    const pick = tB > tA ? { ...a, ...b } : (tA > tB ? { ...b, ...a } : { ...a, ...b });
+    // Preserve explicit non-EGD subject & chapter routing if an older Worker v4.2.2 record defaulted to egd/blank
+    const aHasSpecificSub = Boolean(a.subjectId && normSubjectId(a.subjectId) !== 'egd');
+    const bHasSpecificSub = Boolean(b.subjectId && normSubjectId(b.subjectId) !== 'egd');
+    if (aHasSpecificSub && !bHasSpecificSub && !b.subjectChapterId) {
+      pick.subjectId = a.subjectId;
+      if (a.subjectChapterId) pick.subjectChapterId = a.subjectChapterId;
+    } else if (bHasSpecificSub && !aHasSpecificSub && !a.subjectChapterId) {
+      pick.subjectId = b.subjectId;
+      if (b.subjectChapterId) pick.subjectChapterId = b.subjectChapterId;
+    }
+    if (!pick.subjectChapterId && (a.subjectChapterId || b.subjectChapterId)) {
+      pick.subjectChapterId = b.subjectChapterId || a.subjectChapterId;
+    }
+    return pick;
   }
 
   let _contentSyncInFlight = false;
   let _liveContentPollHandle = null;
+  let _rtdbListenersAttached = false;
+  let _authSyncHooked = false;
+
+  function applyRtdbContentSnapshot(val) {
+    if (!val || typeof val !== 'object') return;
+    const mergedItems = new Map();
+    for (const it of state.contentItems) {
+      if (it && it.contentId) mergedItems.set(it.contentId, it);
+    }
+    for (const it of (state.archivedContent || [])) {
+      if (it && it.contentId) mergedItems.set(it.contentId, it);
+    }
+    for (const [k, raw] of Object.entries(val)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const cid = String(raw.contentId || raw.id || k).trim();
+      if (!cid) continue;
+      const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
+      mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
+    }
+    const allCnt = Array.from(mergedItems.values());
+    state.contentItems = allCnt
+      .filter((it) => it && !isItemDeleted(it))
+      .sort((a, b) => getItemSortTime(b) - getItemSortTime(a));
+    state.archivedContent = allCnt
+      .filter((it) => it && isItemDeleted(it))
+      .sort((a, b) => String(b.deletedAt || b.updatedAt || '').localeCompare(String(a.deletedAt || a.updatedAt || '')));
+    saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+    const ae = document.activeElement;
+    const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT');
+    if (!typing && (state.view === 'SUBJECTS' || state.view === 'CHAPTERS' || state.view === 'CONTENT')) {
+      refreshActiveCatalogView();
+    }
+  }
+
+  function applyRtdbCatalogSnapshot(val) {
+    if (!val || typeof val !== 'object') return;
+    const mergedSubs = new Map(DEFAULT_SUBJECTS.map((s) => [s.subjectId, { ...s }]));
+    const mergedChs = new Map(DEFAULT_CHAPTERS.map((c) => [c.chapterId, { ...c }]));
+    for (const s of state.subjects) if (s && s.subjectId) mergedSubs.set(s.subjectId, pickNewerRecord(mergedSubs.get(s.subjectId), s));
+    for (const c of state.chapters) if (c && c.chapterId) mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), c));
+    for (const c of (state.archivedChapters || [])) if (c && c.chapterId) mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), c));
+    if (val.subjects && typeof val.subjects === 'object') {
+      for (const [k, v] of Object.entries(val.subjects)) {
+        if (v && typeof v === 'object') {
+          const sid = normSubjectId(v.subjectId || k);
+          mergedSubs.set(sid, pickNewerRecord(mergedSubs.get(sid), { ...v, subjectId: sid }));
+        }
+      }
+    }
+    if (val.chapters && typeof val.chapters === 'object') {
+      for (const [k, v] of Object.entries(val.chapters)) {
+        if (v && typeof v === 'object') {
+          const cid = String(v.chapterId || k).trim();
+          mergedChs.set(cid, pickNewerRecord(mergedChs.get(cid), { ...v, chapterId: cid, subjectId: normSubjectId(v.subjectId || cid.split('_')[0]) }));
+        }
+      }
+    }
+    const allSubs = Array.from(mergedSubs.values());
+    const allChs = Array.from(mergedChs.values());
+    state.subjects = allSubs.filter((s) => s && !isItemDeleted(s)).sort((a, b) => (Number(a.sortOrder || 99) - Number(b.sortOrder || 99)));
+    state.chapters = allChs.filter((c) => c && !isItemDeleted(c)).sort((a, b) => (Number(a.sortOrder || a.chapterNumber || 99) - Number(b.sortOrder || b.chapterNumber || 99)));
+    state.archivedChapters = allChs.filter((c) => c && isItemDeleted(c)).sort((a, b) => String(b.deletedAt || b.updatedAt || '').localeCompare(String(a.deletedAt || a.updatedAt || '')));
+    saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, archivedChapters: state.archivedChapters, ts: Date.now() });
+    const ae2 = document.activeElement;
+    const typing2 = ae2 && (ae2.tagName === 'INPUT' || ae2.tagName === 'TEXTAREA' || ae2.tagName === 'SELECT');
+    if (!typing2 && (state.view === 'SUBJECTS' || state.view === 'CHAPTERS' || state.view === 'CONTENT')) {
+      refreshActiveCatalogView();
+    }
+  }
+
+  function attachRtdbRealtimeListeners() {
+    if (_rtdbListenersAttached) return;
+    try {
+      if (typeof window.firebase === 'undefined' || typeof window.firebase.database !== 'function') return;
+      if (!window.firebase.auth || !window.firebase.auth().currentUser) return;
+      const db = window.firebase.database();
+      _rtdbListenersAttached = true;
+      db.ref('published_content').on('value', (snap) => {
+        try {
+          const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+          if (val) applyRtdbContentSnapshot(val);
+        } catch (err) { console.error('[GTU Sync] RTDB live content parse error:', err); }
+      }, (err) => {
+        _rtdbListenersAttached = false;
+        console.warn('[GTU Sync] RTDB live content listener error:', err && err.message || err);
+      });
+      db.ref('public_chapter_folders/gtu_catalog_v1').on('value', (snap) => {
+        try {
+          const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+          if (val) applyRtdbCatalogSnapshot(val);
+        } catch (err) { console.error('[GTU Sync] RTDB live catalog parse error:', err); }
+      }, (err) => {
+        console.warn('[GTU Sync] RTDB live catalog listener error:', err && err.message || err);
+      });
+    } catch (err) {
+      _rtdbListenersAttached = false;
+      console.warn('[GTU Sync] Could not attach RTDB listeners:', err && err.message || err);
+    }
+  }
+
+  function ensureAuthSyncHook() {
+    if (_authSyncHooked) return;
+    try {
+      if (typeof window.firebase === 'undefined' || typeof window.firebase.auth !== 'function') return;
+      _authSyncHooked = true;
+      window.firebase.auth().onAuthStateChanged((user) => {
+        if (user) {
+          attachRtdbRealtimeListeners();
+          if (state.view === 'SUBJECTS' || state.view === 'CHAPTERS' || state.view === 'CONTENT') {
+            syncCatalogAndContent(false);
+          }
+        } else {
+          _rtdbListenersAttached = false;
+        }
+      });
+    } catch (_) {
+      _authSyncHooked = false;
+    }
+  }
 
   function ensureLiveContentSyncLoop() {
+    ensureAuthSyncHook();
+    attachRtdbRealtimeListeners();
     if (_liveContentPollHandle) return;
     _liveContentPollHandle = setInterval(() => {
       if (document.visibilityState === 'hidden') return;
+      attachRtdbRealtimeListeners();
       if (state.view === 'SUBJECTS' || state.view === 'CHAPTERS' || state.view === 'CONTENT') {
         syncCatalogAndContent(false);
       }
-    }, 15000);
+    }, 12000);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && (state.view === 'SUBJECTS' || state.view === 'CHAPTERS' || state.view === 'CONTENT')) {
+        attachRtdbRealtimeListeners();
         syncCatalogAndContent(false);
       }
     });
@@ -962,6 +1149,8 @@
     if (_contentSyncInFlight && !force) return;
     _contentSyncInFlight = true;
     try {
+      ensureAuthSyncHook();
+      attachRtdbRealtimeListeners();
       verifyLegacyProEmailAsync().catch(() => {});
       const [catRes, cntRes, rtCat, rtCnt] = await Promise.all([
         workerReq('/api/subjects/catalog').catch((err) => { console.warn('[GTU Sync] Worker catalog error:', err); return { ok: false, status: 0 }; }),
@@ -970,7 +1159,7 @@
         rtdbGet('published_content')
       ]);
 
-      // UNION merge Subjects & Chapters: Worker + RTDB mirror (+ Firestore fallback only if both fail)
+      // UNION merge Subjects & Chapters: Worker + RTDB mirror + Firestore REST whenever Worker did not succeed
       const mergedSubs = new Map(DEFAULT_SUBJECTS.map((s) => [s.subjectId, { ...s }]));
       const mergedChs = new Map(DEFAULT_CHAPTERS.map((c) => [c.chapterId, { ...c }]));
       let gotCatalog = false;
@@ -978,11 +1167,16 @@
       if (catRes.ok && Array.isArray(catRes.data?.subjects)) {
         gotCatalog = true;
         for (const s of catRes.data.subjects) {
-          if (s && s.subjectId) mergedSubs.set(s.subjectId, pickNewerRecord(mergedSubs.get(s.subjectId), s));
+          if (s && s.subjectId) {
+            const sid = normSubjectId(s.subjectId);
+            mergedSubs.set(sid, pickNewerRecord(mergedSubs.get(sid), { ...s, subjectId: sid }));
+          }
         }
         if (Array.isArray(catRes.data.chapters)) {
           for (const c of catRes.data.chapters) {
-            if (c && c.chapterId) mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), c));
+            if (c && c.chapterId) {
+              mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), { ...c, subjectId: normSubjectId(c.subjectId || c.chapterId.split('_')[0]) }));
+            }
           }
         }
       }
@@ -991,7 +1185,7 @@
         if (rtCat.data.subjects && typeof rtCat.data.subjects === 'object') {
           for (const [k, v] of Object.entries(rtCat.data.subjects)) {
             if (v && typeof v === 'object') {
-              const sid = v.subjectId || k;
+              const sid = normSubjectId(v.subjectId || k);
               mergedSubs.set(sid, pickNewerRecord(mergedSubs.get(sid), { ...v, subjectId: sid }));
             }
           }
@@ -1000,7 +1194,7 @@
           for (const [k, v] of Object.entries(rtCat.data.chapters)) {
             if (v && typeof v === 'object') {
               const cid = v.chapterId || k;
-              mergedChs.set(cid, pickNewerRecord(mergedChs.get(cid), { ...v, chapterId: cid }));
+              mergedChs.set(cid, pickNewerRecord(mergedChs.get(cid), { ...v, chapterId: cid, subjectId: normSubjectId(v.subjectId || String(cid).split('_')[0]) }));
             }
           }
         }
@@ -1008,16 +1202,21 @@
         console.warn('[GTU Sync] RTDB catalog read returned HTTP', rtCat.status);
       }
 
-      if (!gotCatalog) {
+      if (!catRes.ok || !gotCatalog || force) {
         const [fsSubs, fsChs] = await Promise.all([
           fsRestListCollection('subjects'),
           fsRestListCollection('subject_chapters')
         ]);
         for (const s of fsSubs.items) {
-          if (s && s.subjectId) mergedSubs.set(s.subjectId, pickNewerRecord(mergedSubs.get(s.subjectId), s));
+          if (s && s.subjectId) {
+            const sid = normSubjectId(s.subjectId);
+            mergedSubs.set(sid, pickNewerRecord(mergedSubs.get(sid), { ...s, subjectId: sid }));
+          }
         }
         for (const c of fsChs.items) {
-          if (c && c.chapterId) mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), c));
+          if (c && c.chapterId) {
+            mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), { ...c, subjectId: normSubjectId(c.subjectId || String(c.chapterId).split('_')[0]) }));
+          }
         }
       }
 
@@ -1034,7 +1233,7 @@
         .sort((a, b) => String(b.deletedAt || b.updatedAt || '').localeCompare(String(a.deletedAt || a.updatedAt || '')));
       saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, archivedChapters: state.archivedChapters, ts: Date.now() });
 
-      // UNION merge Content Items: Worker + RTDB published_content (+ Firestore REST fallback if neither responded)
+      // UNION merge Content Items: Worker + RTDB published_content + Firestore REST whenever Worker failed, RTDB was empty, or force=true
       const mergedItems = new Map();
       let gotContentSource = false;
 
@@ -1046,12 +1245,16 @@
           const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
           mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
         }
+      } else if (!cntRes.ok && cntRes.status !== 0) {
+        console.warn('[GTU Sync] Worker /api/content/list returned HTTP', cntRes.status);
       }
+
       if (rtCnt.ok && rtCnt.data && typeof rtCnt.data === 'object') {
         gotContentSource = true;
         for (const [k, raw] of Object.entries(rtCnt.data)) {
           if (!raw || typeof raw !== 'object') continue;
           const cid = String(raw.contentId || raw.id || k).trim();
+          if (!cid) continue;
           const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
           mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
         }
@@ -1059,7 +1262,8 @@
         console.error('[GTU Sync] RTDB published_content read failed (HTTP ' + rtCnt.status + ')');
       }
 
-      if (!gotContentSource) {
+      // CRITICAL: Never skip Firestore REST fallback just because RTDB returned {} or partial items!
+      if (!cntRes.ok || mergedItems.size === 0 || force) {
         const fsCnt = await fsRestListCollection('published_content');
         if (fsCnt.ok) {
           gotContentSource = true;
@@ -1082,11 +1286,11 @@
         saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
       }
 
-      // Strictly only re-render catalog views — NEVER overwrite active QUIZ, PROFILE, DEVELOPER, or EGD screens
+      // Strictly only re-render catalog views — NEVER overwrite active QUIZ, PROFILE, or DEVELOPER screens
       if (state.view === 'SUBJECTS') renderSubjectsHome();
       else if (state.view === 'CHAPTERS') renderSubjectChapters();
       else if (state.view === 'CONTENT') renderChapterContent();
-      if (force) toast('✅ Synced latest 6-subject catalog & resources!');
+      if (force) toast(`✅ Synced (${state.contentItems.length} items)`);
     } catch (err) {
       console.error('[GTU Sync] Catalog/Content sync exception:', err);
       if (force) toast('Using cached offline catalog.');
@@ -2608,7 +2812,10 @@
     ov.innerHTML = `
       <div class="gtu-shell" style="padding-bottom:108px;">
         <div class="gtu-topbar">
-          <button type="button" class="gtu-back-pill" id="gtuBackSubsBtn">← All Subjects</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="gtu-back-pill" id="gtuBackSubsBtn">← All Subjects</button>
+            <button type="button" class="gtu-icon-btn" id="gtuSyncSubBtn" title="Sync latest content" style="padding:6px 9px;font-size:12px;">🔄</button>
+          </div>
           <div style="text-align:right;min-width:0;">
             <div style="font-size:14.5px;font-weight:900;color:#F8FAFC;">${esc(sub.icon)} ${esc(sub.shortName)}</div>
             <div style="font-size:10.5px;color:#94A3B8;">${esc(sub.code)}</div>
@@ -2664,6 +2871,7 @@
       else toast('Maths 1 Quiz module loading...');
     });
     ov.querySelector('#gtuBackSubsBtn').onclick = openSubjectsHomeScreen;
+    ov.querySelector('#gtuSyncSubBtn')?.addEventListener('click', () => syncCatalogAndContent(true));
     ov.querySelector('#gtuOpenSubSyllabus')?.addEventListener('click', () => openSyllabusPdf(sub));
     ov.querySelectorAll('[data-open-ch]').forEach((el) => {
       el.onclick = () => openChapter(sub.subjectId, el.dataset.openCh);
@@ -2839,10 +3047,13 @@
     if (!s) return;
     const nextVal = !Boolean(s[key]);
     let res = await workerReq('/api/admin/subjects/upsert', 'POST', { subjectId: s.subjectId, [key]: nextVal }).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
-      const fb = await persistAdminUpsert('subjects', s.subjectId, { ...s, [key]: nextVal });
-      if (fb.ok) res = { ok: true, data: { subject: { ...s, [key]: nextVal } } };
+    const mergedSub = { ...s, [key]: nextVal, updatedAt: new Date().toISOString() };
+    if (!res.ok && res.status !== 403) {
+      const fb = await persistAdminUpsert('subjects', s.subjectId, mergedSub);
+      if (fb.ok) res = { ok: true, data: { subject: mergedSub } };
       else res = { ok: false, data: { error: fb.error || res.data?.error } };
+    } else if (res.ok) {
+      await mirrorAdminToRtdb('subjects', s.subjectId, mergedSub);
     }
     if (res.ok) {
       s[key] = nextVal;
@@ -2889,11 +3100,13 @@
       const body = { subjectId: ch.subjectId, chapterId: ch.chapterId, [key]: nextVal, updatedAt: nowIso };
       if (key === 'isLocked') body.isPro = nextVal;
       let res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', body).catch(() => ({ ok: false, status: 0, data: {} }));
-      if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
-        const merged = { ...ch, ...body };
+      const merged = { ...ch, ...body };
+      if (!res.ok && res.status !== 403) {
         const fb = await persistAdminUpsert('subject_chapters', ch.chapterId, merged);
         if (fb.ok) res = { ok: true, data: { chapter: merged } };
         else res = { ok: false, data: { error: fb.error || res.data?.error } };
+      } else if (res.ok) {
+        await mirrorAdminToRtdb('subject_chapters', ch.chapterId, merged);
       }
       if (res.ok) {
         ch[key] = nextVal;
@@ -2921,9 +3134,11 @@
       const nowIso = new Date().toISOString();
       const archived = { ...ch, isDeleted: true, isArchived: true, __deleted: true, isPublished: false, status: 'archived', deletedAt: nowIso, updatedAt: nowIso };
       let res = await workerReq('/api/admin/subject-chapters/delete', 'POST', { chapterId: ch.chapterId, confirmed: true, softDelete: true }).catch(() => ({ ok: false, status: 0, data: {} }));
-      if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+      if (!res.ok && res.status !== 403) {
         const fb = await persistAdminUpsert('subject_chapters', ch.chapterId, archived);
         if (fb.ok) res = { ok: true };
+      } else if (res.ok) {
+        await mirrorAdminToRtdb('subject_chapters', ch.chapterId, archived);
       }
       if (res.ok) {
         state.chapters = state.chapters.filter((x) => x.chapterId !== ch.chapterId);
@@ -2945,9 +3160,11 @@
     const nowIso = new Date().toISOString();
     const restored = { ...ch, isDeleted: false, isArchived: false, __deleted: false, deletedAt: '', isPublished: false, status: 'draft', updatedAt: nowIso };
     let res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', restored).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+    if (!res.ok && res.status !== 403) {
       const fb = await persistAdminUpsert('subject_chapters', ch.chapterId, restored);
       if (fb.ok) res = { ok: true, data: { chapter: restored } };
+    } else if (res.ok) {
+      await mirrorAdminToRtdb('subject_chapters', ch.chapterId, restored);
     }
     if (res.ok) {
       state.archivedChapters = state.archivedChapters.filter((x) => x.chapterId !== ch.chapterId);
@@ -2969,7 +3186,22 @@
     try {
       const nextVal = key === 'isLocked' ? !isItemLocked(it) : !isItemPublished(it);
       const nowIso = new Date().toISOString();
-      const payload = { contentId: it.contentId, [key]: nextVal, notifyStudents: false, isDeleted: false, isArchived: false, updatedAt: nowIso };
+      const payload = {
+        ...it,
+        contentId: it.contentId,
+        subjectId: normSubjectId(it.subjectId),
+        subjectChapterId: it.subjectChapterId || `${normSubjectId(it.subjectId)}_ch${extractChapterNum(it.chapterId) || '1'}`,
+        chapterId: String(extractChapterNum(it.chapterId || it.subjectChapterId) || '1'),
+        category: it.category || 'NOTES',
+        title: it.title || 'Untitled',
+        [key]: nextVal,
+        notifyStudents: false,
+        isDeleted: false,
+        isArchived: false,
+        __deleted: false,
+        preserveExistingFile: true,
+        updatedAt: nowIso
+      };
       if (key === 'isPublished') {
         payload.published = nextVal;
         payload.status = nextVal ? 'published' : 'draft';
@@ -2980,27 +3212,15 @@
         payload.isPro = nextVal;
       }
       let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
-      if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
-        const patch = { ...it, ...payload, __deleted: false };
-        const fb = await persistAdminUpsert('published_content', it.contentId, patch);
+      if (!res.ok && res.status !== 403) {
+        const fb = await persistAdminUpsert('published_content', it.contentId, payload);
         if (fb.ok) res = { ok: true };
         else res = { ok: false, data: { error: fb.error || res.data?.error } };
+      } else if (res.ok) {
+        await mirrorAdminToRtdb('published_content', it.contentId, payload);
       }
       if (res.ok) {
-        it[key] = nextVal;
-        it.updatedAt = nowIso;
-        it.isDeleted = false;
-        it.isArchived = false;
-        it.__deleted = false;
-        if (key === 'isPublished') {
-          it.published = nextVal;
-          it.status = nextVal ? 'published' : 'draft';
-          if (nextVal) it.publishedAt = it.publishedAt || nowIso;
-        }
-        if (key === 'isLocked') {
-          it.premiumOnly = nextVal;
-          it.isPro = nextVal;
-        }
+        Object.assign(it, payload);
         saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
         if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
         toast(`Updated "${it.title}".`);
@@ -3024,6 +3244,8 @@
       const nowIso = new Date().toISOString();
       const archived = {
         ...it,
+        subjectId: normSubjectId(it.subjectId),
+        subjectChapterId: it.subjectChapterId || `${normSubjectId(it.subjectId)}_ch${extractChapterNum(it.chapterId) || '1'}`,
         isDeleted: true,
         isArchived: true,
         __deleted: true,
@@ -3034,9 +3256,11 @@
         updatedAt: nowIso
       };
       let res = await workerReq('/api/admin/content/delete', 'POST', { contentId: it.contentId, folderId: it.folderId || '', confirmed: true, softDelete: true }).catch(() => ({ ok: false, status: 0, data: {} }));
-      if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+      if (!res.ok && res.status !== 403) {
         const fb = await persistAdminUpsert('published_content', it.contentId, archived);
         if (fb.ok) res = { ok: true };
+      } else if (res.ok) {
+        await mirrorAdminToRtdb('published_content', it.contentId, archived);
       }
       if (res.ok) {
         state.contentItems = state.contentItems.filter((x) => x.contentId !== it.contentId);
@@ -3059,6 +3283,8 @@
     const nowIso = new Date().toISOString();
     const restored = {
       ...it,
+      subjectId: normSubjectId(it.subjectId),
+      subjectChapterId: it.subjectChapterId || `${normSubjectId(it.subjectId)}_ch${extractChapterNum(it.chapterId) || '1'}`,
       isDeleted: false,
       isArchived: false,
       __deleted: false,
@@ -3069,9 +3295,11 @@
       updatedAt: nowIso
     };
     let res = await workerReq('/api/admin/content/upsert', 'POST', restored).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+    if (!res.ok && res.status !== 403) {
       const fb = await persistAdminUpsert('published_content', it.contentId, restored);
       if (fb.ok) res = { ok: true };
+    } else if (res.ok) {
+      await mirrorAdminToRtdb('published_content', it.contentId, restored);
     }
     if (res.ok) {
       state.archivedContent = state.archivedContent.filter((x) => x.contentId !== it.contentId);
@@ -3135,11 +3363,13 @@
       saveBtn.textContent = 'Saving...';
       try {
         let res = await workerReq('/api/admin/subjects/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
-        if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
-          const merged = { ...(existing || {}), ...payload, sortOrder: existing?.sortOrder ?? (state.subjects.length + 1) };
+        const merged = { ...(existing || {}), ...payload, sortOrder: existing?.sortOrder ?? (state.subjects.length + 1), updatedAt: new Date().toISOString() };
+        if (!res.ok && res.status !== 403) {
           const fb = await persistAdminUpsert('subjects', merged.subjectId, merged);
           if (fb.ok) res = { ok: true, data: { subject: merged } };
           else res = { ok: false, data: { error: fb.error || res.data?.error } };
+        } else if (res.ok) {
+          await mirrorAdminToRtdb('subjects', merged.subjectId, merged);
         }
         if (res.ok && res.data?.subject) {
           const idx = state.subjects.findIndex((x) => x.subjectId === res.data.subject.subjectId);
@@ -3242,10 +3472,12 @@
       saveBtn.textContent = 'Saving...';
       try {
         let res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
-        if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+        if (!res.ok && res.status !== 403) {
           const fb = await persistAdminUpsert('subject_chapters', payload.chapterId, payload);
           if (fb.ok) res = { ok: true, data: { chapter: payload } };
           else res = { ok: false, data: { error: fb.error || res.data?.error } };
+        } else if (res.ok) {
+          await mirrorAdminToRtdb('subject_chapters', payload.chapterId, payload);
         }
         if (res.ok && res.data?.chapter) {
           const saved = res.data.chapter;
@@ -3389,13 +3621,36 @@
           updatedAt: nowIso
         };
         let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
-        if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+        if (!res.ok && res.status !== 403) {
           const fb = await persistAdminUpsert('published_content', contentId, payload);
           if (fb.ok) res = { ok: true, data: { item: payload } };
           else res = { ok: false, data: { error: fb.error || res.data?.error } };
+        } else if (res.ok) {
+          // ALWAYS mirror to RTDB even when Worker v4.2.2 returns 200 OK (v4.2.2 skips RTDB & drops subjectId/subjectChapterId)
+          await mirrorAdminToRtdb('published_content', contentId, payload);
         }
         if (!res.ok) throw new Error(res.data?.error || 'Publish failed.');
-        const savedItem = res.data?.item ? { ...payload, ...res.data.item } : payload;
+        // NEVER let an older Worker v4.2.2 response overwrite target subjectId, subjectChapterId, chapterId, or publish/lock flags
+        const savedItem = res.data?.item
+          ? {
+              ...res.data.item,
+              ...payload,
+              contentId: payload.contentId,
+              subjectId: payload.subjectId,
+              subjectChapterId: payload.subjectChapterId,
+              chapterId: payload.chapterId,
+              contentTab: payload.contentTab,
+              isPublished: payload.isPublished,
+              published: payload.published,
+              status: payload.status,
+              isLocked: payload.isLocked,
+              premiumOnly: payload.premiumOnly,
+              isPro: payload.isPro,
+              isDeleted: false,
+              isArchived: false,
+              __deleted: false
+            }
+          : payload;
         const idx = state.contentItems.findIndex((x) => x.contentId === savedItem.contentId);
         if (idx >= 0) state.contentItems[idx] = savedItem;
         else state.contentItems.unshift(savedItem);
@@ -3405,7 +3660,7 @@
         if (state.view === 'CONTENT') renderChapterContent();
         else if (state.view === 'CHAPTERS') renderSubjectChapters();
         else if (state.view === 'SUBJECTS') renderSubjectsHome();
-        toast(existing ? '✅ Content updated!' : '✅ Content published!');
+        toast(existing ? '✅ Content updated & synced!' : '✅ Content published & synced!');
       } catch (err) {
         if (txt) txt.textContent = '❌ ' + (err.message || 'Upload error');
         toast('❌ ' + (err.message || 'Upload error'));
@@ -3510,8 +3765,12 @@
   // Watch authentication state so SubjectsHomeScreen becomes the primary landing screen right after login
   setInterval(maybeAutoOpenSubjectsHome, 900);
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(maybeAutoOpenSubjectsHome, 350));
+    document.addEventListener('DOMContentLoaded', () => {
+      ensureAuthSyncHook();
+      setTimeout(() => { attachRtdbRealtimeListeners(); maybeAutoOpenSubjectsHome(); }, 350);
+    });
   } else {
-    setTimeout(maybeAutoOpenSubjectsHome, 350);
+    ensureAuthSyncHook();
+    setTimeout(() => { attachRtdbRealtimeListeners(); maybeAutoOpenSubjectsHome(); }, 350);
   }
 })();
