@@ -16,13 +16,14 @@ export async function setNotificationReadStatus(env, uid, notificationId, isRead
       updatedAt: { timestampValue: now }
     }
   });
+  const mask = 'updateMask.fieldPaths=notificationId&updateMask.fieldPaths=read&updateMask.fieldPaths=readAt&updateMask.fieldPaths=updatedAt';
   const [r1, r2] = await Promise.all([
-    fetch(`${fsBase(env)}/userNotifications/${encodeURIComponent(uid)}/items/${encodeURIComponent(notificationId)}`, {
+    fetch(`${fsBase(env)}/userNotifications/${encodeURIComponent(uid)}/items/${encodeURIComponent(notificationId)}?${mask}`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
       body: payload
     }),
-    fetch(`${fsBase(env)}/user_notification_status/${encodeURIComponent(uid)}/items/${encodeURIComponent(notificationId)}`, {
+    fetch(`${fsBase(env)}/user_notification_status/${encodeURIComponent(uid)}/items/${encodeURIComponent(notificationId)}?${mask}`, {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
       body: payload
@@ -152,9 +153,14 @@ export async function listAdminNotificationsWithLogs(env, limit = 50) {
       category: f.category?.stringValue || 'General Announcements',
       targetChapterId: f.targetChapterId?.stringValue || '1',
       targetPlatform: f.targetPlatform?.stringValue || 'both',
+      recipientType: f.recipientType?.stringValue || f.targetAudience?.stringValue || 'all_users',
+      targetAudience: f.targetAudience?.stringValue || f.recipientType?.stringValue || 'all_users',
+      targetUid: f.targetUid?.stringValue || '',
       status: f.status?.stringValue || 'fcm_accepted',
       successCount: Number(f.successCount?.integerValue || 0),
       failureCount: Number(f.failureCount?.integerValue || 0),
+      errorCode: f.errorCode?.stringValue || '',
+      failureReason: f.failureReason?.stringValue || '',
       createdAt: f.createdAt?.timestampValue || '',
       failedDeliveries: []
     };

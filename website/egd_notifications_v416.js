@@ -451,16 +451,22 @@
     const items = res.data.items || [];
     container.innerHTML = `
       <div style="font-weight:900;font-size:13px;color:#0F172A;margin-bottom:8px;">📊 Published Notifications &amp; Delivery Logs (${items.length})</div>
-      ${items.length === 0 ? '<div style="font-size:12px;color:#64748B;">No notifications sent yet.</div>' : items.map((n) => `
+      ${items.length === 0 ? '<div style="font-size:12px;color:#64748B;">No notifications sent yet.</div>' : items.map((n) => {
+        const isInd = String(n.recipientType || n.targetAudience || '').toLowerCase() === 'individual' && Boolean(n.targetUid);
+        const audienceBadge = isInd
+          ? `<span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:99px;background:#DBEAFE;color:#1E40AF;">🎯 Individual: ${esc(n.targetUid)}</span>`
+          : `<span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:99px;background:#F1F5F9;color:#475569;">📢 All Students</span>`;
+        return `
         <div style="border:1px solid #CBD5E1;border-radius:10px;padding:9px 11px;margin-bottom:8px;background:#FFFFFF;font-size:12px;">
-          <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;align-items:center;">
             <strong>${esc(n.title)}</strong>
             <span style="font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:99px;background:${n.failureCount > 0 ? '#FEF3C7' : '#DCFCE7'};color:${n.failureCount > 0 ? '#92400E' : '#166534'};">✅ ${n.successCount || 0} • ❌ ${n.failureCount || 0} (${esc(n.status || 'fcm_accepted')})</span>
           </div>
+          <div style="margin-top:4px;">${audienceBadge}</div>
           <div style="color:#334155;margin-top:3px;">${esc(n.message)}</div>
           <div style="color:#64748B;font-size:10.5px;margin-top:4px;">🕒 ${esc(formatIstDateTime(n.createdAt))} • Event ID: <code>${esc(n.eventId || n.notificationId)}</code></div>
         </div>
-      `).join('')}
+      `; }).join('')}
     `;
   }
 

@@ -693,21 +693,30 @@ export default {
       if (req.method === 'POST' && url.pathname === '/api/admin/send-notification') {
         if (!isAuthorizedAdmin(user, env)) return new Response(JSON.stringify({ error: 'Forbidden: Developer authorization required', code: 'ADMIN_FORBIDDEN' }), { status: 404, headers: hdrs });
         const err = validateNotificationPayload(body); if (err) return new Response(JSON.stringify({ error: err }), { status: 400, headers: hdrs });
-        if (isDuplicateBroadcast(`${user.uid}:${body.title}:${body.message}`)) return new Response(JSON.stringify({ error: 'Duplicate broadcast blocked' }), { status: 409, headers: hdrs });
+        const singleTargetUid = String(body.targetUid || (Array.isArray(body.targetUids) && body.targetUids.length === 1 ? body.targetUids[0] : '') || '').trim();
+        const resolvedTargetUids = Array.isArray(body.targetUids) && body.targetUids.length
+          ? body.targetUids.map((x) => String(x || '').trim()).filter(Boolean)
+          : (singleTargetUid ? [singleTargetUid] : null);
+        const rawAudience = String(body.audience || 'all').toLowerCase();
+        const audience = (rawAudience === 'individual' || (resolvedTargetUids && resolvedTargetUids.length === 1))
+          ? 'individual'
+          : (resolvedTargetUids && resolvedTargetUids.length > 1 ? 'selected' : (rawAudience === 'selected_users' ? 'selected' : rawAudience));
+        const dedupTarget = audience === 'individual'
+          ? (singleTargetUid || (resolvedTargetUids && resolvedTargetUids[0]) || '')
+          : (audience === 'selected' ? (resolvedTargetUids || []).join(',') : String(body.topic || 'all'));
+        if (isDuplicateBroadcast(`${user.uid}:${audience}:${dedupTarget}:${body.title}:${body.message}`)) return new Response(JSON.stringify({ error: 'Duplicate broadcast blocked' }), { status: 409, headers: hdrs });
         const isAppUpdateNotif = String(body.targetChapterId || '').toUpperCase() === 'APP_UPDATE' || String(body.targetFolder || '').toUpperCase() === 'APP_UPDATE' || String(body.type || '').toUpperCase() === 'APP_UPDATE';
         const explicitCustomLink = String(body.apkDownloadUrl || body.targetUrl || body.deepLink || '').trim();
         const hasValidCustomLink = /^https?:\/\//i.test(explicitCustomLink);
         const resolvedLink = isAppUpdateNotif
           ? (hasValidCustomLink ? explicitCustomLink : 'https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/v4.2.5/EGD-PRO-RELEASE.apk')
           : (hasValidCustomLink ? explicitCustomLink : resolveNotificationDeepLink(body));
-        const singleTargetUid = String(body.targetUid || (Array.isArray(body.targetUids) && body.targetUids.length === 1 ? body.targetUids[0] : '') || '').trim();
-        const resolvedTargetUids = Array.isArray(body.targetUids) && body.targetUids.length
-          ? body.targetUids.map((x) => String(x || '').trim()).filter(Boolean)
-          : (singleTargetUid ? [singleTargetUid] : null);
+        const finalTargetUid = audience === 'individual' ? (singleTargetUid || (resolvedTargetUids && resolvedTargetUids[0]) || '') : '';
         const normalizedPayload = {
           ...body,
-          audience: resolvedTargetUids ? 'selected_users' : (body.audience || 'all'),
-          targetUids: resolvedTargetUids || undefined,
+          audience,
+          targetUid: finalTargetUid,
+          targetUids: audience === 'selected' ? (resolvedTargetUids || []) : (finalTargetUid ? [finalTargetUid] : undefined),
           notificationId: body.notificationId || `manual_${Date.now()}`,
           type: isAppUpdateNotif ? 'APP_UPDATE' : (body.type || body.category || 'GENERAL'),
           chapterId: isAppUpdateNotif ? 'APP_UPDATE' : (body.chapterId || body.targetChapterId || '1'),
@@ -717,12 +726,15 @@ export default {
           destination: resolvedLink,
           deepLink: resolvedLink
         };
+        const recipientType = audience === 'individual'
+          ? 'individual'
+          : (audience === 'selected' ? 'selected_users' : (body.recipientType || 'all_users'));
         const report = await dispatchNotifications(env, normalizedPayload);
         const logId = await writeNotificationLog(env, {
           title: body.title, message: body.message, imageUrl: body.imageUrl || '', deepLink: normalizedPayload.deepLink, targetUrl: normalizedPayload.deepLink, apkDownloadUrl: normalizedPayload.apkDownloadUrl, targetChapterId: isAppUpdateNotif ? 'APP_UPDATE' : (body.targetChapterId || '1'), targetFolder: normalizedPayload.targetFolder, folderId: normalizedPayload.folderId, category: body.category || (isAppUpdateNotif ? 'App and Website Updates' : 'General Announcements'),
           targetPlatform: body.platform || 'both',
-          recipientType: resolvedTargetUids ? 'selected_users' : (body.recipientType || 'all_users'),
-          targetUid: singleTargetUid,
+          recipientType,
+          targetUid: finalTargetUid,
           createdBy: user.uid,
           status: report.failureCount > 0 && report.successCount === 0 ? 'failed' : (report.failureCount > 0 ? 'partial_fcm_accepted' : 'fcm_accepted'),
           totalRecipients: report.totalRecipients ?? report.total ?? 0,
@@ -732,7 +744,7 @@ export default {
           errorCode: report.errorCode || report.topicErrorCode || '',
           failureReason: report.failureReason || report.topicError || ''
         });
-        return new Response(JSON.stringify({ ok: true, logId, deepLink: normalizedPayload.deepLink, note: 'FCM acceptance confirmed by server; actual device display depends on client OS state.', report }), { status: 200, headers: hdrs });
+        return new Response(JSON.stringify({ ok: true, logId, audience, targetUid: finalTargetUid, deepLink: normalizedPayload.deepLink, note: 'FCM acceptance confirmed by server; actual device display depends on client OS state.', report }), { status: 200, headers: hdrs });
       }
       return new Response(JSON.stringify({ error: 'Not Found' }), { status: 404, headers: hdrs });
     } catch (e) {

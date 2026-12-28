@@ -68,7 +68,54 @@ export async function dispatchNotifications(env, p, deps = {}) {
   }
 
   // Also dispatch to individual/selected/web device tokens stored in Firestore
-  const uids = audience === 'individual' ? [p.targetUid] : (audience === 'selected' ? p.targetUids : null);
+  let uids = null;
+  if (audience === 'individual') {
+    const cleanTargetUid = String(p.targetUid || '').trim();
+    if (!cleanTargetUid) {
+      return {
+        total: 0,
+        totalRecipients: 0,
+        sent: 0,
+        failed: 0,
+        invalidTokenCount: 0,
+        successCount: 0,
+        failureCount: 0,
+        topic: p.topic || 'all_users',
+        topicSent: false,
+        topicError: null,
+        topicErrorCode: '',
+        errorCode: 'MISSING_TARGET_UID',
+        failureReason: 'targetUid is required for individual notifications.',
+        failureSamples: [],
+        deliveryNote: 'No recipient UID provided.'
+      };
+    }
+    uids = [cleanTargetUid];
+  } else if (audience === 'selected' || audience === 'selected_users') {
+    const cleanList = Array.isArray(p.targetUids)
+      ? p.targetUids.map((x) => String(x || '').trim()).filter(Boolean)
+      : (String(p.targetUid || '').trim() ? [String(p.targetUid || '').trim()] : []);
+    if (cleanList.length === 0) {
+      return {
+        total: 0,
+        totalRecipients: 0,
+        sent: 0,
+        failed: 0,
+        invalidTokenCount: 0,
+        successCount: 0,
+        failureCount: 0,
+        topic: p.topic || 'all_users',
+        topicSent: false,
+        topicError: null,
+        topicErrorCode: '',
+        errorCode: 'MISSING_TARGET_UIDS',
+        failureReason: 'targetUids is required for selected notifications.',
+        failureSamples: [],
+        deliveryNote: 'No recipient UIDs provided.'
+      };
+    }
+    uids = cleanList;
+  }
   const tokenPlatform = (audience === 'all' && topicSent && platform === 'both') ? 'web' : platform;
   const devs = (audience === 'all' && topicSent && platform === 'android')
     ? []

@@ -417,18 +417,438 @@
   // --------------------------------------------------------------------------
   // 4. ROLE-BASED NOTIFICATION BELL (DEVELOPER = COMPOSER+LOGS, STUDENT = READ-ONLY INBOX)
   // --------------------------------------------------------------------------
+  const DEFAULT_APK_URL = '';
+  const BUILTIN_NOTIF_FOLDERS = [
+    ['QUESTIONS', '📁 QUESTIONS (Sheet & Assignment)'],
+    ['Sheet Questions', '📐 Sheet Questions'],
+    ['Assignment Questions', '📝 Assignment Questions'],
+    ['PYQ', '🎓 PYQ (Previous Year Questions)'],
+    ['Theory', '📘 Theory'],
+    ['AI Solved Questions', '🤖 AI Solved Questions']
+  ];
+  const STUDENT_CACHE_TTL_MS = 60000;
+  let studentDropdownCache = { at: 0, students: [], source: 'none' };
+
+  function normalizeStudentRecord(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const uid = String(raw.uid || raw.id || '').trim();
+    if (!uid) return null;
+    const rawEmail = String(raw.email || '').trim();
+    const email = (rawEmail && rawEmail !== 'Not Available') ? rawEmail : 'No Email';
+    const candidateNames = [raw.displayName, raw.fullName, raw.name];
+    let name = '';
+    for (const c of candidateNames) {
+      const s = String(c || '').trim();
+      if (s && s !== 'Not Available') { name = s; break; }
+    }
+    if (!name) name = email !== 'No Email' ? email.split('@')[0] : 'Student';
+    const role = String(raw.role || (uid === PRIMARY_DEV_UID ? 'DEVELOPER' : 'STUDENT')).toUpperCase();
+    return {
+      uid,
+      name,
+      email,
+      role,
+      label: `${name} — ${email} — ${uid}`
+    };
+  }
+
+  async function loadStudentsForDropdown(forceRefresh = false) {
+    const now = Date.now();
+    if (!forceRefresh && studentDropdownCache.students.length > 0 && (now - studentDropdownCache.at) < STUDENT_CACHE_TTL_MS) {
+      return { ok: true, students: studentDropdownCache.students, source: studentDropdownCache.source, cached: true };
+    }
+
+    const byUid = new Map();
+    let source = 'none';
+    let lastError = '';
+
+    // 1. Primary source: paginated Firebase Auth users (Admin-only)
+    try {
+      let page = 1;
+      let totalPages = 1;
+      const maxPages = 20;
+      let authOk = false;
+      while (page <= totalPages && page <= maxPages) {
+        const res = await api(`/api/admin/auth-users?page=${page}&pageSize=200&role=ALL`, 'GET');
+        if (!res.ok || !Array.isArray(res.data && res.data.users)) {
+          lastError = (res.data && res.data.error) || `HTTP ${res.status}`;
+          break;
+        }
+        authOk = true;
+        for (const u of res.data.users) {
+          const norm = normalizeStudentRecord(u);
+          if (norm) byUid.set(norm.uid, norm);
+        }
+        totalPages = Math.max(1, Number(res.data.totalPages || 1));
+        page++;
+      }
+      if (authOk) source = 'auth-users';
+    } catch (err) {
+      lastError = (err && err.message) || 'Network error loading Auth users';
+    }
+
+    // 2. Fallback source: Premium dashboard merged user registry (RTDB + Firestore)
+    if (byUid.size === 0) {
+      try {
+        const dash = await api('/api/admin/premium/dashboard', 'GET');
+        if (dash.ok && Array.isArray(dash.data && dash.data.users)) {
+          for (const u of dash.data.users) {
+            const norm = normalizeStudentRecord(u);
+            if (norm) byUid.set(norm.uid, norm);
+          }
+          source = 'dashboard';
+          lastError = '';
+        } else if (!lastError) {
+          lastError = (dash.data && dash.data.error) || `HTTP ${dash.status}`;
+        }
+      } catch (err) {
+        if (!lastError) lastError = (err && err.message) || 'Network error loading users';
+      }
+    }
+
+    const students = Array.from(byUid.values()).sort((a, b) => {
+      if (a.role !== b.role) return a.role === 'STUDENT' ? -1 : 1;
+      const nameCmp = a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+      if (nameCmp !== 0) return nameCmp;
+      return a.email.toLowerCase().localeCompare(b.email.toLowerCase());
+    });
+
+    if (students.length > 0 || source !== 'none') {
+      studentDropdownCache = { at: now, students, source };
+      return { ok: true, students, source, cached: false };
+    }
+    return { ok: false, students: [], source: 'none', error: lastError || 'Unable to load students list.' };
+  }
+
+  function buildStudentDropdownOptionsHtml(students, filterQuery = '', selectedUid = '') {
+    const q = String(filterQuery || '').trim().toLowerCase();
+    const sel = String(selectedUid || '').trim();
+    const filtered = q
+      ? students.filter((u) => u.label.toLowerCase().includes(q) || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.uid.toLowerCase().includes(q))
+      : students;
+    const onlyStudents = filtered.filter((u) => u.role !== 'DEVELOPER');
+    const devs = filtered.filter((u) => u.role === 'DEVELOPER');
+
+    let html = `<option value="">${filtered.length ? '-- Select Student (Name — Email — UID) --' : '-- No matching students found --'}</option>`;
+    if (onlyStudents.length) {
+      html += `<optgroup label="Students (${onlyStudents.length})">` +
+        onlyStudents.map((u) => `<option value="${esc(u.uid)}" ${u.uid === sel ? 'selected' : ''}>${esc(u.label)}</option>`).join('') +
+        '</optgroup>';
+    }
+    if (devs.length) {
+      html += `<optgroup label="Developer Account (Testing)">` +
+        devs.map((u) => `<option value="${esc(u.uid)}" ${u.uid === sel ? 'selected' : ''}>${esc(u.label)}</option>`).join('') +
+        '</optgroup>';
+    }
+    return { html, count: filtered.length };
+  }
+
+  async function populateNotifFolders(chSel, fldSel, apkInp, targetVal) {
+    if (!fldSel) return;
+    if (targetVal === 'APP_UPDATE') {
+      fldSel.innerHTML = '<option value="APP_UPDATE" selected>🚀 App Update (Latest APK Download)</option>';
+      fldSel.value = 'APP_UPDATE';
+      if (apkInp && !apkInp.value.trim()) apkInp.value = window.__egdLatestApkUrl || DEFAULT_APK_URL;
+      return;
+    }
+    if (apkInp && apkInp.value.trim() === (window.__egdLatestApkUrl || DEFAULT_APK_URL)) apkInp.value = '';
+    if (targetVal === '8') {
+      fldSel.innerHTML = '<option value="GTU Syllabus" selected>📘 GTU Syllabus PDF</option>';
+      fldSel.value = 'GTU Syllabus';
+      return;
+    }
+    fldSel.innerHTML = BUILTIN_NOTIF_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('') +
+      '<option value="" disabled>— Loading custom folders… —</option>';
+    try {
+      const res = await api('/api/folders?chapterId=' + encodeURIComponent(targetVal), 'GET');
+      if (chSel && chSel.value !== targetVal) return;
+      const custom = (res.ok && Array.isArray(res.data && res.data.folders)) ? res.data.folders.filter(f => f && f.deleting !== true) : [];
+      const customOpts = custom.map(f => `<option value="CUSTOM::${esc(f.folderId)}">📂 ${esc(f.name || 'Custom Folder')}</option>`).join('');
+      fldSel.innerHTML = BUILTIN_NOTIF_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('') + customOpts;
+    } catch (_) {
+      if (chSel && chSel.value === targetVal) {
+        fldSel.innerHTML = BUILTIN_NOTIF_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+      }
+    }
+  }
+
+  async function resolveNotifImageUrl(imgUrlInpId, imgFileInpId, statusElId) {
+    let imageUrl = String((document.getElementById(imgUrlInpId)?.value || '')).trim();
+    const imgFileInp = document.getElementById(imgFileInpId);
+    const imgFile = imgFileInp && imgFileInp.files && imgFileInp.files[0] ? imgFileInp.files[0] : null;
+    if (imgFile && !imageUrl) {
+      const stEl = document.getElementById(statusElId);
+      if (stEl) stEl.textContent = 'Uploading photo ' + imgFile.name + '…';
+      if (typeof window.uploadDevAttachmentToStorage === 'function') {
+        imageUrl = await window.uploadDevAttachmentToStorage(imgFile, 'notifications', 'NOTIF_' + Date.now());
+      } else {
+        imageUrl = await new Promise((resolve, reject) => {
+          const rd = new FileReader();
+          rd.onload = () => resolve(String(rd.result || ''));
+          rd.onerror = () => reject(new Error('Could not read photo'));
+          rd.readAsDataURL(imgFile);
+        });
+      }
+    }
+    return imageUrl;
+  }
+
+  function refreshLiveApkVersion(chSel, apkInp) {
+    Promise.resolve(null).then(r => r.ok ? r.json() : null).then(v => {
+      const liveUrl = v && (v.apkDownloadUrl || v.downloadUrl || (v.android && v.android.apkUrl));
+      if (liveUrl) {
+        window.__egdLatestApkUrl = String(liveUrl);
+        if (chSel && chSel.value === 'APP_UPDATE' && apkInp) apkInp.value = String(liveUrl);
+      }
+    }).catch(() => {});
+  }
+
+  function openSendIndividualNotificationModal(preselectedUid = '') {
+    if (!isDeveloperAuthorizedNow()) return;
+    const cleanPreselected = String(preselectedUid || '').trim();
+    openModal('🔔 Send Individual Notification (By UID)', `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;">
+        <button type="button" id="v417SwitchToAllBtn" style="padding:8px 10px;border:1px solid #CBD5E1;border-radius:9px;background:#F8FAFC;color:#334155;font-size:12px;font-weight:800;cursor:pointer;">📢 All Students</button>
+        <button type="button" style="padding:8px 10px;border:1.5px solid #1D4ED8;border-radius:9px;background:#1D4ED8;color:#FFFFFF;font-size:12px;font-weight:900;cursor:default;">🎯 Individual (By UID)</button>
+      </div>
+      <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:12px;margin-bottom:12px;box-sizing:border-box;">
+        <div style="font-weight:900;font-size:13.5px;color:#1E3A8A;margin-bottom:8px;">🎯 Send Individual Notification (By UID)</div>
+        <div style="background:#FFFFFF;border:1.5px solid #93C5FD;border-radius:10px;padding:9px 10px;margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+            <label for="v417IndStudentSelect" style="font-size:11.5px;font-weight:900;color:#1E3A8A;">Select Student (Name — Email — UID)</label>
+            <button type="button" id="v417IndStudentRefreshBtn" style="padding:3px 8px;border:1px solid #BFDBFE;border-radius:7px;background:#EFF6FF;color:#1E40AF;font-size:10.5px;font-weight:800;cursor:pointer;">↻ Refresh</button>
+          </div>
+          <input id="v417IndStudentFilter" type="search" placeholder="Search / filter by Name, Email, or UID..." style="width:100%;padding:7px 9px;border:1px solid #CBD5E1;border-radius:8px;margin-bottom:6px;box-sizing:border-box;font-size:12px;" />
+          <select id="v417IndStudentSelect" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:8px;box-sizing:border-box;background:#FFFFFF;font-size:12px;font-weight:700;">
+            <option value="">Loading students…</option>
+          </select>
+          <div id="v417IndStudentStatus" style="font-size:10.5px;color:#475569;margin-top:4px;">Automatically loading registered students…</div>
+        </div>
+        <label for="v417IndUidInp" style="display:block;font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:4px;">Target Student UID (auto-filled when you select a student)</label>
+        <input id="v417IndUidInp" value="${esc(cleanPreselected)}" placeholder="Select a student above or paste Firebase UID..." style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:4px;box-sizing:border-box;font-size:12px;font-family:monospace;background:#FFFFFF;" />
+        <div id="v417IndSelectedChip" style="font-size:11px;color:#065F46;font-weight:700;min-height:15px;margin-bottom:7px;"></div>
+        <input id="v417IndTitle" placeholder="Notification Title" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:7px;box-sizing:border-box;font-size:13px;" />
+        <textarea id="v417IndMsg" rows="2" placeholder="Notification Message..." style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:8px;box-sizing:border-box;font-size:13px;"></textarea>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+          <div>
+            <label style="display:block;font-size:11px;font-weight:800;color:#1E3A8A;margin-bottom:3px;">Platform</label>
+            <select id="v417IndPlatform" style="width:100%;padding:8px 9px;border:1px solid #CBD5E1;border-radius:9px;box-sizing:border-box;background:#FFFFFF;font-size:12px;font-weight:700;">
+              <option value="both">Android + Website</option>
+              <option value="android">Android Only</option>
+              <option value="web">Website Only</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:11px;font-weight:800;color:#1E3A8A;margin-bottom:3px;">Target Chapter</label>
+            <select id="v417IndCh" style="width:100%;padding:8px 9px;border:1px solid #CBD5E1;border-radius:9px;box-sizing:border-box;background:#FFFFFF;font-size:12px;font-weight:700;">
+              ${Object.entries(CHAPTER_TITLES).map(([id, lbl]) => `<option value="${id}">${esc(lbl)}</option>`).join('')}
+              <option value="APP_UPDATE">🚀 App Update (Latest APK)</option>
+            </select>
+          </div>
+        </div>
+        <label style="display:block;font-size:11.5px;font-weight:800;color:#1E3A8A;margin-bottom:4px;">Select Folder</label>
+        <select id="v417IndFolder" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:8px;box-sizing:border-box;background:#FFFFFF;font-size:13px;font-weight:700;"></select>
+        <div style="margin-bottom:8px;padding:8px 10px;background:#ECFDF5;border:1px solid #6EE7B7;border-radius:9px;">
+          <label style="display:block;font-size:11px;font-weight:800;color:#065F46;margin-bottom:4px;">🔗 Link / APK URL (optional)</label>
+          <input id="v417IndApkUrl" value="" placeholder="https://... (auto-filled for App Update)" style="width:100%;padding:8px;border:1px solid #A7F3D0;border-radius:8px;box-sizing:border-box;font-size:12px;background:#FFFFFF;" />
+        </div>
+        <div style="margin-bottom:9px;padding:8px 10px;background:#F8FAFC;border:1px dashed #93C5FD;border-radius:9px;">
+          <label style="display:block;font-size:11px;font-weight:800;color:#1E40AF;margin-bottom:4px;">📷 Attach Notification Photo (optional)</label>
+          <input id="v417IndImgFile" type="file" accept="image/*" style="width:100%;font-size:12px;margin-bottom:5px;" />
+          <input id="v417IndImgUrl" placeholder="Or paste Photo / Image URL (https://...)" style="width:100%;padding:7px 8px;border:1px solid #CBD5E1;border-radius:8px;box-sizing:border-box;font-size:12px;background:#FFFFFF;" />
+          <div id="v417IndImgStatus" style="font-size:10.5px;color:#475569;margin-top:3px;">Photo is delivered only to the selected student.</div>
+        </div>
+        <button type="button" id="v417IndSendBtn" style="width:100%;padding:11px 14px;border:none;border-radius:10px;background:linear-gradient(135deg,#0B65D8,#1D4ED8);color:#FFFFFF;font-size:13.5px;font-weight:900;cursor:pointer;box-sizing:border-box;">🚀 Send to Selected Student</button>
+      </div>
+      <div id="v417IndNotifLogs" style="font-size:12px;color:#64748B;">Loading notification history...</div>
+    `, () => {
+      if (window.egdNotifications && typeof window.egdNotifications.renderDeveloperNotificationPanel === 'function') {
+        window.egdNotifications.renderDeveloperNotificationPanel(document.getElementById('v417IndNotifLogs'));
+      }
+
+      const switchAllBtn = document.getElementById('v417SwitchToAllBtn');
+      const filterInp = document.getElementById('v417IndStudentFilter');
+      const studentSel = document.getElementById('v417IndStudentSelect');
+      const refreshBtn = document.getElementById('v417IndStudentRefreshBtn');
+      const statusEl = document.getElementById('v417IndStudentStatus');
+      const uidInp = document.getElementById('v417IndUidInp');
+      const chipEl = document.getElementById('v417IndSelectedChip');
+      const chSel = document.getElementById('v417IndCh');
+      const fldSel = document.getElementById('v417IndFolder');
+      const apkInp = document.getElementById('v417IndApkUrl');
+      const platSel = document.getElementById('v417IndPlatform');
+      const sendBtn = document.getElementById('v417IndSendBtn');
+
+      let loadedStudents = [];
+
+      if (switchAllBtn) switchAllBtn.onclick = () => openDeveloperNotificationManagement();
+
+      function updateSelectedChip(uid) {
+        if (!chipEl) return;
+        const clean = String(uid || '').trim();
+        if (!clean) { chipEl.textContent = ''; return; }
+        const match = loadedStudents.find((u) => u.uid === clean);
+        if (match) {
+          chipEl.style.color = '#065F46';
+          chipEl.textContent = `✓ Selected: ${match.name} — ${match.email}`;
+        } else {
+          chipEl.style.color = '#92400E';
+          chipEl.textContent = `Custom UID entered: ${clean}`;
+        }
+      }
+
+      function renderStudentSelect() {
+        if (!studentSel) return;
+        const curUid = uidInp ? uidInp.value.trim() : '';
+        const { html, count } = buildStudentDropdownOptionsHtml(loadedStudents, filterInp ? filterInp.value : '', curUid);
+        studentSel.innerHTML = html;
+        if (curUid && loadedStudents.some((u) => u.uid === curUid)) {
+          studentSel.value = curUid;
+        }
+        updateSelectedChip(curUid);
+        if (statusEl && loadedStudents.length > 0) {
+          const q = filterInp ? filterInp.value.trim() : '';
+          statusEl.style.color = '#065F46';
+          statusEl.textContent = q
+            ? `Showing ${count} of ${loadedStudents.length} student(s). Select one to auto-fill UID.`
+            : `Loaded ${loadedStudents.length} account(s). Select any student to auto-fill UID.`;
+        }
+      }
+
+      async function loadAndRenderStudents(forceRefresh = false) {
+        if (statusEl) {
+          statusEl.style.color = '#475569';
+          statusEl.textContent = 'Loading registered students…';
+        }
+        if (refreshBtn) refreshBtn.disabled = true;
+        if (studentSel && loadedStudents.length === 0) {
+          studentSel.innerHTML = '<option value="">Loading students…</option>';
+        }
+        const res = await loadStudentsForDropdown(forceRefresh);
+        if (refreshBtn) refreshBtn.disabled = false;
+        if (!document.getElementById('v417IndStudentSelect')) return;
+
+        if (res.ok) {
+          loadedStudents = res.students || [];
+          renderStudentSelect();
+          if (loadedStudents.length === 0 && statusEl) {
+            statusEl.style.color = '#92400E';
+            statusEl.textContent = 'No registered students found. You can still enter a UID manually.';
+          }
+        } else {
+          loadedStudents = [];
+          studentSel.innerHTML = '<option value="">-- Could not load student list (enter UID manually) --</option>';
+          if (statusEl) {
+            statusEl.style.color = '#DC2626';
+            statusEl.textContent = `${res.error || 'Could not load students.'} You can still paste a UID below.`;
+          }
+        }
+      }
+
+      if (studentSel) {
+        studentSel.addEventListener('change', () => {
+          const pickedUid = String(studentSel.value || '').trim();
+          if (uidInp) uidInp.value = pickedUid;
+          updateSelectedChip(pickedUid);
+        });
+      }
+      if (uidInp) {
+        uidInp.addEventListener('input', () => {
+          const typed = String(uidInp.value || '').trim();
+          if (studentSel) {
+            studentSel.value = loadedStudents.some((u) => u.uid === typed) ? typed : '';
+          }
+          updateSelectedChip(typed);
+        });
+      }
+      if (filterInp) {
+        filterInp.addEventListener('input', renderStudentSelect);
+      }
+      if (refreshBtn) {
+        refreshBtn.onclick = () => loadAndRenderStudents(true);
+      }
+
+      refreshLiveApkVersion(chSel, apkInp);
+      if (chSel) {
+        chSel.addEventListener('change', () => populateNotifFolders(chSel, fldSel, apkInp, chSel.value));
+        populateNotifFolders(chSel, fldSel, apkInp, chSel.value);
+      }
+
+      // Automatically load Select Student Dropdown (Name — Email — UID) on modal open
+      loadAndRenderStudents(false);
+
+      if (sendBtn) {
+        sendBtn.onclick = async () => {
+          const targetUid = String((uidInp && uidInp.value) || '').trim();
+          const title = (document.getElementById('v417IndTitle')?.value || '').trim();
+          const message = (document.getElementById('v417IndMsg')?.value || '').trim();
+          const platform = platSel ? platSel.value : 'both';
+          const targetChapterId = chSel ? chSel.value : '1';
+          const rawFolder = fldSel ? fldSel.value : '';
+          const isAppUpdate = targetChapterId === 'APP_UPDATE' || rawFolder === 'APP_UPDATE';
+          const rawLink = String((apkInp && apkInp.value) || '').trim();
+          const finalLink = isAppUpdate ? (rawLink || window.__egdLatestApkUrl || DEFAULT_APK_URL) : rawLink;
+          const isCustom = rawFolder.startsWith('CUSTOM::');
+          const folderId = isCustom ? rawFolder.slice('CUSTOM::'.length) : '';
+          const targetFolder = isAppUpdate ? 'APP_UPDATE' : (isCustom ? (fldSel.options[fldSel.selectedIndex]?.textContent || 'Custom Folder') : rawFolder);
+
+          if (!targetUid) return window.alert('Please select a student from the dropdown or enter a valid Firebase UID.');
+          if (!title || !message) return window.alert('Enter both title and message.');
+
+          sendBtn.disabled = true;
+          sendBtn.textContent = 'Sending…';
+          try {
+            const imageUrl = await resolveNotifImageUrl('v417IndImgUrl', 'v417IndImgFile', 'v417IndImgStatus');
+            const res = await api('/api/admin/send-notification', 'POST', {
+              title,
+              message,
+              imageUrl,
+              targetChapterId: isAppUpdate ? 'APP_UPDATE' : targetChapterId,
+              targetFolder,
+              folderId,
+              category: isAppUpdate ? 'App and Website Updates' : 'General Announcements',
+              type: isAppUpdate ? 'APP_UPDATE' : 'MANUAL',
+              apkDownloadUrl: isAppUpdate ? finalLink : '',
+              targetUrl: finalLink,
+              deepLink: finalLink,
+              platform,
+              audience: 'individual',
+              recipientType: 'individual',
+              targetUid
+            });
+            if (res.ok) {
+              const accepted = Number(res.data?.report?.successCount ?? res.data?.report?.sent ?? 0);
+              const matched = loadedStudents.find((u) => u.uid === targetUid);
+              const who = matched ? `${matched.name} (${targetUid})` : targetUid;
+              if (typeof window.showToast === 'function') {
+                window.showToast(
+                  accepted > 0
+                    ? `Sent to ${who} (FCM accepted: ${accepted}).`
+                    : `Saved to ${who}'s inbox (0 active push devices found).`
+                );
+              }
+              if (window.egdNotifications) window.egdNotifications.renderDeveloperNotificationPanel(document.getElementById('v417IndNotifLogs'));
+            } else {
+              window.alert((res.data && res.data.error) || 'Failed to send individual notification.');
+            }
+          } catch (err) {
+            window.alert((err && err.message) || 'Failed to send individual notification.');
+          } finally {
+            sendBtn.disabled = false;
+            sendBtn.textContent = '🚀 Send to Selected Student';
+          }
+        };
+      }
+    });
+  }
+
   function openDeveloperNotificationManagement() {
     if (!isDeveloperAuthorizedNow()) return;
-    const DEFAULT_APK_URL = '';
-    const BUILTIN_FOLDERS = [
-      ['QUESTIONS', '📁 QUESTIONS (Sheet & Assignment)'],
-      ['Sheet Questions', '📐 Sheet Questions'],
-      ['Assignment Questions', '📝 Assignment Questions'],
-      ['PYQ', '🎓 PYQ (Previous Year Questions)'],
-      ['Theory', '📘 Theory'],
-      ['AI Solved Questions', '🤖 AI Solved Questions']
-    ];
     openModal('🔔 Developer Notification Management', `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;">
+        <button type="button" style="padding:8px 10px;border:1.5px solid #1D4ED8;border-radius:9px;background:#1D4ED8;color:#FFFFFF;font-size:12px;font-weight:900;cursor:default;">📢 All Students</button>
+        <button type="button" id="v417SwitchToIndividualBtn" style="padding:8px 10px;border:1px solid #93C5FD;border-radius:9px;background:#EFF6FF;color:#1E3A8A;font-size:12px;font-weight:800;cursor:pointer;">🎯 Individual (By UID)</button>
+      </div>
       <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:12px;margin-bottom:12px;box-sizing:border-box;">
         <div style="font-weight:900;font-size:13.5px;color:#1E3A8A;margin-bottom:8px;">📢 Send Manual Notification (All Students)</div>
         <input id="v417NotifTitle" placeholder="Notification Title" style="width:100%;padding:9px 10px;border:1px solid #CBD5E1;border-radius:9px;margin-bottom:7px;box-sizing:border-box;font-size:13px;" />
@@ -457,49 +877,17 @@
       if (window.egdNotifications && typeof window.egdNotifications.renderDeveloperNotificationPanel === 'function') {
         window.egdNotifications.renderDeveloperNotificationPanel(document.getElementById('v417DevNotifLogs'));
       }
+      const switchIndBtn = document.getElementById('v417SwitchToIndividualBtn');
+      if (switchIndBtn) switchIndBtn.onclick = () => openSendIndividualNotificationModal();
+
       const chSel = document.getElementById('v417NotifCh');
       const fldSel = document.getElementById('v417NotifFolder');
-      const apkWrap = document.getElementById('v417ApkUrlWrap');
       const apkInp = document.getElementById('v417NotifApkUrl');
 
-      // Live-check version.json so Latest APK link always reflects the newest release if available
-      Promise.resolve(null).then(r => r.ok ? r.json() : null).then(v => {
-        const liveUrl = v && (v.apkDownloadUrl || v.downloadUrl || (v.android && v.android.apkUrl));
-        if (liveUrl) { window.__egdLatestApkUrl = String(liveUrl); if (chSel && chSel.value === 'APP_UPDATE' && apkInp) apkInp.value = String(liveUrl); }
-      }).catch(() => {});
-
-      async function populateFoldersForTarget(targetVal) {
-        if (!fldSel) return;
-        if (targetVal === 'APP_UPDATE') {
-          fldSel.innerHTML = '<option value="APP_UPDATE" selected>🚀 App Update (Latest APK Download)</option>';
-          fldSel.value = 'APP_UPDATE';
-          if (apkInp && !apkInp.value.trim()) apkInp.value = window.__egdLatestApkUrl || DEFAULT_APK_URL;
-          return;
-        }
-        if (apkInp && apkInp.value.trim() === (window.__egdLatestApkUrl || DEFAULT_APK_URL)) apkInp.value = '';
-        if (targetVal === '8') {
-          fldSel.innerHTML = '<option value="GTU Syllabus" selected>📘 GTU Syllabus PDF</option>';
-          fldSel.value = 'GTU Syllabus';
-          return;
-        }
-        fldSel.innerHTML = BUILTIN_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('') +
-          '<option value="" disabled>— Loading custom folders… —</option>';
-        try {
-          const res = await api('/api/folders?chapterId=' + encodeURIComponent(targetVal), 'GET');
-          if (chSel && chSel.value !== targetVal) return;
-          const custom = (res.ok && Array.isArray(res.data && res.data.folders)) ? res.data.folders.filter(f => f && f.deleting !== true) : [];
-          const customOpts = custom.map(f => `<option value="CUSTOM::${esc(f.folderId)}">📂 ${esc(f.name || 'Custom Folder')}</option>`).join('');
-          fldSel.innerHTML = BUILTIN_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('') + customOpts;
-        } catch (_) {
-          if (chSel && chSel.value === targetVal) {
-            fldSel.innerHTML = BUILTIN_FOLDERS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
-          }
-        }
-      }
-
+      refreshLiveApkVersion(chSel, apkInp);
       if (chSel) {
-        chSel.addEventListener('change', () => populateFoldersForTarget(chSel.value));
-        populateFoldersForTarget(chSel.value);
+        chSel.addEventListener('change', () => populateNotifFolders(chSel, fldSel, apkInp, chSel.value));
+        populateNotifFolders(chSel, fldSel, apkInp, chSel.value);
       }
 
       document.getElementById('v417NotifSendBtn').onclick = async () => {
@@ -517,23 +905,7 @@
         const sendBtn = document.getElementById('v417NotifSendBtn');
         if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Sending…'; }
         try {
-          let imageUrl = String((document.getElementById('v417NotifImgUrl')?.value || '')).trim();
-          const imgFileInp = document.getElementById('v417NotifImgFile');
-          const imgFile = imgFileInp && imgFileInp.files && imgFileInp.files[0] ? imgFileInp.files[0] : null;
-          if (imgFile && !imageUrl) {
-            const stEl = document.getElementById('v417NotifImgStatus');
-            if (stEl) stEl.textContent = 'Uploading photo ' + imgFile.name + '…';
-            if (typeof window.uploadDevAttachmentToStorage === 'function') {
-              imageUrl = await window.uploadDevAttachmentToStorage(imgFile, 'notifications', 'NOTIF_' + Date.now());
-            } else {
-              imageUrl = await new Promise((resolve, reject) => {
-                const rd = new FileReader();
-                rd.onload = () => resolve(String(rd.result || ''));
-                rd.onerror = () => reject(new Error('Could not read photo'));
-                rd.readAsDataURL(imgFile);
-              });
-            }
-          }
+          const imageUrl = await resolveNotifImageUrl('v417NotifImgUrl', 'v417NotifImgFile', 'v417NotifImgStatus');
           const res = await api('/api/admin/send-notification', 'POST', {
             title,
             message,
@@ -581,12 +953,17 @@
     }
   }, true);
 
+  window.openSendIndividualNotificationModal = openSendIndividualNotificationModal;
+
   window.egdProductionV417 = {
     verifyServerDeveloperRole,
     openAddFolderModal,
     openAddContentModal,
     openAllFirebaseAuthUsersModal,
-    openDeveloperNotificationManagement
+    openDeveloperNotificationManagement,
+    openSendIndividualNotificationModal,
+    loadStudentsForDropdown,
+    buildStudentDropdownOptionsHtml
   };
 
   if (typeof MutationObserver !== 'undefined') {

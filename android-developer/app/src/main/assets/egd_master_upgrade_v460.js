@@ -529,18 +529,27 @@
   function openDeveloperIndividualNotifModal(prefillUid = '') {
     const existing = document.getElementById('egd-indiv-notif-modal');
     if (existing) existing.remove();
+    const cleanPrefill = String(prefillUid || '').trim();
     const ov = document.createElement('div');
     ov.id = 'egd-indiv-notif-modal';
     ov.style.cssText = 'position:fixed;inset:0;z-index:2147483645;background:rgba(15,23,42,0.72);display:flex;align-items:center;justify-content:center;padding:12px;font-family:system-ui,-apple-system,sans-serif;';
-    ov.innerHTML = '<div style="width:100%;max-width:480px;max-height:90vh;overflow:auto;background:#FFFFFF;color:#0F172A;border-radius:18px;padding:18px;box-shadow:0 22px 52px rgba(15,23,42,0.35);">'
-      + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;"><div style="font-size:16px;font-weight:900;color:#0B3EA8;">🔔 Send Individual Notification</div><button id="egdIndNotifClose" type="button" style="border:1px solid #CBD5E1;background:#F8FAFC;border-radius:10px;padding:6px 12px;font-weight:800;cursor:pointer;">Close</button></div>'
-      + '<label style="display:block;font-size:12px;font-weight:800;margin:8px 0 4px;">Select Student (Dropdown)</label>'
-      + '<select id="egdIndNotifSelect" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;background:#fff;"><option value="">Loading students list...</option></select>'
-      + '<label style="display:block;font-size:12px;font-weight:800;margin:10px 0 4px;">Student UID (Auto-filled or Paste)</label>'
-      + '<input id="egdIndNotifUid" type="text" placeholder="e.g. 33RIS4cyxbgbLGhgHedVMhfoxnl1" value="' + rzpEsc(prefillUid) + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;" />'
-      + '<label style="display:block;font-size:12px;font-weight:800;margin:10px 0 4px;">Notification Title</label>'
+    ov.innerHTML = '<div style="width:100%;max-width:500px;max-height:90vh;overflow:auto;background:#FFFFFF;color:#0F172A;border-radius:18px;padding:18px;box-shadow:0 22px 52px rgba(15,23,42,0.35);box-sizing:border-box;">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;"><div style="font-size:16px;font-weight:900;color:#0B3EA8;">🔔 Send Individual Notification (By UID)</div><button id="egdIndNotifClose" type="button" style="border:1px solid #CBD5E1;background:#F8FAFC;border-radius:10px;padding:6px 12px;font-weight:800;cursor:pointer;">Close</button></div>'
+      + '<div style="background:#EFF6FF;border:1.5px solid #93C5FD;border-radius:12px;padding:10px;margin-bottom:10px;">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;">'
+      + '<label for="egdIndNotifSelect" style="font-size:12px;font-weight:900;color:#1E3A8A;">Select Student (Name — Email — UID)</label>'
+      + '<button id="egdIndNotifRefresh" type="button" style="border:1px solid #BFDBFE;background:#FFFFFF;color:#1E40AF;border-radius:7px;padding:3px 9px;font-size:11px;font-weight:800;cursor:pointer;">↻ Refresh</button>'
+      + '</div>'
+      + '<input id="egdIndNotifFilter" type="search" placeholder="Search / filter by Name, Email, or UID..." style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #CBD5E1;border-radius:9px;font-size:12.5px;margin-bottom:6px;background:#fff;" />'
+      + '<select id="egdIndNotifSelect" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:12.5px;font-weight:700;background:#fff;"><option value="">Loading students list...</option></select>'
+      + '<div id="egdIndNotifLoadStatus" style="margin-top:4px;font-size:11px;color:#475569;font-weight:600;">Automatically loading registered students...</div>'
+      + '</div>'
+      + '<label for="egdIndNotifUid" style="display:block;font-size:12px;font-weight:800;margin:8px 0 4px;">Student UID (Auto-filled on Selection or Paste)</label>'
+      + '<input id="egdIndNotifUid" type="text" placeholder="Select a student above or paste Firebase UID" value="' + rzpEsc(cleanPrefill) + '" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:12.5px;font-family:monospace;" />'
+      + '<div id="egdIndNotifChip" style="min-height:15px;margin-top:3px;font-size:11.5px;font-weight:700;color:#059669;"></div>'
+      + '<label for="egdIndNotifTitle" style="display:block;font-size:12px;font-weight:800;margin:8px 0 4px;">Notification Title</label>'
       + '<input id="egdIndNotifTitle" type="text" value="🎉 EGD Pro Activated" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;" />'
-      + '<label style="display:block;font-size:12px;font-weight:800;margin:10px 0 4px;">Message</label>'
+      + '<label for="egdIndNotifMsg" style="display:block;font-size:12px;font-weight:800;margin:10px 0 4px;">Message</label>'
       + '<textarea id="egdIndNotifMsg" rows="3" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #CBD5E1;border-radius:10px;font-size:13px;">You\'re pro version activated by admin</textarea>'
       + '<div id="egdIndNotifStatus" style="margin-top:8px;font-size:12.5px;font-weight:700;"></div>'
       + '<button id="egdIndNotifSendBtn" type="button" style="width:100%;margin-top:12px;border:0;border-radius:12px;padding:12px;background:linear-gradient(135deg,#0B3EA8,#2563EB);color:#fff;font-size:13.5px;font-weight:800;cursor:pointer;">🔔 Send Individual Notification</button>'
@@ -550,37 +559,145 @@
     ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
 
     const sel = document.getElementById('egdIndNotifSelect');
+    const filterInp = document.getElementById('egdIndNotifFilter');
+    const refreshBtn = document.getElementById('egdIndNotifRefresh');
+    const loadStatus = document.getElementById('egdIndNotifLoadStatus');
     const uidInput = document.getElementById('egdIndNotifUid');
-    sel.onchange = () => { if (sel.value) uidInput.value = sel.value; };
+    const chipEl = document.getElementById('egdIndNotifChip');
+    const DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+    let loadedStudents = [];
 
-    (async () => {
+    function normalizeUser(u) {
+      if (!u || typeof u !== 'object') return null;
+      const uid = String(u.uid || u.localId || u.id || '').trim();
+      if (!uid) return null;
+      const rawEm = String(u.email || '').trim();
+      const email = (rawEm && rawEm !== 'Not Available') ? rawEm : 'No Email';
+      let name = '';
+      for (const c of [u.displayName, u.fullName, u.name]) {
+        const s = String(c || '').trim();
+        if (s && s !== 'Not Available') { name = s; break; }
+      }
+      if (!name) name = email !== 'No Email' ? email.split('@')[0] : 'Student';
+      const role = String(u.role || (uid === DEV_UID ? 'DEVELOPER' : 'STUDENT')).toUpperCase();
+      return { uid, name, email, role, label: name + ' — ' + email + ' — ' + uid };
+    }
+
+    function updateChip(uid) {
+      const clean = String(uid || '').trim();
+      if (!clean) { chipEl.textContent = ''; return; }
+      const match = loadedStudents.find((u) => u.uid === clean);
+      if (match) {
+        chipEl.style.color = '#065F46';
+        chipEl.textContent = '✓ Selected: ' + match.name + ' — ' + match.email;
+      } else {
+        chipEl.style.color = '#92400E';
+        chipEl.textContent = 'Custom UID entered: ' + clean;
+      }
+    }
+
+    function renderDropdown() {
+      const q = String(filterInp.value || '').trim().toLowerCase();
+      const curUid = String(uidInput.value || '').trim();
+      const filtered = q
+        ? loadedStudents.filter((u) => u.label.toLowerCase().includes(q) || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.uid.toLowerCase().includes(q))
+        : loadedStudents;
+      const onlyStudents = filtered.filter((u) => u.role !== 'DEVELOPER');
+      const devs = filtered.filter((u) => u.role === 'DEVELOPER');
+      let html = '<option value="">' + (filtered.length ? '-- Select Student (Name — Email — UID) --' : '-- No matching students found --') + '</option>';
+      if (onlyStudents.length) {
+        html += '<optgroup label="Students (' + onlyStudents.length + ')">'
+          + onlyStudents.map((u) => '<option value="' + rzpEsc(u.uid) + '"' + (u.uid === curUid ? ' selected' : '') + '>' + rzpEsc(u.label) + '</option>').join('')
+          + '</optgroup>';
+      }
+      if (devs.length) {
+        html += '<optgroup label="Developer Account (Testing)">'
+          + devs.map((u) => '<option value="' + rzpEsc(u.uid) + '"' + (u.uid === curUid ? ' selected' : '') + '>' + rzpEsc(u.label) + '</option>').join('')
+          + '</optgroup>';
+      }
+      sel.innerHTML = html;
+      if (curUid && loadedStudents.some((u) => u.uid === curUid)) sel.value = curUid;
+      updateChip(curUid);
+      if (loadedStudents.length > 0) {
+        loadStatus.style.color = '#065F46';
+        loadStatus.textContent = q
+          ? 'Showing ' + filtered.length + ' of ' + loadedStudents.length + ' account(s). Select one to auto-fill UID.'
+          : 'Loaded ' + loadedStudents.length + ' account(s). Select any student to auto-fill UID.';
+      }
+    }
+
+    async function loadStudents() {
+      refreshBtn.disabled = true;
+      loadStatus.style.color = '#475569';
+      loadStatus.textContent = 'Loading registered students...';
+      if (!loadedStudents.length) sel.innerHTML = '<option value="">Loading students list...</option>';
       try {
         const tok = await getAuthIdToken();
-        if (!tok) { sel.innerHTML = '<option value="">Sign in as Developer to load students</option>'; return; }
-        let users = [];
-        const r1 = await fetch(WORKER_BASE + '/api/admin/auth-users', { headers: { Authorization: 'Bearer ' + tok } });
-        const d1 = await r1.json().catch(() => ({}));
-        if (r1.ok && Array.isArray(d1.users)) users = d1.users;
-        if (!users.length) {
-          const r2 = await fetch(WORKER_BASE + '/api/admin/premium/dashboard', { headers: { Authorization: 'Bearer ' + tok } });
-          const d2 = await r2.json().catch(() => ({}));
-          if (r2.ok && Array.isArray(d2.users)) users = d2.users;
-        }
-        if (!users.length) {
-          sel.innerHTML = '<option value="">No users returned — paste UID manually below</option>';
+        if (!tok) {
+          sel.innerHTML = '<option value="">Sign in as Developer to load students</option>';
+          loadStatus.style.color = '#B91C1C';
+          loadStatus.textContent = 'Sign in with your Developer account to load students.';
           return;
         }
-        sel.innerHTML = '<option value="">-- Select a Student --</option>' + users.map((u) => {
-          const id = String(u.uid || u.localId || '');
-          const nm = String(u.displayName || u.fullName || u.name || 'Student');
-          const em = String(u.email || '');
-          const label = nm + (em ? ' (' + em + ')' : '') + ' — ' + id.slice(0, 10) + '...';
-          return '<option value="' + rzpEsc(id) + '"' + (prefillUid && prefillUid === id ? ' selected' : '') + '>' + rzpEsc(label) + '</option>';
-        }).join('');
-      } catch (_) {
+        const byUid = new Map();
+        let page = 1;
+        let totalPages = 1;
+        let lastErr = '';
+        while (page <= totalPages && page <= 20) {
+          const r1 = await fetch(WORKER_BASE + '/api/admin/auth-users?page=' + page + '&pageSize=200&role=ALL', { headers: { Authorization: 'Bearer ' + tok } });
+          const d1 = await r1.json().catch(() => ({}));
+          if (!r1.ok || !Array.isArray(d1.users)) { lastErr = d1.error || ('HTTP ' + r1.status); break; }
+          for (const u of d1.users) { const n = normalizeUser(u); if (n) byUid.set(n.uid, n); }
+          totalPages = Math.max(1, Number(d1.totalPages || 1));
+          page++;
+        }
+        if (byUid.size === 0) {
+          const r2 = await fetch(WORKER_BASE + '/api/admin/premium/dashboard', { headers: { Authorization: 'Bearer ' + tok } });
+          const d2 = await r2.json().catch(() => ({}));
+          if (r2.ok && Array.isArray(d2.users)) {
+            for (const u of d2.users) { const n = normalizeUser(u); if (n) byUid.set(n.uid, n); }
+            lastErr = '';
+          } else if (!lastErr) {
+            lastErr = d2.error || ('HTTP ' + r2.status);
+          }
+        }
+        loadedStudents = Array.from(byUid.values()).sort((a, b) => {
+          if (a.role !== b.role) return a.role === 'STUDENT' ? -1 : 1;
+          const nc = a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+          return nc !== 0 ? nc : a.email.toLowerCase().localeCompare(b.email.toLowerCase());
+        });
+        if (!document.getElementById('egdIndNotifSelect')) return;
+        if (!loadedStudents.length) {
+          sel.innerHTML = '<option value="">No users returned — paste UID manually below</option>';
+          loadStatus.style.color = lastErr ? '#B91C1C' : '#92400E';
+          loadStatus.textContent = lastErr ? (lastErr + ' — paste UID manually below.') : 'No registered students found.';
+          return;
+        }
+        renderDropdown();
+      } catch (e) {
+        if (!document.getElementById('egdIndNotifSelect')) return;
         sel.innerHTML = '<option value="">Could not load dropdown — paste UID below</option>';
+        loadStatus.style.color = '#B91C1C';
+        loadStatus.textContent = ((e && e.message) || 'Could not load students') + ' — paste UID manually below.';
+      } finally {
+        if (refreshBtn) refreshBtn.disabled = false;
       }
-    })();
+    }
+
+    sel.onchange = () => {
+      const picked = String(sel.value || '').trim();
+      uidInput.value = picked;
+      updateChip(picked);
+    };
+    uidInput.oninput = () => {
+      const typed = String(uidInput.value || '').trim();
+      sel.value = loadedStudents.some((u) => u.uid === typed) ? typed : '';
+      updateChip(typed);
+    };
+    filterInp.oninput = renderDropdown;
+    refreshBtn.onclick = loadStudents;
+
+    loadStudents();
 
     document.getElementById('egdIndNotifSendBtn').onclick = async () => {
       const uid = String(uidInput.value || '').trim();
@@ -595,13 +712,15 @@
         const resp = await fetch(WORKER_BASE + '/api/admin/send-notification', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
-          body: JSON.stringify({ audience: 'selected_users', recipientType: 'selected_users', targetUid: uid, targetUids: [uid], title, message, category: 'Account', platform: 'both' })
+          body: JSON.stringify({ audience: 'individual', recipientType: 'individual', targetUid: uid, title, message, category: 'Important Student Notices', platform: 'both' })
         });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok || !data.ok) throw new Error(data.error || ('HTTP ' + resp.status));
         const sentCnt = Number(data.report && (data.report.sent || data.report.successCount) || 0);
         st.style.color = '#059669';
-        st.textContent = '✅ Sent to ' + uid + ' (In-App Bell saved, FCM push: ' + sentCnt + ').';
+        st.textContent = sentCnt > 0
+          ? '✅ Sent to ' + uid + ' (Private In-App Bell saved, FCM push accepted: ' + sentCnt + ').'
+          : '✅ Saved to ' + uid + '\'s private In-App Bell (0 active push devices found).';
       } catch (e) {
         st.style.color = '#B91C1C';
         st.textContent = '❌ ' + ((e && e.message) || 'Send failed');
