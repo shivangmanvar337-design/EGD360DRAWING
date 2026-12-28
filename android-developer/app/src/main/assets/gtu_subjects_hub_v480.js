@@ -742,6 +742,20 @@
 
         ${adminBar}
 
+        <div id="gtuOpenMaths1QuizHome" class="gtu-banner" style="margin:14px 0 6px;padding:13px 16px;cursor:pointer;background:linear-gradient(135deg,#312E81 0%,#831843 58%,#0F172A 100%);border-color:rgba(236,72,153,0.48);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="min-width:0;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                <span class="gtu-badge" style="background:rgba(236,72,153,0.28);color:#FBCFE8;">NEW • LIVE RANKING</span>
+                <span class="gtu-badge gtu-free">233 UNIQUE Qs</span>
+              </div>
+              <div style="font-size:15px;font-weight:900;color:#F8FAFC;">🧠 Maths 1 ક્વિઝ &amp; લાઇવ લીડરબોર્ડ</div>
+              <div style="font-size:11.5px;color:#E2E8F0;margin-top:2px;">5 Chapters + Full Syllabus • Stacked KaTeX • Anti-Refresh Timer</div>
+            </div>
+            <button class="gtu-icon-btn" style="background:#EC4899;color:#FDF2F8;border:none;padding:9px 14px;font-weight:900;">Start Quiz →</button>
+          </div>
+        </div>
+
         <div style="display:flex;align-items:center;justify-content:space-between;margin:16px 2px 0;">
           <div style="font-size:14px;font-weight:900;color:#E2E8F0;">All Subjects (${visibleSubs.length})</div>
           <div style="font-size:11px;color:#94A3B8;font-weight:700;">Tap EGD for Full Drafting Studio</div>
@@ -753,6 +767,10 @@
     `;
 
     if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
+    ov.querySelector('#gtuOpenMaths1QuizHome')?.addEventListener('click', () => {
+      if (window.GTU_MATHS1_QUIZ) window.GTU_MATHS1_QUIZ.openMaths1QuizHub();
+      else toast('Maths 1 Quiz module loading...');
+    });
     ov.querySelector('#gtuTopAdminBtn')?.addEventListener('click', () => {
       if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.openDeveloperDashboard('pro_control');
     });
@@ -874,12 +892,32 @@
           </div>
         ` : ''}
 
+        ${sub.subjectId === 'maths' ? `
+          <div id="gtuOpenMaths1QuizSub" class="gtu-banner" style="margin:0 0 14px;padding:14px 16px;cursor:pointer;background:linear-gradient(135deg,#312E81 0%,#831843 58%,#0F172A 100%);border-color:rgba(236,72,153,0.5);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                  <span class="gtu-badge" style="background:rgba(236,72,153,0.28);color:#FBCFE8;">QUIZ &amp; LIVE AUTO-RANK</span>
+                  <span class="gtu-badge gtu-free">48+81+67+24+13 = 233 Qs</span>
+                </div>
+                <div style="font-size:15.5px;font-weight:900;color:#F8FAFC;">🧠 GTU Study - Sem 1 Maths 1 Quiz</div>
+                <div style="font-size:11.5px;color:#E2E8F0;margin-top:2px;">5 Chapter Quizzes + Full Syllabus Master Test • KaTeX Step-by-Step Solutions</div>
+              </div>
+              <button class="gtu-icon-btn" style="background:#EC4899;color:#FDF2F8;border:none;padding:9px 14px;font-weight:900;">Open Quizzes →</button>
+            </div>
+          </div>
+        ` : ''}
+
         ${rowsHtml}
       </div>
       ${bNav}
     `;
     if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
 
+    ov.querySelector('#gtuOpenMaths1QuizSub')?.addEventListener('click', () => {
+      if (window.GTU_MATHS1_QUIZ) window.GTU_MATHS1_QUIZ.openMaths1QuizHub();
+      else toast('Maths 1 Quiz module loading...');
+    });
     ov.querySelector('#gtuBackSubsBtn').onclick = openSubjectsHomeScreen;
     ov.querySelector('#gtuOpenSubSyllabus')?.addEventListener('click', () => openSyllabusPdf(sub));
     ov.querySelectorAll('[data-open-ch]').forEach((el) => {

@@ -255,5 +255,51 @@ service cloud.firestore {
       allow read: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create, update, delete: if isAdmin();
     }
+
+    // GTU Study - Sem 1 Maths 1 Quiz & Live Auto-Rank Leaderboard
+    // Deterministic doc ID: ${quizId}_${uid}
+    // Overwrite ONLY when newScore > oldScore OR (newScore == oldScore && newTimeTakenMs < oldTimeTakenMs)
+    function isValidQuizId(qid) {
+      return qid in [
+        'maths1_ch01',
+        'maths1_ch02',
+        'maths1_ch03',
+        'maths1_ch04',
+        'maths1_ch05',
+        'maths1_full_233'
+      ];
+    }
+    function isValidQuizEntry(d) {
+      return isValidQuizId(d.quizId)
+        && d.uid is string && d.uid == request.auth.uid
+        && d.displayName is string && d.displayName.size() > 0 && d.displayName.size() <= 80
+        && d.totalQuestions is int && d.totalQuestions > 0 && d.totalQuestions <= 233
+        && d.score is int && d.score >= 0 && d.score <= d.totalQuestions
+        && d.rightCount is int && d.rightCount == d.score
+        && d.wrongCount is int && d.wrongCount >= 0 && d.wrongCount <= d.totalQuestions
+        && d.unansweredCount is int && d.unansweredCount >= 0 && d.unansweredCount <= d.totalQuestions
+        && (d.rightCount + d.wrongCount + d.unansweredCount) == d.totalQuestions
+        && d.timeTakenMs is int && d.timeTakenMs > 0 && d.timeTakenMs <= 10800000
+        && d.submittedAt is int && d.submittedAt > 0;
+    }
+    match /quizLeaderboard/{entryId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidQuizEntry(request.resource.data)
+        && entryId == (request.resource.data.quizId + '_' + request.auth.uid);
+      allow update: if isSignedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.quizId == resource.data.quizId
+        && entryId == (request.resource.data.quizId + '_' + request.auth.uid)
+        && isValidQuizEntry(request.resource.data)
+        && (
+          request.resource.data.score > resource.data.score
+          || (
+            request.resource.data.score == resource.data.score
+            && request.resource.data.timeTakenMs < resource.data.timeTakenMs
+          )
+        );
+      allow delete: if isAdmin();
+    }
   }
 }

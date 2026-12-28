@@ -1,0 +1,192 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..');
+
+function loadIntoSandbox(relPaths) {
+  const ctx = {
+    console,
+    Date,
+    Math,
+    Number,
+    String,
+    Array,
+    Object,
+    JSON,
+    RegExp,
+    Error,
+    setInterval: () => 1,
+    clearInterval: () => {},
+    localStorage: {
+      _m: new Map(),
+      getItem(k) { return this._m.has(k) ? this._m.get(k) : null; },
+      setItem(k, v) { this._m.set(k, String(v)); },
+      removeItem(k) { this._m.delete(k); }
+    },
+    document: {
+      head: { appendChild() {} },
+      body: { classList: { add() {}, remove() {} } },
+      getElementById: () => null,
+      createElement: () => ({ id: '', textContent: '', style: {} })
+    },
+    STATE: { user: { uid: 'stu_1', displayName: 'Student One' }, isAuthenticated: true }
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  for (const rel of relPaths) {
+    const code = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+    vm.runInContext(code, ctx, { filename: rel });
+  }
+  return ctx;
+}
+
+const ctx = loadIntoSandbox([
+  'website/maths1_quiz_data_v482.js',
+  'website/gtu_maths1_quiz_v482.js'
+]);
+
+const bank = ctx.GTU_MATHS1_QUIZ_BANK;
+const api = ctx.GTU_MATHS1_QUIZ;
+
+// 1. Exact counts & disjoint partition across 5 chapters + full syllabus master test
+assert.equal(bank.totalUniqueQuestions, 233);
+assert.equal(bank.questions.length, 233);
+assert.equal(bank.quizzes.length, 6);
+
+const expectedQuizzes = [
+  ['maths1_ch01', 48, 60, 'ch01'],
+  ['maths1_ch02', 81, 90, 'ch02'],
+  ['maths1_ch03', 67, 75, 'ch03'],
+  ['maths1_ch04', 24, 30, 'ch04'],
+  ['maths1_ch05', 13, 20, 'ch05'],
+  ['maths1_full_233', 233, 180, 'all']
+];
+
+const seenChapterQids = new Set();
+for (const [quizId, count, mins, ch] of expectedQuizzes) {
+  const qz = bank.quizzes.find((x) => x.quizId === quizId);
+  assert.ok(qz, `Missing quiz ${quizId}`);
+  assert.equal(qz.questionIds.length, count, `${quizId} count mismatch`);
+  assert.equal(qz.timeLimitMin, mins, `${quizId} time limit mismatch`);
+  assert.equal(qz.maxDurationMs, mins * 60 * 1000, `${quizId} maxDurationMs mismatch`);
+  assert.equal(new Set(qz.questionIds).size, count, `${quizId} has duplicate IDs`);
+  if (ch !== 'all') {
+    for (let i = 1; i <= count; i++) {
+      const id = `${ch}_q${String(i).padStart(2, '0')}`;
+      assert.ok(qz.questionIds.includes(id), `Missing ${id} in ${quizId}`);
+      assert.ok(!seenChapterQids.has(id), `Overlap detected on ${id}`);
+      seenChapterQids.add(id);
+    }
+  }
+}
+assert.equal(seenChapterQids.size, 233);
+const fullQuiz = bank.quizzes.find((x) => x.quizId === 'maths1_full_233');
+assert.deepEqual([...fullQuiz.questionIds].sort(), [...seenChapterQids].sort());
+
+// 2. Deduplication on normalized questionLatex + options + zero inline slash fractions + zero leaked Unicode
+const seenNorm = new Set();
+const byId = Object.fromEntries(bank.questions.map((q) => [q.questionId, q]));
+for (const q of bank.questions) {
+  const norm = q.questionLatex.toLowerCase().replace(/\s+/g, ' ').trim();
+  assert.ok(!seenNorm.has(norm), `Duplicate normalized questionLatex on ${q.questionId}`);
+  seenNorm.add(norm);
+
+  assert.equal(q.options.length, 4, `${q.questionId} must have 4 options`);
+  assert.equal(new Set(q.options).size, 4, `${q.questionId} has duplicate options`);
+  assert.ok(Number.isInteger(q.correctIndex) && q.correctIndex >= 0 && q.correctIndex <= 3);
+  assert.ok(q.solutionLatex && q.solutionLatex.trim().length > 10, `${q.questionId} empty solution`);
+
+  const fields = [q.questionLatex, q.answerDisplay, q.solutionLatex, ...q.options];
+  for (const txt of fields) {
+    const dollars = (txt.match(/\$/g) || []).length;
+    assert.equal(dollars % 2, 0, `Unmatched $ in ${q.questionId}: ${txt}`);
+    const re = /\$([^$]+)\$/g;
+    let m;
+    while ((m = re.exec(txt)) !== null) {
+      assert.ok(!/\//.test(m[1]), `Inline slash fraction in ${q.questionId}: ${m[1]}`);
+    }
+    const outside = txt.replace(/\$[^$]+\$/g, '');
+    assert.ok(!/[∫∬∭∑Σ√∂∇≤≥≠≈⇒→∈ℝ±²³¹⁰⁴⁵⁶⁷⁸⁹⁺⁻ⁿˣʸᵃᵇᵉᵖᶻ₀₁₂₃₄₅₋ₓ∞]/.test(outside), `Leaked math Unicode in ${q.questionId}: ${outside}`);
+  }
+}
+
+// 3. Verify all 10 Slide 251 mathematical corrections verbatim
+const expectedOverrides = {
+  ch01_q14: '\\frac{1}{2}',
+  ch01_q16: '\\frac{2}{5}\\ln 3 + \\frac{4}{25} - \\frac{36\\sqrt{3}}{25}',
+  ch01_q35: '\\frac{40}{3}',
+  ch01_q48: '2\\pi',
+  ch02_q12: 'Continuous at (0, 0)',
+  ch02_q32: '\\frac{\\partial z}{\\partial u} = 0,\\ \\frac{\\partial z}{\\partial v} = -1',
+  ch02_q65: 'Absolute Min = 0 at t = 5, Absolute Max = 2 at t = 7',
+  ch03_q41: 'Divergent (l = \\frac{4}{e} > 1)',
+  ch05_q02: 'e\\left[1 + (x-1) + \\frac{(x-1)^2}{2!} + \\frac{(x-1)^3}{3!} + \\dots\\right]',
+  ch05_q09: '6.00999'
+};
+for (const [id, ans] of Object.entries(expectedOverrides)) {
+  assert.equal(byId[id].answerLatex, ans, `Slide 251 override mismatch on ${id}`);
+  assert.equal(byId[id].verifiedCorrection, true);
+}
+
+// 4. Timer, storage key, grading, best-attempt overwrite & tie-breaker leaderboard ranking tests
+assert.equal(api.getActiveStorageKey('maths1_ch01', 'u123'), 'activeQuiz_maths1_ch01_u123');
+assert.equal(api.computeTimeTakenMs(1000, 5000, 10000), 4000);
+assert.equal(api.computeTimeTakenMs(1000, 99999, 10000), 10000);
+assert.equal(api.formatCountdownMMSS(119001), '02:00');
+assert.equal(api.formatCountdownMMSS(118900), '01:59');
+assert.equal(api.formatElapsedMMmSSs(125000), '02m 05s');
+
+const sampleQs = bank.questions.slice(0, 4);
+const ansMap = {
+  [sampleQs[0].questionId]: sampleQs[0].correctIndex,
+  [sampleQs[1].questionId]: sampleQs[1].correctIndex,
+  [sampleQs[2].questionId]: (sampleQs[2].correctIndex + 1) % 4
+};
+const graded = api.gradeQuiz(sampleQs, ansMap);
+assert.deepEqual(
+  { score: graded.score, r: graded.rightCount, w: graded.wrongCount, u: graded.unansweredCount },
+  { score: 2, r: 2, w: 1, u: 1 }
+);
+
+// Best-attempt overwrite rule
+assert.equal(api.shouldOverwriteAttempt(null, { score: 10, timeTakenMs: 50000 }), true);
+assert.equal(api.shouldOverwriteAttempt({ score: 10, timeTakenMs: 50000 }, { score: 11, timeTakenMs: 90000 }), true);
+assert.equal(api.shouldOverwriteAttempt({ score: 10, timeTakenMs: 50000 }, { score: 10, timeTakenMs: 49999 }), true);
+assert.equal(api.shouldOverwriteAttempt({ score: 10, timeTakenMs: 50000 }, { score: 10, timeTakenMs: 50000 }), false);
+assert.equal(api.shouldOverwriteAttempt({ score: 10, timeTakenMs: 50000 }, { score: 10, timeTakenMs: 50001 }), false);
+assert.equal(api.shouldOverwriteAttempt({ score: 10, timeTakenMs: 50000 }, { score: 9, timeTakenMs: 1000 }), false);
+
+// Strict leaderboard ranking tie-breaker
+const ranked = api.assignRanks([
+  { uid: 'slow_48', score: 48, timeTakenMs: 900000, submittedAt: 100 },
+  { uid: 'fast_48_late', score: 48, timeTakenMs: 600000, submittedAt: 300 },
+  { uid: 'fast_48_early', score: 48, timeTakenMs: 600000, submittedAt: 200 },
+  { uid: 'best_47', score: 47, timeTakenMs: 300000, submittedAt: 50 }
+]);
+assert.equal(
+  JSON.stringify(ranked.map((r) => [r.rank, r.uid])),
+  JSON.stringify([
+    [1, 'fast_48_early'],
+    [2, 'fast_48_late'],
+    [3, 'slow_48'],
+    [4, 'best_47']
+  ])
+);
+
+// 5. Parity across Website, Android Student & Android Developer assets + Firestore rules
+for (const file of ['maths1_quiz_data_v482.js', 'gtu_maths1_quiz_v482.js', 'gtu_subjects_hub_v480.js']) {
+  const webBuf = fs.readFileSync(path.join(repoRoot, 'website', file));
+  for (const dir of ['android/app/src/main/assets', 'android-developer/app/src/main/assets']) {
+    const targetBuf = fs.readFileSync(path.join(repoRoot, dir, file));
+    assert.ok(webBuf.equals(targetBuf), `Asset mismatch for ${file} in ${dir}`);
+  }
+}
+const rules = fs.readFileSync(path.join(repoRoot, 'website/firestore.rules'), 'utf8');
+assert.ok(rules.includes('match /quizLeaderboard/{entryId}'), 'Missing quizLeaderboard rule');
+assert.ok(rules.includes('request.resource.data.timeTakenMs < resource.data.timeTakenMs'), 'Missing time tie-breaker rule');
+
+console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + asset parity OK)');
