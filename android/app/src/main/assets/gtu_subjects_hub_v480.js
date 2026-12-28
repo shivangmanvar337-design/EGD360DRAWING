@@ -1051,6 +1051,7 @@
 
   function openEgdWorkspace() {
     state.view = 'HIDDEN';
+    state.autoOpenedOnce = true;
     state.userClosedToEgd = true;
     if (state.bannerTimer) { clearInterval(state.bannerTimer); state.bannerTimer = null; }
     if (window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.stopBackgroundTasks === 'function') {
@@ -1080,13 +1081,18 @@
 
   function openSubject(subjectId) {
     const sub = getSubject(subjectId);
-    if (!sub) return;
+    if (!sub || isItemDeleted(sub)) {
+      toast('This subject is no longer available.');
+      return;
+    }
+    state.autoOpenedOnce = true;
+    pauseBannerCarousel();
     // Flagship EGD workspace must ALWAYS open; its inner Pro tools (AutoCAD / Orthographic) remain individually Pro-gated
     if (sub.subjectId === 'egd' || sub.isFlagshipWorkspace) {
       openEgdWorkspace();
       return;
     }
-    if (sub.isLocked && !hasProAccess()) {
+    if (isItemLocked(sub) && !hasProAccess()) {
       promptUpgrade(`${sub.shortName} — ${sub.name}`);
       return;
     }
@@ -1105,8 +1111,13 @@
   function openChapter(subjectId, chapterId) {
     const sub = getSubject(subjectId);
     const ch = state.chapters.find((c) => c.chapterId === chapterId);
-    if (!sub || !ch) return;
-    if (ch.isLocked && !hasProAccess()) {
+    if (!sub || !ch || isItemDeleted(sub) || isItemDeleted(ch)) {
+      toast('This chapter is no longer available.');
+      return;
+    }
+    state.autoOpenedOnce = true;
+    pauseBannerCarousel();
+    if (isItemLocked(ch) && !hasProAccess()) {
       promptUpgrade(`${sub.shortName} • ${ch.title}`);
       return;
     }
@@ -2250,7 +2261,7 @@
   function maybeAutoOpenSubjectsHome() {
     try {
       const isAuth = Boolean(window.STATE && window.STATE.isAuthenticated);
-      if (isAuth && !state.autoOpenedOnce && !state.userClosedToEgd && !hasExplicitEgdDeepLink()) {
+      if (isAuth && state.view === 'HIDDEN' && !state.autoOpenedOnce && !state.userClosedToEgd && !hasExplicitEgdDeepLink()) {
         state.autoOpenedOnce = true;
         openSubjectsHomeScreen();
       }
@@ -2275,7 +2286,7 @@
     openContentModal,
     syncCatalogAndContent,
     pauseBannerCarousel,
-    setExternalView: (v) => { pauseBannerCarousel(); state.view = String(v || 'QUIZ'); },
+    setExternalView: (v) => { state.autoOpenedOnce = true; pauseBannerCarousel(); state.view = String(v || 'QUIZ'); },
     isItemPublished,
     isItemDeleted,
     isItemLocked,

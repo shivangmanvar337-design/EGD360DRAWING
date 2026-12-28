@@ -246,5 +246,6 @@ assert.ok(idxJson.indexes.some((ix) => ix.collectionGroup === 'quizLeaderboard' 
 assert.ok(hubJs.includes('data-ch-expand') && hubJs.includes('restoreChapter') && hubJs.includes('restoreContentItem') && hubJs.includes('softDelete: true'), 'Subjects hub must support inline chapter expand/collapse and soft-delete/restore');
 assert.ok(hubJs.includes('window.handleAndroidBackPress') && quizJs.includes('handleBackPress'), 'Must integrate Android BackHandler safely');
 assert.ok(quizJs.includes("qState.leaderboardStatus = 'unavailable'") && quizJs.includes('સિંક ઉપલબ્ધ નથી'), 'Must report honest unavailable state when backend fails (no fake Ready)');
+assert.ok(hubJs.includes("state.view === 'HIDDEN' && !state.autoOpenedOnce") && hubJs.includes("setExternalView: (v) => { state.autoOpenedOnce = true;"), 'maybeAutoOpenSubjectsHome must not overwrite deep-linked or early-opened views');
 
-console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + soft-delete/restore + BackHandler + asset parity OK)');
+console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + soft-delete/restore + BackHandler + auto-open race guard + asset parity OK)');
