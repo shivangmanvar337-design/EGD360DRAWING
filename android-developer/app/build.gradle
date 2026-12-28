@@ -79,4 +79,5 @@ dependencies {
     implementation 'com.google.firebase:firebase-firestore-ktx'
     implementation 'com.google.firebase:firebase-messaging-ktx'
     implementation 'com.google.firebase:firebase-installations-ktx'
+    implementation 'com.cloudinary:cloudinary-android:3.1.3'
 }

@@ -45,3 +45,10 @@
 }
 
 -keep class com.egd.app.MainActivity$AndroidRazorpayBridge { *; }
+
+# Cloudinary Android SDK & CloudUploader helper
+-dontwarn com.cloudinary.**
+-keep class com.cloudinary.** { *; }
+-keep class com.egd.app.CloudUploader { *; }
+-keep class com.egd.app.CloudUploader$** { *; }
+
