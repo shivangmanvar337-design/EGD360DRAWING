@@ -186,7 +186,7 @@
       }
     }
     if (!uid) return null;
-    const fsBase = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0312185195/databases/ai-studio-android-egd360st-3bd1-4a49-b5fa-4321c759f4f9/documents';
+    const fsBase = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0312185195/databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents';
     for (const col of ['premium_entitlements', 'users', 'students']) {
       try {
         if (window.__useCompatDefaultFirestore && window.firebase?.firestore && window.firebase.auth?.()?.currentUser) {

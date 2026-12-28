@@ -2,27 +2,27 @@
   "appName": "GTU STUDY SEM 1 DEVELOPER",
   "packageId": "com.egd360.app",
   "websiteUrl": "https://egd360drawing.web.app",
-  "latestVersionName": "4.8.3",
-  "latestVersionCode": 447,
-  "minimumSupportedVersionCode": 447,
+  "latestVersionName": "4.8.4",
+  "latestVersionCode": 448,
+  "minimumSupportedVersionCode": 448,
   "forceUpdate": true,
-  "updateMessage": "GTU STUDY SEM 1 DEVELOPER v4.8.3 (447) — Fixed Cloudinary Upload API Bug, Live RTDB Fallback for Publish/Unpublish/Lock/Edit/Delete & Content Publish, Official Maths BE01R00041 Modules & Verified Pro Buyer Receipts.",
+  "updateMessage": "GTU STUDY SEM 1 DEVELOPER v4.8.4 (448) — Fixed Cloudinary Upload API Bug, Live RTDB Fallback for Publish/Unpublish/Lock/Edit/Delete & Content Publish, Official Maths BE01R00041 Modules & Verified Pro Buyer Receipts & Exact Named Firestore DB ID Fix.",
   "releaseNotes": [
-    "GTU STUDY SEM 1 DEVELOPER v4.8.3 (447) — Fixed Cloudinary Upload API Bug, Live RTDB Fallback for Publish/Unpublish/Lock/Edit/Delete & Content Publish, Official Maths BE01R00041 Modules & Verified Pro Buyer Receipts."
+    "GTU STUDY SEM 1 DEVELOPER v4.8.4 (448) — Fixed Cloudinary Upload API Bug, Live RTDB Fallback for Publish/Unpublish/Lock/Edit/Delete & Content Publish, Official Maths BE01R00041 Modules & Verified Pro Buyer Receipts & Exact Named Firestore DB ID Fix."
   ],
-  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.3/EGD-DEVELOPER-RELEASE.apk",
-  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.3/EGD-DEVELOPER-RELEASE.apk",
+  "apkDownloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.4/EGD-DEVELOPER-RELEASE.apk",
+  "downloadUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.4/EGD-DEVELOPER-RELEASE.apk",
   "sha256": "",
-  "versionName": "4.8.3",
-  "versionCode": 447,
+  "versionName": "4.8.4",
+  "versionCode": 448,
   "publishedAt": "2026-12-28T12:26:00Z",
   "android": {
-    "latestVersionCode": 447,
-    "latestVersionName": "4.8.3",
-    "minSupportedVersionCode": 447,
+    "latestVersionCode": 448,
+    "latestVersionName": "4.8.4",
+    "minSupportedVersionCode": 448,
     "forceUpdate": true,
-    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.3/EGD-DEVELOPER-RELEASE.apk",
+    "apkUrl": "https://github.com/shivangmanvar337-design/EGD360DRAWING/releases/download/dev-v4.8.4/EGD-DEVELOPER-RELEASE.apk",
     "sha256": "",
-    "releaseNotes": "GTU STUDY SEM 1 DEVELOPER v4.8.3 (447) — Fixed Cloudinary Upload API Bug, Live RTDB Fallback for Publish/Unpublish/Lock/Edit/Delete & Content Publish, Official Maths BE01R00041 Modules & Verified Pro Buyer Receipts."
+    "releaseNotes": "GTU STUDY SEM 1 DEVELOPER v4.8.4 (448) — Fixed Cloudinary Upload API Bug, Live RTDB Fallback for Publish/Unpublish/Lock/Edit/Delete & Content Publish, Official Maths BE01R00041 Modules & Verified Pro Buyer Receipts & Exact Named Firestore DB ID Fix."
   }
 }

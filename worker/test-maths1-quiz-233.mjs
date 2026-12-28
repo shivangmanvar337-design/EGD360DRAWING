@@ -219,4 +219,17 @@ for (const file of ['gtu_admin_monetization_v481.js', 'egd_master_upgrade_v460.j
   }
 }
 
-console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all 7 bug fixes + asset parity OK)');
+const EXACT_FS_DB = 'ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9';
+const workerQuizJs = fs.readFileSync(path.join(repoRoot, 'worker/src/gtu-maths1-quiz-v482.js'), 'utf8');
+for (const [name, src] of [
+  ['gtu_subjects_hub_v480.js', hubJs],
+  ['gtu_maths1_quiz_v482.js', quizJs],
+  ['gtu_admin_monetization_v481.js', monJs],
+  ['egd_master_upgrade_v460.js', v460Js],
+  ['worker/src/gtu-maths1-quiz-v482.js', workerQuizJs]
+]) {
+  assert.ok(src.includes(EXACT_FS_DB), `${name} must use exact named Firestore DB ID ${EXACT_FS_DB}`);
+  assert.ok(!src.includes('egd360st-3bd1-4a49'), `${name} must not contain truncated Firestore DB ID`);
+}
+
+console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + asset parity OK)');

@@ -23,7 +23,7 @@
   window.__gtuMaths1QuizV482Loaded = true;
 
   const PROJECT_ID = 'gen-lang-client-0312185195';
-  const FS_REST_BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/ai-studio-android-egd360st-3bd1-4a49-b5fa-4321c759f4f9/documents`;
+  const FS_REST_BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents`;
   const COLLECTION = 'quizLeaderboard';
   const RESULT_CACHE_PREFIX = 'gtu_m1_last_result_';
   const LB_CACHE_PREFIX = 'gtu_m1_lb_cache_';

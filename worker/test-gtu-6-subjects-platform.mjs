@@ -49,12 +49,12 @@ const hdrs = { 'Content-Type': 'application/json' };
   const stuGradle = fs.readFileSync(path.join(repoRoot, 'android/app/build.gradle'), 'utf8');
   assert.match(stuGradle, /applicationId\s+"com\.egd\.app"/);
   assert.match(stuGradle, /namespace\s+'com\.egd\.app'/);
-  assert.match(stuGradle, /versionCode\s+443/);
-  assert.match(stuGradle, /versionName\s+"4\.8\.3"/);
+  assert.match(stuGradle, /versionCode\s+444/);
+  assert.match(stuGradle, /versionName\s+"4\.8\.4"/);
 
   const devGradle = fs.readFileSync(path.join(repoRoot, 'android-developer/app/build.gradle'), 'utf8');
-  assert.match(devGradle, /versionCode\s+447/);
-  assert.match(devGradle, /versionName\s+"4\.8\.3"/);
+  assert.match(devGradle, /versionCode\s+448/);
+  assert.match(devGradle, /versionName\s+"4\.8\.4"/);
 
   const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'website/manifest.json'), 'utf8'));
   assert.equal(manifest.name, 'GTU STUDY SEM 1');

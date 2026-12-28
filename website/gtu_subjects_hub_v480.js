@@ -276,7 +276,7 @@
       localStorage.getItem('egd_id_token') || localStorage.getItem('egd_fb_id_token') || '';
   }
 
-  const FS_REST_BASE = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0312185195/databases/ai-studio-android-egd360st-3bd1-4a49-b5fa-4321c759f4f9/documents';
+  const FS_REST_BASE = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0312185195/databases/ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9/documents';
 
   function jsToFsFields(obj) {
     const out = {};

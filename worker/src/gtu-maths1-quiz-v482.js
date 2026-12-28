@@ -29,7 +29,7 @@ const QUIZ_MAX_COUNTS = {
 
 function fsBase(env) {
   const pid = env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195';
-  const db = env.FIRESTORE_DATABASE_ID || 'ai-studio-android-egd360st-3bd1-4a49-b5fa-4321c759f4f9';
+  const db = env.FIRESTORE_DATABASE_ID || 'ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9';
   return `https://firestore.googleapis.com/v1/projects/${pid}/databases/${db}/documents`;
 }
 
