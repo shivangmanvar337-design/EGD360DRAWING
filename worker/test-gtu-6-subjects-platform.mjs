@@ -49,12 +49,12 @@ const hdrs = { 'Content-Type': 'application/json' };
   const stuGradle = fs.readFileSync(path.join(repoRoot, 'android/app/build.gradle'), 'utf8');
   assert.match(stuGradle, /applicationId\s+"com\.egd\.app"/);
   assert.match(stuGradle, /namespace\s+'com\.egd\.app'/);
-  assert.match(stuGradle, /versionCode\s+442/);
-  assert.match(stuGradle, /versionName\s+"4\.8\.2"/);
+  assert.match(stuGradle, /versionCode\s+443/);
+  assert.match(stuGradle, /versionName\s+"4\.8\.3"/);
 
   const devGradle = fs.readFileSync(path.join(repoRoot, 'android-developer/app/build.gradle'), 'utf8');
-  assert.match(devGradle, /versionCode\s+446/);
-  assert.match(devGradle, /versionName\s+"4\.8\.2"/);
+  assert.match(devGradle, /versionCode\s+447/);
+  assert.match(devGradle, /versionName\s+"4\.8\.3"/);
 
   const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'website/manifest.json'), 'utf8'));
   assert.equal(manifest.name, 'GTU STUDY SEM 1');
@@ -87,13 +87,13 @@ const hdrs = { 'Content-Type': 'application/json' };
   assert.equal(DEFAULT_CHAPTERS.filter((c) => c.subjectId === 'physics').length, 6);
   assert.equal(DEFAULT_CHAPTERS.filter((c) => c.subjectId === 'ipdc').length, 6);
   assert.equal(DEFAULT_CHAPTERS.filter((c) => c.subjectId === 'bee').length, 5);
-  assert.equal(DEFAULT_CHAPTERS.filter((c) => c.subjectId === 'maths').length, 6);
+  assert.equal(DEFAULT_CHAPTERS.filter((c) => c.subjectId === 'maths').length, 5);
   assert.equal(DEFAULT_CHAPTERS.filter((c) => c.subjectId === 'egd').length, 7);
   assert.equal(normalizeSubjectId(''), 'egd');
   assert.equal(normalizeSubjectId(null), 'egd');
   assert.equal(normalizeSubjectId('PPS'), 'pps');
   assert.equal(normalizeSubjectId('ALL_SUBJECTS'), 'all_subjects');
-  console.log('PASS [02] | Exact 6 default subjects, 38 deterministic chapters & legacy EGD default normalization verified');
+  console.log('PASS [02] | Exact 6 default subjects, 37 deterministic chapters & legacy EGD default normalization verified');
 }
 
 // 3. Mock Firestore end-to-end: auto-seed idempotency, admin CRUD, core EGD deletion guard, legacy content fallback
@@ -151,13 +151,13 @@ try {
     return new Response('{}', { status: 404 });
   };
 
-  // First catalog call auto-seeds 6 subjects & 38 chapters
+  // First catalog call auto-seeds 6 subjects & 37 chapters
   const catRes = await handleGetSubjectsCatalog(new URL('https://w/api/subjects/catalog'), stuUser, env, hdrs);
   const catJson = await catRes.json();
   assert.equal(catRes.status, 200);
   assert.equal(catJson.seeded, true);
   assert.equal(catJson.subjects.length, 6);
-  assert.equal(catJson.chapters.length, 38);
+  assert.equal(catJson.chapters.length, 37);
 
   // Re-seeding without force skips cleanly (0 duplicates)
   const seed2 = await seedDefaultSubjectsAndChapters(env, { force: false, userUid: devUser.uid });

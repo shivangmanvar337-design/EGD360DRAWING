@@ -172,13 +172,12 @@ export const DEFAULT_CHAPTERS = [
   makeChapter('bee', 4, 'Ch 4: Electrical Machines (DC & Induction Motors)'),
   makeChapter('bee', 5, 'Ch 5: Electrical Installations, Earthing & Safety'),
 
-  // MATHS (6 pre-seeded GTU syllabus chapters)
-  makeChapter('maths', 1, 'Ch 1: Indeterminate Forms & Improper Integrals'),
-  makeChapter('maths', 2, 'Ch 2: Sequences and Infinite Series'),
-  makeChapter('maths', 3, 'Ch 3: Fourier Series & Applications'),
-  makeChapter('maths', 4, 'Ch 4: Partial Differentiation & Applications (Lagrange Multipliers)'),
-  makeChapter('maths', 5, 'Ch 5: Multiple Integrals (Double & Triple Integration)'),
-  makeChapter('maths', 6, 'Ch 6: Matrices & System of Linear Equations')
+  // MATHS (5 official GTU BE01R00041 syllabus modules, w.e.f. 2025-26)
+  makeChapter('maths', 1, 'Module 1: Basic Calculus (Improper Integrals, Beta & Gamma, Volumes)'),
+  makeChapter('maths', 2, 'Module 2: Single-variable Calculus (Taylor, Maclaurin, Extrema, L\'Hôpital)'),
+  makeChapter('maths', 3, 'Module 3: Sequences and Series (Convergence Tests & Power Series)'),
+  makeChapter('maths', 4, 'Module 4: Multivariable Calculus — Differentiation (Partial Diff, Gradient, Lagrange)'),
+  makeChapter('maths', 5, 'Module 5: Multivariable Calculus — Integration (Double & Triple Integrals)')
 ];
 
 export function normalizeSubjectId(raw) {

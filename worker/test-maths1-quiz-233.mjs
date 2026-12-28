@@ -200,7 +200,10 @@ assert.ok(!quizJs.includes("ov.style.display = 'block'"), 'Quiz overlay must not
 assert.ok(hubJs.includes("ov.style.display = ''") && hubJs.includes("ov.classList.remove('gtu-open')"), 'openEgdWorkspace must clear inline display and gtu-open');
 assert.ok(hubJs.includes("window.EGD_MASTER_V460.startRazorpayProCheckout"), 'promptUpgrade must use old EGD Payment Gateway');
 assert.ok(hubJs.includes("productId: 'egd_pro_180d'"), 'EGD_UPI_PAYMENT.openPaymentFlow must receive an object, not a string');
-assert.ok(hubJs.includes("directFsMerge('subject_chapters', payload.chapterId, payload)"), 'openChapterModal must fall back to Firestore on Worker 404');
+assert.ok(hubJs.includes("persistAdminUpsert('subject_chapters', payload.chapterId, payload)"), 'openChapterModal must fall back to Firestore+RTDB mirror');
+assert.ok(hubJs.includes("window.EGD_CLOUDINARY") && !hubJs.includes("EgdCloudinaryUpload"), 'openContentModal must call window.EGD_CLOUDINARY.uploadFile');
+assert.ok(hubJs.includes("persistAdminUpsert('published_content'") && !hubJs.includes("directFsMerge('content'"), 'Content actions must target published_content, not content');
+assert.ok(hubJs.includes("Module 1: Basic Calculus") && hubJs.includes("Module 5: Multivariable Calculus") && !hubJs.includes("Fourier Series"), 'Maths chapters must match official GTU BE01R00041 syllabus');
 assert.ok(monJs.includes('data-gnav="quiz"'), 'Bottom nav must expose Quiz button for students');
 assert.ok(monJs.includes('id="gtuProfPayBtn"'), 'Student Profile must show EGD Payment Gateway upgrade button');
 assert.ok(monJs.includes('id="gtuProfOldRecBtn"'), 'Student Profile must link to old EGD receipts');

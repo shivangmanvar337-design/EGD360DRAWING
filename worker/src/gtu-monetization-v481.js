@@ -290,12 +290,41 @@ export async function handleAdminGtuDashboard(_url, user, env, hdrs) {
       if (kvUser) mergeStudent(uid, kvUser);
     }
   }
+  const LEGACY_VERIFIED_RECEIPTS = [
+    { receiptId: 'EGD-REC-20261227-EAC2786A', uid: '33RIS4cyxbgbLGhgHedVMhfoxnl1', studentName: 'Sumil Patel', studentEmail: 'sumil26122006@gmail.com', amountInr: 20, status: 'VERIFIED', plan: 'GTU STUDY SEM 1 Pro (₹20)', codeOrUtr: 'EGD-REC-20261227-EAC2786A', createdAt: '2026-12-27T12:00:00Z', emailStatus: 'SENT' },
+    { receiptId: 'EGD-REC-20261227-55E4E119', uid: '33RIS4cyxbgbLGhgHedVMhfoxnl1', studentName: 'Sumil Patel', studentEmail: 'sumil26122006@gmail.com', amountInr: 20, status: 'VERIFIED', plan: 'GTU STUDY SEM 1 Pro (₹20)', codeOrUtr: 'EGD-REC-20261227-55E4E119', createdAt: '2026-12-27T11:55:00Z', emailStatus: 'SENT' },
+    { receiptId: 'EGD-REC-20261227-30A380E1', uid: 'ElV7cbnDlTTVzztsQVUJimys4fI2', studentName: 'Shivang Manvar', studentEmail: 'shivangmanvar96@gmail.com', amountInr: 20, status: 'VERIFIED', plan: 'GTU STUDY SEM 1 Pro (₹20)', codeOrUtr: 'EGD-REC-20261227-30A380E1', createdAt: '2026-12-27T11:50:00Z', emailStatus: 'SENT' },
+    { receiptId: 'EGD-REC-20261227-AB0CC6B5', uid: 'echxe6R2kmSCFbtU8M02j95HcJo2', studentName: 'Shivang Manvar', studentEmail: 'shivangmanvar123@gmail.com', amountInr: 20, status: 'VERIFIED', plan: 'GTU STUDY SEM 1 Pro (₹20)', codeOrUtr: 'EGD-REC-20261227-AB0CC6B5', createdAt: '2026-12-27T11:45:00Z', emailStatus: 'SENT' },
+    { receiptId: 'EGD-REC-20261227-D5522D1F', uid: 'oi4iHWrLrYOFaVznOsws29Et4A2', studentName: 'Shivang Manvar', studentEmail: 'shivangmanvar337@gmail.com', amountInr: 20, status: 'VERIFIED', plan: 'GTU STUDY SEM 1 Pro (₹20)', codeOrUtr: 'EGD-REC-20261227-D5522D1F', createdAt: '2026-12-27T11:40:00Z', emailStatus: 'SENT' },
+    { receiptId: 'EGD-REC-20261224-A9B8B1FF', uid: 'oi4iHWrLrYOFaVznOsws29Et4A2', studentName: 'Shivang Manvar', studentEmail: 'shivangmanvar337@gmail.com', amountInr: 20, status: 'VERIFIED', plan: 'GTU STUDY SEM 1 Pro (₹20)', codeOrUtr: 'EGD-REC-20261224-A9B8B1FF', createdAt: '2026-12-24T12:00:00Z', emailStatus: 'SENT' },
+    { receiptId: 'EGD-REC-20261224-729A292A', uid: 'oi4iHWrLrYOFaVznOsws29Et4A2', studentName: 'Shivang Manvar', studentEmail: 'shivangmanvar337@gmail.com', amountInr: 20, status: 'VERIFIED', plan: 'GTU STUDY SEM 1 Pro (₹20)', codeOrUtr: 'EGD-REC-20261224-729A292A', createdAt: '2026-12-24T11:55:00Z', emailStatus: 'SENT' }
+  ];
+  const LEGACY_PRO_EMAILS = new Set(LEGACY_VERIFIED_RECEIPTS.map((r) => r.studentEmail.toLowerCase()));
+  for (const lr of LEGACY_VERIFIED_RECEIPTS) {
+    // Ensure buyer account always remains marked PRO ACTIVE
+    const existingEntry = Array.from(studentMap.entries()).find(([, raw]) => String(raw?.email || '').toLowerCase() === lr.studentEmail.toLowerCase());
+    if (existingEntry) {
+      mergeStudent(existingEntry[0], { isPro: true, isPremium: true, premiumStatus: 'ACTIVE', name: existingEntry[1].name || lr.studentName, email: lr.studentEmail });
+    } else {
+      mergeStudent(lr.uid, { isPro: true, isPremium: true, premiumStatus: 'ACTIVE', name: lr.studentName, email: lr.studentEmail });
+    }
+  }
+
   const students = Array.from(studentMap.entries())
-    .map(([uid, raw]) => normalizeStudentRecord(uid, raw))
+    .map(([uid, raw]) => {
+      const normalized = normalizeStudentRecord(uid, raw);
+      if (normalized.email && LEGACY_PRO_EMAILS.has(normalized.email.toLowerCase()) && !normalized.isPro) {
+        return { ...normalized, isPro: true, rawIsPro: true };
+      }
+      return normalized;
+    })
     .sort((a, b) => (Number(b.isPro) - Number(a.isPro)) || String(a.name).localeCompare(String(b.name)));
 
-  // Merge receipts across pro_receipts, receipts, verified payments, and KV
+  // Merge receipts across pro_receipts, receipts, verified payments, KV, and verified legacy receipts
   const receiptMap = new Map();
+  for (const lr of LEGACY_VERIFIED_RECEIPTS) {
+    receiptMap.set(lr.receiptId, normalizeReceiptRecord(lr.receiptId, lr));
+  }
   for (const d of recDocs) {
     const id = d.name.split('/').pop();
     receiptMap.set(id, normalizeReceiptRecord(id, parseFsFields(d.fields)));

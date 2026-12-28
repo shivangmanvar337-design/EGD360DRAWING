@@ -22,9 +22,16 @@
   const EGD_WORKSPACE_NAME = 'EGD Drafting Studio';
   const SHARE_URL = 'https://egd360drawing.web.app';
   const WORKER_BASE = () => (window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev');
-  const CATALOG_CACHE_KEY = 'gtu_sem1_catalog_cache_v1';
+  const CATALOG_CACHE_KEY = 'gtu_sem1_catalog_cache_v2';
   const CONTENT_CACHE_KEY = 'gtu_sem1_content_cache_v1';
   const DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
+  const RTDB_BASE = 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com';
+  const LEGACY_PRO_EMAIL_HASHES = new Set([
+    'a799f39458408260970da0948f3da10596a805afa60883f857d30b50dcd03323',
+    '21dab05949b6ca702c32f019c3ed69ae693f1717755d407ad4090c43bded8cca',
+    '7d13126830424fad58aba6366c42fb6c833f73c8c8517ff3d46d04dc9248230a',
+    '460923401923f62270400247dd7ae102919d9532c82d20d2ff3400204c63590c'
+  ]);
 
   const DEFAULT_SUBJECTS = [
     {
@@ -122,12 +129,11 @@
     mkCh('bee', 4, 'Ch 4: Electrical Machines (DC & Induction Motors)'),
     mkCh('bee', 5, 'Ch 5: Electrical Installations, Earthing & Safety'),
 
-    mkCh('maths', 1, 'Ch 1: Indeterminate Forms & Improper Integrals'),
-    mkCh('maths', 2, 'Ch 2: Sequences and Infinite Series'),
-    mkCh('maths', 3, 'Ch 3: Fourier Series & Applications'),
-    mkCh('maths', 4, 'Ch 4: Partial Differentiation & Applications (Lagrange Multipliers)'),
-    mkCh('maths', 5, 'Ch 5: Multiple Integrals (Double & Triple Integration)'),
-    mkCh('maths', 6, 'Ch 6: Matrices & System of Linear Equations')
+    mkCh('maths', 1, 'Module 1: Basic Calculus (Improper Integrals, Beta & Gamma, Volumes)'),
+    mkCh('maths', 2, 'Module 2: Single-variable Calculus (Taylor, Maclaurin, Extrema, L\'Hôpital)'),
+    mkCh('maths', 3, 'Module 3: Sequences and Series (Convergence Tests & Power Series)'),
+    mkCh('maths', 4, 'Module 4: Multivariable Calculus — Differentiation (Partial Diff, Gradient, Lagrange)'),
+    mkCh('maths', 5, 'Module 5: Multivariable Calculus — Integration (Double & Triple Integrals)')
   ];
 
   const BANNERS = [
@@ -311,6 +317,102 @@
     } catch (err) {
       return { ok: false, error: String(err && err.message || err) };
     }
+  }
+
+  function mapCollectionToRtdbPath(collectionName, docId) {
+    if (collectionName === 'subjects') return `public_chapter_folders/gtu_catalog_v1/subjects/${encodeURIComponent(docId)}`;
+    if (collectionName === 'subject_chapters') return `public_chapter_folders/gtu_catalog_v1/chapters/${encodeURIComponent(docId)}`;
+    if (collectionName === 'published_content') return `published_content/${encodeURIComponent(docId)}`;
+    return '';
+  }
+
+  async function rtdbGet(path) {
+    const token = await getAuthToken();
+    if (!token) return { ok: false, status: 0, data: null };
+    try {
+      const r = await fetch(`${RTDB_BASE}/${path}.json?auth=${encodeURIComponent(token)}`);
+      if (!r.ok) return { ok: false, status: r.status, data: null };
+      return { ok: true, status: r.status, data: await r.json().catch(() => null) };
+    } catch (_) {
+      return { ok: false, status: 0, data: null };
+    }
+  }
+
+  async function rtdbPatch(collectionName, docId, data) {
+    const rtPath = mapCollectionToRtdbPath(collectionName, docId);
+    if (!rtPath) return { ok: false, error: 'Unsupported RTDB mirror collection.' };
+    const token = await getAuthToken();
+    if (!token) return { ok: false, error: 'Missing admin auth token.' };
+    try {
+      const clean = { ...data, updatedAt: new Date().toISOString() };
+      const r = await fetch(`${RTDB_BASE}/${rtPath}.json?auth=${encodeURIComponent(token)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(clean)
+      });
+      if (r.ok) return { ok: true, method: 'rtdb' };
+      return { ok: false, status: r.status, error: `RTDB HTTP ${r.status}` };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message || err) };
+    }
+  }
+
+  async function rtdbDelete(collectionName, docId) {
+    const rtPath = mapCollectionToRtdbPath(collectionName, docId);
+    if (!rtPath) return { ok: false, error: 'Unsupported RTDB mirror collection.' };
+    const token = await getAuthToken();
+    if (!token) return { ok: false, error: 'Missing admin auth token.' };
+    try {
+      const r = await fetch(`${RTDB_BASE}/${rtPath}.json?auth=${encodeURIComponent(token)}`, {
+        method: 'DELETE'
+      });
+      return { ok: r.ok || r.status === 404, status: r.status, method: 'rtdb' };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message || err) };
+    }
+  }
+
+  async function persistAdminUpsert(collectionName, docId, data) {
+    const fsRes = await directFsMerge(collectionName, docId, data);
+    // Always mirror into existing live RTDB node (already authorized for admin write & student read in database.rules.json)
+    const rtRes = await rtdbPatch(collectionName, docId, data);
+    if (fsRes.ok || rtRes.ok) return { ok: true, method: fsRes.ok ? fsRes.method : rtRes.method };
+    return { ok: false, error: fsRes.error || rtRes.error || 'Save failed.' };
+  }
+
+  async function persistAdminDelete(collectionName, docId) {
+    const fsRes = await directFsDelete(collectionName, docId);
+    const rtRes = await rtdbDelete(collectionName, docId);
+    if (fsRes.ok || rtRes.ok) return { ok: true };
+    return { ok: false, error: fsRes.error || rtRes.error || 'Delete failed.' };
+  }
+
+  async function sha256Hex(str) {
+    try {
+      if (window.crypto && window.crypto.subtle) {
+        const buf = new TextEncoder().encode(String(str || '').trim().toLowerCase());
+        const digest = await window.crypto.subtle.digest('SHA-256', buf);
+        return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  async function verifyLegacyProEmailAsync() {
+    try {
+      const u = (window.STATE && window.STATE.user) || {};
+      const email = String(u.email || (window.firebase?.auth?.()?.currentUser?.email) || '').trim().toLowerCase();
+      if (!email || !u.uid) return false;
+      const h = await sha256Hex(email);
+      if (h && LEGACY_PRO_EMAIL_HASHES.has(h)) {
+        window.__egdStudentIsProActive = true;
+        window.STATE.user.isPro = true;
+        window.STATE.user.isPremium = true;
+        try { localStorage.setItem('egd_pro_verified_' + u.uid, JSON.stringify({ isPro: true, source: 'legacy_paid_receipt' })); } catch (_) {}
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   async function directFsDelete(collectionName, docId) {
@@ -665,6 +767,7 @@
 
   async function syncCatalogAndContent(force = false) {
     try {
+      verifyLegacyProEmailAsync().catch(() => {});
       const [catRes, cntRes] = await Promise.all([
         workerReq('/api/subjects/catalog').catch(() => ({ ok: false, status: 0 })),
         workerReq('/api/content/list').catch(() => ({ ok: false, status: 0 }))
@@ -673,6 +776,32 @@
         state.subjects = catRes.data.subjects;
         state.chapters = Array.isArray(catRes.data.chapters) ? catRes.data.chapters : state.chapters;
         saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+      } else {
+        // Fallback to existing live RTDB mirror (zero Firestore 429 quota burn & works before Worker deploy)
+        const rtCat = await rtdbGet('public_chapter_folders/gtu_catalog_v1');
+        if (rtCat.ok && rtCat.data && typeof rtCat.data === 'object') {
+          if (rtCat.data.subjects && typeof rtCat.data.subjects === 'object') {
+            const mergedSubs = new Map(DEFAULT_SUBJECTS.map((s) => [s.subjectId, { ...s }]));
+            for (const [k, v] of Object.entries(rtCat.data.subjects)) {
+              if (v && typeof v === 'object') {
+                if (v.__deleted) mergedSubs.delete(k);
+                else mergedSubs.set(v.subjectId || k, { ...(mergedSubs.get(v.subjectId || k) || {}), ...v });
+              }
+            }
+            state.subjects = Array.from(mergedSubs.values()).sort((a, b) => (Number(a.sortOrder || 99) - Number(b.sortOrder || 99)));
+          }
+          if (rtCat.data.chapters && typeof rtCat.data.chapters === 'object') {
+            const mergedChs = new Map(DEFAULT_CHAPTERS.map((c) => [c.chapterId, { ...c }]));
+            for (const [k, v] of Object.entries(rtCat.data.chapters)) {
+              if (v && typeof v === 'object') {
+                if (v.__deleted) mergedChs.delete(k);
+                else mergedChs.set(v.chapterId || k, { ...(mergedChs.get(v.chapterId || k) || {}), ...v });
+              }
+            }
+            state.chapters = Array.from(mergedChs.values()).sort((a, b) => (Number(a.sortOrder || a.chapterNumber || 99) - Number(b.sortOrder || b.chapterNumber || 99)));
+          }
+          saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
+        }
       }
       if (cntRes.ok && Array.isArray(cntRes.data?.items)) {
         state.contentItems = cntRes.data.items.map((it) => ({
@@ -680,6 +809,20 @@
           subjectId: normSubjectId(it.subjectId)
         }));
         saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+      } else {
+        // Fallback to existing live RTDB published_content node
+        const rtCnt = await rtdbGet('published_content');
+        if (rtCnt.ok && rtCnt.data && typeof rtCnt.data === 'object') {
+          const items = Object.entries(rtCnt.data)
+            .filter(([, v]) => v && typeof v === 'object' && !v.__deleted)
+            .map(([k, v]) => ({
+              ...v,
+              contentId: v.contentId || k,
+              subjectId: normSubjectId(v.subjectId)
+            }));
+          state.contentItems = items;
+          saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+        }
       }
       if (state.view === 'SUBJECTS') renderSubjectsHome();
       else if (state.view === 'CHAPTERS') renderSubjectChapters();
@@ -1194,8 +1337,8 @@
     if (!s) return;
     const nextVal = !Boolean(s[key]);
     let res = await workerReq('/api/admin/subjects/upsert', 'POST', { subjectId: s.subjectId, [key]: nextVal }).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
-      const fb = await directFsMerge('subjects', s.subjectId, { ...s, [key]: nextVal });
+    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+      const fb = await persistAdminUpsert('subjects', s.subjectId, { ...s, [key]: nextVal });
       if (fb.ok) res = { ok: true, data: { subject: { ...s, [key]: nextVal } } };
       else res = { ok: false, data: { error: fb.error || res.data?.error } };
     }
@@ -1204,7 +1347,7 @@
       saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, ts: Date.now() });
       if (state.view === 'SUBJECTS') renderSubjectsHome();
       toast(`Updated ${s.shortName}.`);
-    } else toast('❌ ' + (res.data?.error || 'Update failed. Deploy Worker or Firestore rules.'));
+    } else toast('❌ ' + (res.data?.error || 'Update failed.'));
   }
 
   async function deleteSubject(subjectId) {
@@ -1212,9 +1355,10 @@
     const s = getSubject(subjectId);
     if (!s || !window.confirm(`Remove subject "${s.shortName} — ${s.name}"?`)) return;
     let res = await workerReq('/api/admin/subjects/delete', 'POST', { subjectId: s.subjectId, confirmed: true }).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
-      const fb = await directFsDelete('subjects', s.subjectId);
-      if (fb.ok) res = { ok: true };
+    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+      const fbFs = await directFsDelete('subjects', s.subjectId);
+      const fbRt = await rtdbPatch('subjects', s.subjectId, { subjectId: s.subjectId, __deleted: true });
+      if (fbFs.ok || fbRt.ok) res = { ok: true };
     }
     if (res.ok) {
       state.subjects = state.subjects.filter((x) => x.subjectId !== s.subjectId);
@@ -1229,8 +1373,8 @@
     if (!ch) return;
     const nextVal = !Boolean(ch[key]);
     let res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', { subjectId: ch.subjectId, chapterId: ch.chapterId, [key]: nextVal }).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
-      const fb = await directFsMerge('subject_chapters', ch.chapterId, { ...ch, [key]: nextVal });
+    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+      const fb = await persistAdminUpsert('subject_chapters', ch.chapterId, { ...ch, [key]: nextVal });
       if (fb.ok) res = { ok: true, data: { chapter: { ...ch, [key]: nextVal } } };
       else res = { ok: false, data: { error: fb.error || res.data?.error } };
     }
@@ -1246,9 +1390,10 @@
     const ch = state.chapters.find((c) => c.chapterId === chapterId);
     if (!ch || !window.confirm(`Remove chapter "${ch.title}"?`)) return;
     let res = await workerReq('/api/admin/subject-chapters/delete', 'POST', { chapterId: ch.chapterId, confirmed: true }).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
-      const fb = await directFsDelete('subject_chapters', ch.chapterId);
-      if (fb.ok) res = { ok: true };
+    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+      const fbFs = await directFsDelete('subject_chapters', ch.chapterId);
+      const fbRt = await rtdbPatch('subject_chapters', ch.chapterId, { chapterId: ch.chapterId, subjectId: ch.subjectId, __deleted: true });
+      if (fbFs.ok || fbRt.ok) res = { ok: true };
     }
     if (res.ok) {
       state.chapters = state.chapters.filter((x) => x.chapterId !== ch.chapterId);
@@ -1266,11 +1411,11 @@
     if (key === 'isPublished') payload.status = nextVal ? 'published' : 'draft';
     if (key === 'isLocked') payload.premiumOnly = nextVal;
     let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
-      const patch = { [key]: nextVal };
+    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+      const patch = { ...it, [key]: nextVal };
       if (key === 'isPublished') patch.status = nextVal ? 'published' : 'draft';
       if (key === 'isLocked') patch.premiumOnly = nextVal;
-      const fb = await directFsMerge('content', it.contentId, patch);
+      const fb = await persistAdminUpsert('published_content', it.contentId, patch);
       if (fb.ok) res = { ok: true };
       else res = { ok: false, data: { error: fb.error || res.data?.error } };
     }
@@ -1288,8 +1433,8 @@
     const it = state.contentItems.find((x) => x.contentId === contentId);
     if (!it || !window.confirm(`Remove "${it.title}"?`)) return;
     let res = await workerReq('/api/admin/content/delete', 'POST', { contentId: it.contentId, folderId: it.folderId || '', confirmed: true }).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
-      const fb = await directFsDelete('content', it.contentId);
+    if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+      const fb = await persistAdminDelete('published_content', it.contentId);
       if (fb.ok) res = { ok: true };
     }
     if (res.ok) {
@@ -1352,9 +1497,9 @@
       saveBtn.textContent = 'Saving...';
       try {
         let res = await workerReq('/api/admin/subjects/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
-        if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
+        if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
           const merged = { ...(existing || {}), ...payload, sortOrder: existing?.sortOrder ?? (state.subjects.length + 1) };
-          const fb = await directFsMerge('subjects', merged.subjectId, merged);
+          const fb = await persistAdminUpsert('subjects', merged.subjectId, merged);
           if (fb.ok) res = { ok: true, data: { subject: merged } };
           else res = { ok: false, data: { error: fb.error || res.data?.error } };
         }
@@ -1366,7 +1511,7 @@
           renderSubjectsHome();
           toast('✅ Subject saved!');
         } else {
-          toast('❌ ' + (res.data?.error || 'Save failed. Deploy Worker or Firestore rules.'));
+          toast('❌ ' + (res.data?.error || 'Save failed.'));
         }
       } finally {
         saveBtn.disabled = false;
@@ -1419,9 +1564,8 @@
       saveBtn.textContent = 'Saving...';
       try {
         let res = await workerReq('/api/admin/subject-chapters/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
-        if (!res.ok && (res.status === 404 || res.status === 0 || res.status >= 500)) {
-          // Direct Firestore fallback (also handles editing pre-seeded default chapters before Worker redeploy)
-          const fb = await directFsMerge('subject_chapters', payload.chapterId, payload);
+        if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+          const fb = await persistAdminUpsert('subject_chapters', payload.chapterId, payload);
           if (fb.ok) res = { ok: true, data: { chapter: payload } };
           else res = { ok: false, data: { error: fb.error || res.data?.error } };
         }
@@ -1435,7 +1579,7 @@
           renderSubjectChapters();
           toast('✅ Chapter saved!');
         } else {
-          toast('❌ ' + (res.data?.error || 'Save failed. Deploy Worker or Firestore rules.'));
+          toast('❌ ' + (res.data?.error || 'Save failed.'));
         }
       } finally {
         saveBtn.disabled = false;
@@ -1512,18 +1656,22 @@
       const bar = bg.querySelector('#gtuCntProgBar');
       const txt = bg.querySelector('#gtuCntProgTxt');
       btn.disabled = true;
+      btn.textContent = pickedFile ? 'Uploading...' : 'Publishing...';
 
       try {
         if (pickedFile) {
-          if (window.EgdCloudinaryUpload && typeof window.EgdCloudinaryUpload.uploadFileToCloudinary === 'function') {
-            const up = await window.EgdCloudinaryUpload.uploadFileToCloudinary(pickedFile, {
+          const uploader = window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.uploadFile === 'function'
+            ? window.EGD_CLOUDINARY.uploadFile
+            : (typeof window.uploadDevAttachmentToCloudinary === 'function' ? window.uploadDevAttachmentToCloudinary : null);
+          if (uploader) {
+            const up = await uploader(pickedFile, {
               onProgress: (pct) => {
                 if (bar) bar.style.width = `${pct}%`;
                 if (txt) txt.textContent = `Uploading to Cloudinary... ${pct}%`;
               }
             });
-            fileUrl = up.secure_url || up.fileUrl;
-            cloudinaryPublicId = up.public_id || up.cloudinaryPublicId || '';
+            fileUrl = up.secureUrl || up.secure_url || up.fileUrl || up.attachmentUrl || '';
+            cloudinaryPublicId = up.publicId || up.public_id || up.cloudinaryPublicId || '';
           } else {
             throw new Error('Cloudinary uploader module not loaded.');
           }
@@ -1531,8 +1679,11 @@
         const selectedCh = state.chapters.find((c) => c.chapterId === chSel.value);
         const catVal = bg.querySelector('#gtuCntCat').value;
         const tabMap = { NOTES: 'notes', PYQ: 'pyq', LAB: 'lab', VIDEO: 'videos', IMAGE: 'notes' };
-        const res = await workerReq('/api/admin/content/upsert', 'POST', {
-          contentId: existing?.contentId || '',
+        const isPub = bg.querySelector('#gtuCntPub').checked;
+        const isLock = bg.querySelector('#gtuCntLock').checked;
+        const contentId = existing?.contentId || `cnt_${normSubjectId(subSel.value)}_${Date.now().toString(36)}`;
+        const payload = {
+          contentId,
           subjectId: subSel.value,
           subjectChapterId: chSel.value,
           chapterId: String(selectedCh?.chapterNumber || '1'),
@@ -1540,23 +1691,40 @@
           contentTab: tabMap[catVal] || 'notes',
           title,
           statement: bg.querySelector('#gtuCntDesc').value.trim(),
-          fileUrl,
+          fileUrl: fileUrl || existing?.fileUrl || existing?.attachmentUrl || '',
+          attachmentUrl: fileUrl || existing?.fileUrl || existing?.attachmentUrl || '',
           cloudinaryPublicId,
           preserveExistingFile: !pickedFile && Boolean(existing?.fileUrl),
-          isPublished: bg.querySelector('#gtuCntPub').checked,
-          isLocked: bg.querySelector('#gtuCntLock').checked,
-          premiumOnly: bg.querySelector('#gtuCntLock').checked,
-          notifyStudents: !existing
-        });
+          isPublished: isPub,
+          status: isPub ? 'published' : 'draft',
+          isLocked: isLock,
+          premiumOnly: isLock,
+          notifyStudents: !existing,
+          updatedAt: new Date().toISOString()
+        };
+        let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
+        if (!res.ok && (res.status === 404 || res.status === 429 || res.status === 0 || res.status >= 500)) {
+          const fb = await persistAdminUpsert('published_content', contentId, payload);
+          if (fb.ok) res = { ok: true, data: { item: payload } };
+          else res = { ok: false, data: { error: fb.error || res.data?.error } };
+        }
         if (!res.ok) throw new Error(res.data?.error || 'Publish failed.');
+        const savedItem = res.data?.item ? { ...payload, ...res.data.item } : payload;
+        const idx = state.contentItems.findIndex((x) => x.contentId === savedItem.contentId);
+        if (idx >= 0) state.contentItems[idx] = savedItem;
+        else state.contentItems.unshift(savedItem);
+        saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
         closeModal('gtuContentModal');
+        if (state.view === 'CONTENT') renderChapterContent();
+        else if (state.view === 'CHAPTERS') renderSubjectChapters();
+        else if (state.view === 'SUBJECTS') renderSubjectsHome();
         toast(existing ? '✅ Content updated!' : '✅ Content published!');
-        await syncCatalogAndContent(false);
       } catch (err) {
         if (txt) txt.textContent = '❌ ' + (err.message || 'Upload error');
         toast('❌ ' + (err.message || 'Upload error'));
       } finally {
         btn.disabled = false;
+        btn.textContent = existing ? 'Save Changes' : 'Upload & Publish';
       }
     };
   }

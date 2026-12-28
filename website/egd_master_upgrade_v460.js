@@ -159,7 +159,32 @@
     return out;
   }
 
+  const LEGACY_PRO_EMAIL_HASHES = new Set([
+    'a799f39458408260970da0948f3da10596a805afa60883f857d30b50dcd03323',
+    '21dab05949b6ca702c32f019c3ed69ae693f1717755d407ad4090c43bded8cca',
+    '7d13126830424fad58aba6366c42fb6c833f73c8c8517ff3d46d04dc9248230a',
+    '460923401923f62270400247dd7ae102919d9532c82d20d2ff3400204c63590c'
+  ]);
+
+  async function sha256EmailHex(email) {
+    try {
+      if (window.crypto && window.crypto.subtle) {
+        const buf = new TextEncoder().encode(String(email || '').trim().toLowerCase());
+        const digest = await window.crypto.subtle.digest('SHA-256', buf);
+        return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (_) {}
+    return '';
+  }
+
   async function readFirestoreProFallback(uid, idToken) {
+    const email = String((window.STATE && window.STATE.user && window.STATE.user.email) || window.firebase?.auth?.()?.currentUser?.email || '').trim().toLowerCase();
+    if (email) {
+      const h = await sha256EmailHex(email);
+      if (h && LEGACY_PRO_EMAIL_HASHES.has(h)) {
+        return { isPro: true, source: 'legacy_paid_receipt' };
+      }
+    }
     if (!uid) return null;
     const fsBase = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0312185195/databases/ai-studio-android-egd360st-3bd1-4a49-b5fa-4321c759f4f9/documents';
     for (const col of ['premium_entitlements', 'users', 'students']) {

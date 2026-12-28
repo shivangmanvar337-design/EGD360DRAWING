@@ -138,12 +138,13 @@ try {
   // Student denied admin dashboard
   assert.equal((await handleAdminGtuDashboard(new URL('https://w/api/admin/gtu/dashboard'), stuA, env, hdrs)).status, 403);
 
-  // Dashboard loads historical Pro student & historical receipt
+  // Dashboard loads historical Pro student + 4 verified legacy paid buyers & 7 SENT receipts
   const d1 = await (await handleAdminGtuDashboard(new URL('https://w/api/admin/gtu/dashboard'), devUser, env, hdrs)).json();
-  assert.equal(d1.stats.totalStudents, 2);
-  assert.equal(d1.stats.activeProStudents, 1);
-  assert.equal(d1.stats.totalRevenueInr, 20);
-  assert.equal(d1.receipts[0].receiptId, 'OLD-REC-001');
+  assert.equal(d1.stats.totalStudents, 6);
+  assert.equal(d1.stats.activeProStudents, 5);
+  assert.equal(d1.stats.totalRevenueInr, 160);
+  assert.ok(d1.receipts.some((r) => r.receiptId === 'OLD-REC-001'));
+  assert.ok(d1.receipts.some((r) => r.receiptId === 'EGD-REC-20261227-EAC2786A'));
 
   // Grant Pro to stu_a -> merges without wiping customField & generates official receipt
   const gRes = await (await handleAdminGtuStudentPro({ uid: 'stu_a', action: 'grant', validityDays: 180, amountInr: 20 }, devUser, env, hdrs)).json();

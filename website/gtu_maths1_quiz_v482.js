@@ -305,6 +305,55 @@
   }
 
   const WORKER_BASE = () => (window.EGD_FCM_WORKER_URL || 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev');
+  const RTDB_BASE = 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com';
+
+  function isQuizDevUser() {
+    try {
+      if (String(window.EGD_APP_CHANNEL || '').toLowerCase() === 'student') return false;
+      const u = (window.STATE && window.STATE.user) || {};
+      return u.uid === 'wndMxxj8LmOGBYkJX7gklU9J9ty1' && u.backendAdminVerified === true;
+    } catch (_) { return false; }
+  }
+
+  async function saveScoreViaRtdb(payload) {
+    const token = await getIdToken();
+    if (!token || !payload.uid) return { saved: false, reason: 'no_token' };
+    const url = `${RTDB_BASE}/quizLeaderboard/${encodeURIComponent(payload.quizId)}/${encodeURIComponent(payload.uid)}.json?auth=${encodeURIComponent(token)}`;
+    try {
+      const g = await fetch(url);
+      if (!g.ok && g.status !== 404) return { saved: false, reason: 'rtdb_' + g.status };
+      const existing = g.ok ? await g.json().catch(() => null) : null;
+      if (existing && !shouldOverwriteAttempt(existing, payload)) {
+        return { saved: false, reason: 'not_better', existing };
+      }
+      const p = await fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (p.ok) return { saved: true, method: 'rtdb' };
+      return { saved: false, reason: 'rtdb_' + p.status };
+    } catch (_) {
+      return { saved: false, reason: 'rtdb_net' };
+    }
+  }
+
+  async function fetchLeaderboardViaRtdb(quizId) {
+    const token = await getIdToken();
+    if (!token) return false;
+    try {
+      const r = await fetch(`${RTDB_BASE}/quizLeaderboard/${encodeURIComponent(quizId)}.json?auth=${encodeURIComponent(token)}`);
+      if (!r.ok) return false;
+      const obj = await r.json().catch(() => null);
+      const entries = obj && typeof obj === 'object'
+        ? Object.values(obj).filter((x) => x && typeof x === 'object' && x.quizId === quizId)
+        : [];
+      applyLeaderboardEntries(quizId, entries, 'polling');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   async function saveScoreViaWorker(payload) {
     const token = await getIdToken();
@@ -322,9 +371,9 @@
       if (r.ok && d.ok) {
         return { saved: Boolean(d.saved), reason: d.reason || (d.saved ? 'worker' : 'not_better'), method: 'worker' };
       }
-      return { saved: false, reason: 'http_' + r.status, error: d.error || '' };
-    } catch (err) {
-      return { saved: false, reason: 'network', error: String(err && err.message || err) };
+      return saveScoreViaRtdb(payload);
+    } catch (_) {
+      return saveScoreViaRtdb(payload);
     }
   }
 
@@ -366,7 +415,14 @@
       submittedAt: Math.round(entry.submittedAt)
     };
 
-    // 1. Native Firestore SDK path (Website)
+    // Try RTDB first (zero Spark 429 Firestore read quota burn), then Worker, then Firestore REST
+    const rtdbRes = await saveScoreViaRtdb(payload);
+    if (rtdbRes.saved || rtdbRes.reason === 'not_better') return rtdbRes;
+
+    const wkRes = await saveScoreViaWorker(payload);
+    if (wkRes.saved || wkRes.reason === 'not_better') return wkRes;
+
+    // Native Firestore SDK path (optional override)
     if (hasCompatFirestore()) {
       try {
         const db = window.firebase.firestore();
@@ -378,47 +434,32 @@
         }
         await ref.set(payload, { merge: false });
         return { saved: true, method: 'sdk' };
-      } catch (err) {
-        console.warn('Quiz leaderboard SDK write failed, trying REST/Worker:', err);
-      }
+      } catch (_) {}
     }
 
-    // 2. Authenticated Firestore REST fallback (Android WebViews)
+    // Authenticated Named Firestore REST fallback
     const token = await getIdToken();
-    if (!token) {
-      return { saved: false, reason: 'no_token' };
-    }
+    if (!token) return { saved: false, reason: 'no_token' };
     const docUrl = `${FS_REST_BASE}/${COLLECTION}/${encodeURIComponent(docId)}`;
     try {
       const getRes = await fetch(docUrl, { headers: { Authorization: `Bearer ${token}` } });
-      if (getRes.status === 403 || getRes.status === 401) {
-        return saveScoreViaWorker(payload);
+      if (getRes.status === 403 || getRes.status === 401 || getRes.status === 429) {
+        return { saved: false, reason: 'http_' + getRes.status };
       }
       let existing = null;
-      if (getRes.ok) {
-        existing = fromFsRestDoc(await getRes.json());
-      }
+      if (getRes.ok) existing = fromFsRestDoc(await getRes.json());
       if (!shouldOverwriteAttempt(existing, payload)) {
         return { saved: false, reason: 'not_better', existing };
       }
       const patchRes = await fetch(docUrl, {
         method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ fields: toFsRestFields(payload) })
       });
-      if (patchRes.ok) {
-        return { saved: true, method: 'rest' };
-      }
-      // Fallback to Worker OAuth path if Firestore client rules aren't deployed yet
-      if (patchRes.status === 403 || patchRes.status === 404) {
-        return saveScoreViaWorker(payload);
-      }
-      return saveScoreViaWorker(payload);
+      if (patchRes.ok) return { saved: true, method: 'rest' };
+      return { saved: false, reason: 'http_' + patchRes.status };
     } catch (_) {
-      return saveScoreViaWorker(payload);
+      return { saved: false, reason: 'network' };
     }
   }
 
@@ -452,6 +493,11 @@
       updateLiveLeaderboardSlots();
       return;
     }
+    // 1. Try RTDB first (fast, zero Firestore 429 read quota burn)
+    if (await fetchLeaderboardViaRtdb(quizId)) return;
+    // 2. Try Worker OAuth endpoint
+    if (await fetchLeaderboardViaWorker(quizId)) return;
+    // 3. Try Named Firestore REST query
     try {
       const r = await fetch(`${FS_REST_BASE}:runQuery`, {
         method: 'POST',
@@ -474,12 +520,16 @@
         })
       });
       if (!r.ok) {
-        // Automatically try Worker OAuth endpoint before showing Rules Pending!
-        const okWorker = await fetchLeaderboardViaWorker(quizId);
-        if (okWorker) return;
-        if (r.status === 403 || r.status === 404) {
-          qState.leaderboardStatus = 'error';
-          qState.leaderboardErr = 'Live rank rules pending — run: firebase deploy --only firestore:rules (in website/) or npx wrangler deploy (in worker/).';
+        if (r.status === 429) {
+          qState.leaderboardStatus = 'syncing';
+          qState.leaderboardErr = isQuizDevUser()
+            ? 'Firestore daily quota reached (HTTP 429). Deploy RTDB/Worker once from PC to switch live rank off Firestore quota.'
+            : 'લાઇવ રેન્કિંગ સર્વર વ્યસ્ત છે — તમારો સ્કોર અને સમય સુરક્ષિત સેવ થયો છે. થોડી વાર પછી ફરી ચેક કરો.';
+        } else if (r.status === 403 || r.status === 404) {
+          qState.leaderboardStatus = 'syncing';
+          qState.leaderboardErr = isQuizDevUser()
+            ? 'Admin Setup: Run "npx wrangler deploy" (worker/) & "firebase deploy --only firestore:rules,database" (website/) once from PC.'
+            : 'લાઇવ રેન્કિંગ સર્વર અપડેટ ચાલુ છે — તમારો સ્કોર અને સમય તમારા ફોનમાં સુરક્ષિત સેવ થયો છે!';
         } else {
           qState.leaderboardStatus = 'offline';
         }
@@ -496,11 +546,8 @@
       }
       applyLeaderboardEntries(quizId, parsed, 'polling');
     } catch (_) {
-      const okWorker = await fetchLeaderboardViaWorker(quizId);
-      if (!okWorker) {
-        qState.leaderboardStatus = 'offline';
-        updateLiveLeaderboardSlots();
-      }
+      qState.leaderboardStatus = 'offline';
+      updateLiveLeaderboardSlots();
     }
   }
 
@@ -1135,7 +1182,8 @@
     else if (st === 'polling') statusBadge = `<span class="gtu-badge" style="background:rgba(56,189,248,0.18);color:#38BDF8;">● LIVE Sync (5s)</span>`;
     else if (st === 'loading') statusBadge = `<span class="gtu-badge gtu-code">લોડ થઈ રહ્યું છે...</span>`;
     else if (st === 'guest') statusBadge = `<span class="gtu-badge gtu-pro">લોગિન જરૂરી</span>`;
-    else if (st === 'error') statusBadge = `<span class="gtu-badge gtu-draft">Rules Pending</span>`;
+    else if (st === 'syncing') statusBadge = `<span class="gtu-badge gtu-pro">${isQuizDevUser() ? 'Setup Pending' : 'સિંક ચાલુ'}</span>`;
+    else if (st === 'error') statusBadge = `<span class="gtu-badge gtu-draft">${isQuizDevUser() ? 'Rules Pending' : 'સિંક ચાલુ'}</span>`;
     else statusBadge = `<span class="gtu-badge gtu-code">Offline Cache</span>`;
 
     const myRes = qState.lastResult && qState.lastResult.quizId === quizId ? qState.lastResult : null;
