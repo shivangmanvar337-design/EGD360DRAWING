@@ -62,6 +62,29 @@
     return { ok: r.ok && data.ok !== false, status: r.status, data };
   }
 
+  const RTDB_BASE = 'https://gen-lang-client-0312185195-default-rtdb.firebaseio.com';
+  async function mirrorContentToRtdb(contentId, data) {
+    const cid = String(contentId || '').trim();
+    if (!cid) return { ok: false };
+    let token = await getToken();
+    if (!token) return { ok: false, status: 401 };
+    const clean = { ...(data || {}), contentId: cid, subjectId: String(data?.subjectId || 'egd'), updatedAt: new Date().toISOString() };
+    const body = JSON.stringify(clean);
+    const url = (tok) => `${RTDB_BASE}/published_content/${encodeURIComponent(cid)}.json?auth=${encodeURIComponent(tok)}`;
+    try {
+      let r = await fetch(url(token), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
+      if (r.status === 401 && typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+        const fresh = await window.refreshFirebaseIdTokenForFcm(true).catch(() => '');
+        if (fresh && fresh !== token) {
+          r = await fetch(url(fresh), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
+        }
+      }
+      return { ok: r.ok, status: r.status };
+    } catch (_) {
+      return { ok: false, status: 0 };
+    }
+  }
+
   async function verifyServerDeveloperRole() {
     const uid = (window.STATE && window.STATE.user && window.STATE.user.uid) || '';
     if (!uid || uid !== PRIMARY_DEV_UID) {
@@ -504,10 +527,24 @@
           if (existingProvider) payload.fileProvider = existingProvider;
         }
 
-        const res = await api('/api/admin/content/upsert', 'POST', payload);
-        if (res.ok) {
+        const draftId = String(payload.contentId || `cnt_egd_${Date.now().toString(36)}`);
+        payload.contentId = draftId;
+        const [res, rtRes] = await Promise.all([
+          api('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} })),
+          mirrorContentToRtdb(draftId, {
+            ...payload,
+            isPublished: status === 'published',
+            published: status === 'published',
+            status,
+            subjectId: payload.subjectId || 'egd',
+            subjectChapterId: payload.subjectChapterId || `egd_ch${payload.chapterId || '1'}`
+          })
+        ]);
+        if (res.ok || rtRes.ok) {
           if (typeof window.showToast === 'function') {
-            window.showToast(isEdit ? 'Content updated!' : (status === 'published' ? 'Published to this folder!' : 'Saved as draft.'));
+            window.showToast(rtRes.ok
+              ? (isEdit ? 'Content updated & LIVE for ALL students!' : (status === 'published' ? 'Published & LIVE for ALL students!' : 'Saved as draft.'))
+              : 'Saved to Firestore (RTDB live sync pending: check login / database rules).');
           }
           wrap.remove();
           refreshViewAfterContentMutation(payload.chapterId, effCustomFolderId);
@@ -529,7 +566,7 @@
     if (!cid) return;
     const currentlyPublished = item.isPublished !== false && String(item.status || 'published').toLowerCase() !== 'draft';
     const nextPublished = !currentlyPublished;
-    const res = await api('/api/admin/content/upsert', 'POST', {
+    const patchBody = {
       contentId: cid,
       chapterId: String(item.chapterId || '1'),
       customFolderId: String(item.customFolderId || ''),
@@ -537,12 +574,17 @@
       title: String(item.title || 'Untitled'),
       status: nextPublished ? 'published' : 'draft',
       isPublished: nextPublished,
+      published: nextPublished,
       isLocked: Boolean(item.isLocked),
       preserveExistingFile: true,
       notifyStudents: false
-    });
-    if (res.ok) {
-      if (typeof window.showToast === 'function') window.showToast(nextPublished ? 'Item published!' : 'Moved to Draft (unpublished).');
+    };
+    const [res, rtRes] = await Promise.all([
+      api('/api/admin/content/upsert', 'POST', patchBody).catch(() => ({ ok: false, status: 0, data: {} })),
+      mirrorContentToRtdb(cid, { ...item, ...patchBody })
+    ]);
+    if (res.ok || rtRes.ok) {
+      if (typeof window.showToast === 'function') window.showToast(nextPublished ? 'Item published & LIVE!' : 'Moved to Draft (unpublished).');
       refreshViewAfterContentMutation(item.chapterId, item.customFolderId);
     } else {
       window.alert(res.data?.error || 'Could not update publish status.');
@@ -554,17 +596,23 @@
     const cid = String(item.contentId || item.id || '').trim();
     if (!cid) return;
     const nextLocked = !Boolean(item.isLocked);
-    const res = await api('/api/admin/content/upsert', 'POST', {
+    const patchBody = {
       contentId: cid,
       chapterId: String(item.chapterId || '1'),
       customFolderId: String(item.customFolderId || ''),
       category: String(item.category || 'SHEET_QUESTION').toUpperCase(),
       title: String(item.title || 'Untitled'),
       isLocked: nextLocked,
+      isPro: nextLocked,
+      premiumOnly: nextLocked,
       preserveExistingFile: true,
       notifyStudents: false
-    });
-    if (res.ok) {
+    };
+    const [res, rtRes] = await Promise.all([
+      api('/api/admin/content/upsert', 'POST', patchBody).catch(() => ({ ok: false, status: 0, data: {} })),
+      mirrorContentToRtdb(cid, { ...item, ...patchBody })
+    ]);
+    if (res.ok || rtRes.ok) {
       if (typeof window.showToast === 'function') window.showToast(nextLocked ? '🔒 Item locked (Pro / hidden).' : '🔓 Item unlocked (Free).');
       refreshViewAfterContentMutation(item.chapterId, item.customFolderId);
     } else {
@@ -578,12 +626,24 @@
     if (!cid) return;
     const label = item.title || cid;
     if (!window.confirm(`Remove "${label}" permanently from Firestore?\n\nLegacy files will never cause deletion errors.`)) return;
-    const res = await api('/api/admin/content/delete', 'POST', {
-      contentId: cid,
-      folderId: String(item.folderId || ''),
-      confirmed: true
-    });
-    if (res.ok) {
+    const [res, rtRes] = await Promise.all([
+      api('/api/admin/content/delete', 'POST', {
+        contentId: cid,
+        folderId: String(item.folderId || ''),
+        confirmed: true
+      }).catch(() => ({ ok: false, status: 0, data: {} })),
+      mirrorContentToRtdb(cid, {
+        ...item,
+        isDeleted: true,
+        isArchived: true,
+        __deleted: true,
+        isPublished: false,
+        published: false,
+        status: 'archived',
+        deletedAt: new Date().toISOString()
+      })
+    ]);
+    if (res.ok || rtRes.ok) {
       if (typeof window.showToast === 'function') window.showToast(`Removed "${label}".`);
       refreshViewAfterContentMutation(item.chapterId, item.customFolderId);
     } else {

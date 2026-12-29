@@ -276,18 +276,81 @@
     } catch (_) { return false; }
   }
 
-  async function getAuthToken() {
+  const FS_429_UNTIL_KEY = 'gtu_fs_429_until_ms_v1';
+  const FS_API_KEY = 'AIzaSyDHcyWoN9dBwiYJZIwQPW-D87WqZDO5wQ4';
+  function isFs429CoolingDown() {
+    try { return Number(localStorage.getItem(FS_429_UNTIL_KEY) || '0') > Date.now(); } catch (_) { return false; }
+  }
+  function markFs429Cooldown(minutes = 30) {
+    try { localStorage.setItem(FS_429_UNTIL_KEY, String(Date.now() + minutes * 60 * 1000)); } catch (_) {}
+  }
+
+  function decodeJwtExpMs(tok) {
+    try {
+      const p = String(tok || '').split('.');
+      if (p.length !== 3) return 0;
+      const b64 = p[1].replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      const j = JSON.parse(atob(pad));
+      return Number(j && j.exp || 0) * 1000;
+    } catch (_) { return 0; }
+  }
+
+  async function exchangeStoredRefreshToken() {
+    try {
+      const rt = (window.STATE && window.STATE.user && window.STATE.user.refreshToken) ||
+        localStorage.getItem('egd_fb_refresh_token') || localStorage.getItem('egd_refresh_token') || '';
+      if (!rt) return '';
+      const r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(FS_API_KEY)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(rt)}`
+      });
+      if (!r.ok) return '';
+      const d = await r.json().catch(() => ({}));
+      const idTok = String(d.id_token || '').trim();
+      const nextRt = String(d.refresh_token || rt).trim();
+      if (idTok) {
+        try {
+          localStorage.setItem('egd_id_token', idTok);
+          localStorage.setItem('egd_fb_id_token', idTok);
+          if (nextRt) localStorage.setItem('egd_fb_refresh_token', nextRt);
+          if (window.STATE && window.STATE.user) {
+            window.STATE.user.idToken = idTok;
+            if (nextRt) window.STATE.user.refreshToken = nextRt;
+          }
+        } catch (_) {}
+      }
+      return idTok;
+    } catch (_) { return ''; }
+  }
+
+  async function getAuthToken(forceRefresh = false) {
+    if (!forceRefresh) {
+      try {
+        if (window.firebase && firebase.auth && firebase.auth().currentUser) {
+          const t = await firebase.auth().currentUser.getIdToken(false);
+          if (t) return t;
+        }
+      } catch (_) {}
+      const cached = (window.STATE && window.STATE.user && window.STATE.user.idToken) ||
+        localStorage.getItem('egd_id_token') || localStorage.getItem('egd_fb_id_token') || '';
+      if (cached && decodeJwtExpMs(cached) > Date.now() + 30000) return cached;
+    }
     try {
       if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
-        const t = await window.refreshFirebaseIdTokenForFcm(false);
-        if (t) return t;
+        const t = await window.refreshFirebaseIdTokenForFcm(forceRefresh);
+        if (t && (!forceRefresh || decodeJwtExpMs(t) > Date.now() + 10000)) return t;
       }
     } catch (_) {}
     try {
       if (window.firebase && firebase.auth && firebase.auth().currentUser) {
-        return await firebase.auth().currentUser.getIdToken(false);
+        const t = await firebase.auth().currentUser.getIdToken(true);
+        if (t) return t;
       }
     } catch (_) {}
+    const rtTok = await exchangeStoredRefreshToken();
+    if (rtTok) return rtTok;
     return (window.STATE && window.STATE.user && window.STATE.user.idToken) ||
       localStorage.getItem('egd_id_token') || localStorage.getItem('egd_fb_id_token') || '';
   }
@@ -307,7 +370,8 @@
   }
 
   async function directFsMerge(collectionName, docId, data) {
-    const clean = { ...data, updatedAt: new Date().toISOString() };
+    if (isFs429CoolingDown()) return { ok: false, status: 429, error: 'Firestore free daily quota reached (429); using RTDB.' };
+    const clean = { ...data, updatedAt: data.updatedAt || new Date().toISOString() };
     // Try compat Firestore SDK first (Website)
     try {
       if (window.__useCompatDefaultFirestore && window.firebase && typeof window.firebase.firestore === 'function' && window.firebase.auth && window.firebase.auth().currentUser) {
@@ -315,12 +379,13 @@
         return { ok: true, method: 'sdk' };
       }
     } catch (err) {
+      if (String(err?.code || err?.message || '').includes('resource-exhausted')) markFs429Cooldown(30);
       console.warn('directFsMerge SDK failed:', err);
     }
     // Authenticated Firestore REST PATCH fallback (Android WebView)
     try {
-      const token = await getAuthToken();
-      if (!token) return { ok: false, error: 'Missing admin auth token.' };
+      const token = await getAuthToken(false);
+      if (!token) return { ok: false, status: 401, error: 'Missing admin auth token.' };
       const fieldKeys = Object.keys(clean);
       const mask = fieldKeys.map((k) => 'updateMask.fieldPaths=' + encodeURIComponent(k)).join('&');
       const r = await fetch(`${FS_REST_BASE}/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}?${mask}`, {
@@ -329,7 +394,8 @@
         body: JSON.stringify({ fields: jsToFsFields(clean) })
       });
       if (r.ok) return { ok: true, method: 'rest' };
-      return { ok: false, status: r.status, error: r.status === 403 ? 'Permission denied. Deploy firestore.rules or Worker.' : `Firestore HTTP ${r.status}` };
+      if (r.status === 429) markFs429Cooldown(30);
+      return { ok: false, status: r.status, error: r.status === 429 ? 'Firestore daily read/write limit (429).' : (r.status === 403 ? 'Permission denied. Deploy firestore.rules or Worker.' : `Firestore HTTP ${r.status}`) };
     } catch (err) {
       return { ok: false, error: String(err && err.message || err) };
     }
@@ -342,11 +408,28 @@
     return '';
   }
 
+  function sanitizeForRtdb(obj) {
+    const out = {};
+    for (const [k, v] of Object.entries(obj || {})) {
+      if (v === undefined) continue;
+      if (typeof v === 'number' && !Number.isFinite(v)) continue;
+      out[k] = v;
+    }
+    return out;
+  }
+
   async function rtdbGet(path) {
-    const token = await getAuthToken();
+    let token = await getAuthToken(false);
     if (!token) return { ok: false, status: 0, data: null };
     try {
-      const r = await fetch(`${RTDB_BASE}/${path}.json?auth=${encodeURIComponent(token)}`);
+      let r = await fetch(`${RTDB_BASE}/${path}.json?auth=${encodeURIComponent(token)}`);
+      if (r.status === 401) {
+        const refreshed = await getAuthToken(true);
+        if (refreshed && refreshed !== token) {
+          token = refreshed;
+          r = await fetch(`${RTDB_BASE}/${path}.json?auth=${encodeURIComponent(token)}`);
+        }
+      }
       if (!r.ok) return { ok: false, status: r.status, data: null };
       return { ok: true, status: r.status, data: await r.json().catch(() => null) };
     } catch (_) {
@@ -356,32 +439,52 @@
 
   async function rtdbPatch(collectionName, docId, data) {
     const rtPath = mapCollectionToRtdbPath(collectionName, docId);
-    if (!rtPath) return { ok: false, error: 'Unsupported RTDB mirror collection.' };
-    const token = await getAuthToken();
-    if (!token) return { ok: false, error: 'Missing admin auth token.' };
+    if (!rtPath) return { ok: false, status: 0, error: 'Unsupported RTDB mirror collection.' };
+    let token = await getAuthToken(false);
+    if (!token) return { ok: false, status: 401, error: 'Missing admin auth token. Please log out and sign in again.' };
     try {
-      const clean = { ...data, updatedAt: new Date().toISOString() };
-      const r = await fetch(`${RTDB_BASE}/${rtPath}.json?auth=${encodeURIComponent(token)}`, {
+      const clean = sanitizeForRtdb({ ...data, updatedAt: data.updatedAt || new Date().toISOString() });
+      const bodyStr = JSON.stringify(clean);
+      let r = await fetch(`${RTDB_BASE}/${rtPath}.json?auth=${encodeURIComponent(token)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(clean)
+        body: bodyStr
       });
-      if (r.ok) return { ok: true, method: 'rtdb' };
-      return { ok: false, status: r.status, error: `RTDB HTTP ${r.status}` };
+      if (r.status === 401) {
+        const refreshed = await getAuthToken(true);
+        if (refreshed && refreshed !== token) {
+          token = refreshed;
+          r = await fetch(`${RTDB_BASE}/${rtPath}.json?auth=${encodeURIComponent(token)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: bodyStr
+          });
+        }
+      }
+      if (r.ok) return { ok: true, status: r.status, method: 'rtdb' };
+      return { ok: false, status: r.status, error: r.status === 401 ? 'Session expired (RTDB 401). Please sign in again.' : (r.status === 403 ? 'RTDB permission denied (403). Deploy database.rules.json & verify Developer UID.' : `RTDB HTTP ${r.status}`) };
     } catch (err) {
-      return { ok: false, error: String(err && err.message || err) };
+      return { ok: false, status: 0, error: String(err && err.message || err) };
     }
   }
 
   async function rtdbDelete(collectionName, docId) {
     const rtPath = mapCollectionToRtdbPath(collectionName, docId);
     if (!rtPath) return { ok: false, error: 'Unsupported RTDB mirror collection.' };
-    const token = await getAuthToken();
-    if (!token) return { ok: false, error: 'Missing admin auth token.' };
+    let token = await getAuthToken(false);
+    if (!token) return { ok: false, status: 401, error: 'Missing admin auth token.' };
     try {
-      const r = await fetch(`${RTDB_BASE}/${rtPath}.json?auth=${encodeURIComponent(token)}`, {
+      let r = await fetch(`${RTDB_BASE}/${rtPath}.json?auth=${encodeURIComponent(token)}`, {
         method: 'DELETE'
       });
+      if (r.status === 401) {
+        const refreshed = await getAuthToken(true);
+        if (refreshed && refreshed !== token) {
+          r = await fetch(`${RTDB_BASE}/${rtPath}.json?auth=${encodeURIComponent(refreshed)}`, {
+            method: 'DELETE'
+          });
+        }
+      }
       return { ok: r.ok || r.status === 404, status: r.status, method: 'rtdb' };
     } catch (err) {
       return { ok: false, error: String(err && err.message || err) };
@@ -397,19 +500,31 @@
   }
 
   async function persistAdminUpsert(collectionName, docId, data) {
-    const [fsRes, rtRes] = await Promise.all([
-      directFsMerge(collectionName, docId, data),
-      mirrorAdminToRtdb(collectionName, docId, data)
+    const [rtRes, fsRes] = await Promise.all([
+      mirrorAdminToRtdb(collectionName, docId, data),
+      directFsMerge(collectionName, docId, data)
     ]);
-    if (fsRes.ok || rtRes.ok) return { ok: true, method: rtRes.ok ? (fsRes.ok ? 'both' : 'rtdb') : fsRes.method, fsOk: fsRes.ok, rtOk: rtRes.ok };
-    return { ok: false, error: fsRes.error || rtRes.error || 'Save failed.' };
+    if (rtRes.ok || fsRes.ok) {
+      return {
+        ok: true,
+        method: rtRes.ok ? (fsRes.ok ? 'both' : 'rtdb') : fsRes.method,
+        fsOk: fsRes.ok,
+        rtOk: rtRes.ok,
+        rtStatus: rtRes.status,
+        fsStatus: fsRes.status,
+        rtError: rtRes.error || ''
+      };
+    }
+    return { ok: false, rtOk: false, fsOk: false, rtStatus: rtRes.status, fsStatus: fsRes.status, error: rtRes.error || fsRes.error || 'Save failed.' };
   }
 
   async function persistAdminDelete(collectionName, docId) {
-    const fsRes = await directFsDelete(collectionName, docId);
-    const rtRes = await rtdbDelete(collectionName, docId);
-    if (fsRes.ok || rtRes.ok) return { ok: true };
-    return { ok: false, error: fsRes.error || rtRes.error || 'Delete failed.' };
+    const [rtRes, fsRes] = await Promise.all([
+      rtdbDelete(collectionName, docId),
+      directFsDelete(collectionName, docId)
+    ]);
+    if (rtRes.ok || fsRes.ok) return { ok: true, rtOk: rtRes.ok, fsOk: fsRes.ok };
+    return { ok: false, error: rtRes.error || fsRes.error || 'Delete failed.' };
   }
 
   async function sha256Hex(str) {
@@ -974,13 +1089,17 @@
   }
 
   async function fsRestListCollection(collectionName) {
+    if (isFs429CoolingDown()) {
+      return { ok: false, status: 429, items: [] };
+    }
     try {
-      const token = await getAuthToken();
+      const token = await getAuthToken(false);
       if (!token) return { ok: false, status: 0, items: [] };
       const r = await fetch(`${FS_REST_BASE}/${encodeURIComponent(collectionName)}?pageSize=300`, {
         headers: { Authorization: 'Bearer ' + token }
       });
       if (!r.ok) {
+        if (r.status === 429) markFs429Cooldown(30);
         console.warn(`[GTU Sync] Firestore REST ${collectionName} read returned HTTP ${r.status}`);
         return { ok: false, status: r.status, items: [] };
       }
@@ -1147,6 +1266,9 @@
     }
   }
 
+  let _didInitialFullSync = false;
+  let _didAdminBackfill = false;
+
   function ensureLiveContentSyncLoop() {
     ensureAuthSyncHook();
     attachRtdbRealtimeListeners();
@@ -1157,7 +1279,7 @@
       if (state.view === 'SUBJECTS' || state.view === 'CHAPTERS' || state.view === 'CONTENT') {
         syncCatalogAndContent(false);
       }
-    }, 12000);
+    }, 15000);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && (state.view === 'SUBJECTS' || state.view === 'CHAPTERS' || state.view === 'CONTENT')) {
         attachRtdbRealtimeListeners();
@@ -1173,16 +1295,23 @@
       ensureAuthSyncHook();
       attachRtdbRealtimeListeners();
       verifyLegacyProEmailAsync().catch(() => {});
-      const [catRes, cntRes, rtCat, rtCnt] = await Promise.all([
-        workerReq('/api/subjects/catalog').catch((err) => { console.warn('[GTU Sync] Worker catalog error:', err); return { ok: false, status: 0 }; }),
-        workerReq('/api/content/list').catch((err) => { console.warn('[GTU Sync] Worker content error:', err); return { ok: false, status: 0 }; }),
-        rtdbGet('public_chapter_folders/gtu_catalog_v1'),
-        rtdbGet('published_content')
-      ]);
 
-      // UNION merge Subjects & Chapters: Worker + RTDB mirror + Firestore REST whenever Worker did not succeed
+      const isDevSync = isVerifiedDeveloper();
+      const shouldQueryBackend = force || !_didInitialFullSync;
+      const [rtCat, rtCnt, catRes, cntRes] = await Promise.all([
+        rtdbGet('public_chapter_folders/gtu_catalog_v1'),
+        rtdbGet('published_content'),
+        shouldQueryBackend ? workerReq('/api/subjects/catalog').catch((err) => { console.warn('[GTU Sync] Worker catalog error:', err); return { ok: false, status: 0 }; }) : Promise.resolve({ ok: false, status: 0, skipped: true }),
+        shouldQueryBackend ? workerReq('/api/content/list').catch((err) => { console.warn('[GTU Sync] Worker content error:', err); return { ok: false, status: 0 }; }) : Promise.resolve({ ok: false, status: 0, skipped: true })
+      ]);
+      if (shouldQueryBackend) _didInitialFullSync = true;
+
+      // UNION merge Subjects & Chapters: default + local cache + Worker + RTDB (primary) + Firestore (only initial/force when not 429)
       const mergedSubs = new Map(DEFAULT_SUBJECTS.map((s) => [s.subjectId, { ...s }]));
       const mergedChs = new Map(DEFAULT_CHAPTERS.map((c) => [c.chapterId, { ...c }]));
+      for (const s of state.subjects) if (s && s.subjectId) mergedSubs.set(normSubjectId(s.subjectId), pickNewerRecord(mergedSubs.get(normSubjectId(s.subjectId)), s));
+      for (const c of state.chapters) if (c && c.chapterId) mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), c));
+      for (const c of (state.archivedChapters || [])) if (c && c.chapterId) mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), c));
       let gotCatalog = false;
 
       if (catRes.ok && Array.isArray(catRes.data?.subjects)) {
@@ -1223,8 +1352,7 @@
         console.warn('[GTU Sync] RTDB catalog read returned HTTP', rtCat.status);
       }
 
-      const isDevSync = isVerifiedDeveloper();
-      if (isDevSync || !catRes.ok || !gotCatalog || force) {
+      if (shouldQueryBackend && !isFs429CoolingDown() && (isDevSync || !gotCatalog || force)) {
         const [fsSubs, fsChs] = await Promise.all([
           fsRestListCollection('subjects'),
           fsRestListCollection('subject_chapters')
@@ -1255,8 +1383,12 @@
         .sort((a, b) => String(b.deletedAt || b.updatedAt || '').localeCompare(String(a.deletedAt || a.updatedAt || '')));
       saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, archivedChapters: state.archivedChapters, ts: Date.now() });
 
-      // UNION merge Content Items: Worker + RTDB published_content + Firestore REST whenever Admin, Worker failed, RTDB was empty, or force=true
+      // UNION merge Content Items: local cache (Admin only preserves unsynced) + Worker + RTDB (primary) + Firestore (only initial/force when not 429)
       const mergedItems = new Map();
+      if (isDevSync) {
+        for (const it of state.contentItems) if (it && it.contentId) mergedItems.set(it.contentId, it);
+        for (const it of (state.archivedContent || [])) if (it && it.contentId) mergedItems.set(it.contentId, it);
+      }
       let gotContentSource = false;
 
       if (cntRes.ok && Array.isArray(cntRes.data?.items)) {
@@ -1267,25 +1399,27 @@
           const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
           mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
         }
-      } else if (!cntRes.ok && cntRes.status !== 0) {
+      } else if (!cntRes.ok && !cntRes.skipped && cntRes.status !== 0) {
         console.warn('[GTU Sync] Worker /api/content/list returned HTTP', cntRes.status);
       }
 
-      if (rtCnt.ok && rtCnt.data && typeof rtCnt.data === 'object') {
+      if (rtCnt.ok) {
         gotContentSource = true;
-        for (const [k, raw] of Object.entries(rtCnt.data)) {
-          if (!raw || typeof raw !== 'object') continue;
-          const cid = String(raw.contentId || raw.id || k).trim();
-          if (!cid) continue;
-          const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
-          mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
+        if (rtCnt.data && typeof rtCnt.data === 'object') {
+          for (const [k, raw] of Object.entries(rtCnt.data)) {
+            if (!raw || typeof raw !== 'object') continue;
+            const cid = String(raw.contentId || raw.id || k).trim();
+            if (!cid) continue;
+            const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
+            mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
+          }
         }
-      } else if (!rtCnt.ok && rtCnt.status !== 404 && rtCnt.status !== 0) {
+      } else if (rtCnt.status !== 404 && rtCnt.status !== 0) {
         console.error('[GTU Sync] RTDB published_content read failed (HTTP ' + rtCnt.status + ')');
       }
 
-      // CRITICAL: Never skip Firestore REST fallback for Admin, empty RTDB, failed Worker, or manual sync!
-      if (isDevSync || !cntRes.ok || mergedItems.size === 0 || force) {
+      // Only query Firestore REST on initial load / manual sync when NOT in 429 cooldown
+      if (shouldQueryBackend && !isFs429CoolingDown() && (isDevSync || !rtCnt.ok || !rtCnt.data || force)) {
         const fsCnt = await fsRestListCollection('published_content');
         if (fsCnt.ok) {
           gotContentSource = true;
@@ -1297,7 +1431,7 @@
         }
       }
 
-      if (gotContentSource) {
+      if (gotContentSource || mergedItems.size > 0) {
         const allCnt = Array.from(mergedItems.values());
         state.contentItems = allCnt
           .filter((it) => it && !isItemDeleted(it))
@@ -1308,23 +1442,32 @@
         saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
       }
 
-      // Auto-backfill Admin Firestore/Worker catalog & old published items (e.g. Physics Material & CH 7) into RTDB
-      // so ALL students see every published item immediately in real time via RTDB .read: auth != null
-      if (isDevSync && (rtCat.ok || rtCnt.ok)) {
+      // Auto-backfill ALL Admin subjects/chapters/content into RTDB (primary student live feed — 0 Firestore reads!)
+      let backfillOkCount = 0;
+      let backfillFailErr = '';
+      if (isDevSync && (force || !_didAdminBackfill)) {
+        _didAdminBackfill = true;
         const rtChMap = (rtCat.ok && rtCat.data && typeof rtCat.data.chapters === 'object') ? rtCat.data.chapters : {};
         const rtCntMap = (rtCnt.ok && rtCnt.data && typeof rtCnt.data === 'object') ? rtCnt.data : {};
         const backfillJobs = [];
+        for (const s of allSubs) {
+          if (!s || !s.subjectId || s.subjectId === 'egd') continue;
+          const rtSubMap = (rtCat.ok && rtCat.data && typeof rtCat.data.subjects === 'object') ? rtCat.data.subjects : {};
+          if (!rtSubMap[s.subjectId] || force) {
+            backfillJobs.push(mirrorAdminToRtdb('subjects', s.subjectId, s));
+          }
+        }
         for (const c of allChs) {
           if (!c || !c.chapterId) continue;
           const cur = rtChMap[c.chapterId];
-          if (!cur || getItemFreshnessTime(c) > getItemFreshnessTime(cur)) {
+          if (!cur || getItemFreshnessTime(c) > getItemFreshnessTime(cur) || force) {
             backfillJobs.push(mirrorAdminToRtdb('subject_chapters', c.chapterId, c));
           }
         }
         for (const it of state.contentItems) {
           if (!it || !it.contentId) continue;
           const cur = rtCntMap[it.contentId];
-          if (!cur || getItemFreshnessTime(it) > getItemFreshnessTime(cur) || (it.subjectId && normSubjectId(cur.subjectId) !== normSubjectId(it.subjectId))) {
+          if (!cur || getItemFreshnessTime(it) > getItemFreshnessTime(cur) || (it.subjectId && normSubjectId(cur.subjectId) !== normSubjectId(it.subjectId)) || force) {
             backfillJobs.push(mirrorAdminToRtdb('published_content', it.contentId, {
               ...it,
               subjectId: normSubjectId(it.subjectId),
@@ -1333,7 +1476,11 @@
           }
         }
         if (backfillJobs.length) {
-          Promise.allSettled(backfillJobs.slice(0, 60)).catch(() => {});
+          const settled = await Promise.all(backfillJobs.slice(0, 80));
+          for (const r of settled) {
+            if (r && r.ok) backfillOkCount++;
+            else if (r && !backfillFailErr) backfillFailErr = r.error || `HTTP ${r.status}`;
+          }
         }
       }
 
@@ -1341,7 +1488,17 @@
       if (state.view === 'SUBJECTS') renderSubjectsHome();
       else if (state.view === 'CHAPTERS') renderSubjectChapters();
       else if (state.view === 'CONTENT') renderChapterContent();
-      if (force) toast(`✅ Synced (${state.contentItems.length} items)`);
+      if (force) {
+        if (isDevSync && backfillFailErr) {
+          toast(`⚠️ Student live sync failed: ${backfillFailErr}`);
+        } else if (!rtCnt.ok && rtCnt.status !== 404 && rtCnt.status !== 0) {
+          toast(`⚠️ Could not load live feed (RTDB HTTP ${rtCnt.status}). Re-login & check rules.`);
+        } else if (isDevSync && backfillOkCount > 0) {
+          toast(`✅ Pushed ${backfillOkCount} record(s) live to ALL students!`);
+        } else {
+          toast(`✅ Synced (${state.contentItems.length} items${isFs429CoolingDown() ? ' • RTDB Live' : ''})`);
+        }
+      }
     } catch (err) {
       console.error('[GTU Sync] Catalog/Content sync exception:', err);
       if (force) toast('Using cached offline catalog.');
@@ -3324,21 +3481,24 @@
         payload.premiumOnly = nextVal;
         payload.isPro = nextVal;
       }
-      let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
-      if (!res.ok && res.status !== 403) {
-        const fb = await persistAdminUpsert('published_content', it.contentId, payload);
-        if (fb.ok) res = { ok: true };
-        else res = { ok: false, data: { error: fb.error || res.data?.error } };
-      } else if (res.ok) {
-        await mirrorAdminToRtdb('published_content', it.contentId, payload);
+      const [wRes, rtRes] = await Promise.all([
+        workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} })),
+        mirrorAdminToRtdb('published_content', it.contentId, payload)
+      ]);
+      let res = wRes;
+      if (!wRes.ok && wRes.status !== 403) {
+        const fsRes = await directFsMerge('published_content', it.contentId, payload);
+        if (rtRes.ok || fsRes.ok) res = { ok: true };
+        else res = { ok: false, data: { error: rtRes.error || fsRes.error || wRes.data?.error } };
       }
       if (res.ok) {
         Object.assign(it, payload);
         saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
         if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
-        toast(`Updated "${it.title}".`);
+        if (rtRes.ok) toast(`✅ Updated "${it.title}" & synced live to ALL students!`);
+        else toast(`⚠️ Updated locally/Firestore, but Student RTDB sync failed: ${rtRes.error || rtRes.status}`);
       } else {
-        toast('❌ ' + (res.data?.error || 'Update failed.'));
+        toast('❌ ' + (res.data?.error || rtRes.error || 'Update failed.'));
       }
     } finally {
       delete state.busyKeys[bk];
@@ -3368,21 +3528,25 @@
         deletedAt: nowIso,
         updatedAt: nowIso
       };
-      let res = await workerReq('/api/admin/content/delete', 'POST', { contentId: it.contentId, folderId: it.folderId || '', confirmed: true, softDelete: true }).catch(() => ({ ok: false, status: 0, data: {} }));
-      if (!res.ok && res.status !== 403) {
-        const fb = await persistAdminUpsert('published_content', it.contentId, archived);
-        if (fb.ok) res = { ok: true };
-      } else if (res.ok) {
-        await mirrorAdminToRtdb('published_content', it.contentId, archived);
+      const [wRes, rtRes] = await Promise.all([
+        workerReq('/api/admin/content/delete', 'POST', { contentId: it.contentId, folderId: it.folderId || '', confirmed: true, softDelete: true }).catch(() => ({ ok: false, status: 0, data: {} })),
+        mirrorAdminToRtdb('published_content', it.contentId, archived)
+      ]);
+      let res = wRes;
+      if (!wRes.ok && wRes.status !== 403) {
+        const fsRes = await directFsMerge('published_content', it.contentId, archived);
+        if (rtRes.ok || fsRes.ok) res = { ok: true };
+        else res = { ok: false, data: { error: rtRes.error || fsRes.error || wRes.data?.error } };
       }
       if (res.ok) {
         state.contentItems = state.contentItems.filter((x) => x.contentId !== it.contentId);
         state.archivedContent = [archived, ...(state.archivedContent || []).filter((x) => x.contentId !== it.contentId)];
         saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
         if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
-        toast('Item archived safely. Original file preserved — restore anytime.');
+        if (rtRes.ok) toast('✅ Item archived & hidden from ALL students.');
+        else toast(`⚠️ Archived locally, but Student RTDB sync failed: ${rtRes.error || rtRes.status}`);
       } else {
-        toast('❌ ' + (res.data?.error || 'Archive failed.'));
+        toast('❌ ' + (res.data?.error || rtRes.error || 'Archive failed.'));
       }
     } finally {
       delete state.busyKeys[bk];
@@ -3407,12 +3571,15 @@
       status: 'draft',
       updatedAt: nowIso
     };
-    let res = await workerReq('/api/admin/content/upsert', 'POST', restored).catch(() => ({ ok: false, status: 0, data: {} }));
-    if (!res.ok && res.status !== 403) {
-      const fb = await persistAdminUpsert('published_content', it.contentId, restored);
-      if (fb.ok) res = { ok: true };
-    } else if (res.ok) {
-      await mirrorAdminToRtdb('published_content', it.contentId, restored);
+    const [wRes, rtRes] = await Promise.all([
+      workerReq('/api/admin/content/upsert', 'POST', restored).catch(() => ({ ok: false, status: 0, data: {} })),
+      mirrorAdminToRtdb('published_content', it.contentId, restored)
+    ]);
+    let res = wRes;
+    if (!wRes.ok && wRes.status !== 403) {
+      const fsRes = await directFsMerge('published_content', it.contentId, restored);
+      if (rtRes.ok || fsRes.ok) res = { ok: true };
+      else res = { ok: false, data: { error: rtRes.error || fsRes.error || wRes.data?.error } };
     }
     if (res.ok) {
       state.archivedContent = state.archivedContent.filter((x) => x.contentId !== it.contentId);
@@ -3420,8 +3587,8 @@
       saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
       if (typeof window.invalidateEgdCentralContentCache === 'function') window.invalidateEgdCentralContentCache();
       refreshActiveCatalogView();
-      toast(`↩ Restored "${it.title}" as Draft!`);
-    } else toast('❌ ' + (res.data?.error || 'Restore failed.'));
+      toast(rtRes.ok ? `↩ Restored "${it.title}" as Draft & synced!` : `⚠️ Restored locally, RTDB sync failed: ${rtRes.error || rtRes.status}`);
+    } else toast('❌ ' + (res.data?.error || rtRes.error || 'Restore failed.'));
   }
 
   function closeModal(id) { document.getElementById(id)?.remove(); }
@@ -3733,16 +3900,17 @@
           createdAt: existing?.createdAt || nowIso,
           updatedAt: nowIso
         };
-        let res = await workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} }));
-        if (!res.ok && res.status !== 403) {
-          const fb = await persistAdminUpsert('published_content', contentId, payload);
-          if (fb.ok) res = { ok: true, data: { item: payload } };
-          else res = { ok: false, data: { error: fb.error || res.data?.error } };
-        } else if (res.ok) {
-          // ALWAYS mirror to RTDB even when Worker v4.2.2 returns 200 OK (v4.2.2 skips RTDB & drops subjectId/subjectChapterId)
-          await mirrorAdminToRtdb('published_content', contentId, payload);
+        const [wRes, rtRes] = await Promise.all([
+          workerReq('/api/admin/content/upsert', 'POST', payload).catch(() => ({ ok: false, status: 0, data: {} })),
+          mirrorAdminToRtdb('published_content', contentId, payload)
+        ]);
+        let res = wRes;
+        if (!wRes.ok && wRes.status !== 403) {
+          const fsRes = await directFsMerge('published_content', contentId, payload);
+          if (rtRes.ok || fsRes.ok) res = { ok: true, data: { item: payload } };
+          else res = { ok: false, data: { error: rtRes.error || fsRes.error || wRes.data?.error } };
         }
-        if (!res.ok) throw new Error(res.data?.error || 'Publish failed.');
+        if (!res.ok) throw new Error(res.data?.error || rtRes.error || 'Publish failed.');
         // NEVER let an older Worker v4.2.2 response overwrite target subjectId, subjectChapterId, chapterId, or publish/lock flags
         const savedItem = res.data?.item
           ? {
@@ -3773,7 +3941,11 @@
         if (state.view === 'CONTENT') renderChapterContent();
         else if (state.view === 'CHAPTERS') renderSubjectChapters();
         else if (state.view === 'SUBJECTS') renderSubjectsHome();
-        toast(existing ? '✅ Content updated & synced!' : '✅ Content published & synced!');
+        if (rtRes.ok) {
+          toast(existing ? '✅ Content updated & LIVE for ALL students!' : '✅ Content published & LIVE for ALL students!');
+        } else {
+          toast(`⚠️ Saved locally/Firestore, but Student RTDB sync failed: ${rtRes.error || 'HTTP ' + rtRes.status}`);
+        }
       } catch (err) {
         if (txt) txt.textContent = '❌ ' + (err.message || 'Upload error');
         toast('❌ ' + (err.message || 'Upload error'));
