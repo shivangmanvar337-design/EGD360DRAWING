@@ -291,6 +291,7 @@ async function testWorkerPreservationAndSafeDelete() {
     // 3. Create new Cloudinary image item
     const clRes = await handleAdminUpsertContent({
       contentId: 'CLD_001',
+      subjectId: 'egd',
       chapterId: '3',
       category: 'IMAGE',
       title: 'Projection Line Diagram',

@@ -175,6 +175,9 @@
     busyKeys: {}, // Prevent duplicate taps during async saves
     selectedSubjectId: null,
     selectedChapterId: null,
+    activeSubjectItems: [],
+    subjectSwitchSeq: 0,
+    subjectLoading: false,
     contentTab: 'all', // 'all' | 'notes' | 'pyq' | 'lab' | 'videos'
     searchQuery: '',
     bannerIndex: 0,
@@ -591,18 +594,58 @@
     return { ok: r.ok && data.ok !== false, status: r.status, data };
   }
 
+  const RESERVED_SUBJECT_WILDCARDS = new Set(['all', 'all_subjects', 'allsubjects', 'any', 'global', 'general', 'none', 'null', 'undefined', 'uncategorized']);
+  const LEGACY_EGD_CATEGORIES = new Set(['SHEET_QUESTION', 'ASSIGNMENT_QUESTION', 'PYQ', 'THEORY', 'PDF', 'IMAGE']);
+
   function normSubjectId(raw) {
     const c = String(raw || '').trim().toLowerCase();
-    if (!c) return 'egd'; // Preserve legacy content under EGD
-    if (c === 'all_subjects' || c === 'all') return 'all_subjects';
+    if (!c || RESERVED_SUBJECT_WILDCARDS.has(c)) return '';
     const compact = c.replace(/[^a-z0-9]/g, '');
+    if (!compact || RESERVED_SUBJECT_WILDCARDS.has(compact)) return '';
     if (compact === 'egd' || compact === 'be01000061' || compact === 'be01r00061' || compact === 'be02100061' || compact.includes('engineeringgraphics')) return 'egd';
     if (compact === 'pps' || compact === 'be01r00121' || compact === 'be01000121' || compact.includes('programmingforproblem')) return 'pps';
     if (compact === 'physics' || compact === 'phy' || compact === 'be01rr0021' || compact === 'be01r00021' || compact.includes('engineeringphysics')) return 'physics';
     if (compact === 'ipdc' || compact === 'be01r00161' || compact.includes('personalitydevelopment')) return 'ipdc';
     if (compact === 'bee' || compact === 'be01r00051' || compact.includes('basicelectrical')) return 'bee';
     if (compact === 'maths' || compact === 'math' || compact === 'maths1' || compact === 'be01r00041' || compact.includes('mathematics')) return 'maths';
-    return c.replace(/[^a-z0-9_-]/g, '') || 'egd';
+    const slug = c.replace(/[^a-z0-9_-]/g, '');
+    return (!slug || RESERVED_SUBJECT_WILDCARDS.has(slug)) ? '' : slug;
+  }
+
+  function resolveItemSubjectId(raw) {
+    if (!raw || typeof raw !== 'object') return 'uncategorized';
+    const cleanRaw = String(raw.subjectId || '').trim().toLowerCase();
+    if (cleanRaw) {
+      if (RESERVED_SUBJECT_WILDCARDS.has(cleanRaw) || RESERVED_SUBJECT_WILDCARDS.has(cleanRaw.replace(/[^a-z0-9]/g, ''))) {
+        return 'uncategorized';
+      }
+      return normSubjectId(cleanRaw) || 'uncategorized';
+    }
+    const byName = normSubjectId(raw.subjectName);
+    if (byName) return byName;
+
+    const sc = String(raw.subjectChapterId || '').trim().toLowerCase();
+    if (sc.includes('_')) {
+      const prefix = normSubjectId(sc.split('_')[0]);
+      return prefix === 'egd' ? 'egd' : 'uncategorized';
+    }
+    // Preserve unambiguous legacy pre-6-subject EGD records ONLY inside EGD
+    const cat = String(raw.category || '').trim().toUpperCase();
+    const chNum = String(raw.chapterId || '').trim();
+    const sp = String(raw.storagePath || '').trim().toLowerCase();
+    const fid = String(raw.folderId || '').trim().toUpperCase();
+    const hasLegacyMarker = sp.startsWith('chapters/') || fid.startsWith('CONTENT_') || fid.startsWith('LEGACY_') || cat === 'SHEET_QUESTION' || cat === 'ASSIGNMENT_QUESTION';
+    if (LEGACY_EGD_CATEGORIES.has(cat) && /^[1-8]$/.test(chNum) && (hasLegacyMarker || (!sc && !raw.subjectName))) {
+      return 'egd';
+    }
+    return 'uncategorized';
+  }
+
+  function getSubjectNameById(subjectId) {
+    const sid = normSubjectId(subjectId);
+    if (!sid) return '';
+    const sub = state.subjects.find((s) => s.subjectId === sid) || DEFAULT_SUBJECTS.find((s) => s.subjectId === sid);
+    return sub ? sub.name : sid.toUpperCase();
   }
 
   function extractChapterNum(raw) {
@@ -632,6 +675,7 @@
 
   function getSubject(subjectId) {
     const id = normSubjectId(subjectId);
+    if (!id) return null;
     return state.subjects.find((s) => s.subjectId === id) || DEFAULT_SUBJECTS.find((s) => s.subjectId === id) || null;
   }
 
@@ -655,6 +699,7 @@
 
   function getSubjectChapters(subjectId) {
     const sid = normSubjectId(subjectId);
+    if (!sid) return [];
     const isDev = isVerifiedDeveloper();
     return [...state.chapters]
       .filter((c) => !isItemDeleted(c) && normSubjectId(c.subjectId) === sid && (isDev || c.isPublished !== false))
@@ -697,14 +742,15 @@
 
   function getItemsForSubject(subjectId, opts) {
     const sid = normSubjectId(subjectId);
+    if (!sid) return [];
     const isDev = isVerifiedDeveloper();
     const publishedOnly = Boolean(opts && opts.publishedOnly);
-    // No courseId / branch / batch / semester restriction — globally visible to all signed-in students
+    // Strict subject-wise isolation: exact match only (zero all_subjects or uncategorized leakage)
     return state.contentItems
       .filter((it) => {
         if (isItemDeleted(it)) return false;
-        const itSub = normSubjectId(it.subjectId);
-        if (itSub !== sid && itSub !== 'all_subjects') return false;
+        const itSub = resolveItemSubjectId(it);
+        if (itSub !== sid) return false;
         if (publishedOnly || !isDev) return isItemPublished(it);
         return true;
       })
@@ -713,6 +759,7 @@
 
   function getItemsForChapter(subjectId, chapter, opts) {
     const sid = normSubjectId(subjectId);
+    if (!sid) return [];
     if (chapter && (chapter.chapterId === '__all_material__' || chapter.isVirtualAll)) {
       return getItemsForSubject(sid, opts);
     }
@@ -722,27 +769,23 @@
     const chId = String(chapter.chapterId || '').trim().toLowerCase();
     const chNum = extractChapterNum(chapter.chapterNumber || chId);
     return getItemsForSubject(sid, opts).filter((it) => {
-      const itSub = normSubjectId(it.subjectId);
+      const itSub = resolveItemSubjectId(it);
+      if (itSub !== sid) return false;
       const itCh = String(it.subjectChapterId || '').trim().toLowerCase();
       const rawCh = String(it.chapterId || '').trim().toLowerCase();
       if (itCh && itCh === chId) return true;
       if (rawCh && rawCh === chId) return true;
       const rawNum = extractChapterNum(rawCh);
       const itChNum = extractChapterNum(itCh);
-      if (itSub === sid) {
-        if (chNum && (itChNum === chNum || rawNum === chNum)) return true;
-        if (!itCh && !rawCh && chNum === '1') return true;
-      }
-      if (itSub === 'all_subjects') {
-        if (!rawCh && !itCh) return true;
-        if (chNum && (rawNum === chNum || itChNum === chNum)) return true;
-      }
+      if (chNum && (itChNum === chNum || rawNum === chNum)) return true;
+      if (!itCh && !rawCh && chNum === '1') return true;
       return false;
     });
   }
 
   function getUnmatchedItemsForSubject(subjectId, chapters, opts) {
     const sid = normSubjectId(subjectId);
+    if (!sid) return [];
     const all = getItemsForSubject(sid, opts);
     if (!all.length) return [];
     const matchedIds = new Set();
@@ -1692,15 +1735,21 @@
     const tA = getItemFreshnessTime(a);
     const tB = getItemFreshnessTime(b);
     const pick = tB > tA ? { ...a, ...b } : (tA > tB ? { ...b, ...a } : { ...a, ...b });
-    // Preserve explicit non-EGD subject & chapter routing if an older Worker v4.2.2 record defaulted to egd/blank
-    const aHasSpecificSub = Boolean(a.subjectId && normSubjectId(a.subjectId) !== 'egd');
-    const bHasSpecificSub = Boolean(b.subjectId && normSubjectId(b.subjectId) !== 'egd');
+    // Preserve explicit valid subjectId & chapter routing if an older Worker record omitted or lost it
+    const aValidSub = normSubjectId(a.subjectId);
+    const bValidSub = normSubjectId(b.subjectId);
+    const aHasSpecificSub = Boolean(aValidSub && aValidSub !== 'egd');
+    const bHasSpecificSub = Boolean(bValidSub && bValidSub !== 'egd');
     if (aHasSpecificSub && !bHasSpecificSub && !b.subjectChapterId) {
-      pick.subjectId = a.subjectId;
+      pick.subjectId = aValidSub;
       if (a.subjectChapterId) pick.subjectChapterId = a.subjectChapterId;
     } else if (bHasSpecificSub && !aHasSpecificSub && !a.subjectChapterId) {
-      pick.subjectId = b.subjectId;
+      pick.subjectId = bValidSub;
       if (b.subjectChapterId) pick.subjectChapterId = b.subjectChapterId;
+    } else if (aValidSub && !bValidSub) {
+      pick.subjectId = aValidSub;
+    } else if (bValidSub && !aValidSub) {
+      pick.subjectId = bValidSub;
     }
     if (!pick.subjectChapterId && (a.subjectChapterId || b.subjectChapterId)) {
       pick.subjectChapterId = b.subjectChapterId || a.subjectChapterId;
@@ -1726,7 +1775,7 @@
       if (!raw || typeof raw !== 'object') continue;
       const cid = String(raw.contentId || raw.id || k).trim();
       if (!cid) continue;
-      const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
+      const norm = { ...raw, contentId: cid, subjectId: resolveItemSubjectId(raw) };
       mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
     }
     const allCnt = Array.from(mergedItems.values());
@@ -1755,6 +1804,7 @@
       for (const [k, v] of Object.entries(val.subjects)) {
         if (v && typeof v === 'object') {
           const sid = normSubjectId(v.subjectId || k);
+          if (!sid) continue;
           mergedSubs.set(sid, pickNewerRecord(mergedSubs.get(sid), { ...v, subjectId: sid }));
         }
       }
@@ -1763,7 +1813,9 @@
       for (const [k, v] of Object.entries(val.chapters)) {
         if (v && typeof v === 'object') {
           const cid = String(v.chapterId || k).trim();
-          mergedChs.set(cid, pickNewerRecord(mergedChs.get(cid), { ...v, chapterId: cid, subjectId: normSubjectId(v.subjectId || cid.split('_')[0]) }));
+          const sid = normSubjectId(v.subjectId || (cid.includes('_') ? cid.split('_')[0] : ''));
+          if (!sid) continue;
+          mergedChs.set(cid, pickNewerRecord(mergedChs.get(cid), { ...v, chapterId: cid, subjectId: sid }));
         }
       }
     }
@@ -1873,7 +1925,7 @@
       // UNION merge Subjects & Chapters: default + local cache + Worker + RTDB (primary) + Firestore (only initial/force when not 429)
       const mergedSubs = new Map(DEFAULT_SUBJECTS.map((s) => [s.subjectId, { ...s }]));
       const mergedChs = new Map(DEFAULT_CHAPTERS.map((c) => [c.chapterId, { ...c }]));
-      for (const s of state.subjects) if (s && s.subjectId) mergedSubs.set(normSubjectId(s.subjectId), pickNewerRecord(mergedSubs.get(normSubjectId(s.subjectId)), s));
+      for (const s of state.subjects) { const sid = normSubjectId(s?.subjectId); if (sid) mergedSubs.set(sid, pickNewerRecord(mergedSubs.get(sid), { ...s, subjectId: sid })); }
       for (const c of state.chapters) if (c && c.chapterId) mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), c));
       for (const c of (state.archivedChapters || [])) if (c && c.chapterId) mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), c));
       let gotCatalog = false;
@@ -1883,13 +1935,16 @@
         for (const s of catRes.data.subjects) {
           if (s && s.subjectId) {
             const sid = normSubjectId(s.subjectId);
+            if (!sid) continue;
             mergedSubs.set(sid, pickNewerRecord(mergedSubs.get(sid), { ...s, subjectId: sid }));
           }
         }
         if (Array.isArray(catRes.data.chapters)) {
           for (const c of catRes.data.chapters) {
             if (c && c.chapterId) {
-              mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), { ...c, subjectId: normSubjectId(c.subjectId || c.chapterId.split('_')[0]) }));
+              const sid = normSubjectId(c.subjectId || (String(c.chapterId).includes('_') ? String(c.chapterId).split('_')[0] : ''));
+              if (!sid) continue;
+              mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), { ...c, subjectId: sid }));
             }
           }
         }
@@ -1900,6 +1955,7 @@
           for (const [k, v] of Object.entries(rtCat.data.subjects)) {
             if (v && typeof v === 'object') {
               const sid = normSubjectId(v.subjectId || k);
+              if (!sid) continue;
               mergedSubs.set(sid, pickNewerRecord(mergedSubs.get(sid), { ...v, subjectId: sid }));
             }
           }
@@ -1908,7 +1964,9 @@
           for (const [k, v] of Object.entries(rtCat.data.chapters)) {
             if (v && typeof v === 'object') {
               const cid = v.chapterId || k;
-              mergedChs.set(cid, pickNewerRecord(mergedChs.get(cid), { ...v, chapterId: cid, subjectId: normSubjectId(v.subjectId || String(cid).split('_')[0]) }));
+              const sid = normSubjectId(v.subjectId || (String(cid).includes('_') ? String(cid).split('_')[0] : ''));
+              if (!sid) continue;
+              mergedChs.set(cid, pickNewerRecord(mergedChs.get(cid), { ...v, chapterId: cid, subjectId: sid }));
             }
           }
         }
@@ -1924,12 +1982,15 @@
         for (const s of fsSubs.items) {
           if (s && s.subjectId) {
             const sid = normSubjectId(s.subjectId);
+            if (!sid) continue;
             mergedSubs.set(sid, pickNewerRecord(mergedSubs.get(sid), { ...s, subjectId: sid }));
           }
         }
         for (const c of fsChs.items) {
           if (c && c.chapterId) {
-            mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), { ...c, subjectId: normSubjectId(c.subjectId || String(c.chapterId).split('_')[0]) }));
+            const sid = normSubjectId(c.subjectId || (String(c.chapterId).includes('_') ? String(c.chapterId).split('_')[0] : ''));
+            if (!sid) continue;
+            mergedChs.set(c.chapterId, pickNewerRecord(mergedChs.get(c.chapterId), { ...c, subjectId: sid }));
           }
         }
       }
@@ -1960,7 +2021,7 @@
         for (const raw of cntRes.data.items) {
           const cid = String(raw?.contentId || raw?.id || '').trim();
           if (!cid) continue;
-          const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
+          const norm = { ...raw, contentId: cid, subjectId: resolveItemSubjectId(raw) };
           mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
         }
       } else if (!cntRes.ok && !cntRes.skipped && cntRes.status !== 0) {
@@ -1974,7 +2035,7 @@
             if (!raw || typeof raw !== 'object') continue;
             const cid = String(raw.contentId || raw.id || k).trim();
             if (!cid) continue;
-            const norm = { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) };
+            const norm = { ...raw, contentId: cid, subjectId: resolveItemSubjectId(raw) };
             mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), norm));
           }
         }
@@ -1990,7 +2051,7 @@
           for (const raw of fsCnt.items) {
             const cid = String(raw.contentId || raw.id || '').trim();
             if (!cid) continue;
-            mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), { ...raw, contentId: cid, subjectId: normSubjectId(raw.subjectId) }));
+            mergedItems.set(cid, pickNewerRecord(mergedItems.get(cid), { ...raw, contentId: cid, subjectId: resolveItemSubjectId(raw) }));
           }
         }
       }
@@ -2004,6 +2065,9 @@
           .filter((it) => it && isItemDeleted(it))
           .sort((a, b) => String(b.deletedAt || b.updatedAt || '').localeCompare(String(a.deletedAt || a.updatedAt || '')));
         saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+        if (state.selectedSubjectId) {
+          state.activeSubjectItems = getItemsForSubject(state.selectedSubjectId);
+        }
       }
 
       // Auto-backfill ALL Admin subjects/chapters/content into RTDB (primary student live feed — 0 Firestore reads!)
@@ -2030,11 +2094,14 @@
         }
         for (const it of state.contentItems) {
           if (!it || !it.contentId) continue;
+          const strictSid = resolveItemSubjectId(it);
+          if (!strictSid || strictSid === 'uncategorized') continue;
           const cur = rtCntMap[it.contentId];
-          if (!cur || getItemFreshnessTime(it) > getItemFreshnessTime(cur) || (it.subjectId && normSubjectId(cur.subjectId) !== normSubjectId(it.subjectId)) || force) {
+          if (!cur || getItemFreshnessTime(it) > getItemFreshnessTime(cur) || resolveItemSubjectId(cur) !== strictSid || force) {
             backfillJobs.push(mirrorAdminToRtdb('published_content', it.contentId, {
               ...it,
-              subjectId: normSubjectId(it.subjectId),
+              subjectId: strictSid,
+              subjectName: it.subjectName || getSubjectNameById(strictSid),
               isPublished: isItemPublished(it)
             }));
           }
@@ -2770,7 +2837,7 @@
       }).join('');
 
       const archivedChs = isDev ? (state.archivedChapters || []).filter((c) => normSubjectId(c.subjectId) === 'egd') : [];
-      const archivedCnt = isDev ? (state.archivedContent || []).filter((it) => normSubjectId(it.subjectId) === 'egd') : [];
+      const archivedCnt = isDev ? (state.archivedContent || []).filter((it) => resolveItemSubjectId(it) === 'egd') : [];
       const totalArchived = archivedChs.length + archivedCnt.length;
       const archivedTrayHtml = isDev && totalArchived > 0 ? `
         <div class="gtu-res-card" style="margin-top:16px;border-color:rgba(245,158,11,0.35);">
@@ -3307,6 +3374,68 @@
     }
   }
 
+  function resetSubjectViewState(nextSubjectId, ov, clearChapter = true) {
+    const prevSub = state.selectedSubjectId;
+    state.subjectSwitchSeq = (state.subjectSwitchSeq || 0) + 1;
+    state.activeSubjectItems = [];
+    if (prevSub !== nextSubjectId) {
+      state.expandedChapters = {};
+      state.searchQuery = '';
+      state.contentTab = 'all';
+      state.egdFilterPill = 'chapters';
+      state.egdPyqUnit = 'ALL';
+      state.egdChTab = 'all';
+      if (ov) ov.innerHTML = '';
+    }
+    state.selectedSubjectId = nextSubjectId;
+    if (clearChapter) state.selectedChapterId = null;
+    state.activeSubjectItems = nextSubjectId ? getItemsForSubject(nextSubjectId) : [];
+    return state.subjectSwitchSeq;
+  }
+
+  async function syncSubjectContentStrict(subjectId, reqSeq) {
+    const sid = normSubjectId(subjectId);
+    if (!sid) return;
+    state.subjectLoading = true;
+    try {
+      const res = await workerReq(`/api/content/list?subjectId=${encodeURIComponent(sid)}`).catch(() => ({ ok: false, status: 0, data: {} }));
+      // Stale async response guard: ignore if user switched to another subject
+      if (reqSeq !== state.subjectSwitchSeq || state.selectedSubjectId !== sid) return;
+      if (res.ok && Array.isArray(res.data?.items)) {
+        const strictFresh = res.data.items
+          .map((raw) => {
+            const cid = String(raw?.contentId || raw?.id || '').trim();
+            if (!cid) return null;
+            return { ...raw, contentId: cid, subjectId: resolveItemSubjectId(raw) };
+          })
+          .filter((it) => it && it.subjectId === sid && !isItemDeleted(it));
+        const otherItems = state.contentItems.filter((it) => it && resolveItemSubjectId(it) !== sid);
+        const mergedTarget = new Map();
+        // Preserve admin unsynced/draft items belonging strictly to sid
+        if (isVerifiedDeveloper()) {
+          for (const it of state.contentItems) {
+            if (it && it.contentId && resolveItemSubjectId(it) === sid) mergedTarget.set(it.contentId, it);
+          }
+        }
+        for (const it of strictFresh) {
+          mergedTarget.set(it.contentId, pickNewerRecord(mergedTarget.get(it.contentId), it));
+        }
+        const targetArr = Array.from(mergedTarget.values()).filter((it) => it && !isItemDeleted(it));
+        state.contentItems = [...targetArr, ...otherItems].sort((a, b) => getItemSortTime(b) - getItemSortTime(a));
+        state.activeSubjectItems = targetArr.sort((a, b) => getItemSortTime(b) - getItemSortTime(a));
+        saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+        const ae = document.activeElement;
+        const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT');
+        if (!typing && state.selectedSubjectId === sid && reqSeq === state.subjectSwitchSeq) {
+          if (state.view === 'CONTENT') renderChapterContent();
+          else if (state.view === 'CHAPTERS') renderSubjectChapters();
+        }
+      }
+    } finally {
+      if (reqSeq === state.subjectSwitchSeq) state.subjectLoading = false;
+    }
+  }
+
   function openEgdWorkspace() {
     document.body.classList.remove('gtu-egd-tool-active');
     document.getElementById('gtuEgdToolBackBar')?.remove();
@@ -3315,12 +3444,11 @@
       window.GTU_MATHS1_QUIZ.stopBackgroundTasks();
     }
     ['gtuSubjectModal', 'gtuChapterModal', 'gtuContentModal', 'gtuOfficialReceiptModal'].forEach(closeModal);
+    const ov = ensureShell();
     state.view = 'CHAPTERS';
-    state.selectedSubjectId = 'egd';
-    state.selectedChapterId = null;
+    const reqSeq = resetSubjectViewState('egd', ov, true);
     state.autoOpenedOnce = true;
     state.userClosedToEgd = false;
-    const ov = ensureShell();
     ov.style.display = '';
     ov.classList.add('gtu-open');
     document.body.classList.add('gtu-subjects-open');
@@ -3328,7 +3456,7 @@
     updateEgdBackButtonVisibility();
     renderEgdSubjectPage();
     ensureLiveContentSyncLoop();
-    syncCatalogAndContent(false);
+    syncSubjectContentStrict('egd', reqSeq);
     syncEgdUserProgressFromFirestore();
   }
 
@@ -3348,16 +3476,17 @@
       promptUpgrade(`${sub.shortName} — ${sub.name}`);
       return;
     }
-    state.view = 'CHAPTERS';
-    state.selectedSubjectId = sub.subjectId;
-    state.selectedChapterId = null;
     const ov = ensureShell();
+    state.view = 'CHAPTERS';
+    const reqSeq = resetSubjectViewState(sub.subjectId, ov, true);
     ov.style.display = '';
     ov.classList.add('gtu-open');
     document.body.classList.add('gtu-subjects-open');
     document.body.style.overflow = 'hidden';
     updateEgdBackButtonVisibility();
     renderSubjectChapters();
+    ensureLiveContentSyncLoop();
+    syncSubjectContentStrict(sub.subjectId, reqSeq);
   }
 
   function openChapter(subjectId, chapterId) {
@@ -3376,7 +3505,7 @@
           isVirtualAll: chapterId === '__all_material__',
           isVirtualUnmatched: chapterId === '__unmatched_material__'
         }
-      : state.chapters.find((c) => c.chapterId === chapterId);
+      : state.chapters.find((c) => c.chapterId === chapterId && normSubjectId(c.subjectId) === (sub ? sub.subjectId : ''));
     if (!sub || !ch || isItemDeleted(sub) || isItemDeleted(ch)) {
       toast('This chapter is no longer available.');
       return;
@@ -3387,9 +3516,12 @@
       promptUpgrade(`${sub.shortName} • ${ch.title}`);
       return;
     }
+    const ovCh = ensureShell();
     state.view = 'CONTENT';
+    const reqSeqCh = state.selectedSubjectId !== sub.subjectId ? resetSubjectViewState(sub.subjectId, ovCh, false) : state.subjectSwitchSeq;
     state.selectedSubjectId = sub.subjectId;
     state.selectedChapterId = ch.chapterId;
+    if (reqSeqCh !== undefined) syncSubjectContentStrict(sub.subjectId, reqSeqCh);
     if (sub.subjectId === 'egd') {
       state.egdChTab = 'all';
       const ov = ensureShell();
@@ -3577,7 +3709,7 @@
 
     if (isDev) {
       ov.querySelector('#gtuAddSubjectBtn')?.addEventListener('click', () => openSubjectModal(null));
-      ov.querySelector('#gtuQuickPublishBtn')?.addEventListener('click', () => openContentModal(null, 'pps', 'pps_ch1'));
+      ov.querySelector('#gtuQuickPublishBtn')?.addEventListener('click', () => openContentModal(null, '', ''));
       ov.querySelector('#gtuReseedBtn')?.addEventListener('click', async () => {
         const res = await workerReq('/api/admin/subjects/seed', 'POST', { force: true });
         if (res.ok) {
@@ -3684,7 +3816,7 @@
     }).join('') || `<div style="text-align:center;padding:28px;color:#94A3B8;">No chapters added yet.</div>`;
 
     const archivedChs = isDev ? (state.archivedChapters || []).filter((c) => normSubjectId(c.subjectId) === sub.subjectId) : [];
-    const archivedCnt = isDev ? (state.archivedContent || []).filter((it) => normSubjectId(it.subjectId) === sub.subjectId) : [];
+    const archivedCnt = isDev ? (state.archivedContent || []).filter((it) => resolveItemSubjectId(it) === sub.subjectId) : [];
     const totalArchived = archivedChs.length + archivedCnt.length;
     const archivedTrayHtml = isDev && totalArchived > 0 ? `
       <div class="gtu-res-card" style="margin-top:16px;border-color:rgba(245,158,11,0.35);">
@@ -3881,7 +4013,7 @@
           isVirtualAll: state.selectedChapterId === '__all_material__',
           isVirtualUnmatched: state.selectedChapterId === '__unmatched_material__'
         }
-      : state.chapters.find((c) => c.chapterId === state.selectedChapterId);
+      : state.chapters.find((c) => c.chapterId === state.selectedChapterId && normSubjectId(c.subjectId) === (sub ? sub.subjectId : ''));
     if (sub && sub.subjectId === 'egd' && ch && !isVirtual && !isItemDeleted(ch)) { renderEgdChapterContent(); return; }
     if (!sub || !ch || isItemDeleted(ch)) {
       toast('This chapter is no longer available.');
@@ -4138,11 +4270,17 @@
     try {
       const nextVal = key === 'isLocked' ? !isItemLocked(it) : !isItemPublished(it);
       const nowIso = new Date().toISOString();
+      const strictSub = resolveItemSubjectId(it);
+      if (!strictSub || strictSub === 'uncategorized') {
+        toast("⚠️ Item has no valid subject tag. Open Edit and select a target subject first.");
+        return;
+      }
       const payload = {
         ...it,
         contentId: it.contentId,
-        subjectId: normSubjectId(it.subjectId),
-        subjectChapterId: it.subjectChapterId || `${normSubjectId(it.subjectId)}_ch${extractChapterNum(it.chapterId) || '1'}`,
+        subjectId: strictSub,
+        subjectName: it.subjectName || getSubjectNameById(strictSub),
+        subjectChapterId: it.subjectChapterId || `${strictSub}_ch${extractChapterNum(it.chapterId) || '1'}`,
         chapterId: String(extractChapterNum(it.chapterId || it.subjectChapterId) || '1'),
         category: it.category || 'NOTES',
         title: it.title || 'Untitled',
@@ -4197,10 +4335,12 @@
     refreshActiveCatalogView();
     try {
       const nowIso = new Date().toISOString();
+      const strictSub = resolveItemSubjectId(it);
       const archived = {
         ...it,
-        subjectId: normSubjectId(it.subjectId),
-        subjectChapterId: it.subjectChapterId || `${normSubjectId(it.subjectId)}_ch${extractChapterNum(it.chapterId) || '1'}`,
+        subjectId: strictSub,
+        subjectName: it.subjectName || (strictSub !== 'uncategorized' ? getSubjectNameById(strictSub) : 'Uncategorized'),
+        subjectChapterId: it.subjectChapterId || (strictSub !== 'uncategorized' ? `${strictSub}_ch${extractChapterNum(it.chapterId) || '1'}` : String(it.chapterId || '1')),
         isDeleted: true,
         isArchived: true,
         __deleted: true,
@@ -4240,10 +4380,16 @@
     const it = (state.archivedContent || []).find((x) => x.contentId === contentId);
     if (!it) return;
     const nowIso = new Date().toISOString();
+    const strictSub = resolveItemSubjectId(it);
+    if (!strictSub || strictSub === 'uncategorized') {
+      toast("⚠️ Cannot restore uncategorized item without a subject tag. Edit and select a subject first.");
+      return;
+    }
     const restored = {
       ...it,
-      subjectId: normSubjectId(it.subjectId),
-      subjectChapterId: it.subjectChapterId || `${normSubjectId(it.subjectId)}_ch${extractChapterNum(it.chapterId) || '1'}`,
+      subjectId: strictSub,
+      subjectName: it.subjectName || getSubjectNameById(strictSub),
+      subjectChapterId: it.subjectChapterId || `${strictSub}_ch${extractChapterNum(it.chapterId) || '1'}`,
       isDeleted: false,
       isArchived: false,
       __deleted: false,
@@ -4409,6 +4555,7 @@
       const chNum = Math.max(1, Number(bg.querySelector('#gtuCmNum').value || nextNum) || nextNum);
       const sortOrder = Math.max(1, Number(bg.querySelector('#gtuCmOrder').value || chNum) || chNum);
       const normSub = normSubjectId(existing?.subjectId || subjectId);
+      if (!normSub) { toast("⚠️ Valid target subject is required."); return; }
       const chId = existing?.chapterId || `${normSub}_ch${chNum}_${Date.now().toString(36).slice(-4)}`;
       const isPub = bg.querySelector('#gtuCmStatus').value === 'published';
       const isLock = bg.querySelector('#gtuCmAccess').value === 'pro';
@@ -4465,10 +4612,13 @@
     const bg = document.createElement('div');
     bg.id = 'gtuContentModal';
     bg.className = 'gtu-modal-bg';
-    const subId = existing?.subjectId || defaultSubId || 'pps';
+    const rawInitialSub = existing ? resolveItemSubjectId(existing) : normSubjectId(defaultSubId);
+    const subId = (rawInitialSub && rawInitialSub !== 'uncategorized') ? rawInitialSub : '';
     const subsOpts = [
-      ...state.subjects.map((s) => `<option value="${esc(s.subjectId)}" ${s.subjectId === subId ? 'selected' : ''}>${esc(s.shortName)} — ${esc(s.name)}</option>`),
-      `<option value="all_subjects" ${subId === 'all_subjects' ? 'selected' : ''}>ALL_SUBJECTS</option>`
+      `<option value="" ${!subId ? 'selected' : ''}>-- Select Subject (Required) --</option>`,
+      ...state.subjects
+        .filter((s) => s && !isItemDeleted(s) && normSubjectId(s.subjectId))
+        .map((s) => `<option value="${esc(s.subjectId)}" ${s.subjectId === subId ? 'selected' : ''}>${esc(s.shortName)} — ${esc(s.name)}</option>`)
     ].join('');
     const cat = existing?.category || 'NOTES';
     bg.innerHTML = `
@@ -4477,9 +4627,9 @@
           <div style="font-size:16px;font-weight:900;">${existing ? 'Edit Content' : '+ Publish Content (Cloudinary)'}</div>
           <button class="gtu-mini-btn" id="gtuCntClose">✕</button>
         </div>
-        <label class="gtu-lbl">Target Subject</label>
-        <select id="gtuCntSub" class="gtu-inp">${subsOpts}</select>
-        <label class="gtu-lbl">Target Chapter</label>
+        <label class="gtu-lbl">Target Subject *</label>
+        <select id="gtuCntSub" class="gtu-inp" required>${subsOpts}</select>
+        <label class="gtu-lbl">Target Chapter *</label>
         <select id="gtuCntCh" class="gtu-inp"></select>
         <label class="gtu-lbl">Category</label>
         <select id="gtuCntCat" class="gtu-inp">
@@ -4510,7 +4660,14 @@
     const subSel = bg.querySelector('#gtuCntSub');
     const chSel = bg.querySelector('#gtuCntCh');
     const populateCh = () => {
-      const chs = subSel.value === 'all_subjects' ? [{ chapterId: '1', chapterNumber: 1, title: 'All Subjects General' }] : getSubjectChapters(subSel.value);
+      const chosenSub = normSubjectId(subSel.value);
+      if (!chosenSub) {
+        chSel.innerHTML = `<option value="">-- Select a subject first --</option>`;
+        chSel.disabled = true;
+        return;
+      }
+      chSel.disabled = false;
+      const chs = getSubjectChapters(chosenSub);
       chSel.innerHTML = chs.map((c) => `<option value="${esc(c.chapterId)}" ${(c.chapterId === (existing?.subjectChapterId || defaultChId)) ? 'selected' : ''}>${esc(c.title)}</option>`).join('');
     };
     subSel.onchange = populateCh;
@@ -4519,8 +4676,21 @@
     bg.querySelector('#gtuCntClose').onclick = () => closeModal('gtuContentModal');
     bg.querySelector('#gtuCntSave').onclick = async () => {
       const btn = bg.querySelector('#gtuCntSave');
+      const chosenSubId = normSubjectId(subSel.value);
+      if (!chosenSubId) {
+        toast('⚠️ Please explicitly select a target subject before publishing.');
+        subSel.focus();
+        return;
+      }
       const title = bg.querySelector('#gtuCntTitle').value.trim();
       if (!title) { toast('Title is required.'); return; }
+      const selectedCh = state.chapters.find((c) => c.chapterId === chSel.value && normSubjectId(c.subjectId) === chosenSubId);
+      if (!selectedCh) {
+        toast('⚠️ Please select a valid chapter belonging to the chosen subject.');
+        chSel.focus();
+        return;
+      }
+      const chosenSubName = getSubjectNameById(chosenSubId);
       const fileInp = bg.querySelector('#gtuCntFile');
       const pickedFile = fileInp?.files?.[0] || null;
       let fileUrl = bg.querySelector('#gtuCntUrl').value.trim();
@@ -4548,18 +4718,18 @@
             throw new Error('Cloudinary uploader module not loaded.');
           }
         }
-        const selectedCh = state.chapters.find((c) => c.chapterId === chSel.value);
         const catVal = bg.querySelector('#gtuCntCat').value;
         const tabMap = { NOTES: 'notes', PYQ: 'pyq', LAB: 'lab', VIDEO: 'videos', IMAGE: 'notes' };
         const isPub = bg.querySelector('#gtuCntPub').checked;
         const isLock = bg.querySelector('#gtuCntLock').checked;
-        const contentId = existing?.contentId || `cnt_${normSubjectId(subSel.value)}_${Date.now().toString(36)}`;
+        const contentId = existing?.contentId || `cnt_${chosenSubId}_${Date.now().toString(36)}`;
         const nowIso = new Date().toISOString();
         const payload = {
           contentId,
-          subjectId: subSel.value,
-          subjectChapterId: chSel.value,
-          chapterId: String(selectedCh?.chapterNumber || '1'),
+          subjectId: chosenSubId,
+          subjectName: chosenSubName,
+          subjectChapterId: selectedCh.chapterId,
+          chapterId: String(selectedCh.chapterNumber || '1'),
           category: catVal,
           contentTab: tabMap[catVal] || 'notes',
           title,

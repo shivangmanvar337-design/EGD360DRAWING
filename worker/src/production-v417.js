@@ -4,6 +4,7 @@ import { dispatchNotifications } from './notification-service.js';
 import { listPermanentNotifications } from './firestore.js';
 import { verifyPremiumContentAccess } from './payment-service.js';
 import { listFolders } from './folder-service.js';
+import { normalizeSubjectId, getSubjectDisplayName } from './gtu-subjects-v480.js';
 
 const PRIMARY_DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
 const fsBase = (env) =>
@@ -259,11 +260,40 @@ function isLikelyImageUrl(url, category) {
   return catUpper === 'IMAGE' && !lower.includes('drive.google.com');
 }
 
-function normalizeContentSubjectId(raw) {
-  const clean = String(raw || '').trim().toLowerCase();
-  if (!clean) return 'egd';
-  if (clean === 'all_subjects' || clean === 'all') return 'all_subjects';
-  return clean.replace(/[^a-z0-9_-]/g, '') || 'egd';
+const LEGACY_EGD_CATEGORIES = new Set(['SHEET_QUESTION', 'ASSIGNMENT_QUESTION', 'PYQ', 'THEORY', 'PDF', 'IMAGE']);
+const RESERVED_SUBJECT_WILDCARDS = new Set(['all', 'all_subjects', 'allsubjects', 'any', 'global', 'general', 'none', 'null', 'undefined', 'uncategorized']);
+
+export function normalizeContentSubjectId(raw) {
+  return normalizeSubjectId(raw);
+}
+
+export function resolveContentSubjectId({ rawSubjectId, rawSubjectName, rawSubjectChapterId, category, chapterId, storagePath, folderId } = {}) {
+  const cleanRaw = String(rawSubjectId || '').trim().toLowerCase();
+  if (cleanRaw) {
+    if (RESERVED_SUBJECT_WILDCARDS.has(cleanRaw) || RESERVED_SUBJECT_WILDCARDS.has(cleanRaw.replace(/[^a-z0-9]/g, ''))) {
+      return 'uncategorized';
+    }
+    return normalizeSubjectId(cleanRaw) || 'uncategorized';
+  }
+  const byName = normalizeSubjectId(rawSubjectName);
+  if (byName) return byName;
+
+  const sc = String(rawSubjectChapterId || '').trim().toLowerCase();
+  if (sc.includes('_')) {
+    const prefix = normalizeSubjectId(sc.split('_')[0]);
+    return prefix === 'egd' ? 'egd' : 'uncategorized';
+  }
+  // Only preserve unambiguous legacy pre-6-subject EGD docs inside EGD (never leak into other subjects)
+  const cat = String(category || '').trim().toUpperCase();
+  const chNum = String(chapterId || '').trim();
+  const sp = String(storagePath || '').trim().toLowerCase();
+  const fid = String(folderId || '').trim().toUpperCase();
+  const isEgdChapter = /^[1-8]$/.test(chNum);
+  const hasLegacyEgdMarker = sp.startsWith('chapters/') || fid.startsWith('CONTENT_') || fid.startsWith('LEGACY_') || cat === 'SHEET_QUESTION' || cat === 'ASSIGNMENT_QUESTION';
+  if (LEGACY_EGD_CATEGORIES.has(cat) && isEgdChapter && (hasLegacyEgdMarker || (!sc && !rawSubjectName))) {
+    return 'egd';
+  }
+  return 'uncategorized';
 }
 
 function inferContentTab(category, fileUrl, rawTab) {
@@ -285,11 +315,23 @@ function parseContentDoc(doc) {
   const rawThumb = f.thumbnailUrl?.stringValue || '';
   const thumbnailUrl = rawThumb || (isLikelyImageUrl(fileUrl, category) ? fileUrl : '');
   const storagePath = f.storagePath?.stringValue || '';
+  const folderId = f.folderId?.stringValue || '';
   const cloudinaryPublicId = f.cloudinaryPublicId?.stringValue || '';
   const fileProvider = f.fileProvider?.stringValue || inferFileProvider(fileUrl);
-  const subjectId = normalizeContentSubjectId(f.subjectId?.stringValue);
   const chapterId = f.chapterId?.stringValue || '1';
-  const subjectChapterId = f.subjectChapterId?.stringValue || (subjectId !== 'egd' && subjectId !== 'all_subjects' && !chapterId.includes('_') ? `${subjectId}_ch${chapterId}` : chapterId);
+  const rawSubjectChapterId = f.subjectChapterId?.stringValue || '';
+  const rawSubjectName = f.subjectName?.stringValue || '';
+  const subjectId = resolveContentSubjectId({
+    rawSubjectId: f.subjectId?.stringValue,
+    rawSubjectName,
+    rawSubjectChapterId,
+    category,
+    chapterId,
+    storagePath,
+    folderId
+  });
+  const subjectName = rawSubjectName || (subjectId !== 'uncategorized' ? getSubjectDisplayName(subjectId) : 'Uncategorized');
+  const subjectChapterId = rawSubjectChapterId || (subjectId !== 'egd' && subjectId !== 'uncategorized' && !chapterId.includes('_') ? `${subjectId}_ch${chapterId}` : chapterId);
   const contentTab = inferContentTab(category, fileUrl, f.contentTab?.stringValue);
   const rawStatus = String(f.status?.stringValue || '').trim().toLowerCase();
   const isDeleted = Boolean(f.isDeleted?.booleanValue || f.isArchived?.booleanValue || f.__deleted?.booleanValue || rawStatus === 'deleted' || rawStatus === 'archived');
@@ -300,10 +342,11 @@ function parseContentDoc(doc) {
   return {
     contentId: f.contentId?.stringValue || (doc.name ? doc.name.split('/').pop() : ''),
     subjectId,
+    subjectName,
     subjectChapterId,
     contentTab,
     chapterId,
-    folderId: f.folderId?.stringValue || '',
+    folderId,
     customFolderId: f.customFolderId?.stringValue || '',
     category,
     questionNumber: f.questionNumber?.stringValue || '',
@@ -351,10 +394,22 @@ export function invalidateContentListCache() { contentListCache = { key: '', fet
 
 export async function handleListCentralizedContent(url, user, env, hdrs) {
   const isDev = isAuthorizedAdmin(user, env);
+  const hasSubjectParam = url.searchParams.has('subjectId');
   const subjectFilterRaw = String(url.searchParams.get('subjectId') || '').trim().toLowerCase();
   const chapterFilter = String(url.searchParams.get('chapterId') || '').trim();
   const categoryFilter = String(url.searchParams.get('category') || '').trim().toUpperCase();
   const customFolderFilter = String(url.searchParams.get('folderId') || url.searchParams.get('customFolderId') || '').trim();
+  if (hasSubjectParam && !normalizeContentSubjectId(subjectFilterRaw)) {
+    return json({
+      ok: true,
+      isDeveloper: isDev,
+      code: 'STRICT_SUBJECT_REQUIRED',
+      counts: { total: 0, published: 0, bySubject: {} },
+      items: [],
+      totalRecordsScanned: 0,
+      pagesFetched: 0
+    }, 200, hdrs);
+  }
   if (customFolderFilter && !isDev) {
     const visibleFolders = await listFolders(env, { isDeveloper: false, chapterId: chapterFilter || null });
     const visibleFolder = visibleFolders.find((f) => String(f.folderId) === customFolderFilter);
@@ -391,10 +446,10 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
   }
 
   let items = allDocs.map(parseContentDoc);
-  // Filter by target subject/folder/chapter/category FIRST to avoid N+1 entitlement checks on unrelated chapters
-  if (subjectFilterRaw && subjectFilterRaw !== 'all_subjects' && subjectFilterRaw !== 'all') {
+  // Strict subject-wise isolation: exact match only (zero all_subjects / uncategorized leakage)
+  if (hasSubjectParam) {
     const targetSub = normalizeContentSubjectId(subjectFilterRaw);
-    items = items.filter((it) => it.subjectId === targetSub || it.subjectId === 'all_subjects');
+    items = items.filter((it) => it.subjectId === targetSub);
   }
   if (chapterFilter) items = items.filter((it) => String(it.chapterId) === chapterFilter || String(it.subjectChapterId) === chapterFilter);
   if (categoryFilter) items = items.filter((it) => it.category === categoryFilter);
@@ -410,7 +465,7 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
     items = items.filter((it) => {
       const st = String(it.status || '').trim().toLowerCase();
       const pub = it.isPublished === true || it.published === true || st === 'published' || (it.isPublished === undefined && it.published === undefined && !st);
-      return !it.isDeleted && !it.isArchived && pub && st !== 'draft' && st !== 'unpublished' && st !== 'hidden' && st !== 'archived' && st !== 'deleted' && it.isLocked !== true && it.isPro !== true;
+      return !it.isDeleted && !it.isArchived && it.subjectId !== 'uncategorized' && pub && st !== 'draft' && st !== 'unpublished' && st !== 'hidden' && st !== 'archived' && st !== 'deleted' && it.isLocked !== true && it.isPro !== true;
     });
     // Deduplicate entitlement checks per (chapterId, category, contentId) and run in parallel
     const gateCache = new Map();
@@ -436,7 +491,7 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
 
   const bySubject = {};
   for (const it of items) {
-    const sid = it.subjectId || 'egd';
+    const sid = it.subjectId || 'uncategorized';
     bySubject[sid] = (bySubject[sid] || 0) + 1;
   }
   const counts = {
@@ -489,9 +544,30 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
   if (!VALID_CATS.has(category)) {
     return json({ ok: false, error: 'Invalid category. Must be SHEET_QUESTION, ASSIGNMENT_QUESTION, PYQ, THEORY, PDF, IMAGE, NOTES, LAB, or VIDEO.' }, 400, hdrs);
   }
-  const subjectId = body.subjectId !== undefined
-    ? normalizeContentSubjectId(body.subjectId)
-    : (existing?.subjectId || 'egd');
+  let subjectId = '';
+  if (body.subjectId !== undefined) {
+    subjectId = normalizeContentSubjectId(body.subjectId);
+    if (!subjectId) {
+      return json({ ok: false, code: 'SUBJECT_REQUIRED', error: 'A valid target subject (subjectId) must be explicitly selected. Wildcards like all_subjects are not allowed.' }, 400, hdrs);
+    }
+  } else if (!existing && body.subjectName !== undefined) {
+    subjectId = normalizeContentSubjectId(body.subjectName);
+    if (!subjectId) {
+      return json({ ok: false, code: 'SUBJECT_REQUIRED', error: 'A valid target subject (subjectId or subjectName) must be explicitly selected before publishing.' }, 400, hdrs);
+    }
+  } else if (existing) {
+    subjectId = (existing.subjectId && existing.subjectId !== 'uncategorized')
+      ? normalizeContentSubjectId(existing.subjectId)
+      : '';
+    if (!subjectId) {
+      return json({ ok: false, code: 'SUBJECT_REQUIRED', error: 'Existing item has no valid subject tag. Please explicitly select a target subject before saving.' }, 400, hdrs);
+    }
+  } else {
+    return json({ ok: false, code: 'SUBJECT_REQUIRED', error: 'A valid target subject (subjectId) must be explicitly selected before publishing.' }, 400, hdrs);
+  }
+  const subjectName = (body.subjectName !== undefined && String(body.subjectName || '').trim())
+    ? String(body.subjectName).trim()
+    : (existing?.subjectName && existing.subjectId === subjectId ? existing.subjectName : getSubjectDisplayName(subjectId));
   const title = body.title !== undefined
     ? String(body.title || '').trim()
     : String(existing?.title || '').trim();
@@ -500,7 +576,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     : String(existing?.chapterId || '1').trim();
   const subjectChapterId = body.subjectChapterId !== undefined
     ? String(body.subjectChapterId || '').trim()
-    : (existing?.subjectChapterId || (subjectId !== 'egd' && subjectId !== 'all_subjects' && !chapterId.includes('_') ? `${subjectId}_ch${chapterId}` : chapterId));
+    : (existing?.subjectChapterId || (subjectId !== 'egd' && !chapterId.includes('_') ? `${subjectId}_ch${chapterId}` : chapterId));
   const customFolderId = body.customFolderId !== undefined
     ? String(body.customFolderId || '').trim()
     : String(existing?.customFolderId || '').trim();
@@ -586,6 +662,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
   const fields = {
     contentId: fsStr(contentId),
     subjectId: fsStr(subjectId),
+    subjectName: fsStr(subjectName),
     subjectChapterId: fsStr(subjectChapterId),
     contentTab: fsStr(contentTab),
     chapterId: fsStr(chapterId),
@@ -736,6 +813,7 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     ok: true,
     contentId,
     subjectId,
+    subjectName,
     subjectChapterId,
     contentTab,
     folderId,

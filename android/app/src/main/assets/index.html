@@ -1391,81 +1391,135 @@ function openAuthScreen(tab = 'MAIN') {
   renderAuthScreen();
 }
 
+function _gtuToggleAuthPass(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const showing = inp.type === "text";
+  inp.type = showing ? "password" : "text";
+  if (btn) btn.textContent = showing ? "Show" : "Hide";
+}
+
 function renderAuthScreen() {
-  const view = document.getElementById('appView');
-  const tab = STATE.authTab || 'MAIN';
-  const isDevApp = String(window.EGD_APP_CHANNEL || '').toLowerCase() === 'developer';
-  const logoSrc = isDevApp ? 'icons/gtu-sem1-dev-icon-192.png' : 'icons/gtu-sem1-icon-192.png';
-  const inpStyle = 'width:100%;box-sizing:border-box;border-radius:12px;border:1px solid rgba(148,163,184,0.28);background:#070D19;color:#F8FAFC;font-size:14px;padding:12px 14px;outline:none;';
-  const primaryBtn = 'width:100%;justify-content:center;padding:12px 16px;border-radius:12px;border:none;background:linear-gradient(135deg,#0284C7,#2563EB);color:#fff;font-size:14.5px;font-weight:900;box-shadow:0 8px 20px rgba(2,132,199,0.34);cursor:pointer;';
-  const outlineBtn = 'width:100%;justify-content:center;padding:11px 14px;border-radius:12px;border:1px solid rgba(148,163,184,0.28);background:rgba(30,41,59,0.78);color:#E2E8F0;font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:8px;cursor:pointer;';
+  const view = document.getElementById("appView");
+  if (!view) return;
+  const rawTab = String(STATE.authTab || "LOGIN").toUpperCase();
+  const tab = rawTab === "MAIN" ? "LOGIN" : rawTab;
+  const isSignup = tab === "SIGNUP";
+  const isForgot = tab === "FORGOT";
+  const isDevApp = String(window.EGD_APP_CHANNEL || "").toLowerCase() === "developer";
+  const logoSrc = isDevApp ? "icons/gtu-sem1-dev-icon-192.png" : "icons/gtu-sem1-icon-192.png";
+  const appSubtitle = isDevApp ? "DEVELOPER CONTROL CONSOLE" : "All 6 GTU Engineering Subjects • NEP-2024";
+  const savedEmail = String((STATE.user && STATE.user.email) || "").replace(/"/g, "&quot;");
+  const subjects = [
+    ["EGD", "#38BDF8"], ["PPS", "#10B981"], ["PHYSICS", "#8B5CF6"],
+    ["IPDC", "#F59E0B"], ["BEE", "#EF4444"], ["MATHS", "#EC4899"]
+  ];
+  const inpStyle = "width:100%;box-sizing:border-box;border-radius:11px;border:1px solid rgba(148,163,184,0.28);background:#070D19;color:#F8FAFC;font-size:14px;font-weight:600;padding:12px 14px;outline:none;font-family:inherit;";
+  const primaryBtn = "width:100%;justify-content:center;padding:12px 16px;border-radius:12px;border:none;background:linear-gradient(90deg,#0EA5E9 0%,#2563EB 100%);color:#FFFFFF;font-size:14.5px;font-weight:900;box-shadow:0 8px 22px rgba(14,165,233,0.34);cursor:pointer;display:flex;align-items:center;gap:8px;letter-spacing:0.1px;";
+  const googleBtn = "width:100%;justify-content:center;padding:11px 14px;border-radius:12px;border:1px solid rgba(148,163,184,0.28);background:rgba(30,41,59,0.72);color:#F8FAFC;font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:9px;cursor:pointer;";
+  const stepBox = "background:rgba(7,13,25,0.68);border:1px solid rgba(148,163,184,0.2);border-radius:16px;padding:14px;";
+  const tabBase = "flex:1;padding:10px 8px;border:none;border-radius:10px;font-size:13.5px;font-weight:900;cursor:pointer;transition:all .15s;";
+  const activeTabStyle = tabBase + "background:linear-gradient(90deg,#0EA5E9 0%,#0284C7 100%);color:#04101E;box-shadow:0 4px 14px rgba(14,165,233,0.35);";
+  const idleTabStyle = tabBase + "background:transparent;color:#CBD5E1;";
+  const stepTitle = isForgot ? "Reset Password" : (isSignup ? "New Student Registration" : "Email &amp; Password");
+  const cardHeading = isForgot ? "Forgot Password?" : (isSignup ? "Create Student Account" : "Welcome Back!");
+  const cardSub = isForgot
+    ? "Enter your registered Gmail to receive a reset link"
+    : (isSignup ? "Register with your email to access all 6 subjects" : ("Sign in to continue your " + (isDevApp ? "Developer Console" : "GTU STUDY SEM 1") + " journey"));
+
   view.innerHTML = `
-    <div class="mob-frame" style="min-height:100vh;background:radial-gradient(circle at top right,#0f1d38 0%,#070d19 52%,#050912 100%);color:#F8FAFC;display:flex;flex-direction:column;padding:24px 18px 20px;box-sizing:border-box;">
+    <div id="gtuAndroidNewAuth" class="mob-frame" style="min-height:100vh;width:100%;max-width:520px;margin:0 auto;background:radial-gradient(circle at top right,#0f1d38 0%,#070d19 52%,#050912 100%);color:#F8FAFC;display:flex;flex-direction:column;justify-content:center;padding:24px 16px 22px;box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
-        <img src="${logoSrc}" alt="GTU STUDY SEM 1" style="width:54px;height:54px;border-radius:16px;border:1px solid rgba(56,189,248,0.42);box-shadow:0 10px 24px rgba(14,165,233,0.28);background:#070D19;object-fit:cover;" />
-        <div>
-          <div style="font-size:21px;font-weight:900;letter-spacing:-0.3px;line-height:1.1;color:#F8FAFC;">GTU STUDY <span style="color:#38BDF8;">SEM 1</span></div>
-          <div style="font-size:11.5px;font-weight:800;color:${isDevApp ? '#FCD34D' : '#94A3B8'};margin-top:3px;">${isDevApp ? 'DEVELOPER CONTROL CONSOLE' : 'All 6 GTU Subjects • AI Tutor • Live Quiz'}</div>
+        <img src="${logoSrc}" alt="GTU STUDY SEM 1" style="width:52px;height:52px;border-radius:15px;border:1px solid rgba(56,189,248,0.42);box-shadow:0 10px 26px rgba(14,165,233,0.28);background:#070D19;object-fit:cover;flex-shrink:0;" onerror="this.style.display='none'" />
+        <div style="min-width:0;">
+          <div style="font-size:21px;font-weight:900;letter-spacing:-0.4px;line-height:1.12;color:#F8FAFC;">GTU STUDY <span style="color:#38BDF8;">SEM 1</span></div>
+          <div style="font-size:11.5px;font-weight:800;color:${isDevApp ? "#FCD34D" : "#94A3B8"};margin-top:3px;">${appSubtitle}</div>
         </div>
       </div>
 
-      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:18px;">
-        ${[['EGD','#38BDF8'],['PPS','#10B981'],['PHYSICS','#8B5CF6'],['IPDC','#F59E0B'],['BEE','#EF4444'],['MATHS','#EC4899']].map(([s,c]) =>
-          `<div style="display:flex;align-items:center;gap:5px;padding:6px 8px;border-radius:10px;background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.2);font-size:10.5px;font-weight:800;color:#E2E8F0;"><span style="width:7px;height:7px;border-radius:99px;background:${c};flex-shrink:0;"></span>${s}</div>`
-        ).join('')}
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px;">
+        ${subjects.map(([s, c]) =>
+          `<div style="display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:10px;background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.22);font-size:10.5px;font-weight:800;color:#E2E8F0;"><span style="width:7px;height:7px;border-radius:999px;background:${c};flex-shrink:0;"></span><span>${s}</span></div>`
+        ).join("")}
       </div>
 
-      <div style="background:linear-gradient(160deg,rgba(15,23,42,0.96) 0%,rgba(7,13,25,0.96) 100%);border:1px solid rgba(56,189,248,0.24);border-radius:20px;padding:20px;box-shadow:0 24px 55px rgba(0,0,0,0.55);flex:0 0 auto;">
-        <div style="display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:900;color:#7DD3FC;background:rgba(14,165,233,0.16);border:1px solid rgba(56,189,248,0.35);padding:3px 10px;border-radius:999px;margin-bottom:10px;">🔒 SECURE FIREBASE LOGIN</div>
-        <h2 style="font-size:21px;font-weight:900;color:#F8FAFC;margin:0 0 4px;">${tab === 'SIGNUP' ? 'Create Student Account' : (tab === 'FORGOT' ? 'Reset Password' : 'Welcome Back!')}</h2>
-        <p style="font-size:12.5px;color:#94A3B8;margin:0 0 16px;">${tab === 'SIGNUP' ? 'Sync progress, quizzes, receipts &amp; AI doubts' : (tab === 'FORGOT' ? 'Receive a password reset link on Gmail' : 'Sign in to continue GTU STUDY SEM 1')}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;">
+        <span style="font-size:10.5px;font-weight:800;color:#BAE6FD;background:rgba(14,165,233,0.14);border:1px solid rgba(56,189,248,0.32);padding:4px 8px;border-radius:999px;">📄 Syllabus PDFs &amp; Notes</span>
+        <span style="font-size:10.5px;font-weight:800;color:#6EE7B7;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.32);padding:4px 8px;border-radius:999px;">📐 30+ Interactive EGD</span>
+        <span style="font-size:10.5px;font-weight:800;color:#FCD34D;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.32);padding:4px 8px;border-radius:999px;">🏆 233-Q Live Quiz</span>
+        <span style="font-size:10.5px;font-weight:800;color:#C4B5FD;background:rgba(139,92,246,0.14);border:1px solid rgba(139,92,246,0.32);padding:4px 8px;border-radius:999px;">🤖 AI Doubt Solver</span>
+      </div>
 
-        ${tab === 'MAIN' ? `
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <button type="button" style="${primaryBtn}background:linear-gradient(135deg,#0EA5E9,#2563EB);display:flex;align-items:center;gap:9px;" onclick="handleGoogleAuthWeb()">
-              <span style="background:#fff;color:#EA4335;width:24px;height:24px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;">G</span>
-              <span>Continue with Google</span>
-            </button>
-            <div style="display:flex;align-items:center;gap:10px;color:#64748B;font-size:11.5px;font-weight:800;margin:2px 0;"><span style="flex:1;height:1px;background:rgba(148,163,184,0.2);"></span>OR<span style="flex:1;height:1px;background:rgba(148,163,184,0.2);"></span></div>
-            <button type="button" style="${outlineBtn}" onclick="openAuthScreen('LOGIN')">
-              <span style="font-size:16px;">✉️</span>
-              <span>Email Login</span>
-            </button>
-            <button type="button" style="${outlineBtn}" onclick="openAuthScreen('SIGNUP')">
-              <span style="font-size:16px;">👤+</span>
-              <span>Create Account</span>
-            </button>
+      <div style="background:linear-gradient(160deg,rgba(15,23,42,0.96) 0%,rgba(7,13,25,0.96) 100%);border:1px solid rgba(56,189,248,0.24);border-radius:20px;padding:18px;box-shadow:0 24px 55px rgba(0,0,0,0.58);">
+        <div role="tablist" aria-label="Authentication Mode" style="display:flex;gap:6px;background:rgba(5,9,18,0.86);border:1px solid rgba(148,163,184,0.18);border-radius:13px;padding:4px;margin-bottom:16px;">
+          <button type="button" role="tab" aria-selected="${!isSignup && !isForgot}" style="${!isSignup && !isForgot ? activeTabStyle : idleTabStyle}" onclick="openAuthScreen('LOGIN')">Login</button>
+          <button type="button" role="tab" aria-selected="${isSignup}" style="${isSignup ? activeTabStyle : idleTabStyle}" onclick="openAuthScreen('SIGNUP')">Sign Up</button>
+        </div>
+
+        <div style="text-align:center;margin:2px 0 14px;">
+          <h2 style="font-size:22px;font-weight:900;color:#F8FAFC;margin:0 0 4px;">${cardHeading}</h2>
+          <p style="font-size:12px;color:#94A3B8;margin:0;line-height:1.4;">${cardSub}</p>
+        </div>
+
+        <div id="egdwAuthError" style="display:none;background:rgba(127,29,29,0.38);border:1px solid rgba(248,113,113,0.45);color:#FECACA;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:700;margin-bottom:11px;" role="alert"></div>
+        <div id="egdwAuthSuccess" style="display:none;background:rgba(6,78,59,0.38);border:1px solid rgba(52,211,153,0.45);color:#A7F3D0;border-radius:11px;padding:9px 12px;font-size:12px;font-weight:700;margin-bottom:11px;" role="status"></div>
+
+        <div style="${stepBox}">
+          <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:900;color:#E2E8F0;margin-bottom:11px;">
+            <span style="width:22px;height:22px;border-radius:999px;background:linear-gradient(135deg,#0EA5E9,#0284C7);color:#04101E;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:900;flex-shrink:0;">1</span>
+            <span>${stepTitle}</span>
           </div>
-        ` : tab === 'LOGIN' ? `
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <input type="email" id="loginEmailInp" style="${inpStyle}" value="" autocomplete="email" placeholder="Registered Email Address" />
-            <input type="password" id="loginPassInp" style="${inpStyle}" placeholder="Password" />
-            <button type="button" class="btn btn-primary" style="${primaryBtn}" onclick="handleAppLogin()">🔓 Login with Firebase</button>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="btn btn-outline" style="${outlineBtn}flex:1;font-size:12px;padding:9px;" onclick="openAuthScreen('FORGOT')">Forgot Password?</button>
-              <button type="button" class="btn btn-outline" style="${outlineBtn}flex:1;font-size:12px;padding:9px;" onclick="openAuthScreen('MAIN')">← Back</button>
+
+          ${isForgot ? `
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <input type="email" id="fpEmailInput" style="${inpStyle}" value="${savedEmail}" autocomplete="email" placeholder="Enter Registered Gmail ID" />
+              <button type="button" style="${primaryBtn}background:linear-gradient(90deg,#F59E0B,#D97706);color:#0F172A;box-shadow:0 8px 20px rgba(245,158,11,0.28);" onclick="handleAppForgotPass()">📩 Send Password Reset Link</button>
+              <button type="button" style="${googleBtn}" onclick="openAuthScreen('LOGIN')">← Back to Login</button>
             </div>
-          </div>
-        ` : tab === 'SIGNUP' ? `
-          <div style="display:flex;flex-direction:column;gap:9px;">
-            <input type="text" id="suNameInput" style="${inpStyle}" placeholder="Full Name (e.g. SHIVANG MANVAR)" />
-            <input type="text" id="suEnrollInput" style="${inpStyle}" placeholder="12-Digit GTU Enrollment No" />
-            <input type="email" id="suEmailInput" style="${inpStyle}" placeholder="Gmail Address" />
-            <input type="password" id="suPassInput" style="${inpStyle}" placeholder="Password (min 6 chars)" />
-            <button type="button" class="btn btn-primary" style="${primaryBtn}" onclick="handleAppSignUp()">📧 Create Account &amp; Verify Email</button>
-            <button type="button" class="btn btn-outline" style="${outlineBtn}" onclick="openAuthScreen('MAIN')">← Back</button>
-          </div>
-        ` : `
-          <div style="display:flex;flex-direction:column;gap:10px;">
-            <input type="email" id="fpEmailInput" style="${inpStyle}" value="${STATE.user.email || ''}" placeholder="Registered Gmail ID" />
-            <button type="button" class="btn btn-amber" style="${primaryBtn}background:linear-gradient(135deg,#F59E0B,#D97706);color:#0F172A;" onclick="handleAppForgotPass()">📩 Send Reset Link</button>
-            <button type="button" class="btn btn-outline" style="${outlineBtn}" onclick="openAuthScreen('LOGIN')">← Back to Login</button>
-          </div>
-        `}
-      </div>
+          ` : isSignup ? `
+            <div style="display:flex;flex-direction:column;gap:9px;">
+              <input type="text" id="suNameInput" style="${inpStyle}" autocomplete="name" placeholder="Full Name (e.g. SHIVANG MANVAR)" />
+              <input type="text" id="suEnrollInput" style="${inpStyle}" inputmode="numeric" placeholder="12-Digit GTU Enrollment No" />
+              <input type="email" id="suEmailInput" style="${inpStyle}" autocomplete="email" placeholder="Enter Email Address" />
+              <div style="position:relative;">
+                <input type="password" id="suPassInput" style="${inpStyle}padding-right:56px;" autocomplete="new-password" placeholder="Create Password (min 6 chars)" />
+                <button type="button" onclick="_gtuToggleAuthPass('suPassInput', this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;color:#7DD3FC;font-size:12px;font-weight:800;cursor:pointer;">Show</button>
+              </div>
+              <button type="button" style="${primaryBtn}margin-top:2px;" onclick="handleAppSignUp()">Create Account →</button>
+            </div>
+          ` : `
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <input type="email" id="loginEmailInp" style="${inpStyle}" value="" autocomplete="email" placeholder="Enter Registered Email Address" />
+              <div style="position:relative;">
+                <input type="password" id="loginPassInp" style="${inpStyle}padding-right:56px;" autocomplete="current-password" placeholder="Enter Password" />
+                <button type="button" onclick="_gtuToggleAuthPass('loginPassInp', this)" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;color:#7DD3FC;font-size:12px;font-weight:800;cursor:pointer;">Show</button>
+              </div>
+              <button type="button" style="${primaryBtn}margin-top:2px;" onclick="handleAppLogin()">→ Login Now</button>
+              <div style="text-align:center;font-size:11px;font-weight:800;color:#6EE7B7;margin-top:2px;">🛡️ Secured by Firebase Auth</div>
+            </div>
+          `}
+        </div>
 
-      <div style="margin-top:auto;padding-top:16px;text-align:center;font-size:11.5px;font-weight:700;color:#64748B;">
-        🛡️ Secured by Firebase Auth &amp; Play Integrity • GTU STUDY SEM 1
+        ${!isForgot ? `
+          <div style="display:flex;align-items:center;gap:10px;color:#64748B;font-size:11px;font-weight:800;margin:13px 0 11px;">
+            <span style="flex:1;height:1px;background:rgba(148,163,184,0.2);"></span>
+            <span>OR</span>
+            <span style="flex:1;height:1px;background:rgba(148,163,184,0.2);"></span>
+          </div>
+          <button type="button" style="${googleBtn}" onclick="handleGoogleAuthWeb()">
+            <span style="background:#FFFFFF;color:#EA4335;width:22px;height:22px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;">G</span>
+            <span>Continue with Google</span>
+          </button>
+        ` : ""}
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.16);font-size:12px;font-weight:800;">
+          <button type="button" style="background:none;border:none;color:#7DD3FC;font-size:12px;font-weight:800;cursor:pointer;padding:0;" onclick="openAuthScreen('FORGOT')">🔒 Forgot Password?</button>
+          <button type="button" style="background:none;border:none;color:#93C5FD;font-size:12px;font-weight:800;cursor:pointer;padding:0;" onclick="openAuthScreen('${isSignup ? "LOGIN" : "SIGNUP"}')">${isSignup ? "Already have account?" : "Need an Account?"}</button>
+        </div>
+
+        <div style="text-align:center;font-size:11px;font-weight:700;color:#64748B;margin-top:11px;">
+          🛡️ Protected by Firebase Auth &amp; Play Integrity • GTU STUDY SEM 1
+        </div>
       </div>
     </div>
   `;
@@ -1487,7 +1541,7 @@ function _legacyOpenAuthScreen(tab = 'LOGIN') {
   renderAuthScreen();
 }
 
-function renderAuthScreen() {
+function _legacyRenderAuthScreenPhoto() {
   const view = document.getElementById('appView');
   view.innerHTML = `
     <div class="photo-app-shell" style="max-width:480px;padding-bottom:22px;background:linear-gradient(180deg,#0F172A 0%,#1E293B 100%);border-color:#38BDF8;color:#F8FAFC;">
@@ -10514,7 +10568,7 @@ function openAuthScreen(tab = 'MAIN') {
   renderAuthScreen();
 }
 
-function renderAuthScreen() {
+function _legacyRenderAuthScreenWhite() {
   const view = document.getElementById('appView');
   const tab = STATE.authTab || 'MAIN';
   view.innerHTML = `

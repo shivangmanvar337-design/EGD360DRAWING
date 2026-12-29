@@ -63,7 +63,7 @@ const hdrs = { 'Content-Type': 'application/json' };
   const webHtml = fs.readFileSync(path.join(repoRoot, 'website/index.html'), 'utf8');
   assert.ok(webHtml.includes('<title>GTU STUDY SEM 1</title>'));
   assert.ok(webHtml.includes('rel="manifest" href="/manifest.json"'));
-  assert.ok(webHtml.includes('src="gtu_subjects_hub_v480.js"'));
+  assert.match(webHtml, /src="gtu_subjects_hub_v480\.js(?:\?v=[^"]+)?"/);
   assert.ok(webHtml.includes('EGD Drafting Studio')); // Preserved inside EGD workspace!
 
   for (const dir of ['website/syllabus', 'android/app/src/main/assets/syllabus', 'android-developer/app/src/main/assets/syllabus']) {
@@ -89,11 +89,12 @@ const hdrs = { 'Content-Type': 'application/json' };
   assert.equal(DEFAULT_CHAPTERS.filter((c) => c.subjectId === 'bee').length, 5);
   assert.equal(DEFAULT_CHAPTERS.filter((c) => c.subjectId === 'maths').length, 5);
   assert.equal(DEFAULT_CHAPTERS.filter((c) => c.subjectId === 'egd').length, 7);
-  assert.equal(normalizeSubjectId(''), 'egd');
-  assert.equal(normalizeSubjectId(null), 'egd');
+  assert.equal(normalizeSubjectId(''), '');
+  assert.equal(normalizeSubjectId(null), '');
   assert.equal(normalizeSubjectId('PPS'), 'pps');
-  assert.equal(normalizeSubjectId('ALL_SUBJECTS'), 'all_subjects');
-  console.log('PASS [02] | Exact 6 default subjects, 37 deterministic chapters & legacy EGD default normalization verified');
+  assert.equal(normalizeSubjectId('ALL_SUBJECTS'), '');
+  assert.equal(normalizeSubjectId('all'), '');
+  console.log('PASS [02] | Exact 6 default subjects, 37 deterministic chapters & strict subject normalization (no wildcards) verified');
 }
 
 // 3. Mock Firestore end-to-end: auto-seed idempotency, admin CRUD, core EGD deletion guard, legacy content fallback

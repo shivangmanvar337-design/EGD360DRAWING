@@ -180,11 +180,29 @@ export const DEFAULT_CHAPTERS = [
   makeChapter('maths', 5, 'Module 5: Multivariable Calculus — Integration (Double & Triple Integrals)')
 ];
 
+const RESERVED_SUBJECT_WILDCARDS = new Set(['all', 'all_subjects', 'allsubjects', 'any', 'global', 'general', 'none', 'null', 'undefined', 'uncategorized']);
+const SUBJECT_NAME_BY_ID = Object.fromEntries(DEFAULT_SUBJECTS.map((s) => [s.subjectId, s.name]));
+
 export function normalizeSubjectId(raw) {
   const clean = String(raw || '').trim().toLowerCase();
-  if (!clean) return 'egd'; // Critical backward compatibility: legacy docs belong to EGD
-  if (clean === 'all_subjects' || clean === 'all') return 'all_subjects';
-  return clean.replace(/[^a-z0-9_-]/g, '');
+  if (!clean) return '';
+  if (RESERVED_SUBJECT_WILDCARDS.has(clean)) return '';
+  const compact = clean.replace(/[^a-z0-9]/g, '');
+  if (!compact || RESERVED_SUBJECT_WILDCARDS.has(compact)) return '';
+  if (compact === 'egd' || compact === 'be01000061' || compact === 'be01r00061' || compact === 'be02100061' || compact.includes('engineeringgraphics')) return 'egd';
+  if (compact === 'pps' || compact === 'be01r00121' || compact === 'be01000121' || compact.includes('programmingforproblem')) return 'pps';
+  if (compact === 'physics' || compact === 'phy' || compact === 'be01rr0021' || compact === 'be01r00021' || compact.includes('engineeringphysics')) return 'physics';
+  if (compact === 'ipdc' || compact === 'be01r00161' || compact.includes('personalitydevelopment')) return 'ipdc';
+  if (compact === 'bee' || compact === 'be01r00051' || compact.includes('basicelectrical')) return 'bee';
+  if (compact === 'maths' || compact === 'math' || compact === 'maths1' || compact === 'be01r00041' || compact.includes('mathematics')) return 'maths';
+  const slug = clean.replace(/[^a-z0-9_-]/g, '');
+  if (!slug || RESERVED_SUBJECT_WILDCARDS.has(slug)) return '';
+  return slug;
+}
+
+export function getSubjectDisplayName(subjectId) {
+  const sid = normalizeSubjectId(subjectId);
+  return SUBJECT_NAME_BY_ID[sid] || (sid ? sid.toUpperCase() : '');
 }
 
 export function slugifyId(raw, fallback = 'item') {
@@ -220,7 +238,8 @@ function parseSubjectDoc(doc) {
 function parseChapterDoc(doc) {
   const f = doc.fields || {};
   const chapterId = String(f.chapterId?.stringValue || (doc.name ? doc.name.split('/').pop() : '')).trim();
-  const subjectId = normalizeSubjectId(f.subjectId?.stringValue || chapterId.split('_')[0] || 'egd');
+  const prefixSub = chapterId.includes('_') ? chapterId.split('_')[0] : '';
+  const subjectId = normalizeSubjectId(f.subjectId?.stringValue || prefixSub) || 'uncategorized';
   const isDeleted = Boolean(f.isDeleted?.booleanValue || f.isArchived?.booleanValue || f.__deleted?.booleanValue);
   const isLocked = Boolean(f.isLocked?.booleanValue || f.isPro?.booleanValue);
   return {
@@ -439,7 +458,14 @@ export async function handleGetSubjectsCatalog(url, user, env, hdrs) {
   }
 
   // Filter visibility client/role-side in memory (zero composite index errors)
-  const visibleSubjects = isDev ? subjects : subjects.filter((s) => s.isPublished === true);
+  const subjectFilterParam = url && url.searchParams && url.searchParams.has('subjectId')
+    ? String(url.searchParams.get('subjectId') || '').trim()
+    : '';
+  let visibleSubjects = isDev ? subjects : subjects.filter((s) => s.isPublished === true);
+  if (subjectFilterParam) {
+    const strictSub = normalizeSubjectId(subjectFilterParam);
+    visibleSubjects = strictSub ? visibleSubjects.filter((s) => s.subjectId === strictSub) : [];
+  }
   const visibleSubjectIds = new Set(visibleSubjects.map((s) => s.subjectId));
   const visibleChapters = (isDev ? chapters : chapters.filter((c) => c.isPublished === true))
     .filter((c) => visibleSubjectIds.has(c.subjectId));
@@ -532,9 +558,10 @@ export async function handleAdminDeleteSubject(body, user, env, hdrs) {
   if (!isAuthorizedAdmin(user, env)) {
     return json({ ok: false, error: 'Forbidden: Developer authorization required.' }, 403, hdrs);
   }
+  // Reject invalid/wildcard subjectId on delete & guard core EGD
   const subjectId = normalizeSubjectId(body.subjectId);
-  if (!body.subjectId || body.confirmed !== true) {
-    return json({ ok: false, error: 'subjectId and confirmed: true are required.' }, 400, hdrs);
+  if (!subjectId || body.confirmed !== true) {
+    return json({ ok: false, error: 'Valid subjectId and confirmed: true are required.' }, 400, hdrs);
   }
   if (subjectId === 'egd') {
     return json({ ok: false, code: 'CANNOT_DELETE_CORE_EGD', error: 'Core EGD Drafting Studio workspace cannot be deleted.' }, 400, hdrs);
@@ -553,8 +580,8 @@ export async function handleAdminUpsertSubjectChapter(body, user, env, hdrs) {
     return json({ ok: false, error: 'Forbidden: Developer authorization required.' }, 403, hdrs);
   }
   const subjectId = normalizeSubjectId(body.subjectId);
-  if (!subjectId || subjectId === 'all_subjects') {
-    return json({ ok: false, error: 'Valid subjectId is required.' }, 400, hdrs);
+  if (!subjectId) {
+    return json({ ok: false, code: 'SUBJECT_REQUIRED', error: 'Valid subjectId is required.' }, 400, hdrs);
   }
   const requestedChId = String(body.chapterId || '').trim().replace(/[^A-Za-z0-9._-]/g, '_');
   const chNumRaw = Number(body.chapterNumber ?? body.sortOrder ?? 1);
