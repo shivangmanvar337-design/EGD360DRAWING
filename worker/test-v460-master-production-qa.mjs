@@ -188,16 +188,25 @@ async function run() {
     pass('5. Email outage preserves Pro & receipt, tracks backoff, and succeeds via resend-email');
   }
 
-  // 6. Supplied HTML modules (Android ONLY, never public website) + 3 individual banner PNGs
+  // 6. Supplied HTML modules (synced across Android, Developer Android & Website) + 3 individual banner PNGs
   {
-    for (const appDir of ['android', 'android-developer']) {
-      const ortho = fs.readFileSync(path.join(ROOT, appDir, 'app/src/main/assets/egd_orthographic_exam_module.html'), 'utf8');
+    const targets = [
+      'android/app/src/main/assets',
+      'android-developer/app/src/main/assets',
+      'website'
+    ];
+    let refOrtho = null;
+    let refCad = null;
+    for (const relDir of targets) {
+      const ortho = fs.readFileSync(path.join(ROOT, relDir, 'egd_orthographic_exam_module.html'), 'utf8');
       assert.ok(ortho.includes('Exercise 1 — Stepped block') && ortho.includes('Exercise 2 — Figure 2'));
-      const cad = fs.readFileSync(path.join(ROOT, appDir, 'app/src/main/assets/egd_autocad_studio_pro.html'), 'utf8');
+      const cad = fs.readFileSync(path.join(ROOT, relDir, 'egd_autocad_studio_pro.html'), 'utf8');
       assert.ok(cad.includes('AutoCAD Studio Pro') && cad.includes('ATTDEF') && cad.includes('VIEWBASE'));
+      if (refOrtho === null) refOrtho = ortho;
+      else assert.equal(ortho, refOrtho, `${relDir}/egd_orthographic_exam_module.html must match identically`);
+      if (refCad === null) refCad = cad;
+      else assert.equal(cad, refCad, `${relDir}/egd_autocad_studio_pro.html must match identically`);
     }
-    assert.equal(fs.existsSync(path.join(ROOT, 'website/egd_orthographic_exam_module.html')), false, 'Pro Orthographic HTML must NOT be published on public website');
-    assert.equal(fs.existsSync(path.join(ROOT, 'website/egd_autocad_studio_pro.html')), false, 'Pro AutoCAD HTML must NOT be published on public website');
 
     for (const b of ['egd_banner_1_pro_20.png', 'egd_banner_2_what_you_get.png', 'egd_banner_3_free_content.png']) {
       const fp = path.join(ROOT, 'android/app/src/main/assets/banners', b);
@@ -206,7 +215,7 @@ async function run() {
       assert.equal(buf[0], 0x89);
       assert.equal(buf[1], 0x50); // PNG magic
     }
-    pass('6. Exact supplied Orthographic & AutoCAD HTML modules (Android-only) + 3 individual PNG banners verified');
+    pass('6. Exact supplied Orthographic & AutoCAD HTML modules (Android + Website parity) + 3 individual PNG banners verified');
   }
 
   // 7. v4.6.2 Controller rules, Refund Policy wording, Native ReceiptDownloadManager & Versions

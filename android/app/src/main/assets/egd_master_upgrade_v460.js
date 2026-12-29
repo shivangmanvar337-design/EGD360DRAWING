@@ -563,10 +563,6 @@
     const title = isOrtho ? 'Interactive Orthographic Drawing' : 'AutoCAD Studio Pro';
     const fileName = isOrtho ? 'egd_orthographic_exam_module.html' : 'egd_autocad_studio_pro.html';
 
-    if (!isAndroidApp()) {
-      showBuyProGateModal(title);
-      return;
-    }
     if (!isAuthenticated()) {
       if (typeof window.openAuthScreen === 'function') window.openAuthScreen('MAIN');
       return;
