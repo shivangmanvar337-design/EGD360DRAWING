@@ -754,35 +754,597 @@
     return all.filter((it) => it && !matchedIds.has(it.contentId));
   }
 
-  function openExternalOrPdf(rawUrl, title = 'Document') {
-    const url = String(rawUrl || '').trim();
-    if (!url) { toast('No file link available.'); return; }
+  // ============================================================================
+  // UNIVERSAL IN-APP PDF & MEDIA VIEWER (Website + WebView Fallback — Zero White Screen)
+  // ============================================================================
+  let _pdfJsLoadPromise = null;
+  const PDFJS_CDN_SCRIPT = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  const PDFJS_CDN_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  function loadScriptTag(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = () => resolve(true);
+      s.onerror = () => { s.remove(); reject(new Error('Failed to load ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function ensurePdfJsLoaded() {
+    if (window.pdfjsLib && typeof window.pdfjsLib.getDocument === 'function') {
+      return Promise.resolve(window.pdfjsLib);
+    }
+    if (_pdfJsLoadPromise) return _pdfJsLoadPromise;
+    _pdfJsLoadPromise = (async () => {
+      const localPrimary = './vendor/pdfjs/pdf.min.js';
+      const localWorker = './vendor/pdfjs/pdf.worker.min.js';
+      const preferLocal = !isAndroidApp() && /^https?:/i.test(window.location.protocol);
+      if (preferLocal) {
+        try {
+          await loadScriptTag(localPrimary);
+          if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = localWorker;
+            return window.pdfjsLib;
+          }
+        } catch (_) {}
+      }
+      await loadScriptTag(PDFJS_CDN_SCRIPT);
+      if (!window.pdfjsLib) throw new Error('PDF.js failed to initialize.');
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_CDN_WORKER;
+      return window.pdfjsLib;
+    })().catch((err) => {
+      _pdfJsLoadPromise = null;
+      throw err;
+    });
+    return _pdfJsLoadPromise;
+  }
+
+  function extractDriveFileId(url) {
+    const clean = String(url || '').trim();
+    const m1 = clean.match(/\/file\/d\/([A-Za-z0-9_-]{10,})/);
+    if (m1) return m1[1];
+    const m2 = clean.match(/[?&]id=([A-Za-z0-9_-]{10,})/);
+    if (m2) return m2[1];
+    const m3 = clean.match(/\/d\/([A-Za-z0-9_-]{10,})/);
+    if (m3) return m3[1];
+    return '';
+  }
+
+  function hasPdfMagicBytes(u8) {
+    if (!u8 || u8.length < 5) return -1;
+    const lim = Math.min(u8.length - 5, 1024);
+    for (let i = 0; i <= lim; i++) {
+      if (u8[i] === 0x25 && u8[i + 1] === 0x50 && u8[i + 2] === 0x44 && u8[i + 3] === 0x46 && u8[i + 4] === 0x2d) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function isImageMagicBytes(u8) {
+    if (!u8 || u8.length < 12) return false;
+    if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47) return true; // PNG
+    if (u8[0] === 0xff && u8[1] === 0xd8 && u8[2] === 0xff) return true; // JPEG
+    if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x38) return true; // GIF
+    if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 && u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50) return true; // WEBP
+    return false;
+  }
+
+  function buildWebPdfCandidates(rawUrl) {
+    const clean = String(rawUrl || '').trim();
+    const out = [clean];
+    const lower = clean.toLowerCase();
+    if (lower.includes('res.cloudinary.com')) {
+      if (clean.includes('/image/upload/')) {
+        if (!clean.includes('/fl_inline')) out.push(clean.replace('/image/upload/', '/image/upload/fl_inline/'));
+        if (!clean.includes('/fl_attachment')) out.push(clean.replace('/image/upload/', '/image/upload/fl_attachment/'));
+        out.push(clean.replace('/image/upload/', '/raw/upload/'));
+      } else if (clean.includes('/raw/upload/')) {
+        out.push(clean.replace('/raw/upload/', '/image/upload/'));
+      }
+    }
+    return [...new Set(out)];
+  }
+
+  function buildCloudinaryRasterPage(pdfUrl, pageNum) {
+    const clean = String(pdfUrl || '').trim();
+    if (!/res\.cloudinary\.com/i.test(clean) || !clean.includes('/image/upload/')) return '';
+    return clean
+      .replace(/\.pdf(\?.*)?$/i, '.jpg$1')
+      .replace('/image/upload/', `/image/upload/pg_${pageNum},w_1200,q_80/`);
+  }
+
+  function classifyViewerTarget(url, hint = '') {
+    const clean = String(url || '').trim();
+    const lower = clean.toLowerCase();
+    const hLower = String(hint || '').toLowerCase();
+    if (!clean) return 'none';
+    if (lower.includes('youtube.com') || lower.includes('youtu.be') || lower.includes('youtube-nocookie.com')) return 'youtube';
+    if (lower.startsWith('data:application/pdf')) return 'pdf';
+    if (lower.startsWith('data:image/')) return 'image';
+    if (lower.includes('drive.google.com') || lower.includes('docs.google.com')) return 'drive';
+    if (/\.pdf(?:[?#]|$)/i.test(lower) || /%2f[^?&]*\.pdf(?:[?&]|$)/i.test(lower) ||
+        (lower.includes('res.cloudinary.com') && (lower.includes('/raw/upload/') || lower.includes('format=pdf') || lower.includes('fl_attachment'))) ||
+        lower.includes('firebasestorage.googleapis.com') || lower.includes('storage.googleapis.com') ||
+        hLower.includes('syllabus') || hLower === 'pdf') {
+      if (/\.(png|jpe?g|webp|gif)(?:[?#]|$)/i.test(lower)) return 'image';
+      return 'pdf';
+    }
+    if (/\.(png|jpe?g|webp|gif|svg)(?:[?#]|$)/i.test(lower) || (lower.includes('res.cloudinary.com') && lower.includes('/image/upload/'))) return 'image';
+    return 'pdf';
+  }
+
+  function dataUrlToUint8(dataUrl) {
+    const raw = String(dataUrl || '');
+    const comma = raw.indexOf(',');
+    const b64 = comma >= 0 ? raw.slice(comma + 1) : raw;
+    const bin = atob(b64.replace(/\s+/g, ''));
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+
+  function closeGtuPdfViewer() {
+    const ov = document.getElementById('gtuPdfViewerOverlay');
+    if (ov) {
+      if (ov._pdfCleanup) {
+        try { ov._pdfCleanup(); } catch (_) {}
+      }
+      ov.remove();
+    }
+  }
+
+  async function triggerSmartDownload(url, title) {
+    const clean = String(url || '').trim();
+    if (!clean) return;
+    const safeName = (String(title || 'document').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'document');
+    const finalName = /\.(pdf|png|jpe?g|webp|gif)$/i.test(safeName) ? safeName : `${safeName}.pdf`;
     try {
-      if (window.AndroidFileBridge && typeof window.AndroidFileBridge.openExternalUrl === 'function' && /^https?:\/\//i.test(url)) {
-        window.AndroidFileBridge.openExternalUrl(url);
+      if (window.AndroidFileBridge && typeof window.AndroidFileBridge.openDocumentWithTitle === 'function') {
+        window.AndroidFileBridge.openDocumentWithTitle(clean, title || finalName);
         return;
       }
-    } catch (_) {}
-    try {
-      const w = window.open(url, '_blank', 'noopener');
-      if (!w) window.location.href = url;
+      if (clean.startsWith('data:')) {
+        const a = document.createElement('a');
+        a.href = clean;
+        a.download = finalName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+      const resp = await fetch(clean, { mode: 'cors' });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const blob = await resp.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = finalName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
+      toast(`⬇ Downloading ${finalName}`);
     } catch (_) {
-      window.location.href = url;
+      try {
+        const a = document.createElement('a');
+        a.href = clean;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.download = finalName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } catch (__) {
+        window.open(clean, '_blank', 'noopener,noreferrer');
+      }
     }
+  }
+
+  function openInAppPdfOrMediaModal(rawUrl, title = 'Document Viewer', opts = {}) {
+    const url = String(rawUrl || '').trim();
+    if (!url) { toast('No file link available.'); return; }
+    closeGtuPdfViewer();
+    const kind = classifyViewerTarget(url, opts.kindHint || title);
+    const isHttps = /^https?:\/\//i.test(url);
+
+    const ov = document.createElement('div');
+    ov.id = 'gtuPdfViewerOverlay';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-modal', 'true');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483640;display:flex;flex-direction:column;background:#050C1B;color:#F8FAFC;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
+
+    let pdfDoc = null;
+    let zoom = 1.0;
+    let destroyed = false;
+    let activeMode = 'pdfjs';
+    const isDrive = kind === 'drive';
+    const driveId = isDrive ? extractDriveFileId(url) : '';
+    ov._pdfCleanup = () => {
+      destroyed = true;
+      if (pdfDoc && typeof pdfDoc.destroy === 'function') {
+        try { pdfDoc.destroy(); } catch (_) {}
+      }
+      pdfDoc = null;
+    };
+
+    ov.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:#0B1528;border-bottom:1px solid rgba(56,189,248,0.28);flex-shrink:0;flex-wrap:wrap;">
+        <button type="button" id="gtuPdfBackBtn" style="border:1px solid rgba(148,163,184,0.32);background:#1E293B;color:#F8FAFC;border-radius:9px;padding:6px 11px;font-size:12.5px;font-weight:800;cursor:pointer;">← Back</button>
+        <div style="min-width:0;flex:1;">
+          <div id="gtuPdfTitle" style="font-size:13.5px;font-weight:900;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(title || 'Document Viewer')}</div>
+          <div id="gtuPdfStatus" style="font-size:11px;color:#38BDF8;font-weight:700;">Loading…</div>
+        </div>
+        ${kind === 'pdf' && isHttps ? `<button type="button" id="gtuPdfModeBtn" style="border:1px solid rgba(139,92,246,0.45);background:rgba(139,92,246,0.18);color:#DDD6FE;border-radius:8px;padding:6px 9px;font-size:11px;font-weight:800;cursor:pointer;">Google View</button>` : ''}
+        <button type="button" id="gtuPdfDlBtn" style="border:0;background:#34D399;color:#052E16;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:900;cursor:pointer;">⬇ Download</button>
+        ${isHttps ? `<button type="button" id="gtuPdfExtBtn" style="border:1px solid rgba(56,189,248,0.45);background:#0F294A;color:#BAE6FD;border-radius:8px;padding:6px 9px;font-size:11.5px;font-weight:800;cursor:pointer;">↗ Open</button>` : ''}
+      </div>
+      <div id="gtuPdfStage" style="position:relative;flex:1;overflow:auto;-webkit-overflow-scrolling:touch;background:#050C1B;padding:12px 10px 64px;">
+        <div id="gtuPdfLoading" style="max-width:340px;margin:48px auto;padding:22px;border-radius:16px;background:#0B1528;border:1px solid rgba(56,189,248,0.3);text-align:center;">
+          <div style="font-size:26px;margin-bottom:8px;">📄</div>
+          <div id="gtuPdfLoadTxt" style="font-size:13px;font-weight:800;color:#E2E8F0;">Opening document…</div>
+          <div style="font-size:11px;color:#94A3B8;margin-top:4px;">Rendering crisply inside GTU STUDY viewer</div>
+        </div>
+        <div id="gtuPdfCanvasHost" style="display:flex;flex-direction:column;align-items:center;gap:14px;"></div>
+      </div>
+      <div id="gtuPdfBottomBar" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:#0B1528;border-top:1px solid rgba(148,163,184,0.2);flex-shrink:0;">
+        <span id="gtuPdfPageBadge" style="font-size:12px;font-weight:800;color:#CBD5E1;">Page 1 / 1</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" id="gtuPdfZoomOut" style="border:0;background:#1E293B;color:#fff;border-radius:8px;padding:5px 12px;font-size:14px;font-weight:900;cursor:pointer;">−</button>
+          <span id="gtuPdfZoomTxt" style="font-size:12px;font-weight:800;color:#38BDF8;min-width:42px;text-align:center;">100%</span>
+          <button type="button" id="gtuPdfZoomIn" style="border:0;background:#1E293B;color:#fff;border-radius:8px;padding:5px 12px;font-size:14px;font-weight:900;cursor:pointer;">+</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(ov);
+
+    const statusEl = ov.querySelector('#gtuPdfStatus');
+    const loadingEl = ov.querySelector('#gtuPdfLoading');
+    const loadTxtEl = ov.querySelector('#gtuPdfLoadTxt');
+    const hostEl = ov.querySelector('#gtuPdfCanvasHost');
+    const bottomBar = ov.querySelector('#gtuPdfBottomBar');
+    const pageBadge = ov.querySelector('#gtuPdfPageBadge');
+    const zoomTxt = ov.querySelector('#gtuPdfZoomTxt');
+    const modeBtn = ov.querySelector('#gtuPdfModeBtn');
+    const stageEl = ov.querySelector('#gtuPdfStage');
+
+    ov.querySelector('#gtuPdfBackBtn').onclick = closeGtuPdfViewer;
+    ov.querySelector('#gtuPdfDlBtn').onclick = () => triggerSmartDownload(url, title);
+    ov.querySelector('#gtuPdfExtBtn')?.addEventListener('click', () => window.open(url, '_blank', 'noopener,noreferrer'));
+
+    function showErrorCard(heading, detail) {
+      if (destroyed) return;
+      loadingEl.style.display = 'none';
+      bottomBar.style.display = 'none';
+      statusEl.textContent = 'Unavailable';
+      hostEl.innerHTML = `
+        <div style="max-width:440px;width:100%;margin:28px auto;padding:20px;border-radius:16px;background:#0F1D36;border:1px solid rgba(239,68,68,0.55);text-align:center;">
+          <div style="font-size:28px;margin-bottom:6px;">⚠️</div>
+          <div style="font-size:15px;font-weight:900;color:#FCA5A5;margin-bottom:8px;">${esc(heading)}</div>
+          <div style="font-size:12.3px;color:#CBD5E1;line-height:1.5;white-space:pre-line;margin-bottom:14px;">${esc(detail)}</div>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+            <button type="button" id="gtuPdfErrRetry" style="border:0;background:#38BDF8;color:#041221;border-radius:9px;padding:8px 14px;font-size:12px;font-weight:900;cursor:pointer;">↻ Retry</button>
+            ${isHttps ? `<button type="button" id="gtuPdfErrGview" style="border:1px solid rgba(139,92,246,0.55);background:rgba(139,92,246,0.2);color:#DDD6FE;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:800;cursor:pointer;">Google View</button>` : ''}
+            ${isHttps ? `<button type="button" id="gtuPdfErrOpen" style="border:1px solid rgba(148,163,184,0.35);background:#1E293B;color:#F8FAFC;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:800;cursor:pointer;">↗ Open Tab</button>` : ''}
+          </div>
+        </div>
+      `;
+      hostEl.querySelector('#gtuPdfErrRetry')?.addEventListener('click', () => startViewer('pdfjs'));
+      hostEl.querySelector('#gtuPdfErrGview')?.addEventListener('click', () => showGoogleEmbedViewer());
+      hostEl.querySelector('#gtuPdfErrOpen')?.addEventListener('click', () => window.open(url, '_blank', 'noopener,noreferrer'));
+    }
+
+    function showImagePreview(srcUrl) {
+      if (destroyed) return;
+      loadingEl.style.display = 'none';
+      bottomBar.style.display = 'flex';
+      pageBadge.textContent = 'Image Preview';
+      statusEl.textContent = 'Image';
+      hostEl.innerHTML = `<img id="gtuPdfImgNode" src="${esc(srcUrl)}" alt="${esc(title)}" style="max-width:100%;height:auto;border-radius:10px;background:#020617;box-shadow:0 12px 32px rgba(0,0,0,0.45);" />`;
+      const img = hostEl.querySelector('#gtuPdfImgNode');
+      img.onerror = () => showErrorCard('Unable to load image', 'The image link could not be loaded. Tap "Open Tab" to inspect it directly.');
+      const applyImgZoom = () => {
+        zoomTxt.textContent = `${Math.round(zoom * 100)}%`;
+        img.style.width = zoom <= 1.01 ? '' : `${Math.round(stageEl.clientWidth * zoom)}px`;
+        img.style.maxWidth = zoom <= 1.01 ? '100%' : 'none';
+      };
+      ov.querySelector('#gtuPdfZoomIn').onclick = () => { zoom = Math.min(2.5, zoom + 0.35); applyImgZoom(); };
+      ov.querySelector('#gtuPdfZoomOut').onclick = () => { zoom = Math.max(1.0, zoom - 0.35); applyImgZoom(); };
+    }
+
+    function showGoogleEmbedViewer() {
+      if (destroyed) return;
+      activeMode = 'gview';
+      if (modeBtn) modeBtn.textContent = 'PDF.js View';
+      loadingEl.style.display = 'none';
+      bottomBar.style.display = 'none';
+      const embedSrc = driveId
+        ? `https://drive.google.com/file/d/${encodeURIComponent(driveId)}/preview`
+        : `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(url)}`;
+      statusEl.textContent = driveId ? 'Google Drive Preview' : 'Google PDF Viewer';
+      hostEl.innerHTML = `
+        <div style="width:100%;max-width:960px;height:calc(100vh - 115px);border-radius:12px;overflow:hidden;border:1px solid rgba(56,189,248,0.28);background:#0B1528;">
+          <iframe src="${esc(embedSrc)}" style="width:100%;height:100%;border:0;background:#fff;" allow="autoplay" allowfullscreen></iframe>
+        </div>
+        <div style="font-size:11px;color:#94A3B8;text-align:center;">If the preview stays blank, tap <strong>Download</strong> or <strong>↗ Open</strong> above.</div>
+      `;
+    }
+
+    async function renderPdfPagesWithPdfJs(uint8Bytes) {
+      if (destroyed) return;
+      loadTxtEl.textContent = 'Loading PDF engine…';
+      const pdfjs = await ensurePdfJsLoaded();
+      if (destroyed) return;
+      const loadingTask = pdfjs.getDocument({ data: uint8Bytes });
+      pdfDoc = await loadingTask.promise;
+      if (destroyed) { try { pdfDoc.destroy(); } catch (_) {} return; }
+
+      const numPages = pdfDoc.numPages || 0;
+      if (!numPages) throw new Error('PDF contains 0 pages.');
+
+      statusEl.textContent = `${numPages} page${numPages === 1 ? '' : 's'} • Ready`;
+      pageBadge.textContent = `Page 1 / ${numPages}`;
+      loadingEl.style.display = 'none';
+      bottomBar.style.display = 'flex';
+      hostEl.innerHTML = '';
+
+      const renderAll = async () => {
+        if (destroyed || !pdfDoc) return;
+        const containerW = Math.max(300, Math.min(stageEl.clientWidth - 24, 920));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        zoomTxt.textContent = `${Math.round(zoom * 100)}%`;
+        hostEl.innerHTML = '';
+        for (let pNum = 1; pNum <= numPages; pNum++) {
+          if (destroyed || !pdfDoc) return;
+          const page = await pdfDoc.getPage(pNum);
+          const vp1 = page.getViewport({ scale: 1 });
+          const cssScale = (containerW * zoom) / Math.max(1, vp1.width);
+          const vp = page.getViewport({ scale: cssScale });
+          const card = document.createElement('div');
+          card.dataset.pdfPage = String(pNum);
+          card.style.cssText = 'background:#FFFFFF;border-radius:10px;overflow:hidden;border:1px solid rgba(148,163,184,0.3);box-shadow:0 10px 28px rgba(0,0,0,0.45);flex-shrink:0;';
+          const hdr = document.createElement('div');
+          hdr.textContent = `Page ${pNum} / ${numPages}`;
+          hdr.style.cssText = 'background:#0B1528;color:#38BDF8;font-size:10.5px;font-weight:800;padding:4px 10px;';
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.floor(vp.width * dpr));
+          canvas.height = Math.max(1, Math.floor(vp.height * dpr));
+          canvas.style.width = `${Math.floor(vp.width)}px`;
+          canvas.style.height = `${Math.floor(vp.height)}px`;
+          canvas.style.display = 'block';
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          card.appendChild(hdr);
+          card.appendChild(canvas);
+          hostEl.appendChild(card);
+          await page.render({ canvasContext: ctx, viewport: page.getViewport({ scale: cssScale * dpr }) }).promise;
+        }
+      };
+
+      stageEl.onscroll = () => {
+        const cards = hostEl.querySelectorAll('[data-pdf-page]');
+        const sy = stageEl.scrollTop + 80;
+        let cur = 1;
+        cards.forEach((c) => { if (c.offsetTop <= sy) cur = Number(c.dataset.pdfPage || 1); });
+        pageBadge.textContent = `Page ${cur} / ${numPages}`;
+      };
+      ov.querySelector('#gtuPdfZoomIn').onclick = () => { zoom = Math.min(2.2, zoom + 0.25); renderAll().catch(() => {}); };
+      ov.querySelector('#gtuPdfZoomOut').onclick = () => { zoom = Math.max(0.75, zoom - 0.25); renderAll().catch(() => {}); };
+
+      await renderAll();
+    }
+
+    async function tryCloudinaryRasterFallback() {
+      const p1 = buildCloudinaryRasterPage(url, 1);
+      if (!p1) return false;
+      try {
+        const r1 = await fetch(p1);
+        if (!r1.ok) return false;
+        const b1 = new Uint8Array(await r1.arrayBuffer());
+        if (!isImageMagicBytes(b1)) return false;
+        loadingEl.style.display = 'none';
+        hostEl.innerHTML = '';
+        statusEl.textContent = 'Preview mode';
+        for (let pn = 1; pn <= 60; pn++) {
+          if (destroyed) return true;
+          const pu = buildCloudinaryRasterPage(url, pn);
+          const rp = pn === 1 ? r1 : await fetch(pu);
+          if (!rp.ok) break;
+          const blob = pn === 1 ? new Blob([b1], { type: 'image/jpeg' }) : await rp.blob();
+          const objUrl = URL.createObjectURL(blob);
+          const img = document.createElement('img');
+          img.src = objUrl;
+          img.alt = `Page ${pn}`;
+          img.style.cssText = 'max-width:100%;width:min(100%,860px);border-radius:10px;background:#fff;box-shadow:0 10px 26px rgba(0,0,0,0.45);';
+          hostEl.appendChild(img);
+          statusEl.textContent = `${pn} page${pn === 1 ? '' : 's'} • Preview`;
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    async function startViewer(mode = 'pdfjs') {
+      activeMode = mode;
+      if (modeBtn) modeBtn.textContent = mode === 'gview' ? 'PDF.js View' : 'Google View';
+      if (kind === 'youtube') {
+        const ytId = getYouTubeEmbedId(url);
+        loadingEl.style.display = 'none';
+        statusEl.textContent = 'YouTube Video';
+        if (ytId) {
+          hostEl.innerHTML = `<div style="width:100%;max-width:860px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#020617;"><iframe src="https://www.youtube-nocookie.com/embed/${esc(ytId)}" style="width:100%;height:100%;border:0;" allowfullscreen></iframe></div>`;
+        } else {
+          window.open(url, '_blank', 'noopener,noreferrer');
+          closeGtuPdfViewer();
+        }
+        return;
+      }
+      if (kind === 'image') {
+        showImagePreview(url);
+        return;
+      }
+      if (mode === 'gview' || isDrive) {
+        showGoogleEmbedViewer();
+        return;
+      }
+
+      loadingEl.style.display = 'block';
+      hostEl.innerHTML = '';
+      bottomBar.style.display = 'none';
+      statusEl.textContent = 'Downloading PDF…';
+
+      if (url.startsWith('data:')) {
+        try {
+          const bytes = dataUrlToUint8(url);
+          const off = hasPdfMagicBytes(bytes);
+          if (off >= 0) {
+            await renderPdfPagesWithPdfJs(off > 0 ? bytes.slice(off) : bytes);
+            return;
+          }
+          if (isImageMagicBytes(bytes)) { showImagePreview(url); return; }
+          showErrorCard('Invalid embedded PDF', 'The embedded file data could not be decoded as a PDF.');
+        } catch (err) {
+          showErrorCard('Unable to render PDF', String(err?.message || err));
+        }
+        return;
+      }
+
+      const candidates = buildWebPdfCandidates(url);
+      let lastStatus = 0;
+      let lastErr = '';
+      let cldBlocked = false;
+      for (let i = 0; i < candidates.length; i++) {
+        if (destroyed) return;
+        const cand = candidates[i];
+        try {
+          if (i > 0) loadTxtEl.textContent = `Trying alternate link (${i + 1}/${candidates.length})…`;
+          const resp = (window.EGD_CLOUDINARY && typeof window.EGD_CLOUDINARY.fetchMediaCached === 'function' && i === 0)
+            ? await window.EGD_CLOUDINARY.fetchMediaCached(cand)
+            : await fetch(cand);
+          lastStatus = resp.status || 0;
+          if (!resp.ok) {
+            const cldH = resp.headers?.get?.('x-cld-error') || '';
+            lastErr = cldH ? `HTTP ${lastStatus} (Cloudinary: ${cldH})` : `HTTP ${lastStatus}`;
+            if ((lastStatus === 401 || lastStatus === 403) && /res\.cloudinary\.com/i.test(cand)) cldBlocked = true;
+            continue;
+          }
+          const u8 = new Uint8Array(await resp.arrayBuffer());
+          const pdfOff = hasPdfMagicBytes(u8);
+          if (pdfOff >= 0) {
+            await renderPdfPagesWithPdfJs(pdfOff > 0 ? u8.slice(pdfOff) : u8);
+            return;
+          }
+          if (isImageMagicBytes(u8)) {
+            const blobUrl = URL.createObjectURL(new Blob([u8]));
+            showImagePreview(blobUrl);
+            return;
+          }
+          lastErr = 'Response was not a valid PDF file.';
+        } catch (err) {
+          lastErr = String(err?.message || 'CORS or network restriction');
+        }
+      }
+
+      if (await tryCloudinaryRasterFallback()) return;
+
+      // CORS blocked without HTTP 401/403 -> automatically switch to Google Docs PDF Viewer instead of white screen!
+      if (isHttps && !cldBlocked && lastStatus === 0) {
+        showGoogleEmbedViewer();
+        return;
+      }
+
+      let msg = lastErr || 'Could not display PDF inline.';
+      if (cldBlocked) {
+        msg += '\n\nCloudinary PDF Note: In Cloudinary Console → Settings → Security, enable "Allow delivery of PDF and ZIP files" so published PDFs display cleanly for all students.';
+      }
+      showErrorCard('Unable to display PDF', msg);
+    }
+
+    if (modeBtn) {
+      modeBtn.onclick = () => {
+        if (activeMode === 'gview') startViewer('pdfjs');
+        else showGoogleEmbedViewer();
+      };
+    }
+    startViewer(isDrive ? 'gview' : 'pdfjs');
+  }
+
+  function openExternalOrPdf(rawUrl, title = 'Document', opts = {}) {
+    const url = String(rawUrl || '').trim();
+    if (!url) { toast('No file link available.'); return; }
+    const isHttp = /^https?:\/\//i.test(url);
+    const isAsset = url.startsWith('file:///android_asset/') || url.startsWith('syllabus/');
+    const kind = classifyViewerTarget(url, opts.kindHint || title);
+    try {
+      if (window.AndroidFileBridge) {
+        if (isHttp && typeof window.AndroidFileBridge.openDocumentWithTitle === 'function') {
+          window.AndroidFileBridge.openDocumentWithTitle(url, String(title || 'Document'));
+          return;
+        }
+        if (isAsset && typeof window.AndroidFileBridge.openDocumentWithTitle === 'function') {
+          const fullAsset = url.startsWith('file:///') ? url : ('file:///android_asset/' + url);
+          window.AndroidFileBridge.openDocumentWithTitle(fullAsset, String(title || 'Document'));
+          return;
+        }
+        if (isHttp && typeof window.AndroidFileBridge.openExternalUrl === 'function') {
+          window.AndroidFileBridge.openExternalUrl(url);
+          return;
+        }
+        if (url.startsWith('data:application/pdf') && typeof window.AndroidFileBridge.saveAndOpenFile === 'function') {
+          window.AndroidFileBridge.saveAndOpenFile(url, `${String(title || 'Document').replace(/[^a-zA-Z0-9._-]+/g, '_')}.pdf`, 'application/pdf', true);
+          return;
+        }
+      }
+    } catch (_) {}
+
+    if (kind === 'youtube' && isAndroidApp()) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    openInAppPdfOrMediaModal(url, title, opts);
   }
 
   function openSyllabusPdf(subject) {
     if (!subject) return;
     const isLocalBundle = isAndroidApp() && Boolean(subject.localSyllabusPath);
-    const target = isLocalBundle ? subject.localSyllabusPath : (subject.syllabusPdfUrl || subject.localSyllabusPath);
+    const target = isLocalBundle
+      ? ('file:///android_asset/' + subject.localSyllabusPath)
+      : (subject.localSyllabusPath && !isAndroidApp() ? ('./' + subject.localSyllabusPath) : (subject.syllabusPdfUrl || subject.localSyllabusPath));
     if (!target) { toast('Syllabus PDF not attached yet for ' + subject.shortName); return; }
     if (isLocalBundle) {
-      // On Android WebView, show inline iframe/object or open hosted HTTPS PDF cleanly
-      openExternalOrPdf(subject.syllabusPdfUrl || ('file:///android_asset/' + subject.localSyllabusPath), subject.shortName + ' Syllabus');
+      const hasNewBridge = Boolean(window.AndroidFileBridge && typeof window.AndroidFileBridge.openDocumentWithTitle === 'function');
+      openExternalOrPdf(hasNewBridge ? target : (subject.syllabusPdfUrl || target), `${subject.shortName} Official GTU Syllabus`, { kindHint: 'syllabus' });
       return;
     }
-    openExternalOrPdf(target, `${subject.shortName} Official GTU Syllabus`);
+    openExternalOrPdf(target, `${subject.shortName} Official GTU Syllabus`, { kindHint: 'syllabus' });
   }
+
+  // Upgrade legacy EGD PDF modals/attachments so they never render a blank white <iframe src="data:application/pdf">
+  window.GTU_OPEN_PDF = openExternalOrPdf;
+  window.openUploadedContentItem = function (contentId) {
+    const item = (window.PUBLISHED_CONTENTS || []).find((c) => c.contentId === contentId);
+    if (!item) { toast('Loading content from cloud...'); return; }
+    const url = item.fileUrl || item.attachmentUrl || item.fileDataUrl || '';
+    if (url) {
+      openExternalOrPdf(url, item.title || item.fileName || 'Document', { kindHint: item.fileType || item.category || '' });
+      return;
+    }
+    toast(item.title || 'No file attached to this item.');
+  };
+  const _origOpenAttHub = window.openUploadedAttachment;
+  window.openUploadedAttachment = function (itemId) {
+    const item = (window.STATE?.publishedContent || []).find((x) => String(x.id || x.contentId) === String(itemId));
+    const url = item && (item.fileUrl || item.attachmentUrl || item.attachmentDataUrl || '');
+    if (url) {
+      openExternalOrPdf(url, item.title || item.attachmentName || 'Document', { kindHint: item.category || '' });
+      return;
+    }
+    if (typeof _origOpenAttHub === 'function') return _origOpenAttHub.call(this, itemId);
+  };
 
   function shareApp() {
     const shareText = `Check out ${APP_NAME} — Complete 6-Subject GTU Engineering Learning Platform (EGD, PPS, PHYSICS, IPDC, BEE, MATHS) with official syllabi & ${EGD_WORKSPACE_NAME}! ${SHARE_URL}`;
@@ -993,6 +1555,8 @@
       body.gtu-egd-tool-active .egdw-topbar,
       body.gtu-egd-tool-active #gtuEgdFloatingBack { display: none !important; }
       body.gtu-egd-tool-active #gtuSubjectsOverlay { display: none !important; }
+      body.gtu-egd-tool-active #appView { display: block !important; visibility: visible !important; opacity: 1 !important; }
+      body.gtu-egd-tool-active #egds408-back { display: none !important; }
       /* Keep floating AI Tutor pill cleanly above the persistent 5-tab bottom bar on ALL viewports */
       #egdAiFab {
         bottom: 76px !important;
@@ -1742,6 +2306,43 @@
     openEgdWorkspace();
   }
 
+  function mountEgdToolBackBar(title, id, backLabel) {
+    setTimeout(() => {
+      document.getElementById('gtuEgdToolBackBar')?.remove();
+      document.getElementById('egdwSheetBackBar')?.remove();
+      const bar = document.createElement('div');
+      bar.id = 'gtuEgdToolBackBar';
+      bar.innerHTML = `
+        <button type="button" class="gtu-back-pill" id="gtuEgdToolReturnBtn">${esc(backLabel)}</button>
+        <div style="font-size:12px;font-weight:800;color:#7DD3FC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58%;">${esc(title || id)}</div>
+        <button type="button" class="gtu-egd-star-btn ${getEgdFavMap()[id] ? 'active' : ''}" id="gtuEgdToolFavBtn">${getEgdFavMap()[id] ? '★ Saved' : '☆ Save'}</button>
+      `;
+      document.body.insertBefore(bar, document.body.firstChild);
+      bar.querySelector('#gtuEgdToolReturnBtn').onclick = returnFromEgdTool;
+      bar.querySelector('#gtuEgdToolFavBtn').onclick = async () => {
+        const saved = await toggleEgdFav(id, { kind: 'DRAWINGS', title: title || id });
+        const fb = document.getElementById('gtuEgdToolFavBtn');
+        if (fb) {
+          fb.classList.toggle('active', saved);
+          fb.textContent = saved ? '★ Saved' : '☆ Save';
+        }
+      };
+      const sheetBack = document.getElementById('egds408-back');
+      if (sheetBack) sheetBack.onclick = returnFromEgdTool;
+      try { window.scrollTo(0, 0); } catch (_) {}
+    }, 45);
+  }
+
+  function hasVerifiedCadModel(id) {
+    const clean = String(id || '').trim();
+    if (!clean) return false;
+    try {
+      if (window.EGD_BASIC_CONCEPTS_V405 && typeof window.EGD_BASIC_CONCEPTS_V405.getModel === 'function' && window.EGD_BASIC_CONCEPTS_V405.getModel(clean)) return true;
+      if (window.EGD_VERIFIED_DIAGRAMS_V400 && typeof window.EGD_VERIFIED_DIAGRAMS_V400.getModel === 'function' && window.EGD_VERIFIED_DIAGRAMS_V400.getModel(clean)) return true;
+    } catch (_) {}
+    return false;
+  }
+
   function launchEgdDrawing(qid, title = '') {
     const id = String(qid || '').trim();
     if (!id) return;
@@ -1757,40 +2358,108 @@
       : '← Back to EGD';
     hideOverlayForEgdTool();
     document.body.classList.add('gtu-egd-tool-active');
+    const appView = document.getElementById('appView');
+    if (appView) {
+      appView.style.display = 'block';
+      appView.style.visibility = 'visible';
+      appView.style.opacity = '1';
+    }
+
+    const pyqHit = getEgdPyqs('ALL').find((p) => p && (p.sheetId === id || p.id === id || (p.ans && p.ans.cadId === id)));
+    const prevVp = document.getElementById('egds408-viewport');
+    const prevTitle = document.getElementById('egds408-title')?.textContent || '';
+    if (prevVp) prevVp.setAttribute('data-gtu-prev-vp', '1');
+    let opened = false;
+    let blockedByProGate = false;
     if (typeof window.openWorkspace === 'function') {
       try {
         window.openWorkspace(id, 1);
+        const curVp = document.getElementById('egds408-viewport');
+        const curTitle = document.getElementById('egds408-title')?.textContent || '';
+        const proModalOpen = Boolean(document.querySelector('[id*="proGate"],[id*="ProGate"],[id*="ProPolicy"],.egd-pro-modal-backdrop,#egd460StyledModal'));
+        if (proModalOpen && (!curVp || curVp.getAttribute('data-gtu-prev-vp') === '1') && curTitle === prevTitle) {
+          blockedByProGate = true;
+        } else if (curVp && (curVp.getAttribute('data-gtu-prev-vp') !== '1' || curTitle !== prevTitle || !prevVp)) {
+          opened = true;
+        } else if (document.getElementById('photo4InteractiveSheet') && !prevVp) {
+          opened = true;
+        }
       } catch (err) {
         console.warn('[GTU EGD] openWorkspace error:', err);
-        toast('Could not open interactive drawing: ' + id);
-        returnFromEgdTool();
+      }
+    }
+    if (prevVp) prevVp.removeAttribute('data-gtu-prev-vp');
+    if (blockedByProGate) {
+      // Keep the Pro protection modal cleanly visible over the current EGD page (do not mount mismatched back bar or bypass Pro gate).
+      returnFromEgdTool();
+      return;
+    }
+    if (!opened && pyqHit && window.egdInteractiveSheet && typeof window.egdInteractiveSheet.openForQuestion === 'function') {
+      try {
+        opened = Boolean(window.egdInteractiveSheet.openForQuestion({
+          id: pyqHit.sheetId || pyqHit.id,
+          questionId: pyqHit.sheetId || pyqHit.id,
+          chapterId: pyqHit.unit || 1,
+          title: title || `${pyqHit.session} • ${pyqHit.qCode}`,
+          questionText: pyqHit.text || '',
+          statement: pyqHit.text || ''
+        }));
+      } catch (err) {
+        console.warn('[GTU EGD] PYQ fallback interactive sheet error:', err);
+      }
+    }
+    if (!opened) {
+      toast('Could not open interactive drawing: ' + id);
+      returnFromEgdTool();
+      return;
+    }
+    mountEgdToolBackBar(title || (pyqHit ? `${pyqHit.session} • ${pyqHit.qCode}` : id), id, backLabel);
+  }
+
+  function launchEgdCloudDrawing(item) {
+    if (!item || typeof item !== 'object') return;
+    const explicitCad = String(item.cadId || item.sheetId || item.questionId || '').trim();
+    if (explicitCad && hasVerifiedCadModel(explicitCad)) {
+      launchEgdDrawing(explicitCad, item.title || explicitCad);
+      return;
+    }
+    const qMatch = String(`${item.questionNumber || ''} ${item.title || ''}`).match(/\b((?:BC-P|SH1-Q|CH[1-7]-[QP])\d+|SHEET_CH[1-7]_Q\d+)\b/i);
+    if (qMatch && hasVerifiedCadModel(qMatch[1].toUpperCase())) {
+      launchEgdDrawing(qMatch[1].toUpperCase(), item.title || qMatch[1].toUpperCase());
+      return;
+    }
+    if (window.egdInteractiveSheet && typeof window.egdInteractiveSheet.openForQuestion === 'function') {
+      state.egdReturnCtx = {
+        view: state.view,
+        subjectId: 'egd',
+        chapterId: state.selectedChapterId,
+        egdFilterPill: state.egdFilterPill,
+        egdChTab: state.egdChTab
+      };
+      const backLabel = state.view === 'CONTENT' && state.selectedChapterId
+        ? `← Back to CH ${state.chapters.find((c) => c.chapterId === state.selectedChapterId)?.chapterNumber || ''}`
+        : '← Back to EGD';
+      hideOverlayForEgdTool();
+      document.body.classList.add('gtu-egd-tool-active');
+      const ok = window.egdInteractiveSheet.openForQuestion({
+        id: item.contentId || 'GTU_Q',
+        contentId: item.contentId || 'GTU_Q',
+        questionId: item.questionNumber || item.contentId || 'GTU_Q',
+        questionNumber: item.questionNumber || '',
+        chapterId: item.chapterId || '1',
+        title: item.title || 'Interactive Engineering Drawing',
+        statement: item.statement || item.title || '',
+        questionText: item.questionText || item.statement || item.title || '',
+        solutionText: item.solutionText || item.stepsText || '',
+        stepsText: item.stepsText || ''
+      });
+      if (ok) {
+        mountEgdToolBackBar(item.title || 'Interactive CAD', item.contentId || 'GTU_Q', backLabel);
         return;
       }
-      setTimeout(() => {
-        document.getElementById('gtuEgdToolBackBar')?.remove();
-        document.getElementById('egdwSheetBackBar')?.remove();
-        const bar = document.createElement('div');
-        bar.id = 'gtuEgdToolBackBar';
-        bar.innerHTML = `
-          <button type="button" class="gtu-back-pill" id="gtuEgdToolReturnBtn">${esc(backLabel)}</button>
-          <div style="font-size:12px;font-weight:800;color:#7DD3FC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58%;">${esc(title || id)}</div>
-          <button type="button" class="gtu-egd-star-btn ${getEgdFavMap()[id] ? 'active' : ''}" id="gtuEgdToolFavBtn">${getEgdFavMap()[id] ? '★ Saved' : '☆ Save'}</button>
-        `;
-        document.body.insertBefore(bar, document.body.firstChild);
-        bar.querySelector('#gtuEgdToolReturnBtn').onclick = returnFromEgdTool;
-        bar.querySelector('#gtuEgdToolFavBtn').onclick = async () => {
-          const saved = await toggleEgdFav(id, { kind: 'DRAWINGS', title: title || id });
-          const fb = document.getElementById('gtuEgdToolFavBtn');
-          if (fb) {
-            fb.classList.toggle('active', saved);
-            fb.textContent = saved ? '★ Saved' : '☆ Save';
-          }
-        };
-      }, 40);
-    } else {
-      toast('Interactive CAD engine is still loading.');
       returnFromEgdTool();
     }
+    toast('Interactive CAD engine is loading. Please try again.');
   }
 
   function launchEgdPdfPage(pdfPage) {
@@ -2541,6 +3210,9 @@
       const itLock = isItemLocked(it);
       const badge = !itPub ? `<span class="gtu-badge gtu-draft">DRAFT</span>` : (itLock ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
       const busy = Boolean(state.busyKeys[`it_pub_${it.contentId}`] || state.busyKeys[`it_lock_${it.contentId}`] || state.busyKeys[`it_del_${it.contentId}`]);
+      const catUpper = String(it.category || '').toUpperCase();
+      const canLaunchCad = itTab !== 'videos' && !/^(THEORY|SYLLABUS|VIDEO|IMAGE)$/.test(catUpper) &&
+        (Boolean(it.cadId || it.sheetId || it.questionNumber) || /SHEET|ASSIGN|PYQ|QUESTION|DRAW|LAB/.test(catUpper) || !url);
       return `
         <div class="gtu-res-card">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
@@ -2548,7 +3220,10 @@
           </div>
           <div style="font-size:14.5px;font-weight:800;color:#F8FAFC;">${esc(it.title)}</div>
           ${it.statement ? `<div style="font-size:12px;color:#CBD5E1;margin-top:4px;">${esc(it.statement)}</div>` : ''}
-          ${url ? `<div style="margin-top:9px;"><button type="button" class="gtu-mini-btn primary" style="padding:7px 14px;" data-open-url="${esc(url)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}">${itTab === 'videos' ? '▶ Open Video' : '📄 Open / Download'}</button></div>` : ''}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px;">
+            ${canLaunchCad ? `<button type="button" class="gtu-mini-btn" style="padding:7px 14px;border-color:rgba(16,185,129,0.55);color:#6EE7B7;" data-launch-cloud-cad="${esc(it.contentId)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}">📐 Interactive CAD</button>` : ''}
+            ${url ? `<button type="button" class="gtu-mini-btn primary" style="padding:7px 14px;" data-open-url="${esc(url)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}" data-open-kind="${esc(catUpper || itTab)}">${itTab === 'videos' ? '▶ Open Video' : '📄 Open / Download'}</button>` : ''}
+          </div>
           ${isDev ? `
             <div class="gtu-admin-row" style="margin-top:9px;">
               <button type="button" class="gtu-mini-btn" data-it-pub="${esc(it.contentId)}" ${busy ? 'disabled' : ''}>${itPub ? 'Unpublish' : 'Publish'}</button>
@@ -2610,10 +3285,17 @@
     ov.querySelectorAll('[data-egd-solve]').forEach((b) => {
       b.onclick = () => toggleEgdSolved(b.dataset.egdSolve, { chapterId: b.dataset.solveCh });
     });
+    ov.querySelectorAll('[data-launch-cloud-cad]').forEach((b) => {
+      b.onclick = () => {
+        if (b.dataset.openLock === '1' && !hasProAccess()) { promptUpgrade(b.dataset.openTitle); return; }
+        const itObj = state.contentItems.find((i) => i.contentId === b.dataset.launchCloudCad);
+        if (itObj) launchEgdCloudDrawing(itObj);
+      };
+    });
     ov.querySelectorAll('[data-open-url]').forEach((b) => {
       b.onclick = () => {
         if (b.dataset.openLock === '1' && !hasProAccess()) { promptUpgrade(b.dataset.openTitle); return; }
-        openExternalOrPdf(b.dataset.openUrl, b.dataset.openTitle);
+        openExternalOrPdf(b.dataset.openUrl, b.dataset.openTitle, { kindHint: b.dataset.openKind || '' });
       };
     });
     if (isDev) {
@@ -3254,7 +3936,7 @@
           <div style="font-size:15px;font-weight:900;color:#F8FAFC;">${esc(it.title)}</div>
           ${it.statement ? `<div style="font-size:12.5px;color:#CBD5E1;margin-top:5px;line-height:1.45;">${esc(it.statement)}</div>` : ''}
           ${preview}
-          ${url ? `<div style="margin-top:10px;"><button type="button" class="gtu-mini-btn primary" style="padding:7px 14px;font-size:12px;" data-open-url="${esc(url)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}">${tab === 'videos' ? '▶ Open Video' : '📄 Open / Download'}</button></div>` : ''}
+          ${url ? `<div style="margin-top:10px;"><button type="button" class="gtu-mini-btn primary" style="padding:7px 14px;font-size:12px;" data-open-url="${esc(url)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}" data-open-kind="${esc(String(it.category || tab).toUpperCase())}">${tab === 'videos' ? '▶ Open Video' : '📄 Open / Download'}</button></div>` : ''}
           ${adminRow}
         </div>
       `;
@@ -3289,7 +3971,7 @@
     ov.querySelectorAll('[data-open-url]').forEach((b) => {
       b.onclick = () => {
         if (b.dataset.openLock === '1' && !hasProAccess()) { promptUpgrade(b.dataset.openTitle); return; }
-        openExternalOrPdf(b.dataset.openUrl, b.dataset.openTitle);
+        openExternalOrPdf(b.dataset.openUrl, b.dataset.openTitle, { kindHint: b.dataset.openKind || '' });
       };
     });
     if (isDev) {
@@ -3986,6 +4668,9 @@
     openEgdSyllabusModal,
     openPyqAnswerModal,
     launchEgdDrawing,
+    launchEgdCloudDrawing,
+    openPdfViewer: openExternalOrPdf,
+    closePdfViewer: closeGtuPdfViewer,
     returnFromEgdTool,
     toggleEgdFav,
     toggleEgdSolved,
@@ -4014,6 +4699,12 @@
   // Android hardware/gesture Back button integration — never close active quiz or exit app unexpectedly
   const _prevAndroidBack = window.handleAndroidBackPress;
   window.handleAndroidBackPress = function () {
+    const proMod = document.getElementById('egd-pro-module-viewer');
+    if (proMod) { proMod.remove(); return 'HANDLED'; }
+    if (document.getElementById('gtuPdfViewerOverlay')) {
+      closeGtuPdfViewer();
+      return 'HANDLED';
+    }
     const aiOv = document.getElementById('gtuAiTutorOverlay');
     if (aiOv && aiOv.classList.contains('open')) {
       if (window.GTU_AI_TUTOR && typeof window.GTU_AI_TUTOR.close === 'function') window.GTU_AI_TUTOR.close();

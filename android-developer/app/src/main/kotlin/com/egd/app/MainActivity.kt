@@ -858,28 +858,44 @@ class MainActivity : AppCompatActivity() {
     inner class AndroidFileBridge {
         @JavascriptInterface
         fun openExternalUrl(url: String) {
+            openDocumentWithTitle(url, "")
+        }
+
+        @JavascriptInterface
+        fun openDocumentWithTitle(url: String, title: String) {
             val clean = url.trim()
-            if (!clean.startsWith("http://") && !clean.startsWith("https://")) return
+            if (clean.isBlank()) return
             val lower = clean.lowercase()
+            val safeTitle = title.trim().ifBlank { "Document Viewer" }
+            if (clean.startsWith("file:///android_asset/") || clean.startsWith("syllabus/")) {
+                runOnUiThread {
+                    ProtectedPdfViewerDialog.showFromUrl(this@MainActivity, clean, safeTitle)
+                }
+                return
+            }
+            if (!clean.startsWith("http://") && !clean.startsWith("https://")) return
             val isAppUpdateApk = lower.contains(".apk") && lower.contains("github.com")
             val isYouTube = lower.contains("youtube.com") || lower.contains("youtu.be") || lower.contains("youtube-nocookie.com")
-            val isCloudinaryPdf = lower.contains("res.cloudinary.com") && (lower.contains(".pdf") || lower.contains("/raw/upload/"))
+            val isCloudinary = lower.contains("res.cloudinary.com")
+            val isCloudinaryPdf = isCloudinary && (lower.contains(".pdf") || lower.contains("/raw/upload/") || lower.contains("format=pdf") || lower.contains("fl_attachment"))
+            val isDrive = lower.contains("drive.google.com") || lower.contains("docs.google.com")
             val isProtectedPdf = !isAppUpdateApk && !isYouTube && (
                 lower.contains("firebasestorage.googleapis.com") ||
                 lower.contains("storage.googleapis.com") ||
                 isCloudinaryPdf ||
+                isDrive ||
                 lower.contains(".pdf")
             )
             if (isProtectedPdf) {
                 runOnUiThread {
-                    ProtectedPdfViewerDialog.showFromUrl(this@MainActivity, clean, "Protected EGD PDF")
+                    ProtectedPdfViewerDialog.showFromUrl(this@MainActivity, clean, safeTitle)
                 }
                 return
             }
-            val isCloudinaryImage = lower.contains("res.cloudinary.com") && lower.contains("/image/upload/")
+            val isCloudinaryImage = isCloudinary && lower.contains("/image/upload/")
             if (!isAppUpdateApk && !isYouTube && (lower.contains(".jpg") || lower.contains(".jpeg") || lower.contains(".png") || lower.contains(".webp") || isCloudinaryImage)) {
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity, "🔒 Protected EGD images cannot be exported outside the app.", Toast.LENGTH_LONG).show()
+                    ProtectedPdfViewerDialog.showFromUrl(this@MainActivity, clean, safeTitle)
                 }
                 return
             }

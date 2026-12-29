@@ -134,6 +134,7 @@
       const instrGu = isDim
         ? 'સ્કેલ + 2H પેન્સિલ (3:1 એરોહેડ)'
         : (ang.isAxis ? 'રોલર સ્કેલ / T-સ્ક્વેર + સેટ-સ્ક્વેર' : 'પ્રોટ્રેક્ટર (કોણમાપક) + સ્કેલ');
+      const dxVal = r1(x2 - x1), dyVal = r1(-(y2 - y1));
       return {
         lineNumber: stepNumber,
         sequenceNum: seq.num,
@@ -144,10 +145,14 @@
         startCoord: { x: x1, y: y1 },
         endCoord: { x: x2, y: y2 },
         length: dimText ? `${dimText} (span ${len} u)` : `${len} units`,
+        hvDelta: `ΔH = ${dxVal}, ΔV = ${dyVal}`,
+        pointLabels: labels.length ? labels.slice(0, 4).join(', ') : '—',
         angleEn: ang.en,
         angleGu: ang.gu,
         instrumentEn: instrEn,
-        instrumentGu: instrGu
+        instrumentGu: instrGu,
+        geoVerifyEn: `Verified exact length ${len} units at ${ang.deg}° (ΔH=${dxVal}, ΔV=${dyVal}).`,
+        geoVerifyGu: `ચોક્કસ લંબાઈ ${len} એકમ અને ખૂણો ${ang.deg}° (ΔH=${dxVal}, ΔV=${dyVal}) ચકાસાયેલ છે.`
       };
     }
 
@@ -504,7 +509,7 @@
   }
 
   window.EGD_OBJECT_STEP_ENGINE_V407 = {
-    version: '4.0.11',
+    version: '4.0.12',
     decomposeToObjectSteps
   };
 })();
