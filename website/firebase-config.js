@@ -12,5 +12,5 @@ const firebaseConfig = {
 window.firebaseConfig = firebaseConfig;
 window.EGD_FIREBASE_CONFIG = firebaseConfig;
 window.EGD_FCM_WORKER_URL = "https://egd-pro-fcm-backend.shivangmanvar337.workers.dev";
-// Google reCAPTCHA v3 Site Key for Firebase App Check (ReCaptchaV3Provider) — NOT the v2 login checkbox key
+// Google reCAPTCHA Enterprise (Fraud Defense) Site Key for Firebase App Check — NOT the v2 login checkbox key
 window.EGD_RECAPTCHA_V3_SITE_KEY = "6LfOSIMuAAAAAHUIDHDPPnyK3x-TIqZSezHs2L60";
