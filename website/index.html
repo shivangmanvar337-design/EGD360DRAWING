@@ -1290,7 +1290,7 @@ body.android-native-webview .main-container {
 window.EGD_PAYMENT_GATEWAY_DISABLED = true;
 window.egdSyncPremiumEntitlement = async function() { return { isPremium: true, disabled: true }; };
 </script>
-  <script src="egd_unified_auth_v415.js"></script>
+  <script src="egd_unified_auth_v415.js?v=4.9.4-rc3"></script>
   <script src="egd_cloudinary_upload_v470.js"></script>
   <script src="egd_production_v417.js"></script>
   <script src="egd_notifications_v416.js"></script>
@@ -18838,15 +18838,17 @@ window.handleAndroidBackPress = function() {
                 <button type="button" id="egdwHelpBtn" class="egdw-link-btn">&#128737; Need Help?</button>
               </div>
             `}
-            <div class="egdw-trust-foot">🛡️ Secured by Firebase Auth &amp; Fraud Defense App Check</div>
+            <div class="egdw-trust-foot">🛡️ Protected by reCAPTCHA v3 &amp; Firebase Auth</div>
           </div>
         </div>
       </div>
     `;
 
     bindSecureAuthEvents();
+    if (window.egdUnifiedAuth && typeof window.egdUnifiedAuth.ensureRecaptchaReady === 'function') {
+      window.egdUnifiedAuth.ensureRecaptchaReady();
+    }
     if (!isSignup) {
-      mountRecaptcha();
       syncButtonStates();
       if (authFlow.otpSent) updateTimerDom();
     }

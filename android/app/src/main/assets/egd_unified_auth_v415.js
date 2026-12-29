@@ -15,11 +15,129 @@
   const PRIMARY_ADMIN_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
   const DEVICE_ID_KEY = 'egd_trusted_device_id';
   const VERIFY_DISMISS_KEY = 'egd_email_verify_banner_dismissed';
+  const DEFAULT_RECAPTCHA_V3_SITE_KEY = '6LfOSlMuAAAAAHUlDHDPPnyK3x-TIqZSezHs2L6o';
+  const IGNORED_RECAPTCHA_KEYS = new Set([
+    '6LcdrT8uAAAAADU1IZYoeXuTVgr65emWpzuJQij8',
+    '6LfOSIMuAAAAAHUIDHDPPnyK3x-TIqZSezHs2L60'
+  ]);
 
   const MSG_LOCK_1 = 'YOU ENTERED AN INCORRECT PASSWORD/OTP 4 TIMES. YOUR ACCOUNT IS BLOCKED FOR 15 MINUTES.';
   const MSG_LOCK_2 = 'PLEASE TRY AGAIN AFTER THE BLOCK PERIOD EXPIRES.';
 
   let lockCountdownTimer = null;
+  let rcScriptPromise = null;
+
+  function getRecaptchaV3SiteKey() {
+    const fromWin = String((typeof window !== 'undefined' && window.EGD_RECAPTCHA_V3_SITE_KEY) || '').trim();
+    if (fromWin && !IGNORED_RECAPTCHA_KEYS.has(fromWin)) return fromWin;
+    try {
+      const fromLs = String(localStorage.getItem('gtu_recaptcha_v3_site_key') || '').trim();
+      if (fromLs && !IGNORED_RECAPTCHA_KEYS.has(fromLs)) return fromLs;
+    } catch (_) {}
+    return DEFAULT_RECAPTCHA_V3_SITE_KEY;
+  }
+
+  function isWebHttpOrigin() {
+    try {
+      return typeof location !== 'undefined' && (location.protocol === 'https:' || location.protocol === 'http:');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function loadRecaptchaV3Script() {
+    if (typeof window === 'undefined' || !isWebHttpOrigin()) return Promise.resolve(false);
+    const siteKey = getRecaptchaV3SiteKey();
+    if (!siteKey) return Promise.resolve(false);
+    if (window.grecaptcha && window.grecaptcha.enterprise && typeof window.grecaptcha.enterprise.execute === 'function') {
+      return Promise.resolve(true);
+    }
+    if (rcScriptPromise) return rcScriptPromise;
+    rcScriptPromise = new Promise((resolve) => {
+      const existing = document.querySelector('script[src*="recaptcha/enterprise.js"]');
+      const waitReady = () => {
+        const started = Date.now();
+        const poll = () => {
+          const gre = window.grecaptcha && window.grecaptcha.enterprise;
+          if (gre && typeof gre.ready === 'function') {
+            try { gre.ready(() => resolve(true)); } catch (_) { resolve(true); }
+            return;
+          }
+          if (Date.now() - started > 7000) {
+            resolve(false);
+            return;
+          }
+          setTimeout(poll, 120);
+        };
+        poll();
+      };
+      if (existing) {
+        existing.addEventListener('load', waitReady, { once: true });
+        existing.addEventListener('error', () => resolve(false), { once: true });
+        waitReady();
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = `https://www.google.com/recaptcha/enterprise.js?render=${encodeURIComponent(siteKey)}`;
+      s.async = true;
+      s.defer = true;
+      s.onload = waitReady;
+      s.onerror = () => {
+        rcScriptPromise = null;
+        resolve(false);
+      };
+      document.head.appendChild(s);
+    });
+    return rcScriptPromise;
+  }
+
+  async function getRecaptchaV3Token(action = 'auth_login', timeoutMs = 6000) {
+    if (detectPlatform() !== 'website' || !isWebHttpOrigin()) return '';
+    const siteKey = getRecaptchaV3SiteKey();
+    if (!siteKey) return '';
+    const ok = await loadRecaptchaV3Script();
+    if (!ok) return '';
+    return await new Promise((resolve) => {
+      const gre = window.grecaptcha && window.grecaptcha.enterprise;
+      if (!gre || typeof gre.execute !== 'function') return resolve('');
+      let done = false;
+      const finish = (tok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        resolve(String(tok || '').trim());
+      };
+      const t = setTimeout(() => finish(''), timeoutMs);
+      try {
+        const execNow = () => {
+          Promise.resolve(gre.execute(siteKey, { action }))
+            .then((tok) => finish(tok))
+            .catch(() => finish(''));
+        };
+        if (typeof gre.ready === 'function') gre.ready(execNow);
+        else execNow();
+      } catch (_) {
+        finish('');
+      }
+    });
+  }
+
+  function showAuthInlineError(msg) {
+    const errEl = document.getElementById('egdwAuthError');
+    const okEl = document.getElementById('egdwAuthSuccess');
+    if (okEl) { okEl.style.display = 'none'; okEl.textContent = ''; }
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.style.display = msg ? 'block' : 'none';
+    }
+  }
+
+  function updateRecaptchaBadgeText(text, color = '#6EE7B7') {
+    const el = document.getElementById('egdwRecaptchaV3Status');
+    if (!el) return;
+    el.textContent = text;
+    el.style.color = color;
+  }
 
   function detectPlatform() {
     try {
@@ -293,9 +411,10 @@
     }
   }
 
-  async function postUnified(path, payload, authToken) {
+  async function postUnified(path, payload, authToken, recaptchaToken) {
     const headers = { 'Content-Type': 'application/json' };
     if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+    if (recaptchaToken) headers['X-Recaptcha-Token'] = recaptchaToken;
     const res = await fetch(`${WORKER_BASE}${path}`, {
       method: 'POST',
       headers,
@@ -308,12 +427,16 @@
   async function egdUnifiedLogin(emailRaw, password) {
     const email = String(emailRaw || '').trim().toLowerCase();
     if (!email || !password) {
-      notifyToast('Please enter your registered email address and password.');
+      const msg = 'Please enter your registered email address and password.';
+      showAuthInlineError(msg);
+      notifyToast(msg);
       return { ok: false, code: 'MISSING_FIELDS' };
     }
     const platform = detectPlatform();
     const deviceId = getOrCreateDeviceId();
     const deviceLabel = detectDeviceLabel();
+    const recaptchaToken = platform === 'website' ? await getRecaptchaV3Token('auth_login') : '';
+    if (recaptchaToken) updateRecaptchaBadgeText('🛡️ reCAPTCHA v3 verified', '#6EE7B7');
 
     try {
       const { status, data } = await postUnified('/api/auth/unified-login', {
@@ -321,8 +444,10 @@
         password,
         platform,
         deviceId,
-        deviceLabel
-      });
+        deviceLabel,
+        recaptchaToken,
+        recaptchaAction: 'auth_login'
+      }, '', recaptchaToken);
 
       if (status === 423 || data.code === 'ACCOUNT_LOCKED' || data.code === 'ACCOUNT_BLOCKED') {
         showAccountBlockedBanner(data.remainingSec || data.remainingSeconds || 900, data.lockedUntil, data.blockMessage || data.message, data.blockSubMessage || data.secondaryMessage);
@@ -331,10 +456,12 @@
 
       if (!data.ok) {
         const msg = data.message || data.error || 'Invalid email or password.';
+        showAuthInlineError(msg);
         notifyToast(msg);
         return { ok: false, data };
       }
 
+      showAuthInlineError('');
       applyAuthenticatedSession(data, password);
       notifyToast(`Welcome back, ${data.displayName || email}!`);
 
@@ -345,7 +472,9 @@
       }
       return { ok: true, data };
     } catch (err) {
-      notifyToast('Network error while connecting to authentication server. Please try again.');
+      const msg = 'Network error while connecting to authentication server. Please try again.';
+      showAuthInlineError(msg);
+      notifyToast(msg);
       return { ok: false, code: 'NETWORK_ERROR' };
     }
   }
@@ -354,12 +483,16 @@
     const name = String(nameRaw || '').trim();
     const email = String(emailRaw || '').trim().toLowerCase();
     if (!name || !email || String(password || '').length < 6) {
-      notifyToast('Enter your full name, valid email, and a password of at least 6 characters.');
+      const msg = 'Enter your full name, valid email, and a password of at least 6 characters.';
+      showAuthInlineError(msg);
+      notifyToast(msg);
       return { ok: false, code: 'INVALID_INPUT' };
     }
     const platform = detectPlatform();
     const deviceId = getOrCreateDeviceId();
     const deviceLabel = detectDeviceLabel();
+    const recaptchaToken = platform === 'website' ? await getRecaptchaV3Token('auth_signup') : '';
+    if (recaptchaToken) updateRecaptchaBadgeText('🛡️ reCAPTCHA v3 verified', '#6EE7B7');
 
     try {
       const { data } = await postUnified('/api/auth/unified-signup', {
@@ -369,14 +502,19 @@
         enrollmentNo: String(enrollmentNo || '').trim(),
         platform,
         deviceId,
-        deviceLabel
-      });
+        deviceLabel,
+        recaptchaToken,
+        recaptchaAction: 'auth_signup'
+      }, '', recaptchaToken);
 
       if (!data.ok) {
-        notifyToast(data.message || data.error || 'Could not create account.');
+        const msg = data.message || data.error || 'Could not create account.';
+        showAuthInlineError(msg);
+        notifyToast(msg);
         return { ok: false, data };
       }
 
+      showAuthInlineError('');
       applyAuthenticatedSession(data, password);
       notifyToast(`Account created & logged in! Welcome, ${data.displayName || name}.`);
 
@@ -387,7 +525,9 @@
       }
       return { ok: true, data };
     } catch (err) {
-      notifyToast('Network error while creating account. Please try again.');
+      const msg = 'Network error while creating account. Please try again.';
+      showAuthInlineError(msg);
+      notifyToast(msg);
       return { ok: false, code: 'NETWORK_ERROR' };
     }
   }
@@ -410,7 +550,23 @@
     }
   }
 
-  // Upgrade Website Login UI to Direct Unified Login (no mandatory Email OTP)
+  function ensureAuthRecaptchaBadge(anchorBtn) {
+    if (!anchorBtn || !isWebHttpOrigin() || detectPlatform() !== 'website') return;
+    if (document.getElementById('egdwRecaptchaV3Status')) return;
+    const badge = document.createElement('div');
+    badge.id = 'egdwRecaptchaV3Status';
+    badge.style.cssText = 'margin-top:8px;text-align:center;font-size:11px;font-weight:700;color:#7DD3FC;letter-spacing:0.2px;';
+    badge.textContent = '🛡️ Loading reCAPTCHA v3 protection...';
+    anchorBtn.insertAdjacentElement('afterend', badge);
+    loadRecaptchaV3Script().then((loaded) => {
+      updateRecaptchaBadgeText(
+        loaded ? '🛡️ Protected by reCAPTCHA v3 (active)' : '🛡️ reCAPTCHA v3 unavailable offline',
+        loaded ? '#6EE7B7' : '#FCD34D'
+      );
+    });
+  }
+
+  // Upgrade Website Login & Sign Up UI to Direct Unified Auth + reCAPTCHA v3
   function upgradeWebsiteLoginUI() {
     const sendBtn = document.getElementById('egdwSendOtpBtn');
     if (sendBtn && !sendBtn.dataset.egdUnifiedWired) {
@@ -421,6 +577,10 @@
         // Hide mandatory Step 2 OTP box for normal login (keep in DOM for compatibility)
         stepBoxes[1].style.display = 'none';
       }
+    }
+    const signupBtn = document.getElementById('egdwSignupSubmitBtn');
+    if (sendBtn || signupBtn) {
+      ensureAuthRecaptchaBadge(sendBtn || signupBtn);
     }
   }
 
@@ -521,6 +681,12 @@
     getOrCreateDeviceId,
     detectPlatform,
     detectDeviceLabel,
+    getRecaptchaV3SiteKey,
+    ensureRecaptchaReady: () => {
+      upgradeWebsiteLoginUI();
+      return loadRecaptchaV3Script();
+    },
+    getRecaptchaV3Token,
     login: egdUnifiedLogin,
     signup: egdUnifiedSignup,
     reportTrustedDeviceLogin,

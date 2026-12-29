@@ -200,7 +200,7 @@ const SUBJECT_NAMES = {
   maths: 'Engineering Mathematics-I (BE01R00041)'
 };
 
-export async function verifyAiRecaptchaV3Token(token, env = {}, fetchImpl = fetch) {
+export async function verifyAiRecaptchaV3Token(token, env = {}, fetchImpl = fetch, options = {}) {
   const secret = String(env?.RECAPTCHA_V3_SECRET_KEY || '').trim();
   if (!secret) {
     if (String(env?.RECAPTCHA_V3_REQUIRED || '').toLowerCase() === 'true') {
@@ -229,10 +229,15 @@ export async function verifyAiRecaptchaV3Token(token, env = {}, fetchImpl = fetc
     DEFAULT_RECAPTCHA_ALLOWED_HOSTNAMES.forEach((h) => allowedHosts.add(h));
   }
 
-  const expectedActionsRaw = String(env?.RECAPTCHA_V3_EXPECTED_ACTION || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const optionActions = Array.isArray(options?.allowedActions)
+    ? options.allowedActions.map((s) => String(s || '').trim()).filter(Boolean)
+    : [];
+  const expectedActionsRaw = optionActions.length
+    ? optionActions
+    : String(env?.RECAPTCHA_V3_EXPECTED_ACTION || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
   const allowedActions = new Set(expectedActionsRaw.length ? expectedActionsRaw : DEFAULT_RECAPTCHA_ALLOWED_ACTIONS);
 
   try {

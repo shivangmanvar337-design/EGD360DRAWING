@@ -10,6 +10,7 @@ import { isAuthorizedAdmin } from './admin-service.js';
 // ============================================================================
 import { getPaymentStore } from './payment-service.js';
 import { verifyFirebasePassword, maskEmail, makeRequestId } from './secure-auth.js';
+import { verifyAiRecaptchaV3Token } from './ai-egd-tutor-v450.js';
 
 export const MAX_FAILED_ATTEMPTS = 4;
 export const LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes exact
@@ -637,6 +638,8 @@ export async function handleUnifiedAuthRoute(req, env, url, baseHdrs, fetchImpl 
     }, 200, baseHdrs);
   }
 
+  const recaptchaToken = String(body.recaptchaToken || body.captchaToken || req.headers.get('X-Recaptcha-Token') || '').trim();
+
   // 2) POST /api/auth/unified-signup — Register once, usable immediately on Website + Android (NO mandatory email verification)
   if (path === '/api/auth/unified-signup') {
     if (!email || !email.includes('@')) {
@@ -644,6 +647,12 @@ export async function handleUnifiedAuthRoute(req, env, url, baseHdrs, fetchImpl 
     }
     if (!password || password.length < 6) {
       return jsonResp({ ok: false, error: 'Password must be at least 6 characters.' }, 400, baseHdrs);
+    }
+    if (platform === 'website') {
+      const rcCheck = await verifyAiRecaptchaV3Token(recaptchaToken, env, fetchImpl, { allowedActions: ['auth_signup'] });
+      if (!rcCheck.ok) {
+        return jsonResp({ ok: false, code: rcCheck.errorCode, error: rcCheck.error }, rcCheck.status || 403, baseHdrs);
+      }
     }
     const created = await firebaseSignUp(env, { email, password, displayName }, fetchImpl);
     if (!created.ok) {
@@ -691,6 +700,12 @@ export async function handleUnifiedAuthRoute(req, env, url, baseHdrs, fetchImpl 
   if (path === '/api/auth/unified-login') {
     if (!email || !password) {
       return jsonResp({ ok: false, error: 'Please enter your registered email and password.' }, 400, baseHdrs);
+    }
+    if (platform === 'website') {
+      const rcCheck = await verifyAiRecaptchaV3Token(recaptchaToken, env, fetchImpl, { allowedActions: ['auth_login'] });
+      if (!rcCheck.ok) {
+        return jsonResp({ ok: false, code: rcCheck.errorCode, error: rcCheck.error }, rcCheck.status || 403, baseHdrs);
+      }
     }
 
     // STEP A: Check server-controlled 15-minute lock BEFORE verifying password!

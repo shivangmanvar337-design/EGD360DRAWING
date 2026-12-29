@@ -8,6 +8,7 @@ import {
   handleEgdAiTutor,
   __resetAiTutorStoreForTests
 } from './src/ai-egd-tutor-v450.js';
+import { handleUnifiedAuthRoute } from './src/unified-auth-security.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 
@@ -213,7 +214,79 @@ async function run() {
     console.log('  [PASS] 9. Single-init guard, verified key, zero frontend secrets & 3-way asset parity OK');
   }
 
-  console.log('\nALL 9/9 AI SECURITY & RECAPTCHA V3 TESTS PASSED (mocked upstream fetch).');
+  // 10. Login & Sign Up reCAPTCHA v3 protection (website strictly checked, android unaffected)
+  {
+    const memDocs = new Map();
+    const authEnv = {
+      RECAPTCHA_V3_SECRET_KEY: 'test_recaptcha_v3_secret_placeholder',
+      RECAPTCHA_V3_MIN_SCORE: '0.5',
+      __testVerifyCredentials: async (email) => ({ valid: true, uid: 'u1', email, displayName: 'Student 1' }),
+      __testSignUp: async ({ email, displayName }) => ({ ok: true, uid: 'u2', email, displayName, idToken: 'tok', refreshToken: 'rt' }),
+      __paymentStore: {
+        async getDoc(p) { return memDocs.get(p) || null; },
+        async setDoc(p, d) { memDocs.set(p, { ...d }); },
+        async listDocs() { return []; }
+      },
+      AUTH_KV: makeMockKv()
+    };
+    const makeAuthReq = (p, body) => new Request(`https://egd-pro-fcm-backend.shivangmanvar337.workers.dev${p}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+
+    // Website login missing token -> 403
+    const rMiss = await handleUnifiedAuthRoute(
+      makeAuthReq('/api/auth/unified-login', { email: 'a@gtu.ac.in', password: 'secret', platform: 'website' }),
+      authEnv, new URL('https://x/api/auth/unified-login'), {}, async () => { throw new Error('must not call'); }
+    );
+    assert.equal(rMiss.status, 403);
+    assert.equal((await rMiss.json()).code, 'RECAPTCHA_TOKEN_MISSING');
+
+    // Website signup with login action -> 403 action mismatch
+    const rWrongAct = await handleUnifiedAuthRoute(
+      makeAuthReq('/api/auth/unified-signup', { name: 'A', email: 'b@gtu.ac.in', password: 'password123', platform: 'website', recaptchaToken: 'tok' }),
+      authEnv, new URL('https://x/api/auth/unified-signup'), {},
+      async () => new Response(JSON.stringify({ success: true, score: 0.9, hostname: 'egd360drawing.web.app', action: 'auth_login' }), { status: 200 })
+    );
+    assert.equal(rWrongAct.status, 403);
+    assert.equal((await rWrongAct.json()).code, 'RECAPTCHA_ACTION_MISMATCH');
+
+    // Website login with valid auth_login score 0.9 -> 200
+    const rOkLogin = await handleUnifiedAuthRoute(
+      makeAuthReq('/api/auth/unified-login', { email: 'a@gtu.ac.in', password: 'secret', platform: 'website', recaptchaToken: 'ok_tok' }),
+      authEnv, new URL('https://x/api/auth/unified-login'), {},
+      async () => new Response(JSON.stringify({ success: true, score: 0.9, hostname: 'egd360drawing.web.app', action: 'auth_login' }), { status: 200 })
+    );
+    assert.equal(rOkLogin.status, 200);
+    assert.equal((await rOkLogin.json()).ok, true);
+
+    // Website signup with valid auth_signup score 0.8 -> 200
+    const rOkSignup = await handleUnifiedAuthRoute(
+      makeAuthReq('/api/auth/unified-signup', { name: 'B', email: 'b@gtu.ac.in', password: 'password123', platform: 'website', recaptchaToken: 'ok_tok2' }),
+      authEnv, new URL('https://x/api/auth/unified-signup'), {},
+      async () => new Response(JSON.stringify({ success: true, score: 0.8, hostname: 'egd360drawing.web.app', action: 'auth_signup' }), { status: 200 })
+    );
+    assert.equal(rOkSignup.status, 200);
+    assert.equal((await rOkSignup.json()).ok, true);
+
+    // Android native login bypasses web reCAPTCHA v3 requirement -> 200
+    const rAnd = await handleUnifiedAuthRoute(
+      makeAuthReq('/api/auth/unified-login', { email: 'a@gtu.ac.in', password: 'secret', platform: 'android' }),
+      authEnv, new URL('https://x/api/auth/unified-login'), {}, async () => { throw new Error('must not call siteverify'); }
+    );
+    assert.equal(rAnd.status, 200);
+
+    // Frontend parity & active key check on egd_unified_auth_v415.js
+    const webAuth = fs.readFileSync(path.join(ROOT, 'website/egd_unified_auth_v415.js'), 'utf8');
+    assert.ok(webAuth.includes('6LfOSlMuAAAAAHUlDHDPPnyK3x-TIqZSezHs2L6o') && webAuth.includes('auth_login') && webAuth.includes('auth_signup') && webAuth.includes('egdwRecaptchaV3Status'), 'Unified auth JS must wire reCAPTCHA v3 on Login and Sign Up');
+    for (const dir of ['android/app/src/main/assets', 'android-developer/app/src/main/assets']) {
+      assert.ok(fs.readFileSync(path.join(ROOT, 'website/egd_unified_auth_v415.js')).equals(fs.readFileSync(path.join(ROOT, dir, 'egd_unified_auth_v415.js'))), `egd_unified_auth_v415.js mismatch in ${dir}`);
+    }
+    console.log('  [PASS] 10. Login & Sign Up reCAPTCHA v3 checks, Android pass-through & 3-way parity OK');
+  }
+
+  console.log('\nALL 10/10 AI SECURITY & RECAPTCHA V3 TESTS PASSED (mocked upstream fetch).');
 }
 
 run().catch((err) => {
