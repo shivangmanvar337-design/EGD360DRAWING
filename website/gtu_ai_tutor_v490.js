@@ -24,6 +24,7 @@
   const HISTORY_KEY_PREFIX = 'gtu_ai_history_v1_';
   const MAX_QUESTION_LEN = 600;
   const MAX_ANSWER_LEN = 12000;
+  const WORKER_AI_ENDPOINT = 'https://egd-pro-fcm-backend.shivangmanvar337.workers.dev/api/ai/egd-tutor';
 
   const SUBJECTS = [
     { id: 'egd', name: 'EGD', code: 'BE01000061', full: 'Engineering Graphics & Design' },
@@ -72,6 +73,8 @@
     markType: '4m',
     easyLang: true,
     question: '',
+    photoDataUrl: '',
+    photoName: '',
     streaming: false,
     streamText: '',
     lastSource: '', // 'cache' | 'live' | ''
@@ -293,17 +296,23 @@
         ]);
         const cfg = getFirebaseConfig();
         const existingApps = typeof appMod.getApps === 'function' ? appMod.getApps() : [];
-        const app = existingApps.find((a) => a.name === '[DEFAULT]') || appMod.initializeApp(cfg);
+        const app = (typeof window !== 'undefined' && window.__egtFirebaseModularApp)
+          || existingApps.find((a) => a.name === '[DEFAULT]')
+          || appMod.initializeApp(cfg);
+        if (typeof window !== 'undefined' && !window.__egtFirebaseModularApp) {
+          window.__egtFirebaseModularApp = app;
+        }
 
-        // Firebase App Check with ReCaptchaEnterpriseProvider (Fraud Defense) + auto refresh
-        let appCheck = null;
+        // Firebase App Check singleton with ReCaptchaEnterpriseProvider (Fraud Defense) + auto refresh
+        let appCheck = (typeof window !== 'undefined' && window.__egtFirebaseAppCheckInstance) || null;
         const siteKey = getReCaptchaV3SiteKey();
-        if (siteKey && typeof window !== 'undefined' && location.protocol !== 'file:') {
+        if (!appCheck && siteKey && typeof window !== 'undefined' && location.protocol !== 'file:') {
           try {
             appCheck = acMod.initializeAppCheck(app, {
               provider: new acMod.ReCaptchaEnterpriseProvider(siteKey),
               isTokenAutoRefreshEnabled: true
             });
+            window.__egtFirebaseAppCheckInstance = appCheck;
             state.appCheckActive = true;
           } catch (acErr) {
             if (!String(acErr?.message || '').includes('already')) {
@@ -313,6 +322,8 @@
               state.appCheckActive = true;
             }
           }
+        } else if (appCheck) {
+          state.appCheckActive = true;
         }
 
         const auth = authMod.getAuth(app);
@@ -577,7 +588,7 @@
     return out;
   }
 
-  async function streamViaFirebaseAiLogicRest(session, handles, { sysInst, prompt, maxTokens, onTextChunk }) {
+  async function streamViaFirebaseAiLogicRest(session, handles, { sysInst, prompt, maxTokens, photoDataUrl, onTextChunk }) {
     const cfg = getFirebaseConfig();
     const url = `https://firebasevertexai.googleapis.com/v1beta/projects/${cfg.projectId}/models/gemini-2.5-flash:streamGenerateContent?alt=sse`;
     const headers = {
@@ -588,9 +599,15 @@
     const acTok = await getAppCheckHeaderToken(handles);
     if (acTok) headers['X-Firebase-AppCheck'] = acTok;
 
+    const parts = [{ text: prompt }];
+    if (photoDataUrl) {
+      const cleanB64 = String(photoDataUrl).includes(',') ? String(photoDataUrl).split(',')[1] : String(photoDataUrl);
+      if (cleanB64) parts.push({ inline_data: { mime_type: 'image/jpeg', data: cleanB64 } });
+    }
+
     const body = JSON.stringify({
       systemInstruction: { role: 'system', parts: [{ text: sysInst }] },
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      contents: [{ role: 'user', parts }],
       generationConfig: { maxOutputTokens: maxTokens, temperature: 0.35 }
     });
 
@@ -646,6 +663,97 @@
       }
     }
     return full;
+  }
+
+  function getRecaptchaEnterpriseActionToken(siteKey, action = 'gtu_ai_tutor', timeoutMs = 4500) {
+    return new Promise((resolve) => {
+      if (typeof window === 'undefined' || !siteKey) return resolve('');
+      const gre = (window.grecaptcha && window.grecaptcha.enterprise) || window.grecaptcha;
+      if (!gre || typeof gre.execute !== 'function') return resolve('');
+      let done = false;
+      const finish = (tok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(t);
+        resolve(String(tok || '').trim());
+      };
+      const t = setTimeout(() => finish(''), timeoutMs);
+      try {
+        const runExec = () => {
+          Promise.resolve(gre.execute(siteKey, { action }))
+            .then((tok) => finish(tok))
+            .catch(() => finish(''));
+        };
+        if (typeof gre.ready === 'function') gre.ready(runExec);
+        else runExec();
+      } catch (_) {
+        finish('');
+      }
+    });
+  }
+
+  async function callWorkerAiFallback(session, { rawQ, subjectId, markType, easyLang, photoDataUrl }) {
+    const siteKey = getReCaptchaV3SiteKey();
+    const recaptchaToken = await getRecaptchaEnterpriseActionToken(siteKey, 'gtu_ai_tutor');
+    const payload = {
+      question: rawQ,
+      subjectId,
+      markType,
+      easyLang: Boolean(easyLang),
+      language: easyLang ? 'both' : 'en',
+      recaptchaToken
+    };
+    if (photoDataUrl) {
+      const cleanB64 = String(photoDataUrl).includes(',') ? String(photoDataUrl).split(',')[1] : String(photoDataUrl);
+      payload.photoBase64 = cleanB64;
+      payload.photoMimeType = 'image/jpeg';
+    }
+    const headers = {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${session.idToken}`
+    };
+    if (recaptchaToken) headers['X-Recaptcha-Token'] = recaptchaToken;
+    const res = await fetch(WORKER_AI_ENDPOINT, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: res.ok && Boolean(data && data.ok && data.answer),
+      status: res.status,
+      answer: String((data && data.answer) || ''),
+      cached: Boolean(data && data.cached),
+      errorCode: String((data && data.errorCode) || ''),
+      error: String((data && data.error) || `HTTP ${res.status}`)
+    };
+  }
+
+  function compressImageToJpegDataUrl(file, maxDim = 800, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+      if (!file) return reject(new Error('No image selected.'));
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Failed to read image file.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Unsupported or corrupt image file.'));
+        img.onload = () => {
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round((img.width || 1) * scale));
+          const h = Math.max(1, Math.round((img.height || 1) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
   }
 
   function getSelectedChapterContext() {
@@ -919,9 +1027,11 @@
   async function askQuestion(overrideText) {
     if (state.streaming) return;
     const rawQ = String(overrideText !== undefined ? overrideText : (document.getElementById('gtuAiQuestionInp')?.value ?? state.question)).trim();
+    const photoDataUrl = String(state.photoDataUrl || '');
+    const hasPhoto = Boolean(photoDataUrl);
     state.question = rawQ;
     state.errorMsg = '';
-    if (!rawQ) { toast('Please type your engineering doubt first.'); return; }
+    if (!rawQ && !hasPhoto) { toast('Please type your engineering doubt or attach a question photo.'); return; }
     if (rawQ.length > MAX_QUESTION_LEN) {
       state.errorMsg = `Question is too long (${rawQ.length}/${MAX_QUESTION_LEN} chars). Please shorten it.`;
       render();
@@ -936,20 +1046,23 @@
     }
 
     const t0 = performance.now();
-    const normKey = normalizeCacheKey(state.subjectId, state.markType, state.easyLang, rawQ);
+    const effectiveQ = rawQ || 'Analyze the attached engineering question photo and provide a clear step-by-step solution.';
+    const normKey = normalizeCacheKey(state.subjectId, state.markType, state.easyLang, effectiveQ);
     const hash = await sha256Hex(normKey);
 
-    // 1. Check Shared Smart Cache BEFORE Gemini (0 tokens, NO quota deduction!)
-    const cached = await readSharedCache(hash);
-    if (cached && cached.answer) {
-      state.streamText = cached.answer;
-      state.lastSource = 'cache';
-      state.lastLatencyMs = Math.max(1, Math.round(performance.now() - t0));
-      state.streaming = false;
-      addHistoryItem({ hash, subjectId: state.subjectId, markType: state.markType, easyLang: state.easyLang, question: rawQ, answer: cached.answer, source: 'cache', ts: Date.now() });
-      toast(`⚡ Instant Cache Hit (${state.lastLatencyMs}ms • 0 Quota Used)`);
-      render();
-      return;
+    // 1. Check Shared Smart Cache BEFORE Gemini (text-only; NEVER cache private photos!)
+    if (!hasPhoto) {
+      const cached = await readSharedCache(hash);
+      if (cached && cached.answer) {
+        state.streamText = cached.answer;
+        state.lastSource = 'cache';
+        state.lastLatencyMs = Math.max(1, Math.round(performance.now() - t0));
+        state.streaming = false;
+        addHistoryItem({ hash, subjectId: state.subjectId, markType: state.markType, easyLang: state.easyLang, question: rawQ, answer: cached.answer, source: 'cache', ts: Date.now() });
+        toast(`⚡ Instant Cache Hit (${state.lastLatencyMs}ms • 0 Quota Used)`);
+        render();
+        return;
+      }
     }
 
     // 2. Enforce Per-Student Daily Limit (15 fresh doubts / day in IST)
@@ -971,16 +1084,17 @@
     let fullText = '';
     let firstTokenMs = 0;
     let handles = null;
+    let session = null;
     try {
       handles = await ensureFirebaseAiSdk().catch(() => null);
-      let session = await resolveAuthSession(handles, false);
+      session = await resolveAuthSession(handles, false);
       if (!session) {
         throw new Error('AUTH_REQUIRED');
       }
       const mm = MARK_MODES[state.markType] || MARK_MODES['4m'];
       const sysInst = buildSystemInstruction(state.subjectId, state.markType, state.easyLang);
       const grounding = getSelectedChapterContext();
-      const prompt = `Syllabus Context:\n${grounding}\n\nStudent Doubt (${mm.label}): ${rawQ}`;
+      const prompt = `Syllabus Context:\n${grounding}\n\nStudent Doubt (${mm.label}): ${effectiveQ}`;
       const ansEl = document.getElementById('gtuAiAnswerBody');
       const appendChunk = (txt) => {
         if (!txt) return;
@@ -1003,7 +1117,18 @@
             temperature: 0.35
           }
         });
-        const streamResult = await model.generateContentStream(prompt);
+        const modInput = hasPhoto
+          ? [
+              prompt,
+              {
+                inlineData: {
+                  mimeType: 'image/jpeg',
+                  data: photoDataUrl.includes(',') ? photoDataUrl.split(',')[1] : photoDataUrl
+                }
+              }
+            ]
+          : prompt;
+        const streamResult = await model.generateContentStream(modInput);
         for await (const chunk of streamResult.stream) {
           appendChunk(typeof chunk.text === 'function' ? chunk.text() : '');
         }
@@ -1013,11 +1138,12 @@
             sysInst,
             prompt,
             maxTokens: mm.maxTokens,
+            photoDataUrl,
             onTextChunk: appendChunk
           });
         } catch (streamErr) {
           const sMsg = String(streamErr && (streamErr.message || streamErr.code) || streamErr);
-          const isAppCheckErr = /app[\s_-]*check/i.test(sMsg);
+          const isAppCheckErr = /app[\s_-]*check|deactivated/i.test(sMsg);
           if (streamErr && streamErr.status === 401 && !isAppCheckErr) {
             const refreshed = await resolveAuthSession(handles, true);
             if (!refreshed) throw streamErr;
@@ -1027,6 +1153,7 @@
               sysInst,
               prompt,
               maxTokens: mm.maxTokens,
+              photoDataUrl,
               onTextChunk: appendChunk
             });
           } else {
@@ -1039,33 +1166,81 @@
       state.lastLatencyMs = firstTokenMs || Math.round(performance.now() - t0);
       state.streaming = false;
 
-      // 4. Save to shared immutable cache + deduct 1 daily fresh quota
-      await Promise.all([
-        writeSharedCache(hash, {
-          question: rawQ.slice(0, MAX_QUESTION_LEN),
+      // 4. Save text-only answers to shared immutable cache + deduct 1 daily fresh quota
+      const tasks = [incrementDailyUsage(session.uid, dateKey, session)];
+      if (!hasPhoto) {
+        tasks.push(writeSharedCache(hash, {
+          question: effectiveQ.slice(0, MAX_QUESTION_LEN),
           answer: fullText.slice(0, MAX_ANSWER_LEN),
           subjectId: state.subjectId,
           markType: state.markType,
           easyLang: state.easyLang,
           createdAt: Date.now()
-        }, session),
-        incrementDailyUsage(session.uid, dateKey, session)
-      ]);
-      addHistoryItem({ hash, subjectId: state.subjectId, markType: state.markType, easyLang: state.easyLang, question: rawQ, answer: fullText, source: 'live', ts: Date.now() });
+        }, session));
+      }
+      await Promise.all(tasks);
+      if (!hasPhoto) {
+        addHistoryItem({ hash, subjectId: state.subjectId, markType: state.markType, easyLang: state.easyLang, question: rawQ, answer: fullText, source: 'live', ts: Date.now() });
+      }
+      state.photoDataUrl = '';
+      state.photoName = '';
       render();
     } catch (err) {
+      const msg = String(err && (err.message || err.code) || err);
+      const isAppCheckOrDeactivated = /app[\s_-]*check|deactivated/i.test(msg);
+
+      // Secure authenticated Cloudflare Worker fallback (ONLY when Firebase AI Logic rejects App Check / is deactivated)
+      let workerFallbackNote = '';
+      if (isAppCheckOrDeactivated && session && session.idToken) {
+        try {
+          const wf = await callWorkerAiFallback(session, {
+            rawQ: effectiveQ,
+            subjectId: state.subjectId,
+            markType: state.markType,
+            easyLang: state.easyLang,
+            photoDataUrl
+          });
+          if (wf.ok && wf.answer) {
+            state.streamText = wf.answer;
+            state.lastSource = wf.cached ? 'cache' : 'worker';
+            state.lastLatencyMs = Math.max(1, Math.round(performance.now() - t0));
+            state.streaming = false;
+            state.errorMsg = '';
+            const tasks = [incrementDailyUsage(session.uid, dateKey, session)];
+            if (!hasPhoto) {
+              tasks.push(writeSharedCache(hash, {
+                question: effectiveQ.slice(0, MAX_QUESTION_LEN),
+                answer: wf.answer.slice(0, MAX_ANSWER_LEN),
+                subjectId: state.subjectId,
+                markType: state.markType,
+                easyLang: state.easyLang,
+                createdAt: Date.now()
+              }, session));
+              addHistoryItem({ hash, subjectId: state.subjectId, markType: state.markType, easyLang: state.easyLang, question: rawQ, answer: wf.answer, source: wf.cached ? 'cache' : 'live', ts: Date.now() });
+            }
+            await Promise.all(tasks);
+            state.photoDataUrl = '';
+            state.photoName = '';
+            render();
+            return;
+          }
+          workerFallbackNote = ` [Worker fallback: HTTP ${wf.status}${wf.errorCode ? ' ' + wf.errorCode : ''}]`;
+        } catch (wfErr) {
+          workerFallbackNote = ` [Worker fallback unreachable: ${String(wfErr?.message || wfErr).slice(0, 80)}]`;
+        }
+      }
+
       state.streaming = false;
       if (!fullText) state.lastSource = '';
-      const msg = String(err && (err.message || err.code) || err);
-      if (/app[\s_-]*check/i.test(msg)) {
-        if (!state.lastAppCheckError && typeof handles !== 'undefined' && handles && handles.appCheck) {
+      if (isAppCheckOrDeactivated) {
+        if (!state.lastAppCheckError && handles && handles.appCheck) {
           try { await getAppCheckHeaderToken(handles); } catch (_) {}
         }
         const acDetail = state.lastAppCheckError ? ' [Token error: ' + String(state.lastAppCheckError).slice(0, 180) + ']' : '';
-        state.errorMsg = '🛡️ Firebase App Check rejected this request ("' + msg.slice(0, 360) + '")' + acDetail + '. Fix in Firebase Console → App Check: either switch "Firebase AI Logic" to Unenforced/Monitoring, or replace the Fraud Defense (reCAPTCHA Enterprise) Website key with an active key allowing egd360drawing.web.app.';
+        state.errorMsg = '🛡️ Firebase App Check / AI Logic rejected this request ("' + msg.slice(0, 360) + '")' + acDetail + workerFallbackNote + '. Please ensure Fraud Defense (reCAPTCHA Enterprise) & Replay Protection are configured in Firebase Console, or ask the admin to finish backend verification setup.';
       } else if (/api[\s_-]*key/i.test(msg)) {
         state.errorMsg = '🔑 Firebase API key rejected: ' + msg.slice(0, 220);
-      } else if (msg.includes('AUTH_REQUIRED') || /id token|token expired|invalid jwt/i.test(msg) || (err?.status === 401 && !/app[\s_-]*check/i.test(msg))) {
+      } else if (msg.includes('AUTH_REQUIRED') || /id token|token expired|invalid jwt/i.test(msg) || (err?.status === 401 && !isAppCheckOrDeactivated)) {
         state.errorMsg = '🔒 Your login session expired. Please tap Log Out and sign in once to refresh your Firebase session.';
       } else if (msg.includes('AI Logic') || msg.includes('not been used') || msg.includes('403') || msg.includes('404')) {
         state.errorMsg = '⚠️ Enable "Firebase AI Logic → Gemini Developer API" in Firebase Console (free Spark tier) for project gen-lang-client-0312185195. Details: ' + msg.slice(0, 240);
@@ -1192,13 +1367,15 @@
     const quotaCls = state.remainingToday <= 0 ? 'err' : (state.remainingToday <= 3 ? 'warn' : 'ok');
     const sourceBadge = state.lastSource === 'cache'
       ? `<span class="gtu-ai-badge cache">⚡ Instant Cache Hit (${state.lastLatencyMs}ms • 0 Quota)</span>`
-      : (state.lastSource === 'live'
-          ? (state.streaming
-              ? `<span class="gtu-ai-badge warn">● Streaming gemini-2.5-flash...</span>`
-              : (state.lastLatencyMs > 0
-                  ? `<span class="gtu-ai-badge ok">● First Token ${state.lastLatencyMs}ms</span>`
-                  : ''))
-          : '');
+      : (state.lastSource === 'worker'
+          ? `<span class="gtu-ai-badge ok">● Secure Backend (${state.lastLatencyMs}ms)</span>`
+          : (state.lastSource === 'live'
+              ? (state.streaming
+                  ? `<span class="gtu-ai-badge warn">● Streaming gemini-2.5-flash...</span>`
+                  : (state.lastLatencyMs > 0
+                      ? `<span class="gtu-ai-badge ok">● First Token ${state.lastLatencyMs}ms</span>`
+                      : ''))
+              : ''));
 
     const histHtml = state.showHistory ? `
       <div class="gtu-ai-card">
@@ -1285,7 +1462,18 @@
       </div>
 
       <div class="gtu-ai-footer">
+        ${state.photoDataUrl ? `
+          <div style="max-width:960px;margin:0 auto 6px;display:flex;align-items:center;gap:8px;font-size:11px;color:#7DD3FC;">
+            <img src="${esc(state.photoDataUrl)}" alt="Attached" style="width:28px;height:28px;object-fit:cover;border-radius:6px;border:1px solid rgba(56,189,248,0.45);" />
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${esc(state.photoName || 'Attached question photo')}</span>
+            <button type="button" class="gtu-ai-btn danger" id="gtuAiRemovePhotoBtn" style="padding:2px 7px;">✕</button>
+          </div>
+        ` : ''}
         <div class="gtu-ai-footer-inner">
+          <label class="gtu-ai-btn" title="Attach or capture question photo" style="padding:10px 11px;font-size:15px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">
+            📷
+            <input type="file" id="gtuAiPhotoInp" accept="image/*" style="display:none;" />
+          </label>
           <textarea id="gtuAiQuestionInp" class="gtu-ai-textarea" rows="2" maxlength="${MAX_QUESTION_LEN}" placeholder="Ask a doubt (e.g., Derive Thevenin's theorem / State L'Hopital's rule / Explain Diagonal Scale)...">${esc(state.question)}</textarea>
           <button type="button" class="gtu-ai-send" id="gtuAiSendBtn" ${state.streaming ? 'disabled' : ''}>${state.streaming ? '...' : 'Ask AI →'}</button>
         </div>
@@ -1338,6 +1526,23 @@
     ov.querySelectorAll('[data-ai-del-h]').forEach((b) => {
       b.onclick = (e) => { e.stopPropagation(); deleteHistoryItem(b.dataset.aiDelH); };
     });
+    ov.querySelector('#gtuAiRemovePhotoBtn')?.addEventListener('click', () => {
+      state.photoDataUrl = '';
+      state.photoName = '';
+      render();
+    });
+    ov.querySelector('#gtuAiPhotoInp')?.addEventListener('change', async (e) => {
+      const f = e.target && e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        const dataUrl = await compressImageToJpegDataUrl(f, 800, 0.78);
+        state.photoDataUrl = dataUrl;
+        state.photoName = String(f.name || 'photo.jpg').slice(0, 60);
+        render();
+      } catch (imgErr) {
+        toast(String(imgErr && imgErr.message || 'Could not load image.'));
+      }
+    });
     const inp = ov.querySelector('#gtuAiQuestionInp');
     inp.oninput = () => { state.question = inp.value; };
     inp.onkeydown = (e) => {
@@ -1370,6 +1575,7 @@
     state.isOpen = true;
     state.errorMsg = '';
     render();
+    ensureFirebaseAiSdk().catch(() => {});
     refreshDailyQuota();
   }
 

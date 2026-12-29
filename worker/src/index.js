@@ -132,7 +132,7 @@ export function resolveCorsHeaders(req, env = {}) {
 
   const baseHeaders = {
     'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-EGD-App-Channel',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-EGD-App-Channel,X-Recaptcha-Token',
     'Content-Type': 'application/json',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
@@ -196,6 +196,7 @@ export function computeHealthStatus(env = {}) {
     secureAuthEnabled,
     firebaseAuthReady,
     recaptchaReady,
+    recaptchaV3Configured: Boolean(env?.RECAPTCHA_V3_SECRET_KEY),
     otpHmacReady,
     emailRelayReady,
     authKvBound,

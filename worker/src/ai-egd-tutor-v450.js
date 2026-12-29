@@ -182,16 +182,114 @@ async function callGeminiWithFailover({ env, contents, fetchImpl = fetch }) {
   };
 }
 
+export const DEFAULT_RECAPTCHA_V3_MIN_SCORE = 0.5;
+export const DEFAULT_RECAPTCHA_ALLOWED_HOSTNAMES = [
+  'egd360drawing.web.app',
+  'egd360drawing.firebaseapp.com',
+  'gen-lang-client-0312185195.web.app',
+  'gen-lang-client-0312185195.firebaseapp.com'
+];
+export const DEFAULT_RECAPTCHA_ALLOWED_ACTIONS = ['gtu_ai_tutor', 'egd_ai_tutor'];
+
+const SUBJECT_NAMES = {
+  egd: 'Engineering Graphics & Design (BE01000061, BIS SP 46:2003)',
+  pps: 'Programming for Problem Solving in ANSI C (BE01R00121)',
+  physics: 'Engineering Physics (BE01RR0021)',
+  ipdc: 'Integrated Personality Development Course (BE01R00161)',
+  bee: 'Basic Electrical Engineering (BE01R00051)',
+  maths: 'Engineering Mathematics-I (BE01R00041)'
+};
+
+export async function verifyAiRecaptchaV3Token(token, env = {}, fetchImpl = fetch) {
+  const secret = String(env?.RECAPTCHA_V3_SECRET_KEY || '').trim();
+  if (!secret) {
+    if (String(env?.RECAPTCHA_V3_REQUIRED || '').toLowerCase() === 'true') {
+      return { ok: false, status: 503, errorCode: 'RECAPTCHA_V3_NOT_CONFIGURED', error: 'Server reCAPTCHA v3 verification secret is not configured.' };
+    }
+    return { ok: true, skipped: true };
+  }
+
+  const tok = String(token || '').trim();
+  if (!tok) {
+    return { ok: false, status: 403, errorCode: 'RECAPTCHA_TOKEN_MISSING', error: 'Missing reCAPTCHA v3 verification token.' };
+  }
+
+  const minScoreRaw = Number(env?.RECAPTCHA_V3_MIN_SCORE);
+  const minScore = Number.isFinite(minScoreRaw) && minScoreRaw >= 0 && minScoreRaw <= 1
+    ? minScoreRaw
+    : DEFAULT_RECAPTCHA_V3_MIN_SCORE;
+
+  const allowedHosts = new Set(
+    String(env?.RECAPTCHA_V3_ALLOWED_HOSTNAMES || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  if (!allowedHosts.size) {
+    DEFAULT_RECAPTCHA_ALLOWED_HOSTNAMES.forEach((h) => allowedHosts.add(h));
+  }
+
+  const expectedActionsRaw = String(env?.RECAPTCHA_V3_EXPECTED_ACTION || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowedActions = new Set(expectedActionsRaw.length ? expectedActionsRaw : DEFAULT_RECAPTCHA_ALLOWED_ACTIONS);
+
+  try {
+    // Omit remoteip to avoid Cloudflare IPv6/proxy mismatch in Google siteverify
+    const form = new URLSearchParams({ secret, response: tok });
+    const verifyRes = await fetchImpl('https://www.google.com/recaptcha/api/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form.toString()
+    });
+    const data = await verifyRes.json().catch(() => ({}));
+    if (!verifyRes.ok || !data.success) {
+      return { ok: false, status: 403, errorCode: 'RECAPTCHA_FAILED', error: 'reCAPTCHA verification failed.' };
+    }
+    const hostname = String(data.hostname || '').trim().toLowerCase();
+    if (hostname && !allowedHosts.has(hostname)) {
+      return { ok: false, status: 403, errorCode: 'RECAPTCHA_HOSTNAME_MISMATCH', error: 'reCAPTCHA token hostname is not authorized.' };
+    }
+    const action = String(data.action || '').trim();
+    if (action && !allowedActions.has(action)) {
+      return { ok: false, status: 403, errorCode: 'RECAPTCHA_ACTION_MISMATCH', error: 'reCAPTCHA token action mismatch.' };
+    }
+    if (typeof data.score === 'number' && data.score < minScore) {
+      return { ok: false, status: 403, errorCode: 'RECAPTCHA_LOW_SCORE', error: 'reCAPTCHA score below threshold.' };
+    }
+    return { ok: true, score: typeof data.score === 'number' ? data.score : null, hostname, action };
+  } catch (_) {
+    return { ok: false, status: 503, errorCode: 'RECAPTCHA_VERIFY_UNAVAILABLE', error: 'Unable to verify reCAPTCHA token right now.' };
+  }
+}
+
 export async function handleEgdAiTutor(req, user, env, hdrs, fetchImpl = fetch) {
   const body = await req.json().catch(() => ({}));
   const question = String(body.question || '').trim();
-  const language = String(body.language || 'en').trim().toLowerCase();
+  const language = String(body.language || body.lang || 'en').trim().toLowerCase();
+  const subjectId = String(body.subjectId || 'egd').trim().toLowerCase();
+  const markType = ['2m', '4m', '7m'].includes(String(body.markType || '').trim().toLowerCase())
+    ? String(body.markType).trim().toLowerCase()
+    : '';
+  const easyLang = body.easyLang === true;
   const photoBase64 = String(body.photoBase64 || '').trim();
   const photoMime = String(body.photoMimeType || 'image/jpeg').trim().toLowerCase();
   const hasPhoto = photoBase64.length > 0;
+  const recaptchaToken = String(body.recaptchaToken || req.headers.get('X-Recaptcha-Token') || '').trim();
 
   if (!question && !hasPhoto) {
     return new Response(JSON.stringify({ ok: false, errorCode: 'EMPTY_QUESTION', error: 'Please enter an EGD question or attach a sheet photo.' }), { status: 400, headers: hdrs });
+  }
+
+  // Server-side reCAPTCHA v3 check (when RECAPTCHA_V3_SECRET_KEY is configured, or fail-closed if RECAPTCHA_V3_REQUIRED=true)
+  const rcCheck = await verifyAiRecaptchaV3Token(recaptchaToken, env, fetchImpl);
+  if (!rcCheck.ok) {
+    return new Response(JSON.stringify({
+      ok: false,
+      errorCode: rcCheck.errorCode,
+      error: rcCheck.error
+    }), { status: rcCheck.status || 403, headers: hdrs });
   }
 
   if (hasPhoto) {
@@ -226,7 +324,10 @@ export async function handleEgdAiTutor(req, user, env, hdrs, fetchImpl = fetch) 
   }
 
   // Smart SHA-256 30-day KV Cache (text-only questions; NEVER cache private sheet photos)
-  const cacheKey = !hasPhoto ? await buildAiCacheKey(question, language) : '';
+  const cacheVariant = (subjectId === 'egd' && !markType && !easyLang)
+    ? language
+    : `${subjectId}|${markType || 'std'}|${easyLang ? '1' : '0'}|${language}`;
+  const cacheKey = !hasPhoto ? await buildAiCacheKey(question, cacheVariant) : '';
   if (cacheKey) {
     const cachedAns = await storeGet(env, cacheKey);
     if (cachedAns) {
@@ -242,9 +343,22 @@ export async function handleEgdAiTutor(req, user, env, hdrs, fetchImpl = fetch) 
     }
   }
 
+  const subjectLabel = SUBJECT_NAMES[subjectId] || SUBJECT_NAMES.egd;
+  const markRule = markType === '2m'
+    ? 'Format strictly for 2 marks: crisp definition + formula + 1 key point.'
+    : (markType === '7m'
+      ? 'Format strictly for 7 marks: Given/Statement, Formula, Step-by-Step Derivation/Solution, and Final Result.'
+      : (markType === '4m' ? 'Format strictly for 3-4 marks: core concept + numbered steps + short example.' : ''));
+  const langRule = (easyLang || language === 'gu' || language === 'both')
+    ? ' Append a short, simple explanation in Gujarati/Hinglish below the English answer while keeping technical terms in English.'
+    : '';
   const sysPrompt = hasPhoto
-    ? 'You are an expert GTU Engineering Graphics & Design (EGD) professor checking a student drawing sheet photograph. Evaluate: (1) XY line, (2) 2H projection lines, (3) dashed hidden edges, (4) chain center lines, (5) 1:3 dimension arrowheads, (6) a\'/b\' vs a/b notation, (7) view alignment, and (8) neatness. Provide clear actionable feedback in English AND simple Gujarati.'
-    : `You are an expert GTU Engineering Graphics & Design (BE01000061) professor. Give a clear, accurate step-by-step engineering drawing explanation${language === 'gu' ? ' in English and simple Gujarati' : ''}.`;
+    ? (subjectId === 'egd'
+      ? 'You are an expert GTU Engineering Graphics & Design (EGD) professor checking a student drawing sheet photograph. Evaluate: (1) XY line, (2) 2H projection lines, (3) dashed hidden edges, (4) chain center lines, (5) 1:3 dimension arrowheads, (6) a\'/b\' vs a/b notation, (7) view alignment, and (8) neatness. Provide clear actionable feedback in English AND simple Gujarati.'
+      : `You are an expert GTU ${subjectLabel} professor analyzing a student's uploaded question/solution photo. Transcribe clearly and give an accurate exam-ready step-by-step solution using LaTeX ($...$ / $$...$$).${markRule ? ' ' + markRule : ''}${langRule}`)
+    : (subjectId === 'egd' && !markType && !easyLang
+      ? `You are an expert GTU Engineering Graphics & Design (BE01000061) professor. Give a clear, accurate step-by-step engineering drawing explanation${language === 'gu' ? ' in English and simple Gujarati' : ''}.`
+      : `You are the GTU Sem-1 Engineering Tutor for ${subjectLabel}. Start directly with the core formula, definition, or answer (zero greetings). Use proper LaTeX ($...$ inline, $$...$$ block, \\frac{a}{b}).${markRule ? ' ' + markRule : ''}${langRule}`);
 
   const parts = [{ text: `${sysPrompt}\n\nQuestion: ${question || 'Check my engineering drawing sheet photograph.'}` }];
   if (hasPhoto) {
