@@ -18,7 +18,7 @@
 
   const FB_MOD_CDN = 'https://www.gstatic.com/firebasejs/12.6.0';
   const FS_DB_ID = 'ai-studio-android-egd360st-3c2027a5-3bd1-4a49-b5fa-4321c759f4f9';
-  const DEFAULT_RECAPTCHA_V3_SITE_KEY = '6LfOSIMuAAAAAHUIDHDPPnyK3x-TIqZSezHs2L60';
+  const DEFAULT_RECAPTCHA_V3_SITE_KEY = '6LfOSlMuAAAAAHUlDHDPPnyK3x-TIqZSezHs2L6o';
   const DAILY_LIMIT = 15;
   const LOCAL_CACHE_KEY = 'gtu_ai_local_cache_v1';
   const HISTORY_KEY_PREFIX = 'gtu_ai_history_v1_';
@@ -196,11 +196,15 @@
   }
 
   function getReCaptchaV3SiteKey() {
+    const ignored = new Set([
+      '6LcdrT8uAAAAADU1IZYoeXuTVgr65emWpzuJQij8',
+      '6LfOSIMuAAAAAHUIDHDPPnyK3x-TIqZSezHs2L60'
+    ]);
     const fromWin = String(window.EGD_RECAPTCHA_V3_SITE_KEY || '').trim();
-    if (fromWin && fromWin !== '6LcdrT8uAAAAADU1IZYoeXuTVgr65emWpzuJQij8') return fromWin;
+    if (fromWin && !ignored.has(fromWin)) return fromWin;
     try {
       const fromLs = String(localStorage.getItem('gtu_recaptcha_v3_site_key') || '').trim();
-      if (fromLs && fromLs !== '6LcdrT8uAAAAADU1IZYoeXuTVgr65emWpzuJQij8') return fromLs;
+      if (fromLs && !ignored.has(fromLs)) return fromLs;
     } catch (_) {}
     return DEFAULT_RECAPTCHA_V3_SITE_KEY;
   }
