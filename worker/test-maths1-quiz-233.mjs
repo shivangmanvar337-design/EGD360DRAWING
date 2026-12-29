@@ -203,7 +203,7 @@ assert.ok(hubJs.includes("window.EGD_MASTER_V460.startRazorpayProCheckout"), 'pr
 assert.ok(hubJs.includes("productId: 'egd_pro_180d'"), 'EGD_UPI_PAYMENT.openPaymentFlow must receive an object, not a string');
 assert.ok(hubJs.includes("persistAdminUpsert('subject_chapters', payload.chapterId, payload)"), 'openChapterModal must fall back to Firestore+RTDB mirror');
 assert.ok(hubJs.includes("window.EGD_CLOUDINARY") && !hubJs.includes("EgdCloudinaryUpload"), 'openContentModal must call window.EGD_CLOUDINARY.uploadFile');
-assert.ok(hubJs.includes("persistAdminUpsert('published_content'") && !hubJs.includes("directFsMerge('content'"), 'Content actions must target published_content, not content');
+assert.ok(hubJs.includes("mirrorAdminToRtdb('published_content'") && hubJs.includes("directFsMerge('published_content'") && !hubJs.includes("directFsMerge('content'"), 'Content actions must target published_content, not content');
 assert.ok(hubJs.includes("Module 1: Basic Calculus") && hubJs.includes("Module 5: Multivariable Calculus") && !hubJs.includes("Fourier Series"), 'Maths chapters must match official GTU BE01R00041 syllabus');
 assert.ok(monJs.includes('data-gnav="quiz"'), 'Bottom nav must expose Quiz button for students');
 assert.ok(monJs.includes('id="gtuProfPayBtn"'), 'Student Profile must show EGD Payment Gateway upgrade button');
@@ -251,8 +251,10 @@ assert.ok(hubJs.includes('function renderEgdSubjectPage()') && hubJs.includes('f
 assert.ok(hubJs.includes('function openEgdSyllabusModal()') && hubJs.includes('function openPyqAnswerModal(') && hubJs.includes('function launchEgdDrawing(') && hubJs.includes('function returnFromEgdTool()'), 'EGD must wire Syllabus PDF, PYQ answers, and Interactive Drawings cleanly');
 assert.ok(hubJs.includes("'egdFavourites'") && hubJs.includes("'egdProgress'") && hubJs.includes('bottom: 76px !important'), 'EGD must sync favourites/progress and pin #egdAiFab above bottom nav');
 assert.ok(rules.includes('match /egdProgress/{docId}') && rules.includes('match /egdFavourites/{docId}'), 'firestore.rules must allow owner-scoped egdProgress and egdFavourites');
-assert.ok(hubJs.includes('function mirrorAdminToRtdb(') && hubJs.includes("await mirrorAdminToRtdb('published_content', contentId, payload)"), 'Admin content publish must ALWAYS mirror to RTDB even when Worker returns 200');
-assert.ok(hubJs.includes('!cntRes.ok || mergedItems.size === 0 || force') && hubJs.includes('function attachRtdbRealtimeListeners()'), 'Student sync must fall back to Firestore REST when Worker fails and attach realtime RTDB listeners');
+assert.ok(hubJs.includes('function mirrorAdminToRtdb(') && hubJs.includes("mirrorAdminToRtdb('published_content', contentId, payload)") && hubJs.includes('isFs429CoolingDown'), 'Admin content publish must ALWAYS mirror to RTDB in parallel and respect Firestore 429 circuit breaker');
+assert.ok(hubJs.includes('!rtCnt.ok || !rtCnt.data || force') && hubJs.includes('function attachRtdbRealtimeListeners()') && hubJs.includes('r.status === 401'), 'Student sync must be RTDB-primary with 401 force-refresh retry, Firestore REST fallback, and realtime RTDB listeners');
+const v417Js = fs.readFileSync(path.join(repoRoot, 'website/egd_production_v417.js'), 'utf8');
+assert.ok(v417Js.includes('function mirrorContentToRtdb('), 'Legacy v417 publisher must also mirror content updates to RTDB');
 assert.ok(hubJs.includes('function extractChapterNum(') && hubJs.includes("compact === 'be01rr0021'"), 'Must normalize GTU subject codes and chapter formats cleanly');
 
 // 8. Zero-Backend Spark Plan AI Doubt Solver, reCAPTCHA v3 App Check, Log Out & Delete Account
