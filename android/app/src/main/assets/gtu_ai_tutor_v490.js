@@ -5,7 +5,8 @@
  * - Official Firebase AI Logic Client SDK (firebase/ai v12.6.0, GoogleAIBackend)
  * - Model: gemini-2.5-flash with generateContentStream() real-time streaming
  * - Auth Enforcement: Blocks unauthenticated requests strictly
- * - Firebase App Check: ReCaptchaV3Provider (Web) with isTokenAutoRefreshEnabled: true
+ * - Firebase App Check: ReCaptchaEnterpriseProvider / Fraud Defense (Web) with
+ *   isTokenAutoRefreshEnabled: true + useLimitedUseAppCheckTokens: true (Replay-safe)
  *   (Android uses native PlayIntegrityAppCheckProviderFactory in EgdApplication.kt)
  * - Shared Firestore Smart Cache: ai_cache/{sha256Hash} (immutable create-only)
  * - Per-Student Daily Limit: users/{uid}/ai_usage/{YYYY-MM-DD} (IST, max 15/day)
@@ -80,6 +81,7 @@
     usedToday: 0,
     usageLoaded: false,
     appCheckActive: false,
+    lastAppCheckError: '',
     sdkStatus: 'idle', // 'idle' | 'ready' | 'error'
     sdkError: '',
     history: [],
@@ -272,7 +274,7 @@
     render();
   }
 
-  // ---- FIREBASE MODULAR SDK + APP CHECK (reCAPTCHA v3) + AI LOGIC ----
+  // ---- FIREBASE MODULAR SDK + APP CHECK (Fraud Defense / reCAPTCHA Enterprise) + AI LOGIC ----
   async function ensureFirebaseAiSdk() {
     if (_fbHandles) return _fbHandles;
     if (_fbModPromise) return _fbModPromise;
@@ -289,19 +291,20 @@
         const existingApps = typeof appMod.getApps === 'function' ? appMod.getApps() : [];
         const app = existingApps.find((a) => a.name === '[DEFAULT]') || appMod.initializeApp(cfg);
 
-        // Firebase App Check with ReCaptchaV3Provider (Web) + auto refresh
+        // Firebase App Check with ReCaptchaEnterpriseProvider (Fraud Defense) + auto refresh
         let appCheck = null;
         const siteKey = getReCaptchaV3SiteKey();
         if (siteKey && typeof window !== 'undefined' && location.protocol !== 'file:') {
           try {
             appCheck = acMod.initializeAppCheck(app, {
-              provider: new acMod.ReCaptchaV3Provider(siteKey),
+              provider: new acMod.ReCaptchaEnterpriseProvider(siteKey),
               isTokenAutoRefreshEnabled: true
             });
             state.appCheckActive = true;
           } catch (acErr) {
             if (!String(acErr?.message || '').includes('already')) {
               console.warn('[GTU AI Tutor] App Check init warning:', acErr);
+              state.lastAppCheckError = String(acErr?.message || acErr);
             } else {
               state.appCheckActive = true;
             }
@@ -317,7 +320,10 @@
           db = fsMod.getFirestore(app, FS_DB_ID);
         }
 
-        const ai = aiMod.getAI(app, { backend: new aiMod.GoogleAIBackend() });
+        const ai = aiMod.getAI(app, {
+          backend: new aiMod.GoogleAIBackend(),
+          useLimitedUseAppCheckTokens: true
+        });
 
         _fbHandles = {
           app, auth, db, ai, appCheck,
@@ -328,7 +334,8 @@
             updateDoc: fsMod.updateDoc,
             getGenerativeModel: aiMod.getGenerativeModel,
             onAuthStateChanged: authMod.onAuthStateChanged,
-            getAppCheckToken: acMod.getToken
+            getAppCheckToken: acMod.getToken,
+            getLimitedUseAppCheckToken: acMod.getLimitedUseToken
           }
         };
         state.sdkStatus = 'ready';
@@ -500,16 +507,42 @@
   async function getAppCheckHeaderToken(handles) {
     if (window.AndroidGoogleAuthBridge && typeof window.AndroidGoogleAuthBridge.getFirebaseAppCheckToken === 'function') {
       const nativeTok = await getAndroidBridgeAppCheckToken();
-      if (nativeTok) return nativeTok;
-    }
-    try {
-      if (handles && handles.appCheck && handles.fns && typeof handles.fns.getAppCheckToken === 'function') {
-        const res = await handles.fns.getAppCheckToken(handles.appCheck, false);
-        if (res && res.token) return String(res.token);
-        const res2 = await handles.fns.getAppCheckToken(handles.appCheck, true);
-        if (res2 && res2.token) return String(res2.token);
+      if (nativeTok) {
+        state.lastAppCheckError = '';
+        return nativeTok;
       }
-    } catch (_) {}
+    }
+    if (handles && handles.appCheck && handles.fns) {
+      if (typeof handles.fns.getLimitedUseAppCheckToken === 'function') {
+        try {
+          const lRes = await handles.fns.getLimitedUseAppCheckToken(handles.appCheck);
+          if (lRes && lRes.token) {
+            state.lastAppCheckError = '';
+            return String(lRes.token);
+          }
+        } catch (lErr) {
+          state.lastAppCheckError = String((lErr && (lErr.message || lErr.code)) || lErr);
+          console.warn('[GTU AI Tutor] Limited-use App Check token error:', lErr);
+        }
+      }
+      if (typeof handles.fns.getAppCheckToken === 'function') {
+        try {
+          const res = await handles.fns.getAppCheckToken(handles.appCheck, false);
+          if (res && res.token) {
+            state.lastAppCheckError = '';
+            return String(res.token);
+          }
+          const res2 = await handles.fns.getAppCheckToken(handles.appCheck, true);
+          if (res2 && res2.token) {
+            state.lastAppCheckError = '';
+            return String(res2.token);
+          }
+        } catch (tErr) {
+          state.lastAppCheckError = String((tErr && (tErr.message || tErr.code)) || tErr);
+          console.warn('[GTU AI Tutor] App Check token error:', tErr);
+        }
+      }
+    }
     return '';
   }
 
@@ -1019,7 +1052,8 @@
       state.streaming = false;
       const msg = String(err && (err.message || err.code) || err);
       if (/app[\s_-]*check/i.test(msg)) {
-        state.errorMsg = '🛡️ Firebase App Check rejected this request ("' + msg.slice(0, 120) + '"). Verify reCAPTCHA v3 domain (egd360drawing.web.app) & Android Play Integrity SHA-256 in Firebase Console → App Check (for sideloaded APK testing, disable App Check enforcement on AI Logic).';
+        const acDetail = state.lastAppCheckError ? ' (Token error: ' + String(state.lastAppCheckError).slice(0, 140) + ')' : '';
+        state.errorMsg = '🛡️ Firebase App Check rejected this request ("' + msg.slice(0, 120) + '")' + acDetail + '. Verify Fraud Defense (reCAPTCHA Enterprise) allowed domain (egd360drawing.web.app) & Android Play Integrity SHA-256 in Firebase Console → App Check (for sideloaded APK testing, use a Debug Token or switch AI Logic to Monitoring/Unenforced).';
       } else if (/api[\s_-]*key/i.test(msg)) {
         state.errorMsg = '🔑 Firebase API key rejected: ' + msg.slice(0, 160);
       } else if (msg.includes('AUTH_REQUIRED') || /id token|token expired|invalid jwt/i.test(msg) || (err?.status === 401 && !/app[\s_-]*check/i.test(msg))) {
@@ -1179,7 +1213,7 @@
           <button type="button" class="gtu-ai-btn" id="gtuAiCloseBtn">← Back</button>
           <div style="min-width:0;">
             <div style="font-size:14.5px;font-weight:900;color:#F8FAFC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🤖 AI Doubt Solver &amp; Tutor</div>
-            <div style="font-size:10px;color:#7DD3FC;font-weight:700;">Firebase AI Logic • gemini-2.5-flash • reCAPTCHA v3</div>
+            <div style="font-size:10px;color:#7DD3FC;font-weight:700;">Firebase AI Logic • gemini-2.5-flash • reCAPTCHA Enterprise</div>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
@@ -1191,7 +1225,7 @@
       <div class="gtu-ai-scroll" id="gtuAiScroll">
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
           <span id="gtuAiQuotaBadge" class="gtu-ai-badge ${quotaCls}">${state.remainingToday}/${DAILY_LIMIT} Doubts Left Today</span>
-          <span class="gtu-ai-badge cache">🛡️ App Check v3</span>
+          <span class="gtu-ai-badge cache">🛡️ Fraud Defense</span>
           ${sourceBadge}
         </div>
 
