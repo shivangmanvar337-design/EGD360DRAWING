@@ -255,4 +255,16 @@ assert.ok(hubJs.includes('function mirrorAdminToRtdb(') && hubJs.includes("await
 assert.ok(hubJs.includes('!cntRes.ok || mergedItems.size === 0 || force') && hubJs.includes('function attachRtdbRealtimeListeners()'), 'Student sync must fall back to Firestore REST when Worker fails and attach realtime RTDB listeners');
 assert.ok(hubJs.includes('function extractChapterNum(') && hubJs.includes("compact === 'be01rr0021'"), 'Must normalize GTU subject codes and chapter formats cleanly');
 
-console.log('✅ test-maths1-quiz-233 PASSED (233 disjoint Qs, 10 Slide 251 fixes, 0 inline slashes, tie-breaker + all bug fixes + exact DB ID + soft-delete/restore + BackHandler + auto-open race guard + unified EGD dark UI + RTDB realtime content sync + asset parity OK)');
+// 8. Zero-Backend Spark Plan AI Doubt Solver, reCAPTCHA v3 App Check, Log Out & Delete Account
+const aiJs = fs.readFileSync(path.join(repoRoot, 'website/gtu_ai_tutor_v490.js'), 'utf8');
+for (const dir of ['android/app/src/main/assets', 'android-developer/app/src/main/assets']) {
+  assert.ok(fs.readFileSync(path.join(repoRoot, 'website/gtu_ai_tutor_v490.js')).equals(fs.readFileSync(path.join(repoRoot, dir, 'gtu_ai_tutor_v490.js'))), `Asset mismatch for gtu_ai_tutor_v490.js in ${dir}`);
+}
+assert.ok(aiJs.includes('GoogleAIBackend') && aiJs.includes('gemini-2.5-flash') && aiJs.includes('generateContentStream'), 'AI Tutor must use Firebase AI Logic GoogleAIBackend + gemini-2.5-flash streaming');
+assert.ok(aiJs.includes('ReCaptchaV3Provider') && aiJs.includes('6LfOSIMuAAAAAHUIDHDPPnyK3x-TIqZSezHs2L60') && aiJs.includes('isTokenAutoRefreshEnabled: true'), 'AI Tutor must configure App Check ReCaptchaV3Provider with auto refresh');
+assert.ok(aiJs.includes("'ai_cache'") && aiJs.includes("'ai_usage'") && aiJs.includes('Asia/Kolkata') && aiJs.includes('DAILY_LIMIT = 15'), 'AI Tutor must enforce shared ai_cache and 15/day IST ai_usage');
+assert.ok(rules.includes('match /ai_cache/{questionHash}') && rules.includes('allow update, delete: if false;') && rules.includes('match /users/{uid}/ai_usage/{dateKey}') && rules.includes('request.resource.data.count <= 15'), 'firestore.rules must enforce immutable ai_cache and 15/day ai_usage');
+assert.ok(monJs.includes('handleAccountLogout') && monJs.includes('handleAccountDelete') && monJs.includes('gtuProfLogoutBtn') && monJs.includes('gtuProfDeleteAccBtn'), 'Profile must include Log Out and Delete Account controls');
+assert.ok(fs.readFileSync(path.join(repoRoot, 'android/app/src/main/kotlin/com/egd/app/EgdApplication.kt'), 'utf8').includes('setTokenAutoRefreshEnabled(true)'), 'Android App Check must enable token auto refresh');
+
+console.log('✅ test-maths1-quiz-233 PASSED (all assertions + zero-backend AI Tutor, reCAPTCHA v3, Play Integrity, Log Out/Delete & asset parity OK)');

@@ -862,6 +862,18 @@
           <div style="font-size:12px;color:#CBD5E1;margin-top:4px;">You have full access to AutoCAD Studio Pro, Interactive Orthographic Drawing &amp; all Pro content across all 6 subjects.</div>
         </div>
         `}
+        <div class="gtu-res-card" style="margin-top:12px;border-color:rgba(148,163,184,0.28);">
+          <div style="font-size:14px;font-weight:900;color:#F8FAFC;margin-bottom:4px;">⚙️ Account &amp; AI Tutor</div>
+          <div style="font-size:11.5px;color:#94A3B8;margin-bottom:10px;">Manage your session, AI doubts, or permanently delete your account.</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+            <button type="button" class="gtu-mini-btn primary" id="gtuProfOpenAiBtn" style="padding:10px;font-size:12.5px;font-weight:900;">🤖 AI Doubt Solver</button>
+            <button type="button" class="gtu-mini-btn" id="gtuProfClearAiBtn" style="padding:10px;font-size:12.5px;font-weight:800;">🧹 Clear AI History</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" class="gtu-mini-btn" id="gtuProfLogoutBtn" style="padding:10px;font-size:12.5px;font-weight:900;border-color:rgba(56,189,248,0.45);color:#BAE6FD;">🚪 Log Out</button>
+            <button type="button" class="gtu-mini-btn danger" id="gtuProfDeleteAccBtn" style="padding:10px;font-size:12.5px;font-weight:900;">🗑️ Delete Account</button>
+          </div>
+        </div>
       </div>
       ${renderBottomNav('profile')}
     `;
@@ -869,6 +881,16 @@
     bindBottomNav(ov);
     ov.querySelector('#gtuProfSyncBtn').onclick = () => syncMyReceipts(true);
     ov.querySelector('#gtuProfOpenDevBtn')?.addEventListener('click', () => openDeveloperDashboard('pro_control'));
+    ov.querySelector('#gtuProfOpenAiBtn')?.addEventListener('click', () => {
+      if (window.GTU_AI_TUTOR && typeof window.GTU_AI_TUTOR.open === 'function') window.GTU_AI_TUTOR.open({});
+      else if (typeof window.openEgdAiModal === 'function') window.openEgdAiModal();
+    });
+    ov.querySelector('#gtuProfClearAiBtn')?.addEventListener('click', () => {
+      if (window.GTU_AI_TUTOR && typeof window.GTU_AI_TUTOR.clearHistory === 'function') window.GTU_AI_TUTOR.clearHistory();
+      else toast('AI Tutor module loading...');
+    });
+    ov.querySelector('#gtuProfLogoutBtn')?.addEventListener('click', handleAccountLogout);
+    ov.querySelector('#gtuProfDeleteAccBtn')?.addEventListener('click', handleAccountDelete);
     ov.querySelector('#gtuProfOldRecBtn')?.addEventListener('click', () => {
       if (window.EGD_MASTER_V460 && typeof window.EGD_MASTER_V460.openPaymentReceipts === 'function') {
         window.EGD_MASTER_V460.openPaymentReceipts();
@@ -921,6 +943,93 @@
     });
   }
 
+  function clearLocalAuthAndShowLogin() {
+    try {
+      if (window.GTU_AI_TUTOR && typeof window.GTU_AI_TUTOR.close === 'function') window.GTU_AI_TUTOR.close();
+      localStorage.removeItem('egd_auth_active');
+      localStorage.removeItem('egd_fb_id_token');
+      localStorage.removeItem('egd_id_token');
+      localStorage.removeItem('egd_session_user');
+    } catch (_) {}
+    if (window.STATE) {
+      window.STATE.isAuthenticated = false;
+      window.STATE.user = { uid: '', email: '', name: '', role: 'student', loggedIn: false, isPro: false };
+    }
+    const ov = document.getElementById('gtuSubjectsOverlay');
+    if (ov) { ov.style.display = ''; ov.classList.remove('gtu-open'); }
+    document.body.classList.remove('gtu-subjects-open', 'gtu-egd-tool-active');
+    document.body.style.overflow = '';
+    const hub = window.GTU_SUBJECTS_HUB;
+    if (hub && hub.getState) hub.getState().view = 'HIDDEN';
+    if (window.EGDWeb && typeof window.EGDWeb.renderAuthPage === 'function') {
+      window.EGDWeb.renderAuthPage();
+    } else if (typeof window.openAuthScreen === 'function') {
+      window.openAuthScreen('MAIN');
+    } else {
+      window.location.reload();
+    }
+  }
+
+  async function handleAccountLogout() {
+    if (!window.confirm('Log out from GTU STUDY SEM 1?')) return;
+    try {
+      if (window.firebase && typeof window.firebase.auth === 'function') {
+        await window.firebase.auth().signOut();
+      }
+    } catch (err) {
+      console.warn('[GTU Auth] Sign out warning:', err);
+    }
+    toast('Logged out successfully.');
+    clearLocalAuthAndShowLogin();
+  }
+
+  function handleAccountDelete() {
+    document.getElementById('gtuDeleteAccModal')?.remove();
+    const bg = document.createElement('div');
+    bg.id = 'gtuDeleteAccModal';
+    bg.className = 'gtu-modal-bg';
+    bg.innerHTML = `
+      <div class="gtu-modal" style="max-width:420px;border-color:rgba(239,68,68,0.55);">
+        <div style="font-size:16px;font-weight:900;color:#FCA5A5;margin-bottom:6px;">🗑️ Delete Account Permanently?</div>
+        <div style="font-size:12.5px;color:#CBD5E1;line-height:1.5;margin-bottom:12px;">
+          This removes your Firebase login account permanently. Type <strong style="color:#FDE047;">DELETE</strong> below to confirm.
+        </div>
+        <input id="gtuDelAccConfirmInp" class="gtu-inp" placeholder="Type DELETE to confirm" autocomplete="off" />
+        <div id="gtuDelAccErr" style="font-size:11.5px;color:#FCA5A5;margin-top:6px;"></div>
+        <div style="display:flex;gap:8px;margin-top:12px;">
+          <button type="button" class="gtu-mini-btn" id="gtuDelAccCancelBtn" style="flex:1;padding:10px;">Cancel</button>
+          <button type="button" class="gtu-mini-btn danger" id="gtuDelAccDoBtn" style="flex:1;padding:10px;background:rgba(239,68,68,0.22);font-weight:900;">Delete Permanently</button>
+        </div>
+      </div>
+    `;
+    bg.onclick = (e) => { if (e.target === bg) bg.remove(); };
+    document.body.appendChild(bg);
+    bg.querySelector('#gtuDelAccCancelBtn').onclick = () => bg.remove();
+    bg.querySelector('#gtuDelAccDoBtn').onclick = async () => {
+      const val = (bg.querySelector('#gtuDelAccConfirmInp').value || '').trim().toUpperCase();
+      const errEl = bg.querySelector('#gtuDelAccErr');
+      if (val !== 'DELETE') { errEl.textContent = 'Please type DELETE exactly to confirm.'; return; }
+      const btn = bg.querySelector('#gtuDelAccDoBtn');
+      btn.disabled = true;
+      btn.textContent = 'Deleting...';
+      try {
+        const cur = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
+        if (!cur) throw new Error('Please sign in again before deleting your account.');
+        await cur.delete();
+        bg.remove();
+        toast('Account deleted permanently.');
+        clearLocalAuthAndShowLogin();
+      } catch (err) {
+        const code = String(err?.code || '');
+        errEl.textContent = code === 'auth/requires-recent-login'
+          ? 'For security, please Log Out, sign back in, and then try Delete Account.'
+          : (err?.message || 'Could not delete account.');
+        btn.disabled = false;
+        btn.textContent = 'Delete Permanently';
+      }
+    };
+  }
+
   window.GTU_ADMIN_MONETIZATION = {
     openDeveloperDashboard,
     renderDeveloperDashboard,
@@ -931,6 +1040,8 @@
     bindBottomNav,
     syncAdminDashboard,
     syncMyReceipts,
+    handleAccountLogout,
+    handleAccountDelete,
     getLogoSrc
   };
 })();

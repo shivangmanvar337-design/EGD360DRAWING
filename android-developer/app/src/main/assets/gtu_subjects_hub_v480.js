@@ -2121,6 +2121,7 @@
           <button type="button" class="gtu-egd-pill ${pill === 'drawings' ? 'active' : ''}" data-egd-pill="drawings">${totalDrawLabel} Interactive Drawings</button>
           <button type="button" class="gtu-egd-pill ${pill === 'favs' ? 'active' : ''}" data-egd-pill="favs">★ Favourites (${favCount})</button>
           <button type="button" class="gtu-egd-pill ${pill === 'progress' ? 'active' : ''}" data-egd-pill="progress">Progress Overview</button>
+          <button type="button" class="gtu-egd-pill" id="gtuEgdAskAiPill" style="border-color:rgba(56,189,248,0.55);color:#7DD3FC;">🤖 Ask AI Doubt</button>
         </div>
 
         ${isDev ? `
@@ -2138,6 +2139,10 @@
 
     ov.querySelector('#gtuBackSubsBtn').onclick = openSubjectsHomeScreen;
     ov.querySelector('#gtuOpenEgdSyllabusBtn')?.addEventListener('click', openEgdSyllabusModal);
+    ov.querySelector('#gtuEgdAskAiPill')?.addEventListener('click', () => {
+      if (window.GTU_AI_TUTOR && typeof window.GTU_AI_TUTOR.open === 'function') window.GTU_AI_TUTOR.open({ subjectId: 'egd' });
+      else if (typeof window.openEgdAiModal === 'function') window.openEgdAiModal('', { subjectId: 'egd' });
+    });
     ov.querySelectorAll('[data-egd-pill]').forEach((b) => {
       b.onclick = () => { state.egdFilterPill = b.dataset.egdPill; renderEgdSubjectPage(); };
     });
@@ -2829,7 +2834,10 @@
               <div style="font-size:19px;font-weight:900;">${esc(sub.name)}</div>
               <div style="font-size:12px;color:#CBD5E1;margin-top:4px;">${chapters.length} Chapters • Notes, PYQs, Lab &amp; Video Lectures</div>
             </div>
-            ${(sub.syllabusPdfUrl || sub.localSyllabusPath) ? `<button type="button" class="gtu-icon-btn" style="background:${esc(sub.accent)};color:#041221;border:none;padding:9px 14px;" id="gtuOpenSubSyllabus">📄 Syllabus PDF</button>` : ''}
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="gtu-icon-btn" style="background:rgba(56,189,248,0.18);color:#BAE6FD;border-color:rgba(56,189,248,0.5);padding:9px 12px;" id="gtuAskSubAiBtn">🤖 AI Doubt</button>
+              ${(sub.syllabusPdfUrl || sub.localSyllabusPath) ? `<button type="button" class="gtu-icon-btn" style="background:${esc(sub.accent)};color:#041221;border:none;padding:9px 14px;" id="gtuOpenSubSyllabus">📄 Syllabus PDF</button>` : ''}
+            </div>
           </div>
         </div>
 
@@ -2872,6 +2880,10 @@
     });
     ov.querySelector('#gtuBackSubsBtn').onclick = openSubjectsHomeScreen;
     ov.querySelector('#gtuSyncSubBtn')?.addEventListener('click', () => syncCatalogAndContent(true));
+    ov.querySelector('#gtuAskSubAiBtn')?.addEventListener('click', () => {
+      if (window.GTU_AI_TUTOR && typeof window.GTU_AI_TUTOR.open === 'function') window.GTU_AI_TUTOR.open({ subjectId: sub.subjectId });
+      else if (typeof window.openEgdAiModal === 'function') window.openEgdAiModal('', { subjectId: sub.subjectId });
+    });
     ov.querySelector('#gtuOpenSubSyllabus')?.addEventListener('click', () => openSyllabusPdf(sub));
     ov.querySelectorAll('[data-open-ch]').forEach((el) => {
       el.onclick = () => openChapter(sub.subjectId, el.dataset.openCh);
@@ -3729,7 +3741,13 @@
   // Android hardware/gesture Back button integration — never close active quiz or exit app unexpectedly
   const _prevAndroidBack = window.handleAndroidBackPress;
   window.handleAndroidBackPress = function () {
-    for (const mid of ['gtuContentModal', 'gtuChapterModal', 'gtuSubjectModal', 'gtuOfficialReceiptModal', 'gtuPyqAnswerModal', 'gtuEgdSyllabusModal']) {
+    const aiOv = document.getElementById('gtuAiTutorOverlay');
+    if (aiOv && aiOv.classList.contains('open')) {
+      if (window.GTU_AI_TUTOR && typeof window.GTU_AI_TUTOR.close === 'function') window.GTU_AI_TUTOR.close();
+      else aiOv.classList.remove('open');
+      return 'HANDLED';
+    }
+    for (const mid of ['gtuContentModal', 'gtuChapterModal', 'gtuSubjectModal', 'gtuOfficialReceiptModal', 'gtuPyqAnswerModal', 'gtuEgdSyllabusModal', 'gtuDeleteAccModal']) {
       const m = document.getElementById(mid);
       if (m) { m.remove(); return 'HANDLED'; }
     }
