@@ -966,8 +966,9 @@
     const dateKey = getIstDateKey();
     let fullText = '';
     let firstTokenMs = 0;
+    let handles = null;
     try {
-      const handles = await ensureFirebaseAiSdk().catch(() => null);
+      handles = await ensureFirebaseAiSdk().catch(() => null);
       let session = await resolveAuthSession(handles, false);
       if (!session) {
         throw new Error('AUTH_REQUIRED');
@@ -1050,20 +1051,24 @@
       render();
     } catch (err) {
       state.streaming = false;
+      if (!fullText) state.lastSource = '';
       const msg = String(err && (err.message || err.code) || err);
       if (/app[\s_-]*check/i.test(msg)) {
-        const acDetail = state.lastAppCheckError ? ' (Token error: ' + String(state.lastAppCheckError).slice(0, 140) + ')' : '';
-        state.errorMsg = '🛡️ Firebase App Check rejected this request ("' + msg.slice(0, 120) + '")' + acDetail + '. Verify Fraud Defense (reCAPTCHA Enterprise) allowed domain (egd360drawing.web.app) & Android Play Integrity SHA-256 in Firebase Console → App Check (for sideloaded APK testing, use a Debug Token or switch AI Logic to Monitoring/Unenforced).';
+        if (!state.lastAppCheckError && typeof handles !== 'undefined' && handles && handles.appCheck) {
+          try { await getAppCheckHeaderToken(handles); } catch (_) {}
+        }
+        const acDetail = state.lastAppCheckError ? ' [Token error: ' + String(state.lastAppCheckError).slice(0, 180) + ']' : '';
+        state.errorMsg = '🛡️ Firebase App Check rejected this request ("' + msg.slice(0, 360) + '")' + acDetail + '. Fix in Firebase Console → App Check: either switch "Firebase AI Logic" to Unenforced/Monitoring, or replace the Fraud Defense (reCAPTCHA Enterprise) Website key with an active key allowing egd360drawing.web.app.';
       } else if (/api[\s_-]*key/i.test(msg)) {
-        state.errorMsg = '🔑 Firebase API key rejected: ' + msg.slice(0, 160);
+        state.errorMsg = '🔑 Firebase API key rejected: ' + msg.slice(0, 220);
       } else if (msg.includes('AUTH_REQUIRED') || /id token|token expired|invalid jwt/i.test(msg) || (err?.status === 401 && !/app[\s_-]*check/i.test(msg))) {
         state.errorMsg = '🔒 Your login session expired. Please tap Log Out and sign in once to refresh your Firebase session.';
       } else if (msg.includes('AI Logic') || msg.includes('not been used') || msg.includes('403') || msg.includes('404')) {
-        state.errorMsg = '⚠️ Enable "Firebase AI Logic → Gemini Developer API" in Firebase Console (free Spark tier) for project gen-lang-client-0312185195. Details: ' + msg.slice(0, 180);
+        state.errorMsg = '⚠️ Enable "Firebase AI Logic → Gemini Developer API" in Firebase Console (free Spark tier) for project gen-lang-client-0312185195. Details: ' + msg.slice(0, 240);
       } else if (msg.includes('429') || msg.includes('quota') || msg.includes('RESOURCE_EXHAUSTED')) {
         state.errorMsg = '⏳ Gemini free-tier rate limit hit briefly. Please wait a few seconds and retry.';
       } else {
-        state.errorMsg = '⚠️ Could not stream answer: ' + msg.slice(0, 220);
+        state.errorMsg = '⚠️ Could not stream answer: ' + msg.slice(0, 300);
       }
       render();
     }
