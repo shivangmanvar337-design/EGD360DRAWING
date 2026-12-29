@@ -461,7 +461,22 @@
       }
     }
 
-    // 4. Cached fresh ID token (from egd_unified_auth_v415.js REST login)
+    // 4. Shared app token refresher (checks Firebase SDK + multiple API keys + egd_refresh_token)
+    if (typeof window.refreshFirebaseIdTokenForFcm === 'function') {
+      try {
+        const sharedTok = await window.refreshFirebaseIdTokenForFcm(Boolean(forceRefresh));
+        if (sharedTok && isJwtFresh(sharedTok, 10)) {
+          const claims = decodeJwtPayload(sharedTok);
+          const uid = String((claims && (claims.user_id || claims.sub)) || getCurrentCompatUser()?.uid || '');
+          if (uid) {
+            persistRefreshedTokens(sharedTok, '');
+            return { uid, idToken: sharedTok, mode: 'token' };
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 5. Cached fresh ID token (from egd_unified_auth_v415.js REST login)
     if (!forceRefresh) {
       const storedTok = getStoredIdToken();
       if (storedTok && isJwtFresh(storedTok, 45)) {
@@ -471,7 +486,7 @@
       }
     }
 
-    // 5. Exchange stored Firebase refresh_token for a fresh ID token
+    // 6. Exchange stored Firebase refresh_token for a fresh ID token
     const freshTok = await refreshViaSecureToken();
     if (freshTok && isJwtFresh(freshTok, 10)) {
       const claims = decodeJwtPayload(freshTok);
@@ -491,6 +506,8 @@
       if (handles && handles.appCheck && handles.fns && typeof handles.fns.getAppCheckToken === 'function') {
         const res = await handles.fns.getAppCheckToken(handles.appCheck, false);
         if (res && res.token) return String(res.token);
+        const res2 = await handles.fns.getAppCheckToken(handles.appCheck, true);
+        if (res2 && res2.token) return String(res2.token);
       }
     } catch (_) {}
     return '';
@@ -543,7 +560,12 @@
     const res = await fetch(url, { method: 'POST', headers, body });
     if (!res.ok) {
       const errTxt = await res.text().catch(() => '');
-      const e = new Error(`HTTP ${res.status}: ${errTxt.slice(0, 240)}`);
+      let parsedMsg = errTxt.slice(0, 240);
+      try {
+        const ej = JSON.parse(errTxt);
+        if (ej && ej.error && ej.error.message) parsedMsg = String(ej.error.message);
+      } catch (_) {}
+      const e = new Error(`HTTP ${res.status}: ${parsedMsg}`);
       e.status = res.status;
       throw e;
     }
@@ -956,9 +978,11 @@
             onTextChunk: appendChunk
           });
         } catch (streamErr) {
-          if (streamErr && streamErr.status === 401) {
+          const sMsg = String(streamErr && (streamErr.message || streamErr.code) || streamErr);
+          const isAppCheckErr = /app[\s_-]*check/i.test(sMsg);
+          if (streamErr && streamErr.status === 401 && !isAppCheckErr) {
             const refreshed = await resolveAuthSession(handles, true);
-            if (!refreshed) throw new Error('AUTH_REQUIRED');
+            if (!refreshed) throw streamErr;
             session = refreshed;
             fullText = '';
             await streamViaFirebaseAiLogicRest(session, handles, {
@@ -994,10 +1018,12 @@
     } catch (err) {
       state.streaming = false;
       const msg = String(err && (err.message || err.code) || err);
-      if (msg.includes('AUTH_REQUIRED') || msg.includes('unauthenticated') || err?.status === 401) {
+      if (/app[\s_-]*check/i.test(msg)) {
+        state.errorMsg = '🛡️ Firebase App Check rejected this request ("' + msg.slice(0, 120) + '"). Verify reCAPTCHA v3 domain (egd360drawing.web.app) & Android Play Integrity SHA-256 in Firebase Console → App Check (for sideloaded APK testing, disable App Check enforcement on AI Logic).';
+      } else if (/api[\s_-]*key/i.test(msg)) {
+        state.errorMsg = '🔑 Firebase API key rejected: ' + msg.slice(0, 160);
+      } else if (msg.includes('AUTH_REQUIRED') || /id token|token expired|invalid jwt/i.test(msg) || (err?.status === 401 && !/app[\s_-]*check/i.test(msg))) {
         state.errorMsg = '🔒 Your login session expired. Please tap Log Out and sign in once to refresh your Firebase session.';
-      } else if (msg.includes('app-check') || msg.includes('AppCheck') || msg.includes('APP_CHECK')) {
-        state.errorMsg = '🛡️ Firebase App Check verification failed. Ensure reCAPTCHA v3 key domain matches this website in Firebase Console → App Check.';
       } else if (msg.includes('AI Logic') || msg.includes('not been used') || msg.includes('403') || msg.includes('404')) {
         state.errorMsg = '⚠️ Enable "Firebase AI Logic → Gemini Developer API" in Firebase Console (free Spark tier) for project gen-lang-client-0312185195. Details: ' + msg.slice(0, 180);
       } else if (msg.includes('429') || msg.includes('quota') || msg.includes('RESOURCE_EXHAUSTED')) {
@@ -1027,10 +1053,10 @@
         padding: 12px 14px; background: rgba(7,13,25,0.94); border-bottom: 1px solid rgba(56,189,248,0.22);
         flex-shrink: 0;
       }
-      .gtu-ai-scroll { flex: 1; overflow-y: auto; padding: 12px 14px 16px; max-width: 960px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+      .gtu-ai-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 12px 14px 16px; max-width: 960px; width: 100%; margin: 0 auto; box-sizing: border-box; }
       .gtu-ai-card {
         background: rgba(15,23,42,0.92); border: 1px solid rgba(148,163,184,0.22);
-        border-radius: 16px; padding: 13px 14px; margin-bottom: 12px;
+        border-radius: 16px; padding: 13px 14px; margin-bottom: 12px; box-sizing: border-box; min-width: 0; overflow-wrap: anywhere;
       }
       .gtu-ai-pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
       .gtu-ai-pills::-webkit-scrollbar { display: none; }

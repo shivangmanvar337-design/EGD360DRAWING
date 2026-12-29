@@ -24,9 +24,9 @@ class EgdApplication : Application() {
             // Preserve startup even if Firestore settings were already initialized.
         }
         val appCheck = FirebaseAppCheck.getInstance()
-        appCheck.setTokenAutoRefreshEnabled(true)
         appCheck.installAppCheckProviderFactory(
             PlayIntegrityAppCheckProviderFactory.getInstance()
         )
+        appCheck.setTokenAutoRefreshEnabled(true)
     }
 }

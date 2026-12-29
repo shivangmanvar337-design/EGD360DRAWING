@@ -553,7 +553,9 @@
 
     // Attach question-specific metadata & ensure unique signature per question
     model.questionId = String(item.contentId || item.id || item.questionId || 'GTU_Q');
-    model.solutionVersion = '4.2.8';
+    model.sourceQuestionText = String(item.questionText || item.statement || item.title || '');
+    model.sourceSolutionText = String(item.solutionText || item.stepsText || '');
+    model.solutionVersion = '4.2.9';
     return model;
   }
 
@@ -575,7 +577,7 @@
   }
 
   window.egdInteractiveSheet = {
-    version: '4.2.8',
+    version: '4.2.9',
     buildGtuQuestionSpecificSheetModel,
     openForQuestion
   };

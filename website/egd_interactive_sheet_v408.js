@@ -1,5 +1,5 @@
 // ============================================================================
-// EGD DRAFTING STUDIO v4.0.8 — EXACT INTERACTIVE ENGINEERING DRAWING SHEET UI
+// EGD DRAFTING STUDIO v4.0.9 — PATCHED INTERACTIVE ENGINEERING DRAWING SHEET UI
 // Reproduces the supplied Gujarati/English warm drafting-paper design verbatim
 // with 100% offline scoped CSS, 7-layer cumulative SVG renderer, animated pencil,
 // EN/ગુજ live toggle, touch/mouse pan & zoom, and question-specific geometry
@@ -222,6 +222,13 @@
       .egds408-tool-line { margin: 4px 0 0 0; font-size: 12px; font-weight: 600; color: #b45309; }
       .egds408-bullets { margin: 0; padding-left: 18px; font-size: 13px; color: #334155; line-height: 1.55; }
       .egds408-bullets li { margin-bottom: 4px; }
+      .egds408-calcs { padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 9px; background: #f8fafc; color: #334155; }
+      .egds408-calcs-title { margin: 0 0 5px 0; font-size: 11px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; letter-spacing: .03em; }
+      .egds408-source-question { margin: 0 0 8px 0; padding: 7px 8px; border-left: 3px solid #2563eb; border-radius: 5px; background: #ffffff; font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .egds408-source-question-label { display: block; margin-bottom: 3px; color: #1e40af; font-size: 10px; font-weight: 800; text-transform: uppercase; }
+      .egds408-calcs-list { margin: 0; padding-left: 17px; font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }
+      .egds408-calcs-list li { margin: 2px 0; }
+      .egds408-source-solution { margin-top: 7px; padding-top: 7px; border-top: 1px dashed #cbd5e1; white-space: pre-wrap; font-size: 11.5px; line-height: 1.5; }
       
       .egds408-linespec {
         display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
@@ -270,11 +277,12 @@
   function getStepLocalization(st, idx, total) {
     const op = String(st.operationType || '');
     const titleEn = st.title || `Step ${idx + 1}`;
-    const instEn = st.instruction || titleEn;
-    let pencil = 'H';
-    let toolGu = 'સ્કેલ + H પેન્સિલ';
-    let toolEn = 'Scale + H Pencil';
-    let titleGu = titleEn;
+    const instEn = st.instruction || st.en || titleEn;
+    let pencil = String(st.grade || st.pencilGrade || 'H');
+    const initialLightGrade = /2H|4H/i.test(pencil);
+    let toolGu = initialLightGrade ? 'સ્કેલ + 2H પેન્સિલ (લાઈટ)' : 'સ્કેલ + H પેન્સિલ';
+    let toolEn = initialLightGrade ? 'Scale + 2H Pencil (Light)' : 'Scale + H Pencil';
+    let titleGu = st.titleGu || titleEn;
     let measureText = st.phase || `Step ${idx + 1}`;
 
     if (op.includes('DATUM')) {
@@ -318,11 +326,9 @@
       measureText = titleEn.replace(/^Draw\s+/i, '');
     }
 
-    const instGu = `${titleGu}. અગાઉની બધી સાચી લાઈનો જાળવી રાખીને આ પગલું પૂર્ણ કરો (${st.phase || ''}).`;
-    const tipEn = st.tip || 'Retain all previous valid construction lines and keep object outlines crisp in H weight.';
-    const tipGu = st.tip
-      ? `${st.tip}`
-      : 'અગાઉ દોરેલી બધી સાચી રચનાઓ (Cumulative Geometry) જાળવી રાખો અને ઓબ્જેક્ટ લાઈન ડાર્ક (H) રાખો.';
+    const instGu = st.gu || st.instructionGu || `${titleGu}. અગાઉની બધી સાચી લાઈનો જાળવી રાખીને આ પગલું પૂર્ણ કરો (${st.phase || ''}).`;
+    const tipEn = st.tipEn || st.tip || 'Retain all previous valid construction lines and keep object outlines crisp in H weight.';
+    const tipGu = st.tipGu || st.tip || 'અગાઉ દોરેલી બધી સાચી રચનાઓ (Cumulative Geometry) જાળવી રાખો અને ઓબ્જેક્ટ લાઈન ડાર્ક (H) રાખો.';
 
     return { pencil, toolGu, toolEn, titleGu, titleEn, instGu, instEn, tipGu, tipEn, measureText };
   }
@@ -340,9 +346,104 @@
   function classifyLayer(el) {
     if (el.type === 'dimension' || el.isDim) return 'dimensions';
     if (el.type === 'point' || el.type === 'text' || el.isLabel) return 'points';
-    if (el.type === 'line' && el.isConst && el.strokeDasharray) return 'projectors';
-    if (el.isConst || el.type === 'arc') return 'construction';
+    if (el.type === 'line' && (el.isProjector || (el.isConst && (el.strokeDasharray || el.dash)))) return 'projectors';
+    if (el.isConstruction || el.isConst || el.type === 'arc') return 'construction';
     return 'objects';
+  }
+
+  // Expand the authored viewBox when any drawing geometry, dimension, or label would be clipped.
+  // This is calculated across all cumulative steps so the canvas never jumps between steps.
+  function fitViewBoxToModel(model) {
+    const original = model.viewBox || { minX: 0, minY: 0, width: 720, height: 420 };
+    const originX = Number(original.minX) || 0;
+    const originY = Number(original.minY) || 0;
+    const originalMaxX = originX + (Number(original.width) || 720);
+    const originalMaxY = originY + (Number(original.height) || 420);
+    const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    let hasGeometry = false;
+    const add = (x, y) => {
+      x = Number(x); y = Number(y);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      hasGeometry = true;
+      bounds.minX = Math.min(bounds.minX, x);
+      bounds.minY = Math.min(bounds.minY, y);
+      bounds.maxX = Math.max(bounds.maxX, x);
+      bounds.maxY = Math.max(bounds.maxY, y);
+    };
+    const addBox = (x1, y1, x2, y2) => { add(x1, y1); add(x2, y2); };
+    const addTextBounds = (text, x, y, fs, anchor = 'start', rotate = 0) => {
+      const width = String(text || '').length * fs * 0.62;
+      const left = anchor === 'middle' ? x - width / 2 : (anchor === 'end' ? x - width : x);
+      const corners = [[left, y - fs * 1.25], [left + width, y - fs * 1.25], [left + width, y + fs * 0.35], [left, y + fs * 0.35]];
+      const angle = Number(rotate) * Math.PI / 180;
+      if (!angle) { corners.forEach(pt => add(pt[0], pt[1])); return; }
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      corners.forEach(([cx, cy]) => {
+        const dx = cx - x, dy = cy - y;
+        add(x + dx * cos - dy * sin, y + dx * sin + dy * cos);
+      });
+    };
+
+    (model.steps || []).forEach((step) => {
+      (step.elements || []).forEach((el) => {
+        if (!el || typeof el !== 'object') return;
+        if (el.type === 'line' || el.type === 'dimension') {
+          addBox(el.x1, el.y1, el.x2, el.y2);
+          if (el.extStart1) add(el.extStart1.x, el.extStart1.y);
+          if (el.extStart2) add(el.extStart2.x, el.extStart2.y);
+          const dimFs = el.small ? 4.4 : 11;
+          addTextBounds(el.text, (Number(el.x1) + Number(el.x2)) / 2,
+            (Number(el.y1) + Number(el.y2)) / 2 - (el.small ? 2.2 : 6), dimFs, 'middle', 0);
+        } else if (el.type === 'rect') {
+          addBox(el.x, el.y, Number(el.x) + Number(el.width), Number(el.y) + Number(el.height));
+        } else if (el.type === 'circle' || el.type === 'ellipse') {
+          const rx = Number(el.type === 'circle' ? el.r : el.rx) || 0;
+          const ry = Number(el.type === 'circle' ? el.r : el.ry) || 0;
+          addBox(Number(el.cx) - rx, Number(el.cy) - ry, Number(el.cx) + rx, Number(el.cy) + ry);
+        } else if (el.type === 'point') {
+          const r = Number(el.r) || 0;
+          addBox(Number(el.x) - r, Number(el.y) - r, Number(el.x) + r, Number(el.y) + r);
+        } else if (el.type === 'polyline' || el.type === 'polygon' || el.type === 'hatch') {
+          (el.points || []).forEach((pt) => { if (Array.isArray(pt)) add(pt[0], pt[1]); });
+        } else if (el.type === 'path' && typeof el.d === 'string') {
+          const re = /[ML]\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/gi;
+          let match;
+          while ((match = re.exec(el.d))) add(match[1], match[2]);
+        } else if (el.type === 'arc') {
+          const cx = Number(el.cx), cy = Number(el.cy), r = Number(el.r) || 0;
+          let delta = Number(el.endAngle || 0) - Number(el.startAngle || 0);
+          if (Number(el.sweepFlag) === 0) {
+            while (delta >= 0) delta -= 360;
+            if (Number(el.largeArcFlag) === 0 && Math.abs(delta) > 180) delta += 360;
+            if (Number(el.largeArcFlag) === 1 && Math.abs(delta) < 180) delta -= 360;
+          } else {
+            while (delta <= 0) delta += 360;
+            if (Number(el.largeArcFlag) === 0 && Math.abs(delta) > 180) delta -= 360;
+            if (Number(el.largeArcFlag) === 1 && Math.abs(delta) < 180) delta += 360;
+          }
+          const start = Number(el.startAngle || 0);
+          const count = Math.max(12, Math.ceil(Math.abs(delta) / 5));
+          for (let i = 0; i <= count; i++) {
+            const a = (start + delta * i / count) * Math.PI / 180;
+            add(cx + r * Math.cos(a), cy + r * Math.sin(a));
+          }
+        } else if (el.type === 'text') {
+          const fs = Number(el.size || el.fontSize || 11);
+          const x = Number(el.x) || 0, y = Number(el.y) || 0;
+          addTextBounds(el.text, x, y, fs, el.anchor || 'start', el.rotate || 0);
+        }
+      });
+    });
+
+    if (!hasGeometry) return original;
+    const pad = 12;
+    // Preserve the authored viewBox when content has a safe margin; expand only
+    // on sides where geometry or labels approach/cross the current boundary.
+    const minX = bounds.minX < originX + pad ? Math.floor(Math.min(originX, bounds.minX - pad)) : originX;
+    const minY = bounds.minY < originY + pad ? Math.floor(Math.min(originY, bounds.minY - pad)) : originY;
+    const maxX = bounds.maxX > originalMaxX - pad ? Math.ceil(Math.max(originalMaxX, bounds.maxX + pad)) : originalMaxX;
+    const maxY = bounds.maxY > originalMaxY - pad ? Math.ceil(Math.max(originalMaxY, bounds.maxY + pad)) : originalMaxY;
+    return { minX, minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) };
   }
 
   function createLayerNode(data, isCurrent, activeStrokes) {
@@ -400,7 +501,7 @@
         x1: fmt(data.x1), y1: fmt(data.y1), x2: fmt(data.x2), y2: fmt(data.y2),
         stroke: isCurrent ? activeBlue : (data.stroke || '#0f172a'),
         'stroke-width': isCurrent ? Number(data.strokeWidth || 1.2) + 0.7 : (data.strokeWidth || 1.2),
-        'stroke-dasharray': data.strokeDasharray || null, 'stroke-linecap': 'round'
+        'stroke-dasharray': data.strokeDasharray || data.dash || null, 'stroke-linecap': 'round'
       });
       if (isCurrent && activeStrokes) {
         activeStrokes.push({ node, p1: { x: +data.x1, y: +data.y1 }, p2: { x: +data.x2, y: +data.y2 } });
@@ -465,12 +566,24 @@
         'stroke-dasharray': data.strokeDasharray || null
       });
     }
+    if (data.type === 'path') {
+      if (!data.d || typeof data.d !== 'string') return null;
+      return makeEl('path', {
+        d: data.d,
+        fill: data.fill && data.fill !== 'none' ? (isCurrent ? activeBlue : data.fill) : 'none',
+        stroke: isCurrent ? activeBlue : (data.stroke || '#0f172a'),
+        'stroke-width': isCurrent ? Number(data.strokeWidth || 1.5) + 0.7 : (data.strokeWidth || 1.5),
+        'stroke-dasharray': data.strokeDasharray || data.dash || null,
+        'stroke-linecap': data.strokeLinecap || 'round',
+        'stroke-linejoin': data.strokeLinejoin || 'round'
+      });
+    }
     if (data.type === 'text') {
       const el = makeEl('text', {
         x: fmt(data.x), y: fmt(data.y),
         fill: isCurrent ? activeBlue : (data.fill || '#0f172a'),
-        'font-size': data.size || 11,
-        'font-weight': isCurrent ? '700' : (data.weight || '600'),
+        'font-size': data.size || data.fontSize || 11,
+        'font-weight': isCurrent ? '700' : (data.weight || data.fontWeight || '600'),
         'text-anchor': data.anchor || 'start',
         transform: data.rotate ? `rotate(${data.rotate} ${fmt(data.x)} ${fmt(data.y)})` : null
       });
@@ -531,7 +644,7 @@
       fourMetrics.push(['Steps', `${total}`]);
     }
 
-    const vb = model.viewBox || { minX: 0, minY: 0, width: 720, height: 420 };
+    const vb = fitViewBoxToModel(model);
     const gridMinor = vb.width < 420 ? 5 : 15;
     const gridMajor = gridMinor * 2;
 
@@ -686,6 +799,7 @@
               </div>
               <div id="egds408-linespec" class="egds408-linespec"></div>
               <ul id="egds408-bullets" class="egds408-bullets"></ul>
+              <div id="egds408-calculations" class="egds408-calcs" style="display:none;"></div>
               <div id="egds408-tip" class="egds408-tip"></div>
             </div>
 
@@ -895,6 +1009,50 @@
         li2.textContent = st.formula;
         ul.appendChild(li2);
       }
+      const calcBox = document.getElementById('egds408-calculations');
+      if (calcBox) {
+        calcBox.replaceChildren();
+        const calcLines = Array.isArray(model.calcLines) ? model.calcLines.filter(Boolean) : [];
+        const sourceQuestion = model.sourceQuestionText || model.questionText || '';
+        const sourceSolution = model.sourceSolutionText || model.solutionText || '';
+        if (calcLines.length || sourceSolution || sourceQuestion) {
+          calcBox.style.display = '';
+          if (sourceQuestion) {
+            const questionBlock = document.createElement('div');
+            questionBlock.className = 'egds408-source-question';
+            const questionLabel = document.createElement('span');
+            questionLabel.className = 'egds408-source-question-label';
+            questionLabel.textContent = gu ? 'પ્રશ્ન' : 'Question';
+            questionBlock.appendChild(questionLabel);
+            const questionText = document.createElement('span');
+            questionText.textContent = String(sourceQuestion);
+            questionBlock.appendChild(questionText);
+            calcBox.appendChild(questionBlock);
+          }
+          const calcTitle = document.createElement('div');
+          calcTitle.className = 'egds408-calcs-title';
+          calcTitle.textContent = gu ? 'ગણતરી અને ઉકેલ' : 'Calculations & Solution';
+          calcBox.appendChild(calcTitle);
+          if (calcLines.length) {
+            const calcList = document.createElement('ol');
+            calcList.className = 'egds408-calcs-list';
+            calcLines.forEach((line) => {
+              const item = document.createElement('li');
+              item.textContent = String(line);
+              calcList.appendChild(item);
+            });
+            calcBox.appendChild(calcList);
+          }
+          if (sourceSolution) {
+            const sourceText = document.createElement('div');
+            sourceText.className = 'egds408-source-solution';
+            sourceText.textContent = String(sourceSolution);
+            calcBox.appendChild(sourceText);
+          }
+        } else {
+          calcBox.style.display = 'none';
+        }
+      }
       document.getElementById('egds408-tip').textContent = (gu ? '💡 નોંધ: ' : '💡 Tip: ') + (gu ? loc.tipGu : loc.tipEn);
 
       // Playback buttons
@@ -1068,7 +1226,7 @@
   }
 
   window.EGD_INTERACTIVE_SHEET_V408 = {
-    version: '4.0.8',
+    version: '4.0.9',
     mountExactSheetV408
   };
 })();

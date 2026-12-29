@@ -1740,7 +1740,10 @@
       });
     }
 
-    return wrapModel({ metrics, calcLines, steps });
+    const viewBox = (kind === 'cone' && showTrueShape)
+      ? { minX: 0, minY: -60, width: 720, height: 480 }
+      : undefined;
+    return wrapModel({ viewBox, metrics, calcLines, steps });
   }
 
   PYQ_BUILDERS['SHEET_CH5_Q006'] = () => buildSolidSectionPYQ({
@@ -1890,9 +1893,13 @@
       steps: [
         { phase: 'Step 1 • First Angle Axes', title: 'Setup XY, X1Y1 & 45° Mitre Line', instruction: `Layout First Angle Projection planes (${cfg.layoutNote}).`, formula: 'First Angle Projection', tip: 'Keep views aligned with light 2H projectors.', elements: [
           T(360, 20, cfg.title, { anchor: 'middle', size: 11, fill: '#1e3a8a' }),
-          L(tf.x(-220), tf.y(0), tf.x(220), tf.y(0), COL.VIS, 1.4),
-          L(tf.x(0), tf.y(-130), tf.x(0), tf.y(130), COL.VIS, 1.4),
-          L(tf.x(0), tf.y(0), tf.x(cfg.rhsvLeft ? -115 : 115), tf.y(-115), COL.CON, 1.0, '4,3', { isConst: true })
+          L(14, tf.y(0), 706, tf.y(0), COL.VIS, 1.4),
+          L(tf.x(0), 14, tf.x(0), 406, COL.VIS, 1.4),
+          ...(() => {
+            const miterLen = Math.max(1, Math.min(115, (tf.oy - 14) / tf.s, (406 - tf.oy) / tf.s,
+              (cfg.rhsvLeft ? (tf.ox - 14) : (706 - tf.ox)) / tf.s));
+            return [L(tf.x(0), tf.y(0), tf.x((cfg.rhsvLeft ? -1 : 1) * miterLen), tf.y(-miterLen), COL.CON, 1.0, '4,3', { isConst: true })];
+          })()
         ]},
         { phase: 'Step 2 • Front View', title: cfg.fvTitle, instruction: cfg.fvInst, formula: cfg.fvFormula, tip: 'Never hatch thin ribs/webs cut longitudinally.', elements: cfg.fvElems(tf) },
         { phase: 'Step 3 • Top View', title: cfg.tvTitle, instruction: cfg.tvInst, formula: cfg.tvFormula, tip: 'Drop vertical projectors directly from FV.', elements: cfg.tvElems(tf) },
