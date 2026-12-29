@@ -409,8 +409,8 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
   if (!isDev) {
     items = items.filter((it) => {
       const st = String(it.status || '').trim().toLowerCase();
-      const pub = it.isPublished === true || it.published === true || st === 'published';
-      return !it.isDeleted && !it.isArchived && pub && st !== 'draft' && st !== 'unpublished' && st !== 'archived' && st !== 'deleted' && it.isLocked !== true && it.isPro !== true;
+      const pub = it.isPublished === true || it.published === true || st === 'published' || (it.isPublished === undefined && it.published === undefined && !st);
+      return !it.isDeleted && !it.isArchived && pub && st !== 'draft' && st !== 'unpublished' && st !== 'hidden' && st !== 'archived' && st !== 'deleted' && it.isLocked !== true && it.isPro !== true;
     });
     // Deduplicate entitlement checks per (chapterId, category, contentId) and run in parallel
     const gateCache = new Map();

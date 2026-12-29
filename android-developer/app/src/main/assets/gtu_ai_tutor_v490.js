@@ -97,6 +97,58 @@
     if (typeof window.showToast === 'function') window.showToast(msg);
   }
 
+  function decodeJwtPayload(tok) {
+    try {
+      const parts = String(tok || '').split('.');
+      if (parts.length !== 3) return null;
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      return JSON.parse(decodeURIComponent(atob(pad).split('').map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')));
+    } catch (_) { return null; }
+  }
+
+  function isJwtFresh(tok, minMarginSec = 45) {
+    const p = decodeJwtPayload(tok);
+    if (!p || !p.exp) return false;
+    return (p.exp * 1000) > (Date.now() + (minMarginSec * 1000));
+  }
+
+  function getStoredIdToken() {
+    try {
+      return String(
+        (window.STATE && window.STATE.user && window.STATE.user.idToken) ||
+        localStorage.getItem('egd_id_token') ||
+        localStorage.getItem('egd_fb_id_token') ||
+        ''
+      ).trim();
+    } catch (_) { return ''; }
+  }
+
+  function getStoredRefreshToken() {
+    try {
+      return String(
+        (window.STATE && window.STATE.user && window.STATE.user.refreshToken) ||
+        localStorage.getItem('egd_fb_refresh_token') ||
+        localStorage.getItem('egd_refresh_token') ||
+        ''
+      ).trim();
+    } catch (_) { return ''; }
+  }
+
+  function persistRefreshedTokens(idToken, refreshToken) {
+    try {
+      if (idToken) {
+        localStorage.setItem('egd_id_token', idToken);
+        localStorage.setItem('egd_fb_id_token', idToken);
+        if (window.STATE && window.STATE.user) window.STATE.user.idToken = idToken;
+      }
+      if (refreshToken) {
+        localStorage.setItem('egd_fb_refresh_token', refreshToken);
+        if (window.STATE && window.STATE.user) window.STATE.user.refreshToken = refreshToken;
+      }
+    } catch (_) {}
+  }
+
   function getCurrentCompatUser() {
     try {
       const fbUser = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
@@ -106,6 +158,14 @@
     if (window.STATE && window.STATE.isAuthenticated && su && su.uid) {
       return { uid: su.uid, email: su.email || '', name: su.displayName || su.name || '' };
     }
+    try {
+      if (window.STATE && window.STATE.isAuthenticated === false) return null;
+      if (localStorage.getItem('egd_auth_active') === '1') {
+        const claims = decodeJwtPayload(getStoredIdToken());
+        const uid = claims && (claims.user_id || claims.sub);
+        if (uid) return { uid: String(uid), email: String(claims.email || ''), name: String(claims.name || '') };
+      }
+    } catch (_) {}
     return null;
   }
 
@@ -230,10 +290,11 @@
         const app = existingApps.find((a) => a.name === '[DEFAULT]') || appMod.initializeApp(cfg);
 
         // Firebase App Check with ReCaptchaV3Provider (Web) + auto refresh
+        let appCheck = null;
         const siteKey = getReCaptchaV3SiteKey();
         if (siteKey && typeof window !== 'undefined' && location.protocol !== 'file:') {
           try {
-            acMod.initializeAppCheck(app, {
+            appCheck = acMod.initializeAppCheck(app, {
               provider: new acMod.ReCaptchaV3Provider(siteKey),
               isTokenAutoRefreshEnabled: true
             });
@@ -259,14 +320,15 @@
         const ai = aiMod.getAI(app, { backend: new aiMod.GoogleAIBackend() });
 
         _fbHandles = {
-          app, auth, db, ai,
+          app, auth, db, ai, appCheck,
           fns: {
             doc: fsMod.doc,
             getDoc: fsMod.getDoc,
             setDoc: fsMod.setDoc,
             updateDoc: fsMod.updateDoc,
             getGenerativeModel: aiMod.getGenerativeModel,
-            onAuthStateChanged: authMod.onAuthStateChanged
+            onAuthStateChanged: authMod.onAuthStateChanged,
+            getAppCheckToken: acMod.getToken
           }
         };
         state.sdkStatus = 'ready';
@@ -283,15 +345,248 @@
   }
 
   async function waitForModularUser(handles) {
-    if (handles.auth.currentUser) return handles.auth.currentUser;
+    if (handles && handles.auth && handles.auth.currentUser) return handles.auth.currentUser;
+    if (!handles || !handles.auth || !handles.fns || typeof handles.fns.onAuthStateChanged !== 'function') return null;
     return await new Promise((resolve) => {
-      const t = setTimeout(() => { try { unsub(); } catch (_) {} resolve(handles.auth.currentUser || null); }, 1200);
+      const t = setTimeout(() => { try { unsub(); } catch (_) {} resolve(handles.auth.currentUser || null); }, 1800);
       const unsub = handles.fns.onAuthStateChanged(handles.auth, (u) => {
         clearTimeout(t);
         try { unsub(); } catch (_) {}
         resolve(u || null);
       });
     });
+  }
+
+  function getAndroidBridgeIdToken(timeoutMs = 3500) {
+    const b = window.AndroidGoogleAuthBridge;
+    if (!b || typeof b.refreshFirebaseIdToken !== 'function') return Promise.resolve('');
+    return new Promise((resolve) => {
+      let done = false;
+      const prev = window.onAndroidFirebaseTokenRefreshed;
+      const finish = (tok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        window.onAndroidFirebaseTokenRefreshed = prev;
+        resolve(String(tok || '').trim());
+      };
+      const timer = setTimeout(() => finish(''), timeoutMs);
+      window.onAndroidFirebaseTokenRefreshed = function (tok) {
+        try { if (typeof prev === 'function') prev(tok); } catch (_) {}
+        finish(tok);
+      };
+      try { b.refreshFirebaseIdToken(); } catch (_) { finish(''); }
+    });
+  }
+
+  function getAndroidBridgeAppCheckToken(timeoutMs = 2500) {
+    const b = window.AndroidGoogleAuthBridge;
+    if (!b || typeof b.getFirebaseAppCheckToken !== 'function') return Promise.resolve('');
+    return new Promise((resolve) => {
+      let done = false;
+      const prev = window.onAndroidAppCheckToken;
+      const finish = (tok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        window.onAndroidAppCheckToken = prev;
+        resolve(String(tok || '').trim());
+      };
+      const timer = setTimeout(() => finish(''), timeoutMs);
+      window.onAndroidAppCheckToken = function (tok) {
+        try { if (typeof prev === 'function') prev(tok); } catch (_) {}
+        finish(tok);
+      };
+      try { b.getFirebaseAppCheckToken(); } catch (_) { finish(''); }
+    });
+  }
+
+  async function refreshViaSecureToken() {
+    const rt = getStoredRefreshToken();
+    if (!rt) return '';
+    try {
+      const cfg = getFirebaseConfig();
+      const res = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(cfg.apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(rt)}`
+      });
+      if (!res.ok) return '';
+      const data = await res.json();
+      const idTok = String(data && data.id_token || '').trim();
+      const nextRt = String(data && data.refresh_token || rt).trim();
+      if (idTok) persistRefreshedTokens(idTok, nextRt);
+      return idTok;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  // Resolves a genuine non-expired Firebase Auth session across modular v12, compat v10, Android native, & refresh tokens
+  async function resolveAuthSession(handles, forceRefresh = false) {
+    // 1. Modular Firebase Auth (preferred: enables official firebase/ai SDK directly)
+    if (handles && handles.auth) {
+      try {
+        const mUser = await waitForModularUser(handles);
+        if (mUser && mUser.uid) {
+          const idToken = await mUser.getIdToken(forceRefresh);
+          if (idToken) persistRefreshedTokens(idToken, '');
+          return { uid: mUser.uid, idToken: idToken || '', mode: 'modular', user: mUser };
+        }
+      } catch (_) {}
+    }
+
+    // 2. Compat Firebase Auth (index.html v10.12.2)
+    try {
+      const cUser = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
+      if (cUser && cUser.uid) {
+        const idToken = await cUser.getIdToken(forceRefresh);
+        if (idToken) {
+          persistRefreshedTokens(idToken, '');
+          return { uid: cUser.uid, idToken, mode: 'token' };
+        }
+      }
+    } catch (_) {}
+
+    // 3. Native Android FirebaseAuth bridge (Google Sign-In & Email+MFA in com.egd.app APK)
+    if (window.AndroidGoogleAuthBridge && typeof window.AndroidGoogleAuthBridge.refreshFirebaseIdToken === 'function') {
+      const aTok = await getAndroidBridgeIdToken();
+      if (aTok && isJwtFresh(aTok, 10)) {
+        const claims = decodeJwtPayload(aTok);
+        const uid = String((claims && (claims.user_id || claims.sub)) || getCurrentCompatUser()?.uid || '');
+        if (uid) {
+          persistRefreshedTokens(aTok, '');
+          return { uid, idToken: aTok, mode: 'token' };
+        }
+      }
+    }
+
+    // 4. Cached fresh ID token (from egd_unified_auth_v415.js REST login)
+    if (!forceRefresh) {
+      const storedTok = getStoredIdToken();
+      if (storedTok && isJwtFresh(storedTok, 45)) {
+        const claims = decodeJwtPayload(storedTok);
+        const uid = String((claims && (claims.user_id || claims.sub)) || getCurrentCompatUser()?.uid || '');
+        if (uid) return { uid, idToken: storedTok, mode: 'token' };
+      }
+    }
+
+    // 5. Exchange stored Firebase refresh_token for a fresh ID token
+    const freshTok = await refreshViaSecureToken();
+    if (freshTok && isJwtFresh(freshTok, 10)) {
+      const claims = decodeJwtPayload(freshTok);
+      const uid = String((claims && (claims.user_id || claims.sub)) || getCurrentCompatUser()?.uid || '');
+      if (uid) return { uid, idToken: freshTok, mode: 'token' };
+    }
+
+    return null;
+  }
+
+  async function getAppCheckHeaderToken(handles) {
+    if (window.AndroidGoogleAuthBridge && typeof window.AndroidGoogleAuthBridge.getFirebaseAppCheckToken === 'function') {
+      const nativeTok = await getAndroidBridgeAppCheckToken();
+      if (nativeTok) return nativeTok;
+    }
+    try {
+      if (handles && handles.appCheck && handles.fns && typeof handles.fns.getAppCheckToken === 'function') {
+        const res = await handles.fns.getAppCheckToken(handles.appCheck, false);
+        if (res && res.token) return String(res.token);
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function fsRestUrl(path) {
+    const cfg = getFirebaseConfig();
+    return `https://firestore.googleapis.com/v1/projects/${cfg.projectId}/databases/${FS_DB_ID}/documents/${path}`;
+  }
+  function fsRestEncodeFields(obj) {
+    const fields = {};
+    for (const [k, v] of Object.entries(obj || {})) {
+      if (typeof v === 'boolean') fields[k] = { booleanValue: v };
+      else if (typeof v === 'number' && Number.isInteger(v)) fields[k] = { integerValue: String(v) };
+      else if (typeof v === 'number') fields[k] = { doubleValue: v };
+      else fields[k] = { stringValue: String(v ?? '') };
+    }
+    return { fields };
+  }
+  function fsRestDecodeDoc(docJson) {
+    const out = {};
+    const f = (docJson && docJson.fields) || {};
+    for (const [k, v] of Object.entries(f)) {
+      if (!v || typeof v !== 'object') continue;
+      if ('stringValue' in v) out[k] = v.stringValue;
+      else if ('booleanValue' in v) out[k] = Boolean(v.booleanValue);
+      else if ('integerValue' in v) out[k] = Number(v.integerValue);
+      else if ('doubleValue' in v) out[k] = Number(v.doubleValue);
+    }
+    return out;
+  }
+
+  async function streamViaFirebaseAiLogicRest(session, handles, { sysInst, prompt, maxTokens, onTextChunk }) {
+    const cfg = getFirebaseConfig();
+    const url = `https://firebasevertexai.googleapis.com/v1beta/projects/${cfg.projectId}/models/gemini-2.5-flash:streamGenerateContent?alt=sse`;
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': cfg.apiKey,
+      'Authorization': `Firebase ${session.idToken}`
+    };
+    const acTok = await getAppCheckHeaderToken(handles);
+    if (acTok) headers['X-Firebase-AppCheck'] = acTok;
+
+    const body = JSON.stringify({
+      systemInstruction: { role: 'system', parts: [{ text: sysInst }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { maxOutputTokens: maxTokens, temperature: 0.35 }
+    });
+
+    const res = await fetch(url, { method: 'POST', headers, body });
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => '');
+      const e = new Error(`HTTP ${res.status}: ${errTxt.slice(0, 240)}`);
+      e.status = res.status;
+      throw e;
+    }
+    if (!res.body || typeof res.body.getReader !== 'function') {
+      const raw = await res.text();
+      let full = '';
+      for (const line of raw.split('\n')) {
+        if (!line.startsWith('data:')) continue;
+        const j = line.slice(5).trim();
+        if (!j || j === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(j);
+          const parts = parsed?.candidates?.[0]?.content?.parts || [];
+          const txt = parts.map((p) => p.text || '').join('');
+          if (txt) { full += txt; onTextChunk(txt); }
+        } catch (_) {}
+      }
+      return full;
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    let full = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const j = trimmed.slice(5).trim();
+        if (!j || j === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(j);
+          const parts = parsed?.candidates?.[0]?.content?.parts || [];
+          const txt = parts.map((p) => p.text || '').join('');
+          if (txt) { full += txt; onTextChunk(txt); }
+        } catch (_) {}
+      }
+    }
+    return full;
   }
 
   function getSelectedChapterContext() {
@@ -361,14 +656,22 @@
     state.remainingToday = Math.max(0, DAILY_LIMIT - localUsed);
     try {
       const handles = await ensureFirebaseAiSdk();
-      const mUser = await waitForModularUser(handles);
-      if (!mUser) return;
-      const snap = await handles.fns.getDoc(handles.fns.doc(handles.db, 'users', mUser.uid, 'ai_usage', dateKey));
-      const serverUsed = snap.exists() ? Number(snap.data()?.count || 0) : 0;
+      const session = await resolveAuthSession(handles, false);
+      if (!session) return;
+      let serverUsed = 0;
+      if (session.mode === 'modular') {
+        const snap = await handles.fns.getDoc(handles.fns.doc(handles.db, 'users', session.uid, 'ai_usage', dateKey));
+        serverUsed = snap.exists() ? Number(snap.data()?.count || 0) : 0;
+      } else {
+        const r = await fetch(fsRestUrl(`users/${encodeURIComponent(session.uid)}/ai_usage/${encodeURIComponent(dateKey)}`), {
+          headers: { 'Authorization': `Bearer ${session.idToken}` }
+        });
+        if (r.ok) serverUsed = Number(fsRestDecodeDoc(await r.json()).count || 0);
+      }
       const eff = Math.max(localUsed, Number.isFinite(serverUsed) ? serverUsed : 0);
       state.usedToday = eff;
       state.remainingToday = Math.max(0, DAILY_LIMIT - eff);
-      setLocalUsageCount(mUser.uid, dateKey, eff);
+      setLocalUsageCount(session.uid, dateKey, eff);
       state.usageLoaded = true;
     } catch (_) {
       state.usageLoaded = true;
@@ -383,15 +686,21 @@
     // 2. Shared Firestore cache (<100ms)
     try {
       const handles = await ensureFirebaseAiSdk();
-      const mUser = await waitForModularUser(handles);
-      if (!mUser) return null;
-      const snap = await handles.fns.getDoc(handles.fns.doc(handles.db, 'ai_cache', hash));
-      if (snap.exists()) {
-        const d = snap.data() || {};
-        if (d.answer) {
-          saveLocalCacheEntry(hash, { answer: d.answer, question: d.question || '', subjectId: d.subjectId || '', markType: d.markType || '', easyLang: Boolean(d.easyLang), createdAt: d.createdAt || Date.now() });
-          return { answer: String(d.answer), source: 'firestore_cache' };
-        }
+      const session = await resolveAuthSession(handles, false);
+      if (!session) return null;
+      let d = null;
+      if (session.mode === 'modular') {
+        const snap = await handles.fns.getDoc(handles.fns.doc(handles.db, 'ai_cache', hash));
+        if (snap.exists()) d = snap.data() || null;
+      } else {
+        const r = await fetch(fsRestUrl(`ai_cache/${encodeURIComponent(hash)}`), {
+          headers: { 'Authorization': `Bearer ${session.idToken}` }
+        });
+        if (r.ok) d = fsRestDecodeDoc(await r.json());
+      }
+      if (d && d.answer) {
+        saveLocalCacheEntry(hash, { answer: d.answer, question: d.question || '', subjectId: d.subjectId || '', markType: d.markType || '', easyLang: Boolean(d.easyLang), createdAt: d.createdAt || Date.now() });
+        return { answer: String(d.answer), source: 'firestore_cache' };
       }
     } catch (err) {
       console.warn('[GTU AI Tutor] ai_cache read skipped:', err && err.message || err);
@@ -399,12 +708,12 @@
     return null;
   }
 
-  async function writeSharedCache(hash, docData) {
+  async function writeSharedCache(hash, docData, knownSession = null) {
     saveLocalCacheEntry(hash, docData);
     try {
       const handles = await ensureFirebaseAiSdk();
-      const mUser = await waitForModularUser(handles);
-      if (!mUser) return;
+      const session = knownSession || await resolveAuthSession(handles, false);
+      if (!session) return;
       const payload = {
         question: String(docData.question || '').slice(0, MAX_QUESTION_LEN),
         answer: String(docData.answer || '').slice(0, MAX_ANSWER_LEN),
@@ -412,37 +721,74 @@
         markType: ['2m', '4m', '7m'].includes(docData.markType) ? docData.markType : '4m',
         easyLang: Boolean(docData.easyLang),
         createdAt: Date.now(),
-        createdBy: mUser.uid
+        createdBy: session.uid
       };
-      await handles.fns.setDoc(handles.fns.doc(handles.db, 'ai_cache', hash), payload);
+      if (session.mode === 'modular') {
+        await handles.fns.setDoc(handles.fns.doc(handles.db, 'ai_cache', hash), payload);
+      } else {
+        await fetch(fsRestUrl(`ai_cache?documentId=${encodeURIComponent(hash)}`), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.idToken}` },
+          body: JSON.stringify(fsRestEncodeFields(payload))
+        });
+      }
     } catch (err) {
       console.warn('[GTU AI Tutor] ai_cache write skipped:', err && err.message || err);
     }
   }
 
-  async function incrementDailyUsage(uid, dateKey) {
+  async function incrementDailyUsage(uid, dateKey, knownSession = null) {
     const nextLocal = Math.min(DAILY_LIMIT, getLocalUsageCount(uid, dateKey) + 1);
     setLocalUsageCount(uid, dateKey, nextLocal);
     state.usedToday = nextLocal;
     state.remainingToday = Math.max(0, DAILY_LIMIT - nextLocal);
     try {
       const handles = await ensureFirebaseAiSdk();
-      const mUser = await waitForModularUser(handles);
-      if (!mUser) return;
-      const ref = handles.fns.doc(handles.db, 'users', mUser.uid, 'ai_usage', dateKey);
-      const snap = await handles.fns.getDoc(ref);
-      if (!snap.exists()) {
-        await handles.fns.setDoc(ref, { count: 1, dateKey, updatedAt: Date.now() });
-        state.usedToday = 1;
-        state.remainingToday = DAILY_LIMIT - 1;
-        setLocalUsageCount(mUser.uid, dateKey, 1);
+      const session = knownSession || await resolveAuthSession(handles, false);
+      if (!session) return;
+      if (session.mode === 'modular') {
+        const ref = handles.fns.doc(handles.db, 'users', session.uid, 'ai_usage', dateKey);
+        const snap = await handles.fns.getDoc(ref);
+        if (!snap.exists()) {
+          await handles.fns.setDoc(ref, { count: 1, dateKey, updatedAt: Date.now() });
+          state.usedToday = 1;
+          state.remainingToday = DAILY_LIMIT - 1;
+          setLocalUsageCount(session.uid, dateKey, 1);
+        } else {
+          const cur = Number(snap.data()?.count || 0);
+          if (cur < DAILY_LIMIT) {
+            await handles.fns.updateDoc(ref, { count: cur + 1, dateKey, updatedAt: Date.now() });
+            state.usedToday = cur + 1;
+            state.remainingToday = Math.max(0, DAILY_LIMIT - (cur + 1));
+            setLocalUsageCount(session.uid, dateKey, cur + 1);
+          }
+        }
       } else {
-        const cur = Number(snap.data()?.count || 0);
-        if (cur < DAILY_LIMIT) {
-          await handles.fns.updateDoc(ref, { count: cur + 1, dateKey, updatedAt: Date.now() });
-          state.usedToday = cur + 1;
-          state.remainingToday = Math.max(0, DAILY_LIMIT - (cur + 1));
-          setLocalUsageCount(mUser.uid, dateKey, cur + 1);
+        const basePath = `users/${encodeURIComponent(session.uid)}/ai_usage`;
+        const getRes = await fetch(fsRestUrl(`${basePath}/${encodeURIComponent(dateKey)}`), {
+          headers: { 'Authorization': `Bearer ${session.idToken}` }
+        });
+        if (getRes.status === 404) {
+          await fetch(fsRestUrl(`${basePath}?documentId=${encodeURIComponent(dateKey)}`), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.idToken}` },
+            body: JSON.stringify(fsRestEncodeFields({ count: 1, dateKey, updatedAt: Date.now() }))
+          });
+          state.usedToday = 1;
+          state.remainingToday = DAILY_LIMIT - 1;
+          setLocalUsageCount(session.uid, dateKey, 1);
+        } else if (getRes.ok) {
+          const cur = Number(fsRestDecodeDoc(await getRes.json()).count || 0);
+          if (cur < DAILY_LIMIT) {
+            await fetch(fsRestUrl(`${basePath}/${encodeURIComponent(dateKey)}`), {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.idToken}` },
+              body: JSON.stringify(fsRestEncodeFields({ count: cur + 1, dateKey, updatedAt: Date.now() }))
+            });
+            state.usedToday = cur + 1;
+            state.remainingToday = Math.max(0, DAILY_LIMIT - (cur + 1));
+            setLocalUsageCount(session.uid, dateKey, cur + 1);
+          }
         }
       }
     } catch (err) {
@@ -566,29 +912,18 @@
     let fullText = '';
     let firstTokenMs = 0;
     try {
-      const handles = await ensureFirebaseAiSdk();
-      const mUser = await waitForModularUser(handles);
-      if (!mUser) {
+      const handles = await ensureFirebaseAiSdk().catch(() => null);
+      let session = await resolveAuthSession(handles, false);
+      if (!session) {
         throw new Error('AUTH_REQUIRED');
       }
       const mm = MARK_MODES[state.markType] || MARK_MODES['4m'];
       const sysInst = buildSystemInstruction(state.subjectId, state.markType, state.easyLang);
       const grounding = getSelectedChapterContext();
-      const model = handles.fns.getGenerativeModel(handles.ai, {
-        model: 'gemini-2.5-flash',
-        systemInstruction: sysInst,
-        generationConfig: {
-          maxOutputTokens: mm.maxTokens,
-          temperature: 0.35
-        }
-      });
-
       const prompt = `Syllabus Context:\n${grounding}\n\nStudent Doubt (${mm.label}): ${rawQ}`;
-      const streamResult = await model.generateContentStream(prompt);
       const ansEl = document.getElementById('gtuAiAnswerBody');
-      for await (const chunk of streamResult.stream) {
-        const txt = typeof chunk.text === 'function' ? chunk.text() : '';
-        if (!txt) continue;
+      const appendChunk = (txt) => {
+        if (!txt) return;
         if (!firstTokenMs) firstTokenMs = Math.round(performance.now() - t0);
         fullText += txt;
         state.streamText = fullText;
@@ -596,6 +931,45 @@
           ansEl.innerHTML = renderRichMarkdown(fullText) + '<span class="gtu-ai-cursor">▍</span>';
           const scroller = document.getElementById('gtuAiScroll');
           if (scroller) scroller.scrollTop = scroller.scrollHeight;
+        }
+      };
+
+      if (session.mode === 'modular') {
+        const model = handles.fns.getGenerativeModel(handles.ai, {
+          model: 'gemini-2.5-flash',
+          systemInstruction: sysInst,
+          generationConfig: {
+            maxOutputTokens: mm.maxTokens,
+            temperature: 0.35
+          }
+        });
+        const streamResult = await model.generateContentStream(prompt);
+        for await (const chunk of streamResult.stream) {
+          appendChunk(typeof chunk.text === 'function' ? chunk.text() : '');
+        }
+      } else {
+        try {
+          await streamViaFirebaseAiLogicRest(session, handles, {
+            sysInst,
+            prompt,
+            maxTokens: mm.maxTokens,
+            onTextChunk: appendChunk
+          });
+        } catch (streamErr) {
+          if (streamErr && streamErr.status === 401) {
+            const refreshed = await resolveAuthSession(handles, true);
+            if (!refreshed) throw new Error('AUTH_REQUIRED');
+            session = refreshed;
+            fullText = '';
+            await streamViaFirebaseAiLogicRest(session, handles, {
+              sysInst,
+              prompt,
+              maxTokens: mm.maxTokens,
+              onTextChunk: appendChunk
+            });
+          } else {
+            throw streamErr;
+          }
         }
       }
       if (!fullText.trim()) throw new Error('Empty response received from Gemini.');
@@ -612,16 +986,16 @@
           markType: state.markType,
           easyLang: state.easyLang,
           createdAt: Date.now()
-        }),
-        incrementDailyUsage(mUser.uid, dateKey)
+        }, session),
+        incrementDailyUsage(session.uid, dateKey, session)
       ]);
       addHistoryItem({ hash, subjectId: state.subjectId, markType: state.markType, easyLang: state.easyLang, question: rawQ, answer: fullText, source: 'live', ts: Date.now() });
       render();
     } catch (err) {
       state.streaming = false;
       const msg = String(err && (err.message || err.code) || err);
-      if (msg.includes('AUTH_REQUIRED') || msg.includes('unauthenticated')) {
-        state.errorMsg = '🔒 Please sign in again to ask AI doubts.';
+      if (msg.includes('AUTH_REQUIRED') || msg.includes('unauthenticated') || err?.status === 401) {
+        state.errorMsg = '🔒 Your login session expired. Please tap Log Out and sign in once to refresh your Firebase session.';
       } else if (msg.includes('app-check') || msg.includes('AppCheck') || msg.includes('APP_CHECK')) {
         state.errorMsg = '🛡️ Firebase App Check verification failed. Ensure reCAPTCHA v3 key domain matches this website in Firebase Console → App Check.';
       } else if (msg.includes('AI Logic') || msg.includes('not been used') || msg.includes('403') || msg.includes('404')) {

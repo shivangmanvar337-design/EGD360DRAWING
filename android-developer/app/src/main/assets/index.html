@@ -1396,62 +1396,78 @@ function openAuthScreen(tab = 'MAIN') {
 function renderAuthScreen() {
   const view = document.getElementById('appView');
   const tab = STATE.authTab || 'MAIN';
+  const isDevApp = String(window.EGD_APP_CHANNEL || '').toLowerCase() === 'developer';
+  const logoSrc = isDevApp ? 'icons/gtu-sem1-dev-icon-192.png' : 'icons/gtu-sem1-icon-192.png';
+  const inpStyle = 'width:100%;box-sizing:border-box;border-radius:12px;border:1px solid rgba(148,163,184,0.28);background:#070D19;color:#F8FAFC;font-size:14px;padding:12px 14px;outline:none;';
+  const primaryBtn = 'width:100%;justify-content:center;padding:12px 16px;border-radius:12px;border:none;background:linear-gradient(135deg,#0284C7,#2563EB);color:#fff;font-size:14.5px;font-weight:900;box-shadow:0 8px 20px rgba(2,132,199,0.34);cursor:pointer;';
+  const outlineBtn = 'width:100%;justify-content:center;padding:11px 14px;border-radius:12px;border:1px solid rgba(148,163,184,0.28);background:rgba(30,41,59,0.78);color:#E2E8F0;font-size:13.5px;font-weight:800;display:flex;align-items:center;gap:8px;cursor:pointer;';
   view.innerHTML = `
-    <div class="mob-frame" style="background:#FFFFFF;">
-      <div class="mob-auth-wave">
-        <div style="font-size:32px;font-weight:900;line-height:1.1;">GTU STUDY</div>
-        <div style="font-size:24px;font-weight:900;color:#FACC15;">SEM 1</div>
-      </div>
-      <div style="padding:22px 20px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">
+    <div class="mob-frame" style="min-height:100vh;background:radial-gradient(circle at top right,#0f1d38 0%,#070d19 52%,#050912 100%);color:#F8FAFC;display:flex;flex-direction:column;padding:24px 18px 20px;box-sizing:border-box;">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+        <img src="${logoSrc}" alt="GTU STUDY SEM 1" style="width:54px;height:54px;border-radius:16px;border:1px solid rgba(56,189,248,0.42);box-shadow:0 10px 24px rgba(14,165,233,0.28);background:#070D19;object-fit:cover;" />
         <div>
-          <h2 style="text-align:center;font-size:20px;font-weight:900;color:#0F172A;margin-bottom:18px;">Sign In to Continue</h2>
+          <div style="font-size:21px;font-weight:900;letter-spacing:-0.3px;line-height:1.1;color:#F8FAFC;">GTU STUDY <span style="color:#38BDF8;">SEM 1</span></div>
+          <div style="font-size:11.5px;font-weight:800;color:${isDevApp ? '#FCD34D' : '#94A3B8'};margin-top:3px;">${isDevApp ? 'DEVELOPER CONTROL CONSOLE' : 'All 6 GTU Subjects • AI Tutor • Live Quiz'}</div>
+        </div>
+      </div>
 
-          ${tab === 'MAIN' ? `
-            <button class="mob-auth-btn" onclick="handleGoogleAuthWeb()">
-              <span style="font-weight:900;font-size:18px;color:#EA4335;">G</span>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:18px;">
+        ${[['EGD','#38BDF8'],['PPS','#10B981'],['PHYSICS','#8B5CF6'],['IPDC','#F59E0B'],['BEE','#EF4444'],['MATHS','#EC4899']].map(([s,c]) =>
+          `<div style="display:flex;align-items:center;gap:5px;padding:6px 8px;border-radius:10px;background:rgba(15,23,42,0.88);border:1px solid rgba(148,163,184,0.2);font-size:10.5px;font-weight:800;color:#E2E8F0;"><span style="width:7px;height:7px;border-radius:99px;background:${c};flex-shrink:0;"></span>${s}</div>`
+        ).join('')}
+      </div>
+
+      <div style="background:linear-gradient(160deg,rgba(15,23,42,0.96) 0%,rgba(7,13,25,0.96) 100%);border:1px solid rgba(56,189,248,0.24);border-radius:20px;padding:20px;box-shadow:0 24px 55px rgba(0,0,0,0.55);flex:0 0 auto;">
+        <div style="display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:900;color:#7DD3FC;background:rgba(14,165,233,0.16);border:1px solid rgba(56,189,248,0.35);padding:3px 10px;border-radius:999px;margin-bottom:10px;">🔒 SECURE FIREBASE LOGIN</div>
+        <h2 style="font-size:21px;font-weight:900;color:#F8FAFC;margin:0 0 4px;">${tab === 'SIGNUP' ? 'Create Student Account' : (tab === 'FORGOT' ? 'Reset Password' : 'Welcome Back!')}</h2>
+        <p style="font-size:12.5px;color:#94A3B8;margin:0 0 16px;">${tab === 'SIGNUP' ? 'Sync progress, quizzes, receipts &amp; AI doubts' : (tab === 'FORGOT' ? 'Receive a password reset link on Gmail' : 'Sign in to continue GTU STUDY SEM 1')}</p>
+
+        ${tab === 'MAIN' ? `
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <button type="button" style="${primaryBtn}background:linear-gradient(135deg,#0EA5E9,#2563EB);display:flex;align-items:center;gap:9px;" onclick="handleGoogleAuthWeb()">
+              <span style="background:#fff;color:#EA4335;width:24px;height:24px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;">G</span>
               <span>Continue with Google</span>
             </button>
-            <div style="text-align:center;color:#64748B;font-weight:700;font-size:13px;margin:8px 0;">or</div>
-            <button class="mob-auth-btn" onclick="openAuthScreen('LOGIN')">
-              <span style="color:#0052CC;font-size:17px;">✉️</span>
+            <div style="display:flex;align-items:center;gap:10px;color:#64748B;font-size:11.5px;font-weight:800;margin:2px 0;"><span style="flex:1;height:1px;background:rgba(148,163,184,0.2);"></span>OR<span style="flex:1;height:1px;background:rgba(148,163,184,0.2);"></span></div>
+            <button type="button" style="${outlineBtn}" onclick="openAuthScreen('LOGIN')">
+              <span style="font-size:16px;">✉️</span>
               <span>Email Login</span>
             </button>
-            <button class="mob-auth-btn" onclick="openAuthScreen('SIGNUP')">
-              <span style="color:#0052CC;font-size:17px;">👤+</span>
+            <button type="button" style="${outlineBtn}" onclick="openAuthScreen('SIGNUP')">
+              <span style="font-size:16px;">👤+</span>
               <span>Create Account</span>
             </button>
-          ` : tab === 'LOGIN' ? `
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              <input type="email" id="loginEmailInp" class="search-input" style="width:100%;border-radius:12px;" value="" autocomplete="email" placeholder="Email Address" />
-              <input type="password" id="loginPassInp" class="search-input" style="width:100%;border-radius:12px;" placeholder="Password" />
-              <button class="btn btn-primary" style="justify-content:center;padding:12px;border-radius:12px;" onclick="handleAppLogin()">🔓 Login with Firebase</button>
-              <div style="display:flex;justify-content:space-between;gap:8px;">
-                <button class="btn btn-outline" style="flex:1;justify-content:center;" onclick="openAuthScreen('FORGOT')">Forgot Password?</button>
-                <button class="btn btn-outline" style="flex:1;justify-content:center;" onclick="openAuthScreen('MAIN')">← Back</button>
-              </div>
-              
+          </div>
+        ` : tab === 'LOGIN' ? `
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <input type="email" id="loginEmailInp" style="${inpStyle}" value="" autocomplete="email" placeholder="Registered Email Address" />
+            <input type="password" id="loginPassInp" style="${inpStyle}" placeholder="Password" />
+            <button type="button" class="btn btn-primary" style="${primaryBtn}" onclick="handleAppLogin()">🔓 Login with Firebase</button>
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn btn-outline" style="${outlineBtn}flex:1;font-size:12px;padding:9px;" onclick="openAuthScreen('FORGOT')">Forgot Password?</button>
+              <button type="button" class="btn btn-outline" style="${outlineBtn}flex:1;font-size:12px;padding:9px;" onclick="openAuthScreen('MAIN')">← Back</button>
             </div>
-          ` : tab === 'SIGNUP' ? `
-            <div style="display:flex;flex-direction:column;gap:9px;">
-              <input type="text" id="suNameInput" class="search-input" style="width:100%;border-radius:12px;" placeholder="Full Name (e.g. SHIVANG MANVAR)" />
-              <input type="text" id="suEnrollInput" class="search-input" style="width:100%;border-radius:12px;" placeholder="12-Digit GTU Enrollment No" />
-              <input type="email" id="suEmailInput" class="search-input" style="width:100%;border-radius:12px;" placeholder="Gmail Address" />
-              <input type="password" id="suPassInput" class="search-input" style="width:100%;border-radius:12px;" placeholder="Password (min 6 chars)" />
-              <button class="btn btn-primary" style="justify-content:center;padding:12px;border-radius:12px;" onclick="handleAppSignUp()">📧 Create Account &amp; Verify Email</button>
-              <button class="btn btn-outline" style="justify-content:center;" onclick="openAuthScreen('MAIN')">← Back</button>
-            </div>
-          ` : `
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              <input type="email" id="fpEmailInput" class="search-input" style="width:100%;border-radius:12px;" value="${STATE.user.email || ''}" placeholder="Registered Gmail ID" />
-              <button class="btn btn-amber" style="justify-content:center;padding:12px;border-radius:12px;" onclick="handleAppForgotPass()">📩 Send Firebase Password Reset Link</button>
-              <button class="btn btn-outline" style="justify-content:center;" onclick="openAuthScreen('LOGIN')">← Back to Login</button>
-            </div>
-          `}
-        </div>
+          </div>
+        ` : tab === 'SIGNUP' ? `
+          <div style="display:flex;flex-direction:column;gap:9px;">
+            <input type="text" id="suNameInput" style="${inpStyle}" placeholder="Full Name (e.g. SHIVANG MANVAR)" />
+            <input type="text" id="suEnrollInput" style="${inpStyle}" placeholder="12-Digit GTU Enrollment No" />
+            <input type="email" id="suEmailInput" style="${inpStyle}" placeholder="Gmail Address" />
+            <input type="password" id="suPassInput" style="${inpStyle}" placeholder="Password (min 6 chars)" />
+            <button type="button" class="btn btn-primary" style="${primaryBtn}" onclick="handleAppSignUp()">📧 Create Account &amp; Verify Email</button>
+            <button type="button" class="btn btn-outline" style="${outlineBtn}" onclick="openAuthScreen('MAIN')">← Back</button>
+          </div>
+        ` : `
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <input type="email" id="fpEmailInput" style="${inpStyle}" value="${STATE.user.email || ''}" placeholder="Registered Gmail ID" />
+            <button type="button" class="btn btn-amber" style="${primaryBtn}background:linear-gradient(135deg,#F59E0B,#D97706);color:#0F172A;" onclick="handleAppForgotPass()">📩 Send Reset Link</button>
+            <button type="button" class="btn btn-outline" style="${outlineBtn}" onclick="openAuthScreen('LOGIN')">← Back to Login</button>
+          </div>
+        `}
+      </div>
 
-        <div style="text-align:center;margin-top:22px;padding-top:12px;border-top:1px solid #E2E8F0;font-size:13px;font-weight:800;color:#334155;">
-          🔥 Powered by Firebase
-        </div>
+      <div style="margin-top:auto;padding-top:16px;text-align:center;font-size:11.5px;font-weight:700;color:#64748B;">
+        🛡️ Secured by Firebase Auth &amp; Play Integrity • GTU STUDY SEM 1
       </div>
     </div>
   `;

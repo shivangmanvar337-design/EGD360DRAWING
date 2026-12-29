@@ -63,6 +63,7 @@ import com.razorpay.PaymentData
 import com.razorpay.Checkout
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.installations.FirebaseInstallations
+import com.google.firebase.appcheck.FirebaseAppCheck
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -512,6 +513,22 @@ class MainActivity : AppCompatActivity(), PaymentResultWithDataListener {
                 .addOnFailureListener {
                     runOnUiThread {
                         webView.evaluateJavascript("window.onAndroidFirebaseTokenRefreshed && window.onAndroidFirebaseTokenRefreshed('');", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun getFirebaseAppCheckToken() {
+            FirebaseAppCheck.getInstance().getAppCheckToken(false)
+                .addOnSuccessListener { res ->
+                    val jsTok = JSONObject.quote(res.token ?: "")
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onAndroidAppCheckToken && window.onAndroidAppCheckToken($jsTok);", null)
+                    }
+                }
+                .addOnFailureListener {
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onAndroidAppCheckToken && window.onAndroidAppCheckToken('');", null)
                     }
                 }
         }

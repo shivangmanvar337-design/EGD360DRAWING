@@ -549,9 +549,11 @@
   function isItemPublished(it) {
     if (isItemDeleted(it)) return false;
     const st = String(it.status || '').trim().toLowerCase();
-    if (it.isPublished === false || it.published === false) return false;
+    const pubFlag = it.isPublished === true || it.isPublished === 'true' || it.isPublished === 1 || it.published === true || it.published === 'true' || it.published === 1;
+    const unpubFlag = it.isPublished === false || it.isPublished === 'false' || it.isPublished === 0 || it.published === false || it.published === 'false' || it.published === 0;
+    if (unpubFlag) return false;
     if (st === 'draft' || st === 'unpublished' || st === 'hidden' || st === 'archived' || st === 'deleted') return false;
-    if (it.isPublished === true || it.published === true || st === 'published') return true;
+    if (pubFlag || st === 'published') return true;
     // Legacy documents stored directly in published_content without explicit flag remain visible
     return it.isPublished === undefined && it.published === undefined && !st;
   }
@@ -596,6 +598,12 @@
 
   function getItemsForChapter(subjectId, chapter, opts) {
     const sid = normSubjectId(subjectId);
+    if (chapter && (chapter.chapterId === '__all_material__' || chapter.isVirtualAll)) {
+      return getItemsForSubject(sid, opts);
+    }
+    if (chapter && (chapter.chapterId === '__unmatched_material__' || chapter.isVirtualUnmatched)) {
+      return getUnmatchedItemsForSubject(sid, getSubjectChapters(sid), opts);
+    }
     const chId = String(chapter.chapterId || '').trim().toLowerCase();
     const chNum = extractChapterNum(chapter.chapterNumber || chId);
     return getItemsForSubject(sid, opts).filter((it) => {
@@ -616,6 +624,19 @@
       }
       return false;
     });
+  }
+
+  function getUnmatchedItemsForSubject(subjectId, chapters, opts) {
+    const sid = normSubjectId(subjectId);
+    const all = getItemsForSubject(sid, opts);
+    if (!all.length) return [];
+    const matchedIds = new Set();
+    for (const ch of (chapters || [])) {
+      for (const it of getItemsForChapter(sid, ch, opts)) {
+        if (it && it.contentId) matchedIds.add(it.contentId);
+      }
+    }
+    return all.filter((it) => it && !matchedIds.has(it.contentId));
   }
 
   function openExternalOrPdf(rawUrl, title = 'Document') {
@@ -1202,7 +1223,8 @@
         console.warn('[GTU Sync] RTDB catalog read returned HTTP', rtCat.status);
       }
 
-      if (!catRes.ok || !gotCatalog || force) {
+      const isDevSync = isVerifiedDeveloper();
+      if (isDevSync || !catRes.ok || !gotCatalog || force) {
         const [fsSubs, fsChs] = await Promise.all([
           fsRestListCollection('subjects'),
           fsRestListCollection('subject_chapters')
@@ -1233,7 +1255,7 @@
         .sort((a, b) => String(b.deletedAt || b.updatedAt || '').localeCompare(String(a.deletedAt || a.updatedAt || '')));
       saveJsonCache(CATALOG_CACHE_KEY, { subjects: state.subjects, chapters: state.chapters, archivedChapters: state.archivedChapters, ts: Date.now() });
 
-      // UNION merge Content Items: Worker + RTDB published_content + Firestore REST whenever Worker failed, RTDB was empty, or force=true
+      // UNION merge Content Items: Worker + RTDB published_content + Firestore REST whenever Admin, Worker failed, RTDB was empty, or force=true
       const mergedItems = new Map();
       let gotContentSource = false;
 
@@ -1262,8 +1284,8 @@
         console.error('[GTU Sync] RTDB published_content read failed (HTTP ' + rtCnt.status + ')');
       }
 
-      // CRITICAL: Never skip Firestore REST fallback just because RTDB returned {} or partial items!
-      if (!cntRes.ok || mergedItems.size === 0 || force) {
+      // CRITICAL: Never skip Firestore REST fallback for Admin, empty RTDB, failed Worker, or manual sync!
+      if (isDevSync || !cntRes.ok || mergedItems.size === 0 || force) {
         const fsCnt = await fsRestListCollection('published_content');
         if (fsCnt.ok) {
           gotContentSource = true;
@@ -1284,6 +1306,35 @@
           .filter((it) => it && isItemDeleted(it))
           .sort((a, b) => String(b.deletedAt || b.updatedAt || '').localeCompare(String(a.deletedAt || a.updatedAt || '')));
         saveJsonCache(CONTENT_CACHE_KEY, state.contentItems);
+      }
+
+      // Auto-backfill Admin Firestore/Worker catalog & old published items (e.g. Physics Material & CH 7) into RTDB
+      // so ALL students see every published item immediately in real time via RTDB .read: auth != null
+      if (isDevSync && (rtCat.ok || rtCnt.ok)) {
+        const rtChMap = (rtCat.ok && rtCat.data && typeof rtCat.data.chapters === 'object') ? rtCat.data.chapters : {};
+        const rtCntMap = (rtCnt.ok && rtCnt.data && typeof rtCnt.data === 'object') ? rtCnt.data : {};
+        const backfillJobs = [];
+        for (const c of allChs) {
+          if (!c || !c.chapterId) continue;
+          const cur = rtChMap[c.chapterId];
+          if (!cur || getItemFreshnessTime(c) > getItemFreshnessTime(cur)) {
+            backfillJobs.push(mirrorAdminToRtdb('subject_chapters', c.chapterId, c));
+          }
+        }
+        for (const it of state.contentItems) {
+          if (!it || !it.contentId) continue;
+          const cur = rtCntMap[it.contentId];
+          if (!cur || getItemFreshnessTime(it) > getItemFreshnessTime(cur) || (it.subjectId && normSubjectId(cur.subjectId) !== normSubjectId(it.subjectId))) {
+            backfillJobs.push(mirrorAdminToRtdb('published_content', it.contentId, {
+              ...it,
+              subjectId: normSubjectId(it.subjectId),
+              isPublished: isItemPublished(it)
+            }));
+          }
+        }
+        if (backfillJobs.length) {
+          Promise.allSettled(backfillJobs.slice(0, 60)).catch(() => {});
+        }
       }
 
       // Strictly only re-render catalog views — NEVER overwrite active QUIZ, PROFILE, or DEVELOPER screens
@@ -2472,7 +2523,21 @@
 
   function openChapter(subjectId, chapterId) {
     const sub = getSubject(subjectId);
-    const ch = state.chapters.find((c) => c.chapterId === chapterId);
+    const isVirtual = chapterId === '__all_material__' || chapterId === '__unmatched_material__';
+    const ch = isVirtual
+      ? {
+          chapterId,
+          subjectId: sub ? sub.subjectId : subjectId,
+          chapterNumber: 'MAT',
+          title: chapterId === '__all_material__'
+            ? `All Published Material — ${sub ? sub.shortName : ''}`
+            : `Material & Additional Resources — ${sub ? sub.shortName : ''}`,
+          isPublished: true,
+          isLocked: false,
+          isVirtualAll: chapterId === '__all_material__',
+          isVirtualUnmatched: chapterId === '__unmatched_material__'
+        }
+      : state.chapters.find((c) => c.chapterId === chapterId);
     if (!sub || !ch || isItemDeleted(sub) || isItemDeleted(ch)) {
       toast('This chapter is no longer available.');
       return;
@@ -2813,6 +2878,23 @@
       </div>
     ` : '';
 
+    const allSubPub = getItemsForSubject(sub.subjectId, { publishedOnly: true });
+    const unmatchedItems = getUnmatchedItemsForSubject(sub.subjectId, chapters, { publishedOnly: !isDev });
+    const unmatchedCardHtml = unmatchedItems.length > 0 ? `
+      <div class="gtu-ch-row" style="--sub-accent:${esc(sub.accent)};border-color:${esc(sub.accent)}66;" data-open-ch="__unmatched_material__">
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+            <span class="gtu-badge" style="background:${esc(sub.accent)}33;color:#F8FAFC;border:1px solid ${esc(sub.accent)}88;">MATERIAL</span>
+            <span class="gtu-badge gtu-free">PUBLISHED</span>
+            <span style="font-size:11px;color:#CBD5E1;font-weight:700;">${unmatchedItems.length} item${unmatchedItems.length === 1 ? '' : 's'}</span>
+          </div>
+          <div style="font-size:14px;font-weight:900;color:#F8FAFC;">📚 Material &amp; Additional Resources</div>
+          <div style="font-size:11.5px;color:#94A3B8;margin-top:2px;">All published ${esc(sub.shortName)} study materials, PDFs, notes &amp; legacy items.</div>
+        </div>
+        <span style="font-size:18px;color:#7DD3FC;">›</span>
+      </div>
+    ` : '';
+
     const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('subjects') : '';
     ov.innerHTML = `
       <div class="gtu-shell" style="padding-bottom:108px;">
@@ -2832,9 +2914,10 @@
             <div>
               <div class="gtu-badge gtu-code" style="margin-bottom:6px;">OFFICIAL GTU SYLLABUS • ${esc(sub.code)}</div>
               <div style="font-size:19px;font-weight:900;">${esc(sub.name)}</div>
-              <div style="font-size:12px;color:#CBD5E1;margin-top:4px;">${chapters.length} Chapters • Notes, PYQs, Lab &amp; Video Lectures</div>
+              <div style="font-size:12px;color:#CBD5E1;margin-top:4px;">${chapters.length} Chapters${allSubPub.length ? ` • ${allSubPub.length} Published Material${allSubPub.length === 1 ? '' : 's'}` : ' • Notes, PYQs, Lab &amp; Video Lectures'}</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${allSubPub.length > 0 ? `<button type="button" class="gtu-icon-btn" style="background:rgba(16,185,129,0.2);color:#6EE7B7;border-color:rgba(16,185,129,0.5);padding:9px 12px;" id="gtuOpenAllSubMatBtn">📚 Material (${allSubPub.length})</button>` : ''}
               <button type="button" class="gtu-icon-btn" style="background:rgba(56,189,248,0.18);color:#BAE6FD;border-color:rgba(56,189,248,0.5);padding:9px 12px;" id="gtuAskSubAiBtn">🤖 AI Doubt</button>
               ${(sub.syllabusPdfUrl || sub.localSyllabusPath) ? `<button type="button" class="gtu-icon-btn" style="background:${esc(sub.accent)};color:#041221;border:none;padding:9px 14px;" id="gtuOpenSubSyllabus">📄 Syllabus PDF</button>` : ''}
             </div>
@@ -2865,6 +2948,7 @@
         ` : ''}
 
         ${rowsHtml}
+        ${unmatchedCardHtml}
         ${archivedTrayHtml}
       </div>
       ${bNav}
@@ -2880,6 +2964,7 @@
     });
     ov.querySelector('#gtuBackSubsBtn').onclick = openSubjectsHomeScreen;
     ov.querySelector('#gtuSyncSubBtn')?.addEventListener('click', () => syncCatalogAndContent(true));
+    ov.querySelector('#gtuOpenAllSubMatBtn')?.addEventListener('click', () => openChapter(sub.subjectId, '__all_material__'));
     ov.querySelector('#gtuAskSubAiBtn')?.addEventListener('click', () => {
       if (window.GTU_AI_TUTOR && typeof window.GTU_AI_TUTOR.open === 'function') window.GTU_AI_TUTOR.open({ subjectId: sub.subjectId });
       else if (typeof window.openEgdAiModal === 'function') window.openEgdAiModal('', { subjectId: sub.subjectId });
@@ -2943,8 +3028,22 @@
   function renderChapterContent() {
     const ov = ensureShell();
     const sub = getSubject(state.selectedSubjectId);
-    const ch = state.chapters.find((c) => c.chapterId === state.selectedChapterId);
-    if (sub && sub.subjectId === 'egd' && ch && !isItemDeleted(ch)) { renderEgdChapterContent(); return; }
+    const isVirtual = state.selectedChapterId === '__all_material__' || state.selectedChapterId === '__unmatched_material__';
+    const ch = isVirtual
+      ? {
+          chapterId: state.selectedChapterId,
+          subjectId: sub ? sub.subjectId : state.selectedSubjectId,
+          chapterNumber: 'MAT',
+          title: state.selectedChapterId === '__all_material__'
+            ? `All Published Material — ${sub ? sub.shortName : ''}`
+            : `Material & Additional Resources — ${sub ? sub.shortName : ''}`,
+          isPublished: true,
+          isLocked: false,
+          isVirtualAll: state.selectedChapterId === '__all_material__',
+          isVirtualUnmatched: state.selectedChapterId === '__unmatched_material__'
+        }
+      : state.chapters.find((c) => c.chapterId === state.selectedChapterId);
+    if (sub && sub.subjectId === 'egd' && ch && !isVirtual && !isItemDeleted(ch)) { renderEgdChapterContent(); return; }
     if (!sub || !ch || isItemDeleted(ch)) {
       toast('This chapter is no longer available.');
       if (sub && !isItemDeleted(sub)) openSubject(sub.subjectId);
@@ -3015,7 +3114,7 @@
       <div class="gtu-shell" style="padding-bottom:108px;">
         <div class="gtu-topbar">
           <button type="button" class="gtu-back-pill" id="gtuBackChBtn">← ${esc(sub.shortName)}</button>
-          <span class="gtu-badge gtu-code">CH ${esc(ch.chapterNumber)}</span>
+          <span class="gtu-badge gtu-code">${isVirtual ? 'MATERIAL' : `CH ${esc(ch.chapterNumber)}`}</span>
         </div>
         <div style="font-size:18px;font-weight:900;color:#F8FAFC;margin-bottom:6px;">${esc(ch.title)}</div>
         <div class="gtu-tabs">${tabs.map((t) => `<button type="button" class="gtu-tab ${state.contentTab === t.id ? 'active' : ''}" data-tab="${t.id}">${esc(t.label)}</button>`).join('')}</div>
@@ -3037,7 +3136,8 @@
       };
     });
     if (isDev) {
-      ov.querySelector('#gtuAddChContentBtn')?.addEventListener('click', () => openContentModal(null, sub.subjectId, ch.chapterId));
+      const targetChId = isVirtual ? (getSubjectChapters(sub.subjectId)[0]?.chapterId || '') : ch.chapterId;
+      ov.querySelector('#gtuAddChContentBtn')?.addEventListener('click', () => openContentModal(null, sub.subjectId, targetChId));
       ov.querySelectorAll('[data-it-pub]').forEach((b) => {
         b.onclick = () => toggleContentFlag(b.dataset.itPub, 'isPublished');
       });
@@ -3045,7 +3145,8 @@
         b.onclick = () => toggleContentFlag(b.dataset.itLock, 'isLocked');
       });
       ov.querySelectorAll('[data-it-edit]').forEach((b) => {
-        b.onclick = () => openContentModal(state.contentItems.find((i) => i.contentId === b.dataset.itEdit), sub.subjectId, ch.chapterId);
+        const itObj = state.contentItems.find((i) => i.contentId === b.dataset.itEdit);
+        b.onclick = () => openContentModal(itObj, sub.subjectId, (itObj && itObj.subjectChapterId) || targetChId);
       });
       ov.querySelectorAll('[data-it-del]').forEach((b) => {
         b.onclick = () => deleteContentItem(b.dataset.itDel);

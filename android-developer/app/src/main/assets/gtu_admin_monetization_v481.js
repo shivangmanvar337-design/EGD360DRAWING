@@ -948,7 +948,10 @@
       if (window.GTU_AI_TUTOR && typeof window.GTU_AI_TUTOR.close === 'function') window.GTU_AI_TUTOR.close();
       localStorage.removeItem('egd_auth_active');
       localStorage.removeItem('egd_fb_id_token');
+      localStorage.removeItem('egd_fb_refresh_token');
+      localStorage.removeItem('egd_refresh_token');
       localStorage.removeItem('egd_id_token');
+      localStorage.removeItem('egd_secure_session_id');
       localStorage.removeItem('egd_session_user');
     } catch (_) {}
     if (window.STATE) {

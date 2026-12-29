@@ -1065,19 +1065,27 @@ body.android-native-webview .main-container {
   body.egd-web-active > header, body.egd-web-active > .breadcrumb-bar, body.egd-web-active .bottom-nav { display:none !important; }
   body.egd-web-active #appView { max-width:none !important; width:100% !important; padding:0 !important; margin:0 !important; }
 
-  /* AUTH SPLIT SCREEN (Ref Image 1) */
-  .egdw-auth-wrap { min-height:100vh; display:grid; grid-template-columns:1fr; background:linear-gradient(135deg,#00123D 0%,#002E8A 55%,#004AC6 100%); position:relative; overflow-x:hidden; }
-  @media (min-width:920px) { .egdw-auth-wrap { grid-template-columns:1.15fr 0.85fr; align-items:center; padding:32px 52px; gap:40px; } }
-  .egdw-auth-hero { color:#fff; padding:28px 22px; background-image:radial-gradient(rgba(255,255,255,0.09) 1px,transparent 1px); background-size:22px 22px; }
-  .egdw-auth-card { background:#FFFFFF; color:#0F172A; border-radius:24px; padding:24px; margin:16px; max-width:440px; width:calc(100% - 32px); justify-self:center; box-shadow:0 24px 60px rgba(0,14,48,0.45); }
-  .egdw-auth-tabs { display:grid; grid-template-columns:1fr 1fr; background:#E2E8F0; padding:4px; border-radius:14px; margin-bottom:18px; }
-  .egdw-auth-tab { border:none; border-radius:11px; padding:10px; font-size:14px; font-weight:800; cursor:pointer; background:transparent; color:#334155; }
-  .egdw-auth-tab.active { background:linear-gradient(135deg,#0038A8,#1D4ED8); color:#fff; box-shadow:0 4px 12px rgba(29,78,216,0.3); }
-  .egdw-input-wrap { display:flex; align-items:center; gap:10px; border:1.5px solid #CBD5E1; border-radius:12px; padding:10px 12px; margin-bottom:12px; background:#F8FAFC; }
-  .egdw-input-wrap input, .egdw-input-wrap select { border:none; outline:none; background:transparent; flex:1; font-size:14px; color:#0F172A; width:100%; }
-  .egdw-btn-primary { width:100%; border:none; border-radius:12px; padding:12px; font-size:14.5px; font-weight:800; color:#fff; background:linear-gradient(135deg,#0038A8,#2563EB); cursor:pointer; box-shadow:0 6px 16px rgba(37,99,235,0.3); }
-  .egdw-btn-outline { width:100%; border:1.5px solid #CBD5E1; border-radius:12px; padding:10px 12px; font-size:13.5px; font-weight:700; color:#0F172A; background:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:10px; }
-  .egdw-btn-outline:hover { background:#F8FAFC; border-color:#93C5FD; }
+  /* AUTH SPLIT SCREEN — GTU STUDY SEM 1 Dark Navy / Cyan Design System */
+  .egdw-auth-wrap { min-height:100vh; display:grid; grid-template-columns:1fr; background:radial-gradient(circle at top right,#0f1d38 0%,#070d19 52%,#050912 100%); position:relative; overflow-x:hidden; align-content:center; padding:18px 0 28px; box-sizing:border-box; }
+  @media (min-width:920px) { .egdw-auth-wrap { padding:32px 48px; } }
+  .egdw-auth-shell { width:100%; max-width:1040px; margin:0 auto; display:grid; grid-template-columns:1fr; gap:18px; align-items:center; padding:0 16px; box-sizing:border-box; }
+  @media (min-width:920px) { .egdw-auth-shell { grid-template-columns:1.1fr 0.9fr; gap:42px; padding:0; } }
+  .egdw-auth-hero { color:#F8FAFC; padding:10px 6px 2px; }
+  .egdw-brand-row { display:flex; align-items:center; gap:13px; }
+  .egdw-logo-img { width:56px; height:56px; border-radius:16px; object-fit:cover; border:1px solid rgba(56,189,248,0.42); box-shadow:0 10px 26px rgba(14,165,233,0.28); flex-shrink:0; background:#070D19; }
+  .egdw-auth-subgrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:14px 0 12px; }
+  @media (max-width:420px) { .egdw-auth-subgrid { gap:6px; } }
+  .egdw-auth-subchip { display:flex; align-items:center; gap:5px; padding:7px 9px; border-radius:11px; background:rgba(15,23,42,0.88); border:1px solid rgba(148,163,184,0.2); font-size:11px; font-weight:800; color:#E2E8F0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .egdw-auth-subdot { width:8px; height:8px; border-radius:99px; flex-shrink:0; }
+  .egdw-auth-card { background:linear-gradient(160deg,rgba(15,23,42,0.96) 0%,rgba(7,13,25,0.96) 100%); color:#F8FAFC; border:1px solid rgba(56,189,248,0.24); border-radius:20px; padding:20px; max-width:440px; width:100%; justify-self:center; box-shadow:0 24px 60px rgba(0,0,0,0.58); box-sizing:border-box; }
+  .egdw-auth-tabs { display:grid; grid-template-columns:1fr 1fr; background:#070D19; border:1px solid rgba(148,163,184,0.22); padding:4px; border-radius:14px; margin-bottom:16px; gap:4px; }
+  .egdw-auth-tab { border:none; border-radius:10px; padding:10px; font-size:13.5px; font-weight:800; cursor:pointer; background:transparent; color:#94A3B8; }
+  .egdw-auth-tab.active { background:linear-gradient(135deg,#0284C7,#0EA5E9); color:#041221; box-shadow:0 4px 14px rgba(14,165,233,0.34); }
+  .egdw-input-wrap { display:flex; align-items:center; gap:10px; border:1px solid rgba(148,163,184,0.28); border-radius:12px; padding:10px 12px; margin-bottom:12px; background:#070D19; }
+  .egdw-input-wrap input, .egdw-input-wrap select { border:none; outline:none; background:transparent; flex:1; font-size:14px; color:#F8FAFC; width:100%; }
+  .egdw-btn-primary { width:100%; border:none; border-radius:12px; padding:12px; font-size:14.5px; font-weight:900; color:#fff; background:linear-gradient(135deg,#0284C7,#2563EB); cursor:pointer; box-shadow:0 8px 20px rgba(2,132,199,0.35); }
+  .egdw-btn-outline { width:100%; border:1px solid rgba(148,163,184,0.28); border-radius:12px; padding:10px 12px; font-size:13.5px; font-weight:700; color:#E2E8F0; background:rgba(30,41,59,0.75); cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:10px; }
+  .egdw-btn-outline:hover { background:rgba(51,65,85,0.92); border-color:rgba(56,189,248,0.45); }
 
   /* APP SHELL (Ref Images 2–7) */
   .egdw-shell { display:flex; min-height:100vh; width:100%; background:#EFF6FF; }
@@ -1124,35 +1132,36 @@ body.android-native-webview .main-container {
 <style id="egdSecureAuthStyles">
 .top-header, .breadcrumb-bar, .mob-bottom-nav, .legacy-header, .legacy-nav { display: none !important; }
 
-.egdw-tab-bar { display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#E2E8F0; padding:5px; border-radius:14px; margin-bottom:14px; }
-.egdw-tab { border:none; background:transparent; color:#1E293B; font-weight:800; font-size:15px; padding:11px 14px; border-radius:11px; cursor:pointer; transition:all .18s ease; display:flex; align-items:center; justify-content:center; gap:7px; }
-.egdw-tab.active { background:linear-gradient(135deg,#2563EB,#1D4ED8); color:#FFFFFF; box-shadow:0 4px 12px rgba(37,99,235,.32); }
+.egdw-tab-bar { display:grid; grid-template-columns:1fr 1fr; gap:5px; background:#070D19; border:1px solid rgba(148,163,184,0.22); padding:4px; border-radius:13px; margin-bottom:14px; }
+.egdw-tab { border:none; background:transparent; color:#94A3B8; font-weight:800; font-size:14px; padding:10px 12px; border-radius:10px; cursor:pointer; transition:all .18s ease; display:flex; align-items:center; justify-content:center; gap:7px; }
+.egdw-tab.active { background:linear-gradient(135deg,#0284C7,#0EA5E9); color:#041221; box-shadow:0 4px 14px rgba(14,165,233,0.34); }
 .egdw-field { position:relative; width:100%; }
-.egdw-field input { width:100%; padding:12px 14px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:14px; font-weight:500; color:#0F172A; background:#FFFFFF; outline:none; transition:border-color .15s, box-shadow .15s; box-sizing:border-box; }
-.egdw-field input:focus { border-color:#2563EB; box-shadow:0 0 0 3px rgba(37,99,235,.16); }
-.egdw-field input:disabled { background:#F1F5F9; color:#64748B; }
-.egdw-step-box { background:#F8FAFC; border:1px solid #DBEAFE; border-radius:14px; padding:13px 14px; margin-bottom:12px; }
-.egdw-step-head { display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:800; color:#1E3A8A; margin-bottom:10px; }
-.egdw-step-num { width:23px; height:23px; border-radius:50%; background:linear-gradient(135deg,#2563EB,#1D4ED8); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex-shrink:0; }
-.egdw-step-done { background:linear-gradient(135deg,#16A34A,#15803D) !important; }
-.egdw-recaptcha-shell { min-height:78px; display:flex; align-items:center; justify-content:center; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:11px; padding:8px; margin-bottom:10px; overflow:hidden; }
+.egdw-field input { width:100%; padding:12px 14px; border:1px solid rgba(148,163,184,0.28); border-radius:12px; font-size:14px; font-weight:500; color:#F8FAFC; background:#070D19; outline:none; transition:border-color .15s, box-shadow .15s; box-sizing:border-box; }
+.egdw-field input::placeholder { color:#64748B; }
+.egdw-field input:focus { border-color:#38BDF8; box-shadow:0 0 0 2px rgba(56,189,248,.22); }
+.egdw-field input:disabled { background:rgba(15,23,42,0.55); color:#64748B; }
+.egdw-step-box { background:rgba(7,13,25,0.68); border:1px solid rgba(148,163,184,0.2); border-radius:15px; padding:14px; margin-bottom:12px; }
+.egdw-step-head { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:#BAE6FD; margin-bottom:10px; }
+.egdw-step-num { width:22px; height:22px; border-radius:50%; background:linear-gradient(135deg,#0284C7,#0EA5E9); color:#041221; display:inline-flex; align-items:center; justify-content:center; font-size:11.5px; font-weight:900; flex-shrink:0; }
+.egdw-step-done { background:linear-gradient(135deg,#10B981,#059669) !important; color:#022C22 !important; }
+.egdw-recaptcha-shell { min-height:78px; display:flex; align-items:center; justify-content:center; background:#0F172A; border:1px solid rgba(148,163,184,0.24); border-radius:11px; padding:8px; margin-bottom:10px; overflow:hidden; }
 .egdw-otp-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; margin:10px 0; }
-.egdw-otp-digit { width:100%; height:46px; text-align:center; font-size:20px; font-weight:800; color:#0F172A; background:#FFFFFF; border:2px solid #CBD5E1; border-radius:10px; outline:none; transition:border-color .15s, box-shadow .15s; font-family:'JetBrains Mono',monospace; box-sizing:border-box; }
-.egdw-otp-digit:focus { border-color:#2563EB; box-shadow:0 0 0 3px rgba(37,99,235,.18); }
-.egdw-otp-meta { display:flex; flex-direction:column; align-items:center; gap:5px; font-size:12px; color:#475569; margin:8px 0 10px; }
-.egdw-otp-timer { font-weight:700; color:#DC2626; }
-.egdw-btn-send { width:100%; padding:12px 16px; border:none; border-radius:11px; background:linear-gradient(135deg,#2563EB,#1D4ED8); color:#fff; font-weight:800; font-size:14.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 6px 16px rgba(37,99,235,.28); }
+.egdw-otp-digit { width:100%; height:46px; text-align:center; font-size:20px; font-weight:800; color:#F8FAFC; background:#070D19; border:1.5px solid rgba(148,163,184,0.28); border-radius:10px; outline:none; transition:border-color .15s, box-shadow .15s; font-family:'JetBrains Mono',monospace; box-sizing:border-box; }
+.egdw-otp-digit:focus { border-color:#38BDF8; box-shadow:0 0 0 2px rgba(56,189,248,.24); }
+.egdw-otp-meta { display:flex; flex-direction:column; align-items:center; gap:5px; font-size:12px; color:#94A3B8; margin:8px 0 10px; }
+.egdw-otp-timer { font-weight:700; color:#FCA5A5; }
+.egdw-btn-send { width:100%; padding:12px 16px; border:none; border-radius:12px; background:linear-gradient(135deg,#0284C7,#2563EB); color:#fff; font-weight:900; font-size:14.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 20px rgba(2,132,199,.34); }
 .egdw-btn-send:disabled { opacity:.55; cursor:not-allowed; }
-.egdw-btn-verify { width:100%; padding:10px 14px; border:1.5px solid #2563EB; border-radius:10px; background:#EFF6FF; color:#1D4ED8; font-weight:800; font-size:13.5px; cursor:pointer; margin-bottom:10px; }
-.egdw-btn-verify:disabled { opacity:.5; cursor:not-allowed; }
-.egdw-btn-final { width:100%; padding:12px 16px; border:none; border-radius:11px; background:linear-gradient(135deg,#16A34A,#15803D); color:#fff; font-weight:800; font-size:15px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 6px 16px rgba(22,163,74,.28); }
-.egdw-btn-final:disabled { background:#94A3B8; box-shadow:none; cursor:not-allowed; }
+.egdw-btn-verify { width:100%; padding:10px 14px; border:1px solid rgba(56,189,248,0.45); border-radius:10px; background:rgba(2,132,199,0.2); color:#BAE6FD; font-weight:800; font-size:13.5px; cursor:pointer; margin-bottom:10px; }
+.egdw-btn-verify:disabled { opacity:.45; cursor:not-allowed; }
+.egdw-btn-final { width:100%; padding:12px 16px; border:none; border-radius:12px; background:linear-gradient(135deg,#10B981,#059669); color:#022C22; font-weight:900; font-size:15px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 8px 18px rgba(16,185,129,.28); }
+.egdw-btn-final:disabled { background:#334155; color:#94A3B8; box-shadow:none; cursor:not-allowed; }
 .egdw-link-row { display:flex; justify-content:space-between; align-items:center; margin-top:10px; font-size:12.5px; }
-.egdw-link-btn { background:none; border:none; color:#1D4ED8; font-weight:700; cursor:pointer; padding:2px 4px; font-size:12.5px; }
-.egdw-link-btn:disabled { color:#94A3B8; cursor:not-allowed; }
-.egdw-trust-foot { text-align:center; font-size:11.5px; color:#64748B; margin-top:10px; padding-top:8px; border-top:1px solid #E2E8F0; font-weight:600; letter-spacing:.3px; }
-.egdw-status-ok { background:#DCFCE7; border:1px solid #86EFAC; color:#166534; padding:9px 11px; border-radius:10px; font-size:12.5px; font-weight:700; margin-bottom:10px; }
-.egdw-status-err { background:#FEE2E2; border:1px solid #FCA5A5; color:#991B1B; padding:9px 11px; border-radius:10px; font-size:12.5px; font-weight:700; margin-bottom:10px; }
+.egdw-link-btn { background:none; border:none; color:#7DD3FC; font-weight:700; cursor:pointer; padding:2px 4px; font-size:12.5px; }
+.egdw-link-btn:disabled { color:#475569; cursor:not-allowed; }
+.egdw-trust-foot { text-align:center; font-size:11.5px; color:#64748B; margin-top:12px; padding-top:10px; border-top:1px solid rgba(148,163,184,0.18); font-weight:700; letter-spacing:.3px; }
+.egdw-status-ok { background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.45); color:#6EE7B7; padding:9px 12px; border-radius:11px; font-size:12.5px; font-weight:700; margin-bottom:10px; }
+.egdw-status-err { background:rgba(239,68,68,0.18); border:1px solid rgba(239,68,68,0.45); color:#FCA5A5; padding:9px 12px; border-radius:11px; font-size:12.5px; font-weight:700; margin-bottom:10px; }
 </style>
 
 
@@ -18719,42 +18728,44 @@ window.handleAndroidBackPress = function() {
     document.body.classList.add('egd-web-active');
 
     const isSignup = authFlow.tab === 'SIGNUP';
+    const isDevApp = String(window.EGD_APP_CHANNEL || '').toLowerCase() === 'developer';
+    const logoSrc = isDevApp ? 'icons/gtu-sem1-dev-icon-192.png' : 'icons/gtu-sem1-icon-192.png';
+    const subjects = [
+      ['EGD', '#38BDF8'], ['PPS', '#10B981'], ['PHYSICS', '#8B5CF6'],
+      ['IPDC', '#F59E0B'], ['BEE', '#EF4444'], ['MATHS', '#EC4899']
+    ];
 
     appEl.innerHTML = `
       <div class="egdw-auth-wrap">
         <div class="egdw-auth-shell">
           <div class="egdw-auth-hero">
             <div class="egdw-brand-row">
-              <div class="egdw-logo-mark">EGD</div>
+              <img src="${logoSrc}" alt="GTU STUDY SEM 1" class="egdw-logo-img" />
               <div>
-                <div style="font-size:26px;font-weight:900;letter-spacing:-0.3px;">EGD Drafting <span style="color:#FACC15;">Studio</span></div>
-                <div style="font-size:13px;color:#BFDBFE;font-weight:600;">Engineering Graphics &amp; Design Learning</div>
+                <div style="font-size:24px;font-weight:900;letter-spacing:-0.4px;line-height:1.1;color:#F8FAFC;">GTU STUDY <span style="color:#38BDF8;">SEM 1</span></div>
+                <div style="font-size:12.5px;color:${isDevApp ? '#FCD34D' : '#94A3B8'};font-weight:700;margin-top:3px;">${isDevApp ? 'DEVELOPER CONTROL CONSOLE' : 'All 6 GTU Engineering Subjects • NEP-2024'}</div>
               </div>
             </div>
-            <div style="font-size:32px;font-weight:900;margin:20px 0 10px;line-height:1.15;">
-              Learn &bull; Practice &bull; <span style="color:#FACC15;text-decoration:underline;text-decoration-color:#FACC15;">Excel</span>
+            <div class="egdw-auth-subgrid">
+              ${subjects.map(([s, c]) => `<div class="egdw-auth-subchip"><span class="egdw-auth-subdot" style="background:${c};"></span>${s}</div>`).join('')}
             </div>
-            <p style="font-size:15px;color:#DBEAFE;line-height:1.55;margin-bottom:18px;">
-              Master Engineering Drawing with Step-by-Step Solutions &amp; Interactive Practice
-            </p>
-            <ul style="list-style:none;display:grid;gap:10px;margin-bottom:22px;font-size:14px;font-weight:700;color:#EFF6FF;">
-              <li>&#9989; All Chapters (1 to 7)</li>
-              <li>&#9989; Step-by-Step Drawings</li>
-              <li>&#9989; GTU Syllabus Coverage</li>
-              <li>&#9989; Practice &amp; Improve</li>
-            </ul>
-            <div style="font-size:20px;font-style:italic;font-weight:800;color:#F8FAFC;">Your Success, Our Mission...</div>
+            <div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:10px;">
+              <span style="font-size:11px;font-weight:800;color:#BAE6FD;background:rgba(14,165,233,0.14);border:1px solid rgba(56,189,248,0.32);padding:4px 9px;border-radius:999px;">📄 Syllabus PDFs &amp; Notes</span>
+              <span style="font-size:11px;font-weight:800;color:#6EE7B7;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.32);padding:4px 9px;border-radius:999px;">📐 30+ Interactive EGD</span>
+              <span style="font-size:11px;font-weight:800;color:#FCD34D;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.32);padding:4px 9px;border-radius:999px;">🏆 233-Q Live Quiz</span>
+              <span style="font-size:11px;font-weight:800;color:#C4B5FD;background:rgba(139,92,246,0.14);border:1px solid rgba(139,92,246,0.32);padding:4px 9px;border-radius:999px;">🤖 AI Doubt Solver</span>
+            </div>
           </div>
 
-          <div class="egdw-auth-card" style="padding:22px;">
+          <div class="egdw-auth-card">
             <div class="egdw-tab-bar" role="tablist" aria-label="Authentication Mode">
               <button type="button" role="tab" aria-selected="${!isSignup}" class="egdw-tab ${!isSignup ? 'active' : ''}" id="egdwTabLogin">Login</button>
               <button type="button" role="tab" aria-selected="${isSignup}" class="egdw-tab ${isSignup ? 'active' : ''}" id="egdwTabSignup">Sign Up</button>
             </div>
 
-            <div style="text-align:center;margin:10px 0 14px;">
-              <h2 style="font-size:24px;font-weight:900;color:#0F172A;margin-bottom:3px;">${isSignup ? 'Create Account' : 'Welcome Back!'}</h2>
-              <p style="font-size:13px;color:#475569;">${isSignup ? 'Register with your email to start learning' : 'Login to continue your learning journey'}</p>
+            <div style="text-align:center;margin:8px 0 14px;">
+              <h2 style="font-size:22px;font-weight:900;color:#F8FAFC;margin:0 0 4px;">${isSignup ? 'Create Student Account' : 'Welcome Back!'}</h2>
+              <p style="font-size:12.5px;color:#94A3B8;margin:0;">${isSignup ? 'Register with your email to access all 6 subjects' : 'Sign in to continue your GTU STUDY SEM 1 journey'}</p>
             </div>
 
             <div id="egdwAuthError" class="egdw-status-err" style="display:none;" role="alert"></div>
@@ -18771,11 +18782,11 @@ window.handleAndroidBackPress = function() {
                 </div>
                 <div class="egdw-field" style="position:relative;margin-bottom:10px;">
                   <input id="egdwPass" type="${authFlow.showPass ? 'text' : 'password'}" placeholder="Create Password (min 6 chars)" autocomplete="new-password" aria-label="Password" />
-                  <button type="button" id="egdwTogglePass" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:13px;color:#475569;">${authFlow.showPass ? 'Hide' : 'Show'}</button>
+                  <button type="button" id="egdwTogglePass" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:12px;font-weight:800;color:#7DD3FC;">${authFlow.showPass ? 'Hide' : 'Show'}</button>
                 </div>
                 <button type="button" id="egdwSignupSubmitBtn" class="egdw-btn-send">Create Account &rarr;</button>
               </div>
-              <p style="font-size:12px;color:#64748B;text-align:center;">After creating your account, sign in using 3-step CAPTCHA + Email OTP verification.</p>
+              <p style="font-size:11.5px;color:#94A3B8;text-align:center;margin:4px 0 0;">Instant Firebase account creation across Web &amp; Android.</p>
             ` : `
               <!-- STEP 1: Email & Password -->
               <div class="egdw-step-box">
@@ -18784,15 +18795,15 @@ window.handleAndroidBackPress = function() {
                   <span>Email &amp; Password</span>
                   ${authFlow.otpSent ? '<button type="button" id="egdwChangeEmailBtn" class="egdw-link-btn" style="margin-left:auto;font-size:11.5px;">Change Email</button>' : ''}
                 </div>
-                <div class="egdw-field" style="margin-bottom:8px;">
+                <div class="egdw-field" style="margin-bottom:9px;">
                   <input id="egdwEmail" type="email" placeholder="Enter Registered Email Address" autocomplete="email" aria-label="Registered Email Address" ${authFlow.otpSent ? 'disabled' : ''} />
                 </div>
                 <div class="egdw-field" style="position:relative;">
                   <input id="egdwPass" type="${authFlow.showPass ? 'text' : 'password'}" placeholder="Enter Password" autocomplete="current-password" aria-label="Password" ${authFlow.otpSent ? 'disabled' : ''} />
-                  <button type="button" id="egdwTogglePass" aria-label="Toggle password visibility" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:12px;font-weight:700;color:#475569;">${authFlow.showPass ? 'Hide' : 'Show'}</button>
+                  <button type="button" id="egdwTogglePass" aria-label="Toggle password visibility" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;font-size:12px;font-weight:800;color:#7DD3FC;">${authFlow.showPass ? 'Hide' : 'Show'}</button>
                 </div>
-                <button type="button" id="egdwSendOtpBtn" class="egdw-btn-send" style="margin-top:10px;" ${authFlow.sending ? 'disabled' : ''}>
-                  ${authFlow.sending ? 'Verifying & Sending OTP...' : '&#9993; Send OTP &rarr;'}
+                <button type="button" id="egdwSendOtpBtn" class="egdw-btn-send" style="margin-top:11px;" ${authFlow.sending ? 'disabled' : ''}>
+                  ${authFlow.sending ? 'Verifying & Signing In...' : '&#9993; Send OTP &rarr;'}
                 </button>
               </div>
 
@@ -18802,7 +18813,7 @@ window.handleAndroidBackPress = function() {
                   <span class="egdw-step-num ${authFlow.otpVerified ? 'egdw-step-done' : ''}">2</span>
                   <span>Email OTP Verification</span>
                 </div>
-                <div id="egdwMaskedInfo" style="font-size:12px;color:${authFlow.otpSent ? '#166534' : '#64748B'};font-weight:700;margin-bottom:6px;">
+                <div id="egdwMaskedInfo" style="font-size:12px;color:${authFlow.otpSent ? '#6EE7B7' : '#94A3B8'};font-weight:700;margin-bottom:6px;">
                   ${authFlow.otpSent
                     ? `&#9989; Registered Email: <strong>${authFlow.maskedEmail}</strong> &mdash; A 6-digit OTP has been sent to your registered email address.`
                     : 'Complete Step 1 to receive a 6-digit OTP on your registered email.'}
@@ -18827,7 +18838,7 @@ window.handleAndroidBackPress = function() {
                 <button type="button" id="egdwHelpBtn" class="egdw-link-btn">&#128737; Need Help?</button>
               </div>
             `}
-            <div class="egdw-trust-foot">Secure &bull; Reliable &bull; Trusted</div>
+            <div class="egdw-trust-foot">🛡️ Secured by Firebase Auth &amp; App Check v3</div>
           </div>
         </div>
       </div>
