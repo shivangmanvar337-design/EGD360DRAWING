@@ -1186,7 +1186,9 @@
       : (state.lastSource === 'live'
           ? (state.streaming
               ? `<span class="gtu-ai-badge warn">● Streaming gemini-2.5-flash...</span>`
-              : `<span class="gtu-ai-badge ok">● First Token ${state.lastLatencyMs}ms</span>`)
+              : (state.lastLatencyMs > 0
+                  ? `<span class="gtu-ai-badge ok">● First Token ${state.lastLatencyMs}ms</span>`
+                  : ''))
           : '');
 
     const histHtml = state.showHistory ? `
