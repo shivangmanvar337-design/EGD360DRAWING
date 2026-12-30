@@ -1043,12 +1043,53 @@
     zA: 20, yA: Math.sqrt(90 * 90 * 0.75 - (70 * 70 - 45 * 45)), zB: 65, yB: 0, DEP: Math.sqrt(70 * 70 - 45 * 45),
     extraPoint: { name: 'p', t: 1 / 3 }
   }));
-  PYQ_BUILDERS['SHEET_CH3_Q015'] = () => buildStraightLinePYQ(solveLine({
-    title: 'TWO LEMONS 3D DISTANCE (Scale 1:20, TL = 1.74 m) • Winter 2024 Q.4(c) OR', p1: 'a', p2: 'b',
-    zA: 50, yA: 25, zB: 62.5, yB: -45, DEP: 50,
-    tlText: '1.74 m (86.9 mm @ 1:20)',
-    note: 'Scale 1:20 (1 m = 50 mm): Δz = 0.25 m, Δy = 0.50 + 0.15 + 0.75 = 1.40 m, DEP = 1.0 m → Real TL = 1.739 m'
-  }));
+  PYQ_BUILDERS['SHEET_CH3_Q015'] = () => {
+    const m = buildStraightLinePYQ(solveLine({
+      title: 'TWO LEMONS 3D DISTANCE (Scale 1:20) • Winter 2024 Q.4(c) OR', p1: 'a', p2: 'b',
+      zA: 50, yA: 25, zB: 62.5, yB: -45, DEP: 50,
+      tlText: '1.74 m (86.93 mm @ 1:20)',
+      note: 'Assuming 0.50 m and 0.75 m are measured from opposite outer wall faces: Δy = 0.50 + 0.15 + 0.75 = 1.40 m.'
+    }));
+    m.viewBox = { minX: 0, minY: 0, width: 1200, height: 420 };
+    m.calcLines = [
+      'Scale 1:20: 1 m = 50 mm; wall thickness 0.15 m = 7.5 mm on drawing.',
+      'Along-wall separation Δx = 1.00 m; height difference Δz = 1.25 − 1.00 = 0.25 m.',
+      'Perpendicular separation across opposite sides = 0.50 + 0.15 + 0.75 = 1.40 m.',
+      'TL = √(1.00² + 1.40² + 0.25²) = √3.0225 = 1.7385 m ≈ 1.74 m.',
+      'Assumption: the 0.50 m and 0.75 m offsets are measured from the wall faces, as interpreted from the question wording.'
+    ];
+    m.steps.push({
+      phase: 'Step 4 • Wall Layout & Resultant Distance',
+      title: 'Draw Opposite-Side Wall Plan, Elevation & Verify True Distance',
+      instruction: 'At scale 1:20, draw the 15 cm wall as 7.5 mm thick. Locate lemon A 0.50 m from one wall face and lemon B 0.75 m from the opposite face; keep their along-wall separation 1.00 m. In elevation, mark heights 1.00 m and 1.25 m. Combine the three perpendicular components to obtain the actual 3D distance.',
+      formula: 'TL = √(Δx² + Δy² + Δz²) = √(1.00² + 1.40² + 0.25²) = 1.7385 m',
+      tip: 'The question wording does not explicitly say whether offsets are measured from wall faces or its centreline; this model clearly uses the wall-face interpretation.',
+      elements: [
+        T(970, 26, 'WALL PLAN — OPPOSITE-SIDE LEMONS (SCALE 1:20)', { anchor: 'middle', size: 11, fill: '#1e3a8a' }),
+        RC(810, 110, 340, 16.5, COL.VIS, 2.0, '#e2e8f0'),
+        T(980, 122, 'COMPOUND WALL — 15 cm = 7.5 mm', { anchor: 'middle', size: 9.5, fill: '#1e3a8a' }),
+        PT(850, 55, COL.CEN, 4.2), T(840, 45, 'A — 0.50 m', { anchor: 'end', size: 9.5, fill: COL.CEN }),
+        PT(960, 209, COL.CEN, 4.2), T(974, 222, 'B — 0.75 m', { size: 9.5, fill: COL.CEN }),
+        L(850, 55, 850, 110, COL.CON, 1.2, '4,3', { isConst: true }),
+        L(960, 126.5, 960, 209, COL.CON, 1.2, '4,3', { isConst: true }),
+        L(850, 91, 960, 91, COL.DIM, 1.1, '4,3', { isConst: true }),
+        DIM(850, 82, 960, 82, '1.00 m along wall'),
+        T(980, 253, 'Across wall: 0.50 + 0.15 + 0.75 = 1.40 m', { anchor: 'middle', size: 9.5, fill: COL.DIM }),
+        L(790, 300, 1160, 300, COL.VIS, 1.2),
+        T(980, 318, 'ELEVATION — HEIGHTS ABOVE GROUND', { anchor: 'middle', size: 10.5, fill: '#1e3a8a' }),
+        L(850, 300, 850, 190, COL.CON, 1.0, '4,3', { isConst: true }),
+        L(960, 300, 960, 162.5, COL.CON, 1.0, '4,3', { isConst: true }),
+        PT(850, 190, COL.CEN, 4), T(840, 180, 'A: 1.00 m', { anchor: 'end', size: 9.5, fill: COL.CEN }),
+        PT(960, 162.5, COL.CEN, 4), T(974, 153, 'B: 1.25 m', { size: 9.5, fill: COL.CEN }),
+        DIM(815, 190, 815, 300, '1.00 m'),
+        DIM(1000, 162.5, 1000, 300, '1.25 m'),
+        T(980, 354, 'Δx = 1.00 m   |   Δy = 1.40 m   |   Δz = 0.25 m', { anchor: 'middle', size: 10, fill: COL.DIM }),
+        T(980, 383, 'TRUE DISTANCE = 1.7385 m ≈ 1.74 m', { anchor: 'middle', size: 12, fill: '#15803d' })
+      ]
+    });
+    m.qualityStatus = 'calculated_with_explicit_wall_face_assumption';
+    return m;
+  };
 
   // ===========================================================================
   // CHAPTER 4 — PROJECTION OF PLANES (19 Interactive Sheets)

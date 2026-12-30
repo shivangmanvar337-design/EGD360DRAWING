@@ -1,5 +1,5 @@
 // ============================================================================
-// EGD DRAFTING STUDIO v4.0.9 — PATCHED INTERACTIVE ENGINEERING DRAWING SHEET UI
+// EGD DRAFTING STUDIO v4.1.0 — PATCHED INTERACTIVE ENGINEERING DRAWING SHEET UI
 // Reproduces the supplied Gujarati/English warm drafting-paper design verbatim
 // with 100% offline scoped CSS, 7-layer cumulative SVG renderer, animated pencil,
 // EN/ગુજ live toggle, touch/mouse pan & zoom, and question-specific geometry
@@ -222,6 +222,10 @@
       .egds408-tool-line { margin: 4px 0 0 0; font-size: 12px; font-weight: 600; color: #b45309; }
       .egds408-bullets { margin: 0; padding-left: 18px; font-size: 13px; color: #334155; line-height: 1.55; }
       .egds408-bullets li { margin-bottom: 4px; }
+      .egds408-substeps { margin: 6px 0 2px; padding-left: 22px; font-size: 12px; color: #334155; line-height: 1.5; }
+      .egds408-substeps li { margin: 0 0 7px; padding-left: 2px; overflow-wrap: anywhere; }
+      .egds408-substep-title { display: block; font-weight: 750; color: #0f172a; margin-bottom: 1px; }
+      .egds408-substep-instruction { display: block; color: #475569; }
       .egds408-calcs { padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 9px; background: #f8fafc; color: #334155; }
       .egds408-calcs-title { margin: 0 0 5px 0; font-size: 11px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; letter-spacing: .03em; }
       .egds408-source-question { margin: 0 0 8px 0; padding: 7px 8px; border-left: 3px solid #2563eb; border-radius: 5px; background: #ffffff; font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -639,7 +643,11 @@
       ['Chapter', `Ch ${chId}`],
       ['Projection', '1:1 Vector']
     ];
-    const fourMetrics = rawMetrics.slice(0, 4);
+    const fourMetrics = rawMetrics.slice(0, 4).map((m) => {
+      if (Array.isArray(m)) return [m[0] ?? 'Metric', m[1] ?? '—'];
+      if (m && typeof m === 'object') return [m.label ?? m.key ?? m.k ?? 'Metric', m.value ?? m.val ?? m.v ?? '—'];
+      return ['Info', String(m ?? '—')];
+    });
     while (fourMetrics.length < 4) {
       fourMetrics.push(['Steps', `${total}`]);
     }
@@ -1001,9 +1009,32 @@
 
       const ul = document.getElementById('egds408-bullets');
       ul.innerHTML = '';
-      const li1 = document.createElement('li');
-      li1.textContent = gu ? loc.instGu : loc.instEn;
-      ul.appendChild(li1);
+      if (Array.isArray(st.subActions) && st.subActions.length) {
+        const lead = document.createElement('li');
+        lead.textContent = gu
+          ? `આ પગલામાં ${st.subActions.length} અલગ drawing operations છે. દરેકને નીચેના ક્રમમાં પૂર્ણ કરો:`
+          : `This step contains ${st.subActions.length} distinct drawing operations. Complete them in this order:`;
+        ul.appendChild(lead);
+        const nested = document.createElement('ol');
+        nested.className = 'egds408-substeps';
+        st.subActions.forEach((action, actionIndex) => {
+          const sub = document.createElement('li');
+          const title = document.createElement('span');
+          title.className = 'egds408-substep-title';
+          title.textContent = `${action.order || actionIndex + 1}. ${action.title || 'Construction operation'}`;
+          const detail = document.createElement('span');
+          detail.className = 'egds408-substep-instruction';
+          detail.textContent = String(action.instruction || 'Complete this separate operation using the supplied geometry.');
+          sub.appendChild(title);
+          sub.appendChild(detail);
+          nested.appendChild(sub);
+        });
+        ul.appendChild(nested);
+      } else {
+        const li1 = document.createElement('li');
+        li1.textContent = gu ? loc.instGu : loc.instEn;
+        ul.appendChild(li1);
+      }
       if (st.formula) {
         const li2 = document.createElement('li');
         li2.textContent = st.formula;
@@ -1226,7 +1257,7 @@
   }
 
   window.EGD_INTERACTIVE_SHEET_V408 = {
-    version: '4.0.9',
+    version: '4.1.0',
     mountExactSheetV408
   };
 })();

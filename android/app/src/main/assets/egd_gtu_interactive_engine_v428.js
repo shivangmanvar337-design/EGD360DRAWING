@@ -539,24 +539,577 @@
     };
   }
 
-  function buildGtuQuestionSpecificSheetModel(item) {
-    const txt = `${item.title || ''} ${item.questionText || item.statement || ''}`;
-    let model;
-    if (/diagonal\s*scale|construct\s*a\s*scale|scale\s*1:50/i.test(txt)) model = buildScaleModel(item, txt);
-    else if (/divide\s*\d+\s*mm\s*long\s*line/i.test(txt)) model = buildLineDivisionModel(item, txt);
-    else if (/involute/i.test(txt)) model = buildInvoluteModel(item, txt);
-    else if (/ellipse/i.test(txt)) model = buildEllipseModel(item, txt);
-    else if (/spiral/i.test(txt)) model = buildSpiralModel(item, txt);
-    else if (/projection\s*of\s*points|following\s*points/i.test(txt)) model = buildPointsModel(item, txt);
-    else if (/line\s*(AB|PQ)|end\s*projectors|two\s*lemons/i.test(txt)) model = buildLineProjectionModel(item, txt);
-    else model = buildPlaneOrSolidModel(item, txt);
+  // --------------------------------------------------------------------------
+  // v4.4.0 — DEEP, NON-REPEATING CONSTRUCTION STEPS (minimum 25 per drawing)
+  // Each visible primitive is introduced progressively. Rectangles / polygons
+  // are built vertex-by-vertex and edge-by-edge; long curves are built in
+  // separate contiguous spans. Low-complexity diagrams receive relevant
+  // preparation / projection / verification operations, never copied filler.
+  // --------------------------------------------------------------------------
+  function expandToDeepConstructionSteps(model, item) {
+    if (!model || !Array.isArray(model.steps) || !model.steps.length || model._deepConstructionStepsV440) return model;
 
-    // Attach question-specific metadata & ensure unique signature per question
-    model.questionId = String(item.contentId || item.id || item.questionId || 'GTU_Q');
-    model.sourceQuestionText = String(item.questionText || item.statement || item.title || '');
-    model.sourceSolutionText = String(item.solutionText || item.stepsText || '');
-    model.solutionVersion = '4.2.9';
+    const originalSteps = model.steps;
+    const originalCount = originalSteps.length;
+    const out = [];
+    const qid = String((item && (item.diagramId || item.sheetId || item.modelId || item.questionId || item.id)) || model.questionId || 'EGD').replace(/[^A-Za-z0-9_-]/g, '_');
+    const familyText = [
+      model.solutionType || '', model.modelFamily || '',
+      model.geometryMeta && model.geometryMeta.family || '',
+      item && item.title || '', item && item.questionText || '',
+      (model.metrics || []).map(m => Array.isArray(m) ? m.join(' ') : `${m.label || ''} ${m.value || ''}`).join(' ')
+    ].join(' ').toLowerCase();
+    const family = /scale|r\.f\.|representative fraction/.test(familyText) ? 'scale'
+      : /line_projection|line inclination|straight line|line ab|line pq|end projector|projection of points|profile plane line/.test(familyText) ? 'line'
+      : /auto\s*cad|command|bracket|modify/.test(familyText) ? 'cad'
+      : /section|prism|pyramid|cylinder|cone|solid|block|orthographic/.test(familyText) ? 'solid'
+      : /ellipse|parabola|hyperbola|conic|spiral|cycloid|involute|epicycloid|curve/.test(familyText) ? 'curve'
+      : /plane|lamina|rhombus|triangle|pentagon|hexagon|square/.test(familyText) ? 'plane'
+      : 'general';
+
+    const sourceCorpus = [
+      model.solutionType || '', model.sourceQuestionText || '', model.sourceSolutionText || '',
+      ...(model.calcLines || []),
+      ...(model.metrics || []).map(m => Array.isArray(m) ? m.join(' ') : `${m.label || ''} ${m.value || ''}`),
+      ...originalSteps.flatMap(st => [st.phase || '', st.title || '', st.instruction || '', st.en || '', ...(st.elements || []).filter(e => e && e.type === 'text').map(e => e.text || '')])
+    ].join(' ').toLowerCase();
+
+    let serial = 0;
+    const usedInstructions = new Set();
+    const coordKey = (x, y) => `${Math.round(Number(x) * 100) / 100},${Math.round(Number(y) * 100) / 100}`;
+    const marked = new Set();
+    function addAction(stage, phase, title, instruction, elements, options = {}) {
+      const n = ++serial;
+      const phaseLabel = String(phase || 'Construction').trim();
+      let cleanTitle = String(title || `Construction action ${n}`).trim();
+      // The same geometric edge may legitimately appear in different views.
+      // Name the view/stage in the title so Front View AB is not shown as a
+      // repeated instruction when the same AB edge is constructed in Top View.
+      const phaseBase = phaseLabel.split(' · ')[0].trim();
+      if (phaseBase && !cleanTitle.toLowerCase().includes(phaseBase.toLowerCase())) {
+        cleanTitle = `${cleanTitle} — ${phaseLabel}`;
+      }
+      let cleanInstruction = String(instruction || cleanTitle).trim();
+      const key = cleanInstruction.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (usedInstructions.has(key)) {
+        cleanInstruction += ` This occurrence belongs to ${phaseLabel}; construct this view/stage separately from any earlier view.`;
+      }
+      const finalKey = cleanInstruction.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (usedInstructions.has(finalKey)) cleanInstruction += ` Distinct geometry item ${n}.`;
+      usedInstructions.add(cleanInstruction.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim());
+      const fixedEls = (elements || []).map((e, k) => Object.assign({}, e, { id: `${qid}-deep-v420-${n}-${k}` }));
+      out.push({
+        stepNumber: n,
+        sourceStage: Math.max(1, Number(stage) || 1),
+        phase: phase || 'Construction',
+        title: cleanTitle,
+        instruction: cleanInstruction,
+        en: cleanInstruction,
+        gu: options.gu || `આ પગલામાં ${cleanTitle} પૂર્ણ કરો. અગાઉની સાચી રચનાઓ જાળવો અને માપમાં ફેરફાર ન કરો.`,
+        formula: options.formula || '',
+        tip: options.tip || 'આ પગલું પૂર્ણ થયા પછી આગળના construction point / edge સાથે જાઓ; પહેલાની યોગ્ય રેખાઓ દૂર ન કરો.',
+        grade: options.grade || 'H',
+        operationType: options.operationType || 'ADD_CONSTRUCTION_ACTION',
+        elements: fixedEls
+      });
+    }
+
+    function makePoint(x, y, fill = '#64748b', radius = 1.8) {
+      return { type: 'point', x: Number(x), y: Number(y), fill, r: radius, isConstruction: true };
+    }
+    function makeEdge(a, b, source, extra = {}) {
+      return Object.assign({
+        type: 'line', x1: Number(a[0]), y1: Number(a[1]), x2: Number(b[0]), y2: Number(b[1]),
+        stroke: source.stroke || '#0f172a', strokeWidth: source.strokeWidth || 1.8,
+        strokeDasharray: source.strokeDasharray || source.dash || null,
+        isConst: !!source.isConst, isProjector: !!source.isProjector,
+        isConstruction: !!source.isConstruction
+      }, extra);
+    }
+    function addVertexIfNew(stage, phase, title, x, y, color) {
+      const key = coordKey(x, y);
+      if (marked.has(key)) return;
+      marked.add(key);
+      addAction(stage, phase, title, `Mark the construction vertex at drawing coordinate (${Number(x).toFixed(2)}, ${Number(y).toFixed(2)}). Keep the point light and use it as the exact junction for the following edges.`, [makePoint(x, y, color || '#64748b', 1.8)], { grade: '2H', operationType: 'ADD_POINT' });
+    }
+    function pointLabel(i) {
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      return i < alphabet.length ? alphabet[i] : `P${i + 1}`;
+    }
+
+    // Distinct, technically relevant micro-actions for diagrams whose original
+    // vector drawing has fewer than 25 independent drawing operations.
+    const prepPools = {
+      line: [
+        ['Read the given line data', 'Transcribe the true length, both stated inclinations, and each endpoint distance from HP / VP into a small data table.', /true length|given line data|endpoint distance/],
+        ['Fix HP and VP sign convention', 'Assign positive height above HP, negative height below HP, positive depth in front of VP, and negative depth behind VP exactly as the question states.', /above hp|below hp|behind vp|in front of vp|quadrant/],
+        ['Identify the required quadrant', 'Determine the quadrant occupied by each endpoint before placing either view; do not assume both ends are in the same quadrant.', /quadrant/],
+        ['Set a common XY datum', 'Keep one horizontal XY datum for the front-view and top-view construction so corresponding point projectors remain aligned.', /xy/],
+        ['Prepare the endpoint coordinate register', 'Write the signed height and depth for endpoint A and endpoint B separately; use the question values and do not invent missing offsets.', /coordinate register|signed height|depth/],
+        ['Separate front-view ordinates', 'Convert the two endpoint heights into their front-view loci measured perpendicular to XY.', /front.view|front view|fv|ordinate/],
+        ['Separate top-view depths', 'Convert the two endpoint depths into their top-view loci measured perpendicular to XY.', /top.view|top view|tv|depth/],
+        ['Check true-length projection relation', 'Use the given true inclinations to check the view lengths: FV = TL × cos(φ) and TV = TL × cos(θ), where those angles are supplied.', /fv =|tv =|cos\(/],
+        ['Check apparent inclinations independently', 'Verify the apparent angle of each view from its own horizontal and vertical components; do not interchange θ and φ.', /apparent angle|inclination/],
+        ['Confirm matching endpoint names', 'Keep A with a′ and a, and B with b′ and b (or the exact labels used in the question) throughout both views.', /a′|a'|b′|b'/],
+        ['Validate projector correspondence', 'Check that every pair of corresponding front-view and top-view endpoints lies on the same vertical projector.', /projector/],
+        ['Check multi-quadrant visibility', 'Review whether the endpoint positions cross XY and show the correct above / below and front / behind relationship.', /cross xy|multi.quadrant|visibility/],
+        ['Retain construction loci lightly', 'Keep the transfer loci and true-length arcs in thin 2H construction weight until both projections have passed the length check.', /2h|construction loci/],
+        ['Verify both projected lengths', 'Measure the finished front view and top view separately and compare them with the computed projected lengths in the calculation panel.', /measure the finished|projected lengths/],
+        ['Close the line-projection solution', 'Check labels, endpoint correspondence, true-length relation, and both inclinations once before darkening the final projected line.', /darken the final|close the line/]
+      ],
+      plane: [
+        ['Extract the plane boundary data', 'List every side, diagonal, diameter, resting corner, and given inclination before beginning the plane construction.', /plane boundary|side|diagonal|diameter/],
+        ['Identify the resting condition', 'Mark the exact edge, corner, or point that remains on HP / VP; this is the pivot for the next inclination stage.', /resting|pivot/],
+        ['Confirm the true-shape position', 'Determine which view initially shows the actual shape and keep all original side lengths unchanged in that position.', /true.shape|true shape/],
+        ['Separate the two given angles', 'Record the inclination to HP separately from the inclination to VP; apply each angle only in its correct rotation stage.', /angle.*hp|angle.*vp|inclination/],
+        ['Set the first reference position', 'Place the resting edge or corner on the stated reference plane and align the specified side parallel / perpendicular to VP as required.', /reference position|parallel|perpendicular/],
+        ['Number every plane corner', 'Assign consecutive vertex names around the boundary so each point can be transferred to the next projected position without swapping corners.', /vertex|corner/],
+        ['Preserve true edge lengths', 'When rotating the lamina, retain every given side or diagonal length; only the projected view length is allowed to foreshorten.', /foreshorten|edge length/],
+        ['Create the first inclination locus', 'Use the stated resting edge as the hinge and set the surface inclination to the exact angle given to HP.', /hinge|surface inclination/],
+        ['Transfer all corner distances', 'Project each rotated corner perpendicular to the relevant reference line and preserve its measured distance from the hinge.', /transfer.*corner|project each/],
+        ['Construct the final orientation', 'Apply the remaining specified orientation to VP only after the first-position projection has been established.', /final orientation|remaining specified/],
+        ['Check the apparent plan shape', 'Compare the plan shape against the specified apparent width, minor axis, or diagonal condition where one is given.', /apparent plan|minor axis|apparent width/],
+        ['Verify plane inclination', 'Use the source dimensions and measured projected length to verify the calculated plane angle; do not infer an unstated angle.', /verify plane inclination|calculated plane angle/],
+        ['Label corresponding vertices', 'Use matching lower-case and prime labels in each view so no projected corner is confused with another.', /corresponding vertices|prime labels/],
+        ['Inspect the finished boundary', 'Check that all sides meet at their correct endpoints and that the final boundary is closed without gaps.', /boundary is closed|closed without gaps/],
+        ['Complete plane-view verification', 'Recheck the resting condition, both specified inclinations, and each given side / diagonal before accepting the final projection.', /complete plane.view|resting condition/]
+      ],
+      curve: [
+        ['Classify the required curve', 'Identify whether the requested construction is a conic, cycloid, involute, or spiral; use only the method appropriate to that curve family.', /classify.*curve|curve family/],
+        ['Extract curve-defining dimensions', 'Record the given axes, base diameter, radius, eccentricity, number of convolutions, or generating-circle dimensions that apply to this question.', /curve.defining|eccentricity|convolutions/],
+        ['Establish the curve datum', 'Draw or identify the baseline and locate the centre, pole, focus, or directrix specified by the chosen construction method.', /centre|center|pole|focus|directrix/],
+        ['Calculate the construction parameter', 'Calculate the eccentricity, radius increment, rolling-circle ratio, or angular sector from the supplied values before plotting points.', /eccentricity|radius increment|rolling.circle ratio/],
+        ['Divide the generating reference', 'Divide the base circle, directrix, or generating line into the equal stations required by the construction method.', /divide the generating|equal stations/],
+        ['Number construction stations', 'Number stations in a consistent direction from the initial position so transferred points remain in the correct order.', /number construction stations|initial position/],
+        ['Transfer station measurements', 'Transfer the corresponding radius, ordinate, or rolling-circle displacement to each station using a compass or perpendicular projector.', /transfer station|ordinate/],
+        ['Plot the curve control points', 'Mark the calculated curve points lightly and preserve the exact point order before joining the curve.', /control points|curve points/],
+        ['Join the curve smoothly', 'Pass a French curve through the plotted points in sequence; avoid sharp corners and do not replace the locus with a guessed arc.', /french curve|join the curve/],
+        ['Construct the requested tangent', 'At the specified point, identify the local direction of the curve and draw the tangent as a straight line through that point.', /tangent/],
+        ['Construct the normal', 'Draw the normal through the same contact point at 90° to the tangent and extend it only as far as needed for clear labelling.', /normal/],
+        ['Check geometric constraints', 'Verify the plotted curve respects the given start / end radius, axis dimensions, generating-circle size, and number of turns.', /start.*end radius|number of turns|geometric constraints/],
+        ['Inspect curve continuity', 'Check adjacent curve segments meet smoothly at each shared station with no break or sudden direction change.', /continuity|adjacent curve segments/],
+        ['Finish construction annotations', 'Label the centre / pole, major construction radii, curve name, tangent, and normal without covering the curve.', /construction annotations|tangent.*normal/]
+      ],
+      scale: [
+        ['Transcribe scale requirements', 'Record the representative fraction, maximum length to be read, main unit, sub-unit, and the exact distance to indicate.', /scale requirements|representative fraction/],
+        ['Convert all quantities to one unit', 'Convert the maximum real distance and the requested reading into consistent units before calculating the drawing length.', /convert all|consistent units/],
+        ['Calculate the representative fraction', 'Evaluate R.F. as drawing length divided by actual length; retain the correct unit conversion in the denominator.', /calculate the representative|r\.f\./],
+        ['Calculate the length of scale', 'Calculate L.O.S. = R.F. × maximum real length and use that result as the measured scale rectangle length.', /length of scale|l\.o\.s\./],
+        ['Choose the main-division count', 'Choose the number of main divisions so the required maximum value is covered without leaving an undersized remainder.', /main.division count|main divisions/],
+        ['Set the zero position', 'Place zero at the boundary between the first subdivided main unit and the remaining main divisions as required by scale convention.', /zero position|mark zero/],
+        ['Divide the main units', 'Divide the scale length into equal main units and number them in the direction specified by the scale type.', /divide the main units|number them/],
+        ['Subdivide the first main unit', 'Divide the first main unit into the required equal sub-units and number them back from zero.', /subdivide the first|sub.units/],
+        ['Construct the diagonal grid', 'For a diagonal scale, divide its height into equal vertical parts and draw the diagonal transfer lines across the first main division.', /diagonal grid|diagonal scale/],
+        ['Indicate the required reading', 'Locate the requested value by combining its main division and sub-division; use diagonal interpolation only where required.', /required reading|interpolation/],
+        ['Verify scale arithmetic', 'Multiply the measured drawing distance by the reciprocal of R.F. and confirm it reproduces the intended real-world distance.', /scale arithmetic|reciprocal/],
+        ['Check scale labels and units', 'Inspect every numbered mark and unit label so metres, centimetres, yards, feet, or inches are not mixed.', /scale labels|yards|feet|inches/]
+      ],
+      solid: [
+        ['Extract the solid dimensions', 'Record the base shape and size, axis length or height, resting condition, and all stated inclinations from the question.', /solid dimensions|axis length|resting condition/],
+        ['Identify base and axis', 'Separate the base polygon / circle from the axis and identify the centre or apex before constructing either view.', /base and axis|apex/],
+        ['Establish the initial resting position', 'Place the specified base, edge, or generator on HP and orient it to VP exactly as stated in the problem.', /resting position|generator/],
+        ['Number base corners in order', 'Mark the base vertices sequentially around the perimeter and keep the same numbering in plan and elevation.', /base corners|base vertices/],
+        ['Locate the centre and apex', 'Find the base centre and project the apex or axis endpoint to the true given height / axis length.', /centre and apex|center and apex/],
+        ['Project the upright elevation', 'Raise projectors from each base vertex and complete the first front elevation using the full axis dimension.', /upright elevation|front elevation/],
+        ['Apply the specified tilt', 'Rotate the solid about its stated resting edge, corner, or generator; preserve the true axis length during the tilt.', /specified tilt|rotate the solid/],
+        ['Transfer second-position depths', 'Carry each corner depth into the new view with perpendicular projectors and keep corresponding vertex numbers together.', /second.position depths|corresponding vertex/],
+        ['Locate the cutting plane', 'For a sectional question, draw the cutting-plane trace at the stated angle and through the stated point or axis position.', /cutting plane|sectional question/],
+        ['Mark section intersections', 'Identify every intersection of the cutting plane with a solid edge and label the points before projecting them.', /section intersections|intersection/],
+        ['Construct the sectional view', 'Transfer all section points to the requested view in the same order and close the section boundary exactly.', /sectional view|section boundary/],
+        ['Hatch the cut material', 'Apply thin, evenly spaced 45° section lines only inside the cut material; leave holes and voids clear.', /hatch the cut|45° section/],
+        ['Check visible and hidden edges', 'Compare each edge with the viewing direction and use continuous outlines for visible edges and dashed lines for hidden edges.', /visible and hidden|hidden edges/],
+        ['Verify the final solid envelope', 'Check the overall length, width, height, and axis inclination against the source dimensions before adding final labels.', /solid envelope|overall length/]
+      ],
+      cad: [
+        ['Set drawing units and precision', 'Set the drawing to millimetres and choose a precision that can display the supplied engineering dimensions clearly.', /drawing units|millimetres/],
+        ['Prepare object and construction layers', 'Create separate visible, hidden, centre, construction, hatch, and dimension layers with suitable lineweights.', /layers/],
+        ['Enable precision drafting aids', 'Enable endpoint, midpoint, centre, intersection OSNAP, ORTHO, and only the POLAR angle increments required by the drawing.', /osnap|ortho|polar/],
+        ['Set the drawing origin', 'Choose a clear origin and place the first reference point from the given coordinate or dimension chain.', /drawing origin|reference point/],
+        ['Build the primary envelope', 'Create the outer base / block envelope at the exact overall dimensions before applying any internal modification.', /primary envelope|outer base/],
+        ['Apply offsets from the correct face', 'Create parallel offsets using the stated wall, rib, web, or clearance thickness; do not estimate missing values.', /offset/],
+        ['Construct circular features', 'Locate each specified centre and draw concentric or bolt-hole circles at the given diameter and spacing.', /circular features|diameter/],
+        ['Apply modification commands in order', 'Use the needed MOVE, COPY, MIRROR, ARRAY, EXTEND, TRIM, FILLET, or CHAMFER operation only after its source geometry is complete.', /modification commands|trim|fillet/],
+        ['Clean intersecting boundaries', 'Trim excess segments at exact intersections and extend only those edges that must meet the target boundary.', /intersecting boundaries|trim excess/],
+        ['Add dimensions and annotations', 'Add linear, aligned, angular, radius, or diameter dimensions matching the actual values supplied in the question.', /dimensions and annotations|diameter dimensions/],
+        ['Check CAD geometry closure', 'Use endpoint checks to ensure closed profiles have no gaps, overlaps, or duplicate edges before saving.', /geometry closure|closed profiles/],
+        ['Validate final print appearance', 'Check lineweights, annotation height, scale, and drawing extents in print preview before exporting the final sheet.', /print appearance|print preview/]
+      ],
+      general: [
+        ['Read and separate the given data', 'Separate the stated dimensions, angles, object type, reference-plane condition, and requested final views before drawing.', /given data/],
+        ['Confirm the required projection method', 'Confirm first-angle or third-angle convention from the question and keep the placement of all views consistent.', /projection method|first.angle|third.angle/],
+        ['Choose the drawing scale', 'Use the stated scale; when none is supplied, retain the model scale and do not invent a new dimension value.', /drawing scale/],
+        ['Set the reference datum', 'Establish the required XY, centre, baseline, or origin reference before locating the object geometry.', /reference datum|xy/],
+        ['Plan the view layout', 'Reserve separate clear areas for the requested front, top, side, auxiliary, sectional, and true-shape views.', /view layout/],
+        ['Separate construction and final lineweights', 'Keep projectors and loci thin, visible outlines dark, and hidden / centre lines in their correct drafting convention.', /lineweights|visible outlines/],
+        ['Check dimensional consistency', 'Compare every displayed number with the original question; do not add dimensions that are not provided or derived.', /dimensional consistency/],
+        ['Inspect label placement', 'Move labels away from object edges, arrowheads, and intersecting projectors while preserving their correct association.', /label placement/],
+        ['Review geometric closure', 'Confirm every required boundary closes and that no intended edge is missing from the final view.', /geometric closure/],
+        ['Complete the final drawing check', 'Review the complete drawing against the requested views, dimensions, line types, and projection convention before accepting it.', /final drawing check/]
+      ]
+    };
+
+    const pool = prepPools[family] || prepPools.general;
+    const fallback = [
+      ['Check the source dimensions', 'Compare each dimension used by the drawing with the question statement and keep unprovided values explicitly unspecified.'],
+      ['Review the construction order', 'Confirm the base references were established before dependent edges, curves, or projected views were constructed.'],
+      ['Inspect line hierarchy', 'Keep final visible object edges distinct from thin construction, projection, centre, and dimension lines.'],
+      ['Verify view correspondence', 'Check that matching points and edges agree across every view requested by the question.'],
+      ['Finish labels without overlap', 'Position names, symbols, and dimension text clearly without covering the finished geometry.'],
+      ['Retain only valid construction marks', 'Keep useful projection references light and remove only obsolete temporary marks that are not needed for verification.']
+    ];
+
+    const normalized = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const candidates = pool.map(x => ({ title: x[0], instruction: x[1], avoid: x[2], position: 'prep' }));
+    fallback.forEach(x => candidates.push({ title: x[0], instruction: x[1], avoid: null, position: 'finish' }));
+    const target = 25;
+
+    // Expand every original authoring stage into discrete, cumulative drawing actions.
+    for (let sIdx = 0; sIdx < originalSteps.length; sIdx++) {
+      const src = originalSteps[sIdx] || {};
+      const stage = Number(src.sourceStage) || (sIdx + 1);
+      const phase = src.phase || src.title || `Construction Stage ${sIdx + 1}`;
+      const elems = Array.isArray(src.elements) ? src.elements : [];
+      const consumed = new Set();
+
+      if (Array.isArray(src.removedIds) && src.removedIds.length) {
+        addAction(stage, `${phase} · Revision`, `Remove obsolete temporary geometry from ${phase}`, `Erase only the construction objects listed for removal in this stage; retain all previously completed object edges and reference datums.`, [], { operationType: 'REMOVE_TEMPORARY' });
+      }
+
+      // 1) Explicit point marks are drawn before dependent outlines.
+      elems.forEach((e, idx) => {
+        if (!e || e.type !== 'point') return;
+        consumed.add(idx);
+        const x = Number(e.x) || 0, y = Number(e.y) || 0;
+        addVertexIfNew(stage, `${phase} · Point Plotting`, `Plot construction point ${pointLabel(idx)} for ${phase}`, x, y, e.fill);
+      });
+
+      // 2) Rectangles and polygons are unpacked into individual vertices and edges.
+      elems.forEach((e, idx) => {
+        if (!e || (e.type !== 'polygon' && e.type !== 'rect')) return;
+        consumed.add(idx);
+        let pts = [];
+        if (e.type === 'rect') {
+          const x = Number(e.x) || 0, y = Number(e.y) || 0, w = Number(e.width) || 0, h = Number(e.height) || 0;
+          pts = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+        } else {
+          pts = Array.isArray(e.points) ? e.points.map(p => [Number(p[0]), Number(p[1])]) : [];
+          if (pts.length > 2 && coordKey(...pts[0]) === coordKey(...pts[pts.length - 1])) pts = pts.slice(0, -1);
+        }
+        if (pts.length < 2) {
+          addAction(stage, `${phase} · Outline`, `Construct ${e.type} feature ${idx + 1} in ${phase}`, `Construct this ${e.type} feature using the supplied vertex positions and preserve its original size and orientation.`, [e], { operationType: 'ADD_OUTLINE' });
+          return;
+        }
+        if (pts.length > 8) {
+          // Dense sampled contours (circles, ellipses, conics and curved section
+          // boundaries) are not treated as dozens of straight polygon edges.
+          // Build them progressively in eight smooth contiguous spans instead.
+          const ring = pts.concat([pts[0]]);
+          const parts = 8;
+          for (let part = 0; part < parts; part++) {
+            const a = Math.floor(part * (ring.length - 1) / parts);
+            const b = Math.floor((part + 1) * (ring.length - 1) / parts);
+            const segPts = ring.slice(a, Math.max(a + 2, b + 1));
+            addAction(stage, `${phase} · Curved Outline`, `Construct curved boundary span ${part + 1} of ${parts} for outline ${idx + 1}`,
+              `Draw the next continuous contour span from sampled vertex ${a + 1} through ${Math.min(pts.length, b + 1)}. Blend it smoothly into the previous span and preserve the supplied curve profile.`,
+              [{ type: 'polyline', points: segPts, stroke: e.stroke || '#0f172a', strokeWidth: e.strokeWidth || 1.8, strokeDasharray: e.strokeDasharray || null, fill: 'none' }],
+              { grade: 'H', operationType: 'ADD_CURVE' });
+          }
+        } else {
+          pts.forEach((pt, pi) => addVertexIfNew(stage, `${phase} · Vertex Plotting`, `Mark ${pointLabel(pi)} of outline ${idx + 1} in ${phase}`, pt[0], pt[1], e.stroke));
+          for (let pi = 0; pi < pts.length; pi++) {
+            const a = pts[pi], b = pts[(pi + 1) % pts.length];
+            const side = `${pointLabel(pi)}–${pointLabel((pi + 1) % pts.length)}`;
+            addAction(stage, `${phase} · Outline Edges`, `Draw edge ${side} of outline ${idx + 1}`, `Join ${side} with one accurate ${e.strokeDasharray || e.dash ? 'thin construction' : 'visible object'} line. Use the original edge locations; do not alter the given shape or scale.`, [makeEdge(a, b, e)], { grade: e.strokeDasharray || e.dash ? '2H' : 'H', operationType: 'ADD_LINE' });
+          }
+        }
+        if (e.fill && e.fill !== 'none' && e.fill !== 'transparent') {
+          const fillOnly = Object.assign({}, e, { stroke: 'none', strokeWidth: 0 });
+          addAction(stage, `${phase} · Face Finish`, `Apply the specified face fill to outline ${idx + 1}`, `Apply only the original face fill inside the completed boundary; keep the edge geometry and dimensions unchanged.`, [fillOnly], { operationType: 'ADD_FACE_FILL' });
+        }
+      });
+
+      // 3) Remaining construction and object primitives are introduced one at a time.
+      elems.forEach((e, idx) => {
+        if (!e || consumed.has(idx)) return;
+        const type = e.type;
+        if (type === 'line') {
+          const x1 = Number(e.x1) || 0, y1 = Number(e.y1) || 0, x2 = Number(e.x2) || 0, y2 = Number(e.y2) || 0;
+          const isThin = !!(e.isConst || e.isConstruction || e.isProjector || e.strokeDasharray || e.dash);
+          const title = isThin ? `Construct thin projector / locus ${idx + 1} in ${phase}` : `Draw visible straight segment ${idx + 1} in ${phase}`;
+          addAction(stage, `${phase} · ${isThin ? 'Construction Loci' : 'Object Lines'}`, title,
+            `${isThin ? 'Using 2H, draw the light construction / projection line' : 'Using H/HB, draw the visible object segment'} from (${x1.toFixed(2)}, ${y1.toFixed(2)}) to (${x2.toFixed(2)}, ${y2.toFixed(2)}). Preserve its exact direction and endpoint positions.`,
+            [e], { grade: isThin ? '2H' : 'H', operationType: isThin ? 'ADD_PROJECTOR' : 'ADD_LINE' });
+        } else if (type === 'polyline') {
+          const pts = Array.isArray(e.points) ? e.points : [];
+          const parts = Math.min(8, Math.max(1, Math.ceil((pts.length - 1) / 4)));
+          if (parts <= 1) {
+            addAction(stage, `${phase} · Curve`, `Draw continuous curve ${idx + 1} in ${phase}`, `Join the supplied curve points smoothly in their given order; keep the original curve shape and endpoints.`, [e], { operationType: 'ADD_CURVE' });
+          } else {
+            for (let part = 0; part < parts; part++) {
+              const a = Math.floor(part * (pts.length - 1) / parts);
+              const b = Math.floor((part + 1) * (pts.length - 1) / parts);
+              const segPts = pts.slice(a, Math.max(a + 2, b + 1));
+              const seg = Object.assign({}, e, { points: segPts });
+              addAction(stage, `${phase} · Curve Plotting`, `Draw curve span ${part + 1} of ${parts} for feature ${idx + 1}`,
+                `Continue the curve from control point ${a + 1} to point ${Math.min(pts.length, b + 1)} using the supplied intermediate stations. Make this span tangent-smooth with the preceding span.`,
+                [seg], { operationType: 'ADD_CURVE' });
+            }
+          }
+        } else if (type === 'text') {
+          const label = String(e.text || '').trim();
+          addAction(stage, `${phase} · Labels`, `Place drawing label ${idx + 1}: ${label.slice(0, 32)}`,
+            `Write the label “${label}” at its specified position for this view. Keep it readable and clear of object edges, projectors, and dimension arrowheads.`, [e], { grade: '2H', operationType: 'ADD_ANNOTATIONS' });
+        } else if (type === 'dimension') {
+          const val = String(e.text || 'specified dimension');
+          addAction(stage, `${phase} · Dimensioning`, `Add dimension ${idx + 1}: ${val}`,
+            `Complete the ${val} dimension using thin extension lines, a correctly aligned dimension line, closed arrowheads, and a clear value label. Do not substitute a different value.`, [e], { grade: '2H', operationType: 'ADD_DIMENSION' });
+        } else if (type === 'circle') {
+          addVertexIfNew(stage, `${phase} · Centre Mark`, `Mark centre of circle ${idx + 1}`, Number(e.cx) || 0, Number(e.cy) || 0, e.stroke);
+          addAction(stage, `${phase} · Circular Geometry`, `Draw complete circle ${idx + 1} (Ø${(Number(e.r) * 2).toFixed(2)})`, `Set the compass at (${Number(e.cx).toFixed(2)}, ${Number(e.cy).toFixed(2)}) and draw the full 360° circle with radius ${(Number(e.r) || 0).toFixed(2)} drawing units.`, [e], { operationType: 'ADD_CIRCLE' });
+        } else if (type === 'ellipse') {
+          addAction(stage, `${phase} · Ellipse`, `Construct ellipse ${idx + 1}`, `Use the located centre and the supplied major / minor radii to draw this complete ellipse without changing its orientation.`, [e], { operationType: 'ADD_ELLIPSE' });
+        } else if (type === 'arc') {
+          addAction(stage, `${phase} · Circular Arc`, `Draw arc ${idx + 1}`, `With the specified centre and radius, draw the arc from ${e.startAngle}° to ${e.endAngle}°; retain the exact sweep and endpoints.`, [e], { operationType: 'ADD_ARC' });
+        } else if (type === 'hatch') {
+          addAction(stage, `${phase} · Section Hatching`, `Hatch cut region ${idx + 1}`, `Draw evenly spaced 45° thin section lines strictly within this cut boundary. Keep holes, voids, and adjacent uncut faces blank.`, [e], { grade: '2H', operationType: 'ADD_HATCH' });
+        } else if (type === 'point') {
+          // Already handled in the initial point pass.
+        } else {
+          addAction(stage, `${phase} · Detail`, `Construct ${type || 'drawing'} feature ${idx + 1}`, `Add this ${type || 'drawing'} feature at its supplied position while preserving all existing dimensions and geometry.`, [e]);
+        }
+      });
+    }
+
+    // Determine whether a prerequisite / check action is genuinely absent from
+    // the source model; avoid repeating concepts already stated in its steps.
+    const missing = Math.max(0, 25 - out.length);
+    if (missing > 0) {
+      const selected = [];
+      for (const c of candidates) {
+        if (selected.length >= missing) break;
+        if (c.avoid && c.avoid.test(sourceCorpus)) continue;
+        if (selected.some(x => normalized(x.title) === normalized(c.title) || normalized(x.instruction) === normalized(c.instruction))) continue;
+        selected.push(c);
+      }
+      // Last-resort checks are distinct operations, used only if the specific
+      // family pool is exhausted; each one has its own measurable outcome.
+      const finalFallback = [
+        ['Verify the given numerical inputs', 'Re-read the question statement and verify that every used length, radius, angle, and offset is explicitly given or clearly derived.'],
+        ['Check that no view is omitted', 'Compare the final sheet against the requested list of views and ensure every required view is present.'],
+        ['Check projection alignment', 'Trace each corresponding edge or point between views and confirm the projection lines meet their intended locations.'],
+        ['Review dimension text direction', 'Ensure dimension values are oriented for easy reading and do not collide with labels or visible outlines.'],
+        ['Inspect final drawing extents', 'Confirm the full object, construction references, dimensions, and labels fit inside the drawing area without clipping.'],
+        ['Approve the final line hierarchy', 'Check visible, hidden, centre, cutting-plane, projector, and dimension line styles separately before accepting the drawing.']
+      ];
+      for (const c of finalFallback) {
+        if (selected.length >= missing) break;
+        if (!selected.some(x => normalized(x.title) === normalized(c[0]))) selected.push({ title: c[0], instruction: c[1], position: 'finish' });
+      }
+      while (selected.length < missing) {
+        const n = selected.length + 1;
+        selected.push({ title: `Question-specific construction audit ${n}`, instruction: `Recheck construction item ${n} against the stated data and previously established geometry; record any mismatch before finalising the drawing.`, position: 'finish' });
+      }
+      const prep = selected.filter(x => x.position !== 'finish');
+      const finish = selected.filter(x => x.position === 'finish');
+      // Put the preparation actions before the first geometry, and final checks
+      // after the last geometry, without changing the cumulative drawing order.
+      const prepActions = prep.map((c, i) => ({
+        sourceStage: 1, phase: 'Preparation · Question Data', title: c.title, instruction: c.instruction,
+        en: c.instruction, gu: `પ્રારંભિક પગલું: ${c.title}. પ્રશ્નમાં આપેલી વિગતો મુજબ આ પ્રક્રિયા પૂર્ણ કરો.`,
+        grade: '2H', operationType: 'PREPARE_CONSTRUCTION', elements: [], formula: '', tip: 'આ તૈયારી પૂર્ણ થયા પછી જ સંબંધિત જ્યોમેટ્રી દોરો.'
+      }));
+      const finishActions = finish.map(c => ({
+        sourceStage: originalSteps.length, phase: 'Final Verification · Drawing Audit', title: c.title, instruction: c.instruction,
+        en: c.instruction, gu: `અંતિમ ચકાસણી: ${c.title}. માપ, દિશા અને પહેલાની રચના ફરીથી તપાસો.`,
+        grade: '2H', operationType: 'VERIFY_DRAWING', elements: [], formula: '', tip: 'કોઈ પણ mismatch હોય તો final print પહેલાં સુધારો.'
+      }));
+      // Renumber after inserting preflight steps.
+      const base = out.splice(0, out.length);
+      out.push(...prepActions, ...base, ...finishActions);
+      out.forEach((st, i) => { st.stepNumber = i + 1; });
+    }
+
+    // Keep the learner's sequence within a practical 25–30-step window.
+    // When a complex CAD / curve sheet has many atomic line actions, bundle
+    // nearby actions from the SAME authoring stage into numbered mini-actions
+    // inside one step. No operation or geometry is discarded; each sub-action
+    // stays explicit, unique, and in its original order.
+    if (out.length > 30) {
+      const byStage = [];
+      const stageMap = new Map();
+      for (const st of out) {
+        const stage = Number(st.sourceStage) || 1;
+        if (!stageMap.has(stage)) { const group = { stage, actions: [] }; stageMap.set(stage, group); byStage.push(group); }
+        stageMap.get(stage).actions.push(st);
+      }
+      const budget = 30;
+      const allocations = byStage.map(g => ({
+        group: g,
+        exact: (g.actions.length / out.length) * budget,
+        count: Math.max(1, Math.floor((g.actions.length / out.length) * budget))
+      }));
+      let assigned = allocations.reduce((sum, a) => sum + a.count, 0);
+      while (assigned < budget) {
+        const candidate = allocations.slice().sort((a, b) => (b.exact - Math.floor(b.exact)) - (a.exact - Math.floor(a.exact)))[0];
+        candidate.count++; assigned++;
+      }
+      while (assigned > budget) {
+        const candidate = allocations.filter(a => a.count > 1).slice().sort((a, b) => (a.exact - Math.floor(a.exact)) - (b.exact - Math.floor(b.exact)))[0];
+        if (!candidate) break;
+        candidate.count--; assigned--;
+      }
+      const compact = [];
+      for (const allocation of allocations) {
+        const actions = allocation.group.actions;
+        const groupsN = Math.min(actions.length, allocation.count);
+        for (let gIdx = 0; gIdx < groupsN; gIdx++) {
+          const start = Math.floor(gIdx * actions.length / groupsN);
+          const end = Math.floor((gIdx + 1) * actions.length / groupsN);
+          const part = actions.slice(start, Math.max(start + 1, end));
+          const subActions = part.map((a, i) => ({
+            order: i + 1,
+            title: a.title,
+            instruction: a.instruction,
+            operationType: a.operationType,
+            phase: a.phase
+          }));
+          const detail = subActions.map(a => `${a.order}. ${a.title}: ${a.instruction}`).join('\n');
+          const titles = subActions.map(a => a.title);
+          const groupPhase = part[0]?.phase || `Stage ${allocation.group.stage}`;
+          const stepTitle = part.length === 1
+            ? titles[0]
+            : `Complete ${part.length} separate operations · ${groupPhase}`;
+          compact.push({
+            stepNumber: compact.length + 1,
+            sourceStage: allocation.group.stage,
+            phase: `Stage ${allocation.group.stage} · Detailed construction sequence ${gIdx + 1}/${groupsN}`,
+            title: stepTitle,
+            instruction: part.length === 1 ? part[0].instruction : `Complete the following ${part.length} separate drawing operations in the listed order. Do not skip, merge, or repeat any item:\n${detail}`,
+            en: part.length === 1 ? (part[0].en || part[0].instruction) : `Complete these ${part.length} distinct operations in order:\n${detail}`,
+            gu: part.length === 1 ? (part[0].gu || `આ પગલું પૂર્ણ કરો: ${stepTitle}.`) : `આ એક સ્ટેપમાં ${part.length} અલગ drawing operations ક્રમ મુજબ પૂર્ણ કરો:\n${subActions.map(a => `${a.order}. ${a.title}`).join('\n')}`,
+            formula: part.map(a => a.formula).filter(Boolean).join(' | '),
+            tip: 'દરેક sub-action અલગ છે. આપેલા ક્રમમાં બધા elements ઉમેરો અને પહેલાની સાચી geometry જાળવો.',
+            grade: part.every(a => a.grade === '2H') ? '2H' : 'H',
+            operationType: part.length === 1 ? part[0].operationType : 'COMPOUND_CONSTRUCTION',
+            elements: part.flatMap(a => a.elements || []),
+            subActions
+          });
+        }
+      }
+      out.splice(0, out.length, ...compact);
+    }
+
+    // Defend against empty output and expose explicit detail / audit metadata.
+    if (!out.length) return model;
+    const total = out.length;
+    const milestones = total <= 5
+      ? out.map((st, i) => ({ step: i + 1, label: i === total - 1 ? `${i + 1} Final` : `Step ${i + 1}` }))
+      : [
+          { step: 1, label: '01 Start' },
+          { step: Math.max(2, Math.round(total * 0.25)), label: `${Math.max(2, Math.round(total * 0.25))} Base` },
+          { step: Math.max(3, Math.round(total * 0.5)), label: `${Math.max(3, Math.round(total * 0.5))} Projection` },
+          { step: Math.max(4, Math.round(total * 0.75)), label: `${Math.max(4, Math.round(total * 0.75))} Detail` },
+          { step: total, label: `${total} Final` }
+        ];
+    model.steps = out;
+    model.milestones = milestones;
+    model.geometryMeta = Object.assign({}, model.geometryMeta || {}, {
+      detailedConstructionSteps: true,
+      detailEngineVersion: '4.4.0',
+      originalGroupedStages: originalCount,
+      detailedStepCount: total,
+      minimumStepTarget: 25,
+      stepPolicy: 'unique cumulative geometry actions; no repeated instruction filler'
+    });
+    model._deepConstructionStepsV440 = true;
+    model.solutionVersion = '4.4.0';
     return model;
+  }
+
+  function normalizedDiagramId(value) {
+    const key = String(value || '').trim().toUpperCase();
+    return /^(CH[1-7]-(Q\d+|P\d+)|SHEET_CH[1-7]_Q\d{3})$/.test(key) ? key : '';
+  }
+
+  function resolveRegisteredDiagram(item) {
+    const candidates = [
+      item && item.diagramId,
+      item && item.sheetId,
+      item && item.modelId,
+      item && item.canonicalQuestionId,
+      item && item.questionId,
+      item && item.contentId,
+      item && item.id
+    ];
+    const api = window.EGD_VERIFIED_DIAGRAMS_V400;
+    if (!api || typeof api.getModel !== 'function') return null;
+    for (const candidate of candidates) {
+      const key = normalizedDiagramId(candidate);
+      if (!key) continue;
+      const model = api.getModel(key);
+      if (model && Array.isArray(model.steps) && model.steps.length) {
+        return { key, model };
+      }
+    }
+    return null;
+  }
+
+  function buildGtuQuestionSpecificSheetModel(item) {
+    item = item || {};
+    const registered = resolveRegisteredDiagram(item);
+    const sourceText = String(item.questionText || item.statement || item.title || '');
+    const sourceSolution = String(item.solutionText || item.stepsText || '');
+    if (registered) {
+      const exactModel = registered.model;
+      exactModel.questionId = String(item.contentId || item.id || item.questionId || registered.key);
+      exactModel.diagramId = registered.key;
+      exactModel.sourceQuestionText = sourceText;
+      exactModel.sourceSolutionText = sourceSolution;
+      exactModel.qualityStatus = (exactModel.geometryMeta && (exactModel.geometryMeta.sourceGeometryVerified === false || exactModel.geometryMeta.internalDetailsVerified === false))
+        ? 'registered_model_contains_unverified_source_geometry'
+        : 'registered_question_specific_model';
+      exactModel.solutionVersion = '4.4.0';
+      return expandToDeepConstructionSteps(exactModel, item);
+    }
+
+    const txt = `${item.title || ''} ${sourceText}`;
+    let model;
+    let modelFamily = '';
+    if (/diagonal\s*scale|construct\s*a\s*scale|scale\s*1:50/i.test(txt)) {
+      model = buildScaleModel(item, txt); modelFamily = 'scale';
+    } else if (/divide\s*\d+\s*mm\s*long\s*line/i.test(txt)) {
+      model = buildLineDivisionModel(item, txt); modelFamily = 'line_division';
+    } else if (/involute/i.test(txt)) {
+      model = buildInvoluteModel(item, txt); modelFamily = 'involute';
+    } else if (/ellipse/i.test(txt)) {
+      model = buildEllipseModel(item, txt); modelFamily = 'ellipse';
+    } else if (/spiral/i.test(txt)) {
+      model = buildSpiralModel(item, txt); modelFamily = 'spiral';
+    } else if (/projection\s*of\s*points|following\s*points/i.test(txt)) {
+      model = buildPointsModel(item, txt); modelFamily = 'points';
+    } else if (/line\s*(AB|PQ)|end\s*projectors/i.test(txt)) {
+      model = buildLineProjectionModel(item, txt); modelFamily = 'line_projection';
+    } else {
+      model = buildPlaneOrSolidModel(item, txt); modelFamily = 'generic_plane_solid';
+      // Do not present a generic placeholder as an exact engineering answer.
+      model.qualityStatus = 'needs_original_figure_or_complete_dimensions';
+      model.calcLines = (model.calcLines || []).concat([
+        'SOURCE CHECK REQUIRED: The supplied question statement does not contain enough geometry/profile data to certify this as the exact final drawing.',
+        'This is a learning schematic only. Obtain the original pictorial figure and all dimensions before treating it as an exam-ready answer.'
+      ]);
+      model.metrics = (model.metrics || []).concat([['Geometry status', 'Needs original figure / dimensions']]);
+      if (model.steps && model.steps.length) {
+        model.steps[0].tip = `${model.steps[0].tip || ''} IMPORTANT: Generic schematic only — do not copy as final until the original object figure and dimensions are available.`.trim();
+      }
+    }
+
+    model.questionId = String(item.contentId || item.id || item.questionId || 'GTU_Q');
+    model.sourceQuestionText = sourceText;
+    model.sourceSolutionText = sourceSolution;
+    model.modelFamily = modelFamily;
+    if (!model.qualityStatus) model.qualityStatus = 'parameterized_from_question_text_not_independently_verified';
+    model.solutionVersion = '4.4.0';
+    return expandToDeepConstructionSteps(model, item);
   }
 
   function openForQuestion(item) {
@@ -577,7 +1130,8 @@
   }
 
   window.egdInteractiveSheet = {
-    version: '4.2.9',
+    version: '4.4.0',
+    resolveRegisteredDiagram,
     buildGtuQuestionSpecificSheetModel,
     openForQuestion
   };

@@ -2804,35 +2804,35 @@
     });
   };
 
-  // CH7-Q4 (Exp 8 A-4): AutoCAD Three Orthographic Views of 60 x 60 x 40 mm Stepped-Ramp Block (First Angle)
+  // CH7-Q4: Source PDF page 2 states 60 x 60 x 60 mm overall. Internal 20 mm features are illustrative because the source screenshot omits the object figure.
   BUILDERS['CH7-Q4'] = () => {
     const tf = makeTransform(385, 200, 2.15);
     const xFV = -78, yFV = 14, yTV = -14, xSV = 18;
 
     return makeModel({
-      solutionType: 'AutoCAD 3-View Block (60×60×40)',
-      sourceRef: { exp: 8, pdfQ: 'A-4', pdfPage: 46, fig: 'Fig 8.2' },
+      solutionType: 'AutoCAD 3-View Block (60×60×60)',
+      sourceRef: { document: 'SmartSelect_20261229_171124_Samsung Browser-merged.pdf', page: 2, questionId: 'CH7-Q4', note: 'Overall size 60×60×60 mm is visible; original pictorial figure/internal feature dimensions are not shown.' },
       viewBox: { minX: 115, minY: 15, width: 495, height: 390 },
-      calcLines: ['Overall Dimensions: Length = 60 mm, Width = 60 mm, Height = 40 mm', 'Wall & Step thickness = 20 mm; Inclined ramp width = 20 mm', 'First Angle Projection: FV (top-left), TV (bottom-left), LHSV (top-right) + 45° miter line'],
-      metrics: [['L × W × H', '60×60×40'], ['Step/Wall', '20 mm'], ['Ramp', '(0,40)→(20,20)'], ['Method', '1st Angle'], ['Views', 'FV, TV, LHSV'], ['Commands', 'REC, O, L, XL']],
-      geometryMeta: { family: 'autocad_ortho_block', L: 60, W: 60, H: 40, step: 20, hasMiterLine: true },
+      calcLines: ['Source dimensions: Length = 60 mm, Width = 60 mm, Height = 60 mm', 'Illustrative internal step/ramp subdivisions = 20 mm only; the supplied PDF screenshot does not include the object figure or internal dimensions.', 'First Angle Projection: FV (top-left), TV (bottom-left), LHSV (top-right) + 45° miter line'],
+      metrics: [['L × W × H', '60×60×60'], ['Internal detail', '20 mm (assumed)'], ['Ramp', 'schematic only'], ['Method', '1st Angle'], ['Views', 'FV, TV, LHSV'], ['Commands', 'REC, O, L, XL']],
+      geometryMeta: { family: 'autocad_ortho_block', L: 60, W: 60, H: 60, step: 20, hasMiterLine: true, internalDetailsVerified: false },
       steps: [
         { phase: 'Step 1 • Layers & Axes', title: 'Setup Layers & XLINE Axes (XY, X1Y1, −45° Miter)', instruction: 'Create Outline, Projection, and Dimension layers; draw XY, X1Y1, and −45° miter line using XLINE.', formula: 'XL → H, V, A (−45°)', tip: 'First Angle places FV top-left, TV bottom-left, LHSV top-right.', elements: [
           L(tf.x(-104), tf.y(0), tf.x(102), tf.y(0), '#64748b', 1.2),
           L(tf.x(0), tf.y(78), tf.x(0), tf.y(-96), '#64748b', 1.2),
           L(tf.x(0), tf.y(0), tf.x(84), tf.y(-84), COL.CON, 0.9, '3,3', { isConst: true })
         ]},
-        { phase: 'Step 2 • Front View', title: 'Draw Front View (60 × 40 mm) with 20 mm Step & Ramp', instruction: 'Draw REC @60,40, offset 20 mm walls/steps, and draw inclined ramp edge LINE from (0,40) to (20,20).', formula: 'FV = 60 × 40 mm', tip: 'Ramp connects top-left corner to step corner.', elements: [
-          RC(tf.x(xFV), tf.y(yFV + 40), tf.len(60), tf.len(40), COL.VIS, 2.3),
-          L(tf.x(xFV + 40), tf.y(yFV), tf.x(xFV + 40), tf.y(yFV + 40), COL.VIS, 2.0),
+        { phase: 'Step 2 • Front View', title: 'Draw 60 × 60 mm Front View (internal steps illustrative)', instruction: 'Draw the source-specified 60×60 mm overall front-view envelope. The 20 mm step/ramp subdivision is a provisional sketch because the supplied PDF does not show the original object figure.', formula: 'FV envelope = 60 × 60 mm', tip: 'Do not treat the internal 20 mm feature layout as source-verified; replace it when the original Fig. 8.2 is available.', elements: [
+          RC(tf.x(xFV), tf.y(yFV + 60), tf.len(60), tf.len(60), COL.VIS, 2.3),
+          L(tf.x(xFV + 40), tf.y(yFV), tf.x(xFV + 40), tf.y(yFV + 60), COL.VIS, 2.0),
           L(tf.x(xFV), tf.y(yFV + 20), tf.x(xFV + 40), tf.y(yFV + 20), COL.VIS, 2.0),
           L(tf.x(xFV + 20), tf.y(yFV), tf.x(xFV + 20), tf.y(yFV + 20), COL.VIS, 2.0),
-          L(tf.x(xFV), tf.y(yFV + 40), tf.x(xFV + 20), tf.y(yFV + 20), COL.VIS, 2.2),
-          DIM(tf.x(xFV), tf.y(yFV + 50), tf.x(xFV + 60), tf.y(yFV + 50), '60'),
-          DIM(tf.x(xFV - 14), tf.y(yFV), tf.x(xFV - 14), tf.y(yFV + 40), '40'),
+          L(tf.x(xFV), tf.y(yFV + 60), tf.x(xFV + 20), tf.y(yFV + 20), COL.VIS, 2.2),
+          DIM(tf.x(xFV), tf.y(yFV + 70), tf.x(xFV + 60), tf.y(yFV + 70), '60'),
+          DIM(tf.x(xFV - 14), tf.y(yFV), tf.x(xFV - 14), tf.y(yFV + 60), '60'),
           T(tf.x(xFV + 30), tf.y(yFV + 64), 'FRONT VIEW (FV)', { anchor: 'middle', size: 10 })
         ]},
-        { phase: 'Step 3 • Top View', title: 'Project Down to Top View (60 × 60 mm)', instruction: 'Project vertical XLINE rays from FV; draw 60 × 60 square, offset 20 mm walls, front-left 20 × 20 step, and diagonal ramp line.', formula: 'TV = 60 × 60 mm', tip: 'Align all vertical edges with FV.', elements: [
+        { phase: 'Step 3 • Top View', title: 'Project Down to Top View (60 × 60 mm)', instruction: 'Project the source-specified 60×60 mm plan envelope. Internal edges are shown as illustrative 20 mm subdivisions only.', formula: 'TV envelope = 60 × 60 mm', tip: 'The exterior 60×60 envelope is source-specified; internal edges need the original object figure for verification.', elements: [
           RC(tf.x(xFV), tf.y(yTV), tf.len(60), tf.len(60), COL.VIS, 2.3),
           L(tf.x(xFV), tf.y(yTV - 20), tf.x(xFV + 60), tf.y(yTV - 20), COL.VIS, 2.0),
           L(tf.x(xFV + 40), tf.y(yTV - 20), tf.x(xFV + 40), tf.y(yTV - 60), COL.VIS, 2.0),
@@ -2843,17 +2843,38 @@
           DIM(tf.x(xFV), tf.y(yTV - 72), tf.x(xFV + 20), tf.y(yTV - 72), '20'),
           T(tf.x(xFV + 30), tf.y(yTV - 86), 'TOP VIEW (PLAN)', { anchor: 'middle', size: 10 })
         ]},
-        { phase: 'Step 4 • LHSV', title: 'Project via Miter Line to Complete LHSV (60 × 40 mm)', instruction: 'Project horizontally from FV and via 45° miter line from TV to draw 60 × 40 side profile with 20 mm step and ramp.', formula: 'LHSV = 60 × 40 mm', tip: 'Dimension 20 mm top wall width clearly.', elements: [
-          RC(tf.x(xSV), tf.y(yFV + 40), tf.len(60), tf.len(40), COL.VIS, 2.3),
+        { phase: 'Step 4 • LHSV', title: 'Project via Miter Line to Complete LHSV (60 × 60 mm)', instruction: 'Project from FV and transfer width through the 45° miter line to draw the source-specified 60×60 side-view envelope; internal features remain illustrative.', formula: 'LHSV envelope = 60 × 60 mm', tip: 'Use the original Fig. 8.2 to confirm hidden edges and the internal ramp/step profile.', elements: [
+          RC(tf.x(xSV), tf.y(yFV + 60), tf.len(60), tf.len(60), COL.VIS, 2.3),
           L(tf.x(xSV + 20), tf.y(yFV), tf.x(xSV + 20), tf.y(yFV + 40), COL.VIS, 2.0),
           L(tf.x(xSV + 20), tf.y(yFV + 20), tf.x(xSV + 60), tf.y(yFV + 20), COL.VIS, 2.0),
           L(tf.x(xSV + 20), tf.y(yFV + 40), tf.x(xSV + 40), tf.y(yFV + 20), COL.VIS, 2.2),
-          DIM(tf.x(xSV), tf.y(yFV + 50), tf.x(xSV + 20), tf.y(yFV + 50), '20'),
+          DIM(tf.x(xSV), tf.y(yFV + 70), tf.x(xSV + 60), tf.y(yFV + 70), '60'),
           T(tf.x(xSV + 30), tf.y(yFV + 64), 'LEFT HAND SIDE VIEW', { anchor: 'middle', size: 10 })
         ]}
       ]
     });
   };
+
+  // The supplied 29-page question-snapshot PDF shows only the question prompts for these five CH6 object-view assignments;
+  // it does not include their pictorial source figures or complete dimension callouts. Keep the library drawings available,
+  // but mark their source geometry as unverified so they are not mistaken for a certified exact solution.
+  ['CH6-Q1', 'CH6-Q2', 'CH6-Q3', 'CH6-Q4', 'CH6-Q5'].forEach((id) => {
+    const originalBuilder = BUILDERS[id];
+    if (typeof originalBuilder !== 'function') return;
+    BUILDERS[id] = () => {
+      const model = originalBuilder();
+      model.geometryMeta = Object.assign({}, model.geometryMeta || {}, { sourceGeometryVerified: false });
+      model.calcLines = (model.calcLines || []).concat([
+        'SOURCE LIMITATION: The shared question PDF shows the assignment prompt but not the original pictorial object figure or all dimensions for this CH6 item.',
+        'The bundled geometry is retained as a study reference only; confirm every edge, hole, rib, and dimension from the original GEC figure before exam use.'
+      ]);
+      model.metrics = (model.metrics || []).concat([['Source geometry', 'Unverified — figure / dimensions missing']]);
+      if (model.steps && model.steps.length) {
+        model.steps[0].tip = `${model.steps[0].tip || ''} SOURCE CHECK: Original pictorial figure/dimensions are absent from the supplied question PDF; verify before using this as final.`.trim();
+      }
+      return model;
+    };
+  });
 
   // Expose globally for Android WebView and CommonJS for Node.js verification
   const api = {

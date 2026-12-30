@@ -16290,7 +16290,17 @@ window.handleAndroidBackPress = function() {
     const chId = q.chapterId != null ? q.chapterId : 1;
     const chTitle = (typeof CHAPTERS !== 'undefined' && CHAPTERS.find(c => c.id == chId)?.title) || `Chapter ${chId}`;
     const _rawModel407 = buildStudioModelForQuestion(q);
-    const model = window.EGD_OBJECT_STEP_ENGINE_V407 ? window.EGD_OBJECT_STEP_ENGINE_V407.decomposeToObjectSteps(_rawModel407, qid) : _rawModel407;
+    const _qLookup428 = Object.assign({}, q, { diagramId: q.diagramId || qid, sheetId: q.sheetId || qid });
+    const _isCustomOrBasic428 = Boolean(
+      (q && q.customStudioModel && Array.isArray(q.customStudioModel.steps) && q.customStudioModel.steps.length > 0) ||
+      (window.EGD_BASIC_CONCEPTS_V405 && typeof window.EGD_BASIC_CONCEPTS_V405.getModel === 'function' && window.EGD_BASIC_CONCEPTS_V405.getModel(String(q?.questionId || q?.id || qid).toUpperCase()))
+    );
+    const _deepModel428 = (!_isCustomOrBasic428 && window.egdInteractiveSheet && typeof window.egdInteractiveSheet.resolveRegisteredDiagram === 'function' && typeof window.egdInteractiveSheet.buildGtuQuestionSpecificSheetModel === 'function' && window.egdInteractiveSheet.resolveRegisteredDiagram(_qLookup428))
+      ? window.egdInteractiveSheet.buildGtuQuestionSpecificSheetModel(_qLookup428)
+      : null;
+    const model = _deepModel428
+      ? _deepModel428
+      : (window.EGD_OBJECT_STEP_ENGINE_V407 ? window.EGD_OBJECT_STEP_ENGINE_V407.decomposeToObjectSteps(_rawModel407, qid) : _rawModel407);
     if (window.EGD_INTERACTIVE_SHEET_V408 && typeof window.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408 === 'function') {
       window.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408(q, model, startStep);
       return;
@@ -24580,6 +24590,6 @@ window.handleAndroidBackPress = function() {
   <script src="gtu_admin_monetization_v481.js"></script>
   <script src="maths1_quiz_data_v482.js"></script>
   <script src="gtu_maths1_quiz_v482.js"></script>
-  <script src="gtu_ai_tutor_v490.js?v=4.9.3-sec"></script>
+  <script src="gtu_ai_tutor_v490.js?v=4.9.4-ai"></script>
 </body>
 </html>

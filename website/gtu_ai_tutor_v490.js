@@ -1237,7 +1237,7 @@
           try { await getAppCheckHeaderToken(handles); } catch (_) {}
         }
         const acDetail = state.lastAppCheckError ? ' [Token error: ' + String(state.lastAppCheckError).slice(0, 180) + ']' : '';
-        state.errorMsg = '🛡️ Firebase App Check / AI Logic rejected this request ("' + msg.slice(0, 360) + '")' + acDetail + workerFallbackNote + '. Please ensure Fraud Defense (reCAPTCHA Enterprise) & Replay Protection are configured in Firebase Console, or ask the admin to finish backend verification setup.';
+        state.errorMsg = '🛡️ Firebase App Check / AI Logic rejected this request ("' + msg.slice(0, 360) + '")' + acDetail + workerFallbackNote + '. Admin fix: in Firebase Console → App Check → Firebase AI Logic, keep App Check ENFORCED with an active reCAPTCHA Enterprise key allowing egd360drawing.web.app, and/or deploy the updated Worker fallback (npx wrangler deploy inside worker/).';
       } else if (/api[\s_-]*key/i.test(msg)) {
         state.errorMsg = '🔑 Firebase API key rejected: ' + msg.slice(0, 220);
       } else if (msg.includes('AUTH_REQUIRED') || /id token|token expired|invalid jwt/i.test(msg) || (err?.status === 401 && !isAppCheckOrDeactivated)) {
