@@ -16974,6 +16974,7 @@ window.handleAndroidBackPress = function() {
   const _origOpenWS = window.openWorkspace;
   window.openWorkspace = function(qid, startStep) {
     _origOpenWS(qid, startStep);
+    if (window.EGD_INTERACTIVE_SHEET_V408 && document.getElementById('egds408-viewport')) return;
     const q = (typeof getQuestionById === 'function' ? getQuestionById(qid) : null) || { questionId:qid, chapterId:1 };
     const chId = q.chapterId != null ? parseInt(q.chapterId, 10) : 1;
 

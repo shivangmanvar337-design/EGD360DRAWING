@@ -334,207 +334,615 @@
     };
   }
 
-  // 6. PROJECTIONS OF POINTS
+  // Shared BIS / ISO helpers
+  function dimArrowEl(x1, y1, x2, y2, text, opts = {}) {
+    return Object.assign({ type: 'dimension', x1: r2(x1), y1: r2(y1), x2: r2(x2), y2: r2(y2), text: String(text || ''), isDim: true }, opts);
+  }
+  function axisEl(x1, y1, x2, y2, opts = {}) {
+    return Object.assign({ type: 'line', x1: r2(x1), y1: r2(y1), x2: r2(x2), y2: r2(y2), stroke: '#475569', strokeWidth: 0.95, strokeDasharray: '10,3,2,3', isConstruction: true }, opts);
+  }
+  function hiddenEl(x1, y1, x2, y2, opts = {}) {
+    return Object.assign({ type: 'line', x1: r2(x1), y1: r2(y1), x2: r2(x2), y2: r2(y2), stroke: '#334155', strokeWidth: 1.35, strokeDasharray: '5,3' }, opts);
+  }
+  function angleArcEl(cx, cy, r, aStartDeg, aEndDeg, opts = {}) {
+    return Object.assign({ type: 'arc', cx: r2(cx), cy: r2(cy), r: r2(r), startAngle: r2(aStartDeg), endAngle: r2(aEndDeg), stroke: '#b45309', strokeWidth: 1.15, isDim: true }, opts);
+  }
+  function hashText(s) {
+    let h = 2166136261;
+    const str = String(s || '');
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(16).padStart(8, '0');
+  }
+  function parseRegularSides(txt) {
+    if (/heptagon/i.test(txt)) return 7;
+    if (/octagon/i.test(txt)) return 8;
+    if (/hexagon/i.test(txt)) return 6;
+    if (/pentagon/i.test(txt)) return 5;
+    if (/triangle|triangular|tetrahedron/i.test(txt)) return 3;
+    if (/rhombus/i.test(txt)) return 4;
+    if (/rectang/i.test(txt)) return 4;
+    if (/square|cube/i.test(txt)) return 4;
+    if (/circle|circular|cylinder|cone/i.test(txt)) return 12;
+    return 5;
+  }
+  function parseShapeName(txt) {
+    if (/tetrahedron/i.test(txt)) return 'Tetrahedron';
+    if (/cube/i.test(txt)) return 'Cube';
+    if (/frustum/i.test(txt)) return 'Frustum';
+    if (/cone/i.test(txt)) return 'Cone';
+    if (/cylinder/i.test(txt)) return 'Cylinder';
+    if (/hexagon/i.test(txt)) return /pyramid/i.test(txt) ? 'Hexagonal Pyramid' : (/prism/i.test(txt) ? 'Hexagonal Prism' : 'Hexagon');
+    if (/pentagon/i.test(txt)) return /pyramid/i.test(txt) ? 'Pentagonal Pyramid' : (/prism/i.test(txt) ? 'Pentagonal Prism' : 'Pentagon');
+    if (/triangle|triangular/i.test(txt)) return /pyramid/i.test(txt) ? 'Triangular Pyramid' : (/prism/i.test(txt) ? 'Triangular Prism' : 'Triangle');
+    if (/rhombus/i.test(txt)) return 'Rhombus';
+    if (/rectang/i.test(txt)) return 'Rectangle';
+    if (/square/i.test(txt)) return /pyramid/i.test(txt) ? 'Square Pyramid' : (/prism/i.test(txt) ? 'Square Prism' : 'Square');
+    if (/circle|circular|disc|lamina.*dia/i.test(txt)) return 'Circle';
+    if (/pyramid/i.test(txt)) return 'Pyramid';
+    if (/prism/i.test(txt)) return 'Prism';
+    return 'Polygon';
+  }
+  function makePolygonPts(cx, cy, n, sidePx, rotDeg, extra) {
+    if (extra && extra.kind === 'rect') {
+      const hw = extra.wPx / 2, hh = extra.hPx / 2;
+      const base = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
+      const rad = rotDeg * DEG;
+      return base.map(([dx, dy]) => [cx + dx * Math.cos(rad) - dy * Math.sin(rad), cy + dx * Math.sin(rad) + dy * Math.cos(rad)]);
+    }
+    if (extra && extra.kind === 'rhombus') {
+      const rx = extra.d1Px / 2, ry = extra.d2Px / 2;
+      const base = [[-rx, 0], [0, -ry], [rx, 0], [0, ry]];
+      const rad = rotDeg * DEG;
+      return base.map(([dx, dy]) => [cx + dx * Math.cos(rad) - dy * Math.sin(rad), cy + dx * Math.sin(rad) + dy * Math.cos(rad)]);
+    }
+    const R = sidePx / (2 * Math.sin(Math.PI / Math.max(3, n)));
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (rotDeg + (360 * i) / n) * DEG;
+      pts.push([cx + R * Math.cos(a), cy + R * Math.sin(a)]);
+    }
+    return pts;
+  }
+  function rotPt(px, py, ox, oy, degAngle) {
+    const rad = degAngle * DEG, dx = px - ox, dy = py - oy;
+    return [ox + dx * Math.cos(rad) - dy * Math.sin(rad), oy + dx * Math.sin(rad) + dy * Math.cos(rad)];
+  }
+  function ptName(i) { return String.fromCharCode(97 + (i % 26)); }
+  function parseAnglesFromText(txt, defTheta, defPhi) {
+    const hpMatch = String(txt || '').match(/(\d+(?:\.\d+)?)\s*(?:°|deg(?:rees?)?)?\s*(?:to|with)\s*(?:the\s*)?(?:H\.?P\.?|horizontal\s*plane|ground)/i);
+    const vpMatch = String(txt || '').match(/(\d+(?:\.\d+)?)\s*(?:°|deg(?:rees?)?)?\s*(?:to|with)\s*(?:the\s*)?(?:V\.?P\.?|vertical\s*plane)/i);
+    const theta = hpMatch ? Math.max(10, Math.min(80, Number(hpMatch[1]))) : defTheta;
+    const phi = vpMatch ? Math.max(10, Math.min(80, Number(vpMatch[1]))) : defPhi;
+    return { theta, phi };
+  }
+  function parsePrimaryDims(txt) {
+    const side = numMatch(txt, /(?:side|edge|base\s*side|base\s*edge)\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)\s*mm/i,
+      numMatch(txt, /(\d+(?:\.\d+)?)\s*mm\s*(?:side|edge|base|long\s*side|square|pentagon|hexagon|triangle)/i, 0));
+    const dia = numMatch(txt, /(?:diameter|dia\.?|Ø)\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)\s*mm/i,
+      numMatch(txt, /Ø\s*(\d+(?:\.\d+)?)/i,
+        numMatch(txt, /(\d+(?:\.\d+)?)\s*mm\s*(?:diameter|dia\.?)/i, 0)));
+    const height = numMatch(txt, /(?:axis|height|altitude|length)\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)\s*mm/i,
+      numMatch(txt, /(\d+(?:\.\d+)?)\s*mm\s*(?:axis|height|high|tall|long\s*axis)/i, 0));
+    const triple = String(txt || '').match(/(\d+(?:\.\d+)?)\s*(?:mm)?\s*[×x]\s*(\d+(?:\.\d+)?)\s*(?:mm)?\s*[×x]\s*(\d+(?:\.\d+)?)/i);
+    const allMm = triple
+      ? [Number(triple[1]), Number(triple[2]), Number(triple[3])]
+      : [...String(txt || '').matchAll(/(\d+(?:\.\d+)?)\s*mm/gi)].map(m => Number(m[1])).filter(n => Number.isFinite(n) && n >= 5 && n <= 400);
+    return { side, dia, height, allMm };
+  }
+
+  // 6. PROJECTIONS OF POINTS — Parses arbitrary named points & quadrants (First-Angle)
   function buildPointsModel(q, txt) {
     const xy = 210;
-    const ptsSpec = [
-      { name: 'A', x: 180, fvY: xy, tvY: xy - 50, fvLbl: "a'", tvLbl: 'a', note: 'In HP, behind VP' },
-      { name: 'B', x: 360, fvY: xy - 90, tvY: xy + 60, fvLbl: "b'", tvLbl: 'b', note: 'Above HP, in front of VP' },
-      { name: 'C', x: 540, fvY: xy - 90, tvY: xy, fvLbl: "c'", tvLbl: 'c', note: 'In VP, above HP' }
-    ];
-    if (/Point.*A.*25.*above/i.test(txt)) {
-      ptsSpec[0] = { name: 'A', x: 180, fvY: xy - 62, tvY: xy + 50, fvLbl: "a'", tvLbl: 'a' };
-      ptsSpec[1] = { name: 'B', x: 360, fvY: xy - 100, tvY: xy - 87, fvLbl: "b'", tvLbl: 'b' };
-      ptsSpec[2] = { name: 'C', x: 540, fvY: xy, tvY: xy + 25, fvLbl: "c'", tvLbl: 'c' };
-    } else if (/Point.*A.*20.*above/i.test(txt)) {
-      ptsSpec[0] = { name: 'A', x: 180, fvY: xy - 50, tvY: xy + 62, fvLbl: "a'", tvLbl: 'a' };
-      ptsSpec[1] = { name: 'B', x: 360, fvY: xy - 75, tvY: xy - 87, fvLbl: "b'", tvLbl: 'b' };
-      ptsSpec[2] = { name: 'C', x: 540, fvY: xy, tvY: xy + 38, fvLbl: "c'", tvLbl: 'c' };
+    const parsed = [];
+    const re = /(?:point\s+)?([A-H])\s*(?:is\s*|,|:|-)?\s*(?:(\d+(?:\.\d+)?)\s*mm\s*(above|below)\s*H\.?P\.?|in\s*(?:the\s*)?H\.?P\.?)[\s,]*(?:and\s*)?(?:(\d+(?:\.\d+)?)\s*mm\s*(in\s*front\s*of|behind)\s*V\.?P\.?|in\s*(?:the\s*)?V\.?P\.?)?/gi;
+    let m;
+    while ((m = re.exec(String(txt || ''))) !== null) {
+      const name = m[1].toUpperCase();
+      if (parsed.some(p => p.name === name)) continue;
+      const hVal = m[2] ? Number(m[2]) * (/below/i.test(m[3]) ? -1 : 1) : 0;
+      const dVal = m[4] ? Number(m[4]) * (/behind/i.test(m[5]) ? -1 : 1) : 0;
+      parsed.push({ name, hVal, dVal });
+      if (parsed.length >= 6) break;
     }
+    const ptsInput = parsed.length ? parsed : [
+      { name: 'A', hVal: 0, dVal: -25 },
+      { name: 'B', hVal: 35, dVal: 25 },
+      { name: 'C', hVal: 40, dVal: 0 }
+    ];
+    const maxMag = Math.max(25, ...ptsInput.map(p => Math.max(Math.abs(p.hVal), Math.abs(p.dVal))));
+    const sc = Math.min(2.6, 130 / maxMag);
+    const gap = Math.min(140, 480 / Math.max(1, ptsInput.length));
+    const startX = 360 - ((ptsInput.length - 1) * gap) / 2;
+    const ptsSpec = ptsInput.map((p, idx) => ({
+      name: p.name,
+      hVal: p.hVal,
+      dVal: p.dVal,
+      x: startX + idx * gap,
+      fvY: xy - p.hVal * sc,
+      tvY: xy + p.dVal * sc,
+      fvLbl: `${p.name.toLowerCase()}'`,
+      tvLbl: p.name.toLowerCase()
+    }));
     const steps = [
-      makeStep(1, 'Reference Line', 'Draw XY Line & Projectors (25 mm apart)',
-        'Draw horizontal XY reference line and 3 vertical projectors spaced 25 mm apart.',
-        'આડી XY સંદર્ભ રેખા અને 25 mm અંતરે ત્રણ ઊભા પ્રોજેક્ટર દોરો.', '2H', [
-          lineEl(70, xy, 650, xy, { strokeWidth: 1.8 }),
-          textEl(52, xy + 4, 'X'), textEl(656, xy + 4, 'Y'),
-          ...ptsSpec.map(p => dashEl(p.x, 60, p.x, 350))
+      makeStep(1, 'Reference Line', `Draw XY Line & ${ptsSpec.length} Projectors`,
+        `Draw horizontal XY reference line and ${ptsSpec.length} vertical projectors for points ${ptsSpec.map(p => p.name).join(', ')}.`,
+        `XY સંદર્ભ રેખા અને બિંદુ ${ptsSpec.map(p => p.name).join(', ')} માટે ઊભા પ્રોજેક્ટર દોરો.`, '2H', [
+          lineEl(60, xy, 660, xy, { strokeWidth: 1.8 }),
+          textEl(42, xy + 4, 'X'), textEl(666, xy + 4, 'Y'),
+          ...ptsSpec.map(p => dashEl(p.x, 52, p.x, 360))
         ]),
-      makeStep(2, 'Plot Projections', 'Mark Front Views (a\', b\', c\') & Top Views (a, b, c)',
-        'Plot each point projection at its exact distance above/below XY according to its quadrant.',
-        'દરેક બિંદુના ફ્રન્ટ વ્યૂ અને ટોપ વ્યૂ ચોક્કસ માપ પ્રમાણે અંકિત કરો.', 'HB', [
-          ...ptsSpec.flatMap(p => [
-            ptEl(p.x, p.fvY, { fill: '#1d4ed8', r: 3.5 }),
-            textEl(p.x + 8, p.fvY + 4, p.fvLbl, { fill: '#1d4ed8' }),
-            ptEl(p.x, p.tvY, { fill: '#dc2626', r: 3.5 }),
-            textEl(p.x + 8, p.tvY + 4, p.tvLbl, { fill: '#dc2626' })
-          ])
-        ])
+      ...ptsSpec.map((p) => makeStep(2, `Plot Point ${p.name}`,
+        `Locate ${p.fvLbl} (${p.hVal === 0 ? 'in HP' : `${Math.abs(p.hVal)} mm ${p.hVal > 0 ? 'above' : 'below'} HP`}) & ${p.tvLbl} (${p.dVal === 0 ? 'in VP' : `${Math.abs(p.dVal)} mm ${p.dVal > 0 ? 'in front of' : 'behind'} VP`})`,
+        `On projector of ${p.name}, plot Front View ${p.fvLbl} and Top View ${p.tvLbl} with First-Angle sign convention.`,
+        `${p.name} ના પ્રોજેક્ટર પર ફ્રન્ટ વ્યૂ ${p.fvLbl} અને ટોપ વ્યૂ ${p.tvLbl} અંકિત કરો.`, 'H', [
+          ptEl(p.x, p.fvY, { fill: '#1d4ed8', r: 3.6 }),
+          textEl(p.x + 8, p.fvY + 4, `${p.fvLbl}`, { fill: '#1d4ed8' }),
+          ptEl(p.x, p.tvY, { fill: '#dc2626', r: 3.6 }),
+          textEl(p.x + 8, p.tvY + 4, `${p.tvLbl}`, { fill: '#dc2626' }),
+          ...(p.hVal !== 0 ? [dimArrowEl(p.x - 14, xy, p.x - 14, p.fvY, `${Math.abs(p.hVal)}`)] : []),
+          ...(p.dVal !== 0 ? [dimArrowEl(p.x + 26, xy, p.x + 26, p.tvY, `${Math.abs(p.dVal)}`)] : [])
+        ]))
     ];
     return {
       viewBox: { minX: 0, minY: 0, width: 720, height: 400 },
-      metrics: [['Points', 'A, B, C'], ['Spacing', '25 mm'], ['Reference', 'XY Line'], ['Quadrants', 'Exact']],
+      metrics: [['Points', ptsSpec.map(p => p.name).join(', ')], ['Count', String(ptsSpec.length)], ['Reference', 'XY Line'], ['Projection', '1st Angle']],
       steps
     };
   }
 
-  // 7. PROJECTIONS OF STRAIGHT LINES
+  // 7. PROJECTIONS OF STRAIGHT LINES — Real FV=TL*cos(phi), TV=TL*cos(theta) + loci + arcs
   function buildLineProjectionModel(q, txt) {
-    const tl = numMatch(txt, /(\d+)\s*mm\s*long/i, numMatch(txt, /AB\s*=\s*(\d+)/i, numMatch(txt, /PQ\s*of\s*(\d+)/i, 80)));
-    const theta = numMatch(txt, /(\d+)°?\s*to\s*H\.?P/i, 40);
-    const phi = numMatch(txt, /(\d+)°?\s*to\s*V\.?P/i, 30);
-    const xy = 215, ax = 170, ayFv = xy - 45, ayTv = xy + 50;
-    const sc = 2.3;
-    const b1x = ax + tl * sc * Math.cos(theta * DEG), b1y = ayFv - tl * sc * Math.sin(theta * DEG);
-    const b2x = ax + tl * sc * Math.cos(phi * DEG), b2y = ayTv + tl * sc * Math.sin(phi * DEG);
-    const pl = tl * sc * Math.cos(theta * DEG);
-    const dx = Math.max(20, Math.sqrt(Math.max(100, pl * pl - (b2y - ayTv) * (b2y - ayTv))));
-    const bx = ax + dx;
+    const tl = numMatch(txt, /(\d+(?:\.\d+)?)\s*mm\s*long/i,
+      numMatch(txt, /(?:AB|PQ|CD)\s*=\s*(\d+(?:\.\d+)?)/i,
+        numMatch(txt, /true\s*length\s*(?:of|=|:)?\s*(\d+(?:\.\d+)?)/i, 80)));
+    const { theta, phi } = parseAnglesFromText(txt, 40, 30);
+    const hA = numMatch(txt, /(\d+(?:\.\d+)?)\s*mm\s*above\s*H\.?P/i, 18);
+    const dA = numMatch(txt, /(\d+(?:\.\d+)?)\s*mm\s*in\s*front\s*of\s*V\.?P/i, 20);
+    const lblMatch = String(txt || '').match(/\bline\s+([A-Z])([A-Z])\b/i);
+    const p1 = lblMatch ? lblMatch[1].toLowerCase() : 'a';
+    const p2 = lblMatch ? lblMatch[2].toLowerCase() : 'b';
+    const xy = 215, ax = 155;
+    const sc = Math.min(2.6, 155 / Math.max(40, tl));
+    const ayFv = xy - hA * sc;
+    const ayTv = xy + dA * sc;
+    const fvLen = tl * sc * Math.cos(phi * DEG);
+    const tvLen = tl * sc * Math.cos(theta * DEG);
+    const dyFv = tl * sc * Math.sin(theta * DEG);
+    const dyTv = tl * sc * Math.sin(phi * DEG);
+    const b1x = ax + tl * sc * Math.cos(theta * DEG), b1y = ayFv - dyFv;
+    const b2x = ax + tl * sc * Math.cos(phi * DEG), b2y = ayTv + dyTv;
+    const dxSq = Math.max(225, fvLen * fvLen - dyFv * dyFv);
+    const bx = ax + Math.sqrt(dxSq);
+    const alphaDeg = r2(Math.atan2(dyFv, bx - ax) / DEG);
+    const betaDeg = r2(Math.atan2(dyTv, bx - ax) / DEG);
     const steps = [
-      makeStep(1, 'End A & XY', `Draw XY & Locate End A (TL = ${tl} mm)`,
-        `Draw XY line and plot starting projections a' and a.`, `XY રેખા દોરી પ્રારંભિક બિંદુ a' અને a અંકિત કરો.`, '2H', [
-          lineEl(60, xy, 660, xy, { strokeWidth: 1.7 }),
-          textEl(44, xy + 4, 'X'), textEl(666, xy + 4, 'Y'),
-          dashEl(ax, 60, ax, 360),
-          ptEl(ax, ayFv), textEl(ax - 16, ayFv + 4, "a'"),
-          ptEl(ax, ayTv), textEl(ax - 16, ayTv + 4, 'a')
+      makeStep(1, 'End ' + p1.toUpperCase() + ' & XY', `Draw XY & Locate ${p1}' (${hA} mm above HP) / ${p1} (${dA} mm in front of VP)`,
+        `Draw XY reference line and vertical projector for end ${p1.toUpperCase()} (${hA} mm above HP, ${dA} mm in front of VP).`,
+        `XY રેખા દોરી ${p1.toUpperCase()} ના પ્રારંભિક પ્રોજેક્શન ${p1}' અને ${p1} અંકિત કરો.`, '2H', [
+          lineEl(55, xy, 665, xy, { strokeWidth: 1.7 }),
+          textEl(38, xy + 4, 'X'), textEl(671, xy + 4, 'Y'),
+          dashEl(ax, 52, ax, 368),
+          ptEl(ax, ayFv, { fill: '#1d4ed8' }), textEl(ax - 18, ayFv + 4, `${p1}'`, { fill: '#1d4ed8' }),
+          ptEl(ax, ayTv, { fill: '#dc2626' }), textEl(ax - 18, ayTv + 4, p1, { fill: '#dc2626' }),
+          dimArrowEl(ax - 30, xy, ax - 30, ayFv, `${hA}`),
+          dimArrowEl(ax - 30, xy, ax - 30, ayTv, `${dA}`)
         ]),
-      makeStep(2, 'True Lengths & Loci', `Draw True Lengths at θ=${theta}° & φ=${phi}°`,
-        `Draw true length lines a'b1' (${tl} mm at ${theta}°) and ab2 (${tl} mm at ${phi}°) and draw loci of b' and b.`,
-        `સાચી લંબાઈ ${tl} mm થી θ=${theta}° અને φ=${phi}° પર રેખાઓ અને લોકસ દોરો.`, '2H', [
-          thinEl(ax, ayFv, b1x, b1y, { stroke: '#2563eb' }),
-          thinEl(ax, ayTv, b2x, b2y, { stroke: '#2563eb' }),
-          dashEl(120, b1y, 620, b1y), dashEl(120, b2y, 620, b2y),
-          textEl(540, b1y - 6, "Locus of b'", { fontSize: 10 }),
-          textEl(540, b2y + 13, 'Locus of b', { fontSize: 10 })
+      makeStep(2, 'True Lengths & Loci', `Draw TL = ${tl} mm at θ=${theta}° (HP) & φ=${phi}° (VP)`,
+        `Draw true length lines ${p1}'${p2}1' (${tl} mm at θ=${theta}°) above XY and ${p1}${p2}2 (${tl} mm at φ=${phi}°) below XY with horizontal loci.`,
+        `સાચી લંબાઈ ${tl} mm માટે θ=${theta}° અને φ=${phi}° પર રેખાઓ અને લોકસ દોરો.`, '2H', [
+          thinEl(ax, ayFv, b1x, b1y, { stroke: '#2563eb', strokeWidth: 1.2 }),
+          thinEl(ax, ayTv, b2x, b2y, { stroke: '#2563eb', strokeWidth: 1.2 }),
+          angleArcEl(ax, ayFv, 32, -theta, 0), textEl(ax + 36, ayFv - 8, `θ=${theta}°`, { fill: '#b45309', fontSize: 10 }),
+          angleArcEl(ax, ayTv, 32, 0, phi), textEl(ax + 36, ayTv + 16, `φ=${phi}°`, { fill: '#b45309', fontSize: 10 }),
+          thinEl(105, b1y, 625, b1y, { strokeDasharray: '6,3' }),
+          thinEl(105, b2y, 625, b2y, { strokeDasharray: '6,3' }),
+          textEl(545, b1y - 6, `Locus of ${p2}'`, { fontSize: 10, fill: '#475569' }),
+          textEl(545, b2y + 13, `Locus of ${p2}`, { fontSize: 10, fill: '#475569' }),
+          ptEl(b1x, b1y, { r: 2.6, fill: '#2563eb' }), textEl(b1x + 5, b1y - 5, `${p2}1'`, { fontSize: 10, fill: '#2563eb' }),
+          ptEl(b2x, b2y, { r: 2.6, fill: '#2563eb' }), textEl(b2x + 5, b2y + 12, `${p2}2`, { fontSize: 10, fill: '#2563eb' })
         ]),
-      makeStep(3, 'Final Views', 'Rotate & Darken Final Front View (a\'b\') & Top View (ab)',
-        `Rotate plan and elevation lengths onto the loci to locate b' and b, then darken final projections a'b' and ab.`,
-        `પ્લાન અને એલિવેશન લંબાઈ ફેરવી અંતિમ ફ્રન્ટ વ્યૂ a'b' અને ટોપ વ્યૂ ab ઘાટા દોરો.`, 'HB', [
+      makeStep(3, 'Final Views', `Project & Darken Final FV (${p1}'${p2}', α=${alphaDeg}°) & TV (${p1}${p2}, β=${betaDeg}°)`,
+        `Rotate Plan Length (${r2(tvLen / sc)} mm) and Elevation Length (${r2(fvLen / sc)} mm) onto loci to obtain ${p2}' and ${p2}; darken ${p1}'${p2}' and ${p1}${p2}.`,
+        `પ્લાન અને એલિવેશન લંબાઈ ફેરવી અંતિમ ફ્રન્ટ વ્યૂ ${p1}'${p2}' અને ટોપ વ્યૂ ${p1}${p2} ઘાટા દોરો.`, 'HB', [
           dashEl(bx, b1y, bx, b2y),
           lineEl(ax, ayFv, bx, b1y, { stroke: '#0f172a', strokeWidth: 2.5 }),
           lineEl(ax, ayTv, bx, b2y, { stroke: '#0f172a', strokeWidth: 2.5 }),
-          ptEl(bx, b1y, { fill: '#dc2626' }), textEl(bx + 6, b1y - 4, "b'"),
-          ptEl(bx, b2y, { fill: '#dc2626' }), textEl(bx + 6, b2y + 12, 'b')
+          ptEl(bx, b1y, { fill: '#dc2626', r: 3.4 }), textEl(bx + 7, b1y - 5, `${p2}'`, { fill: '#dc2626' }),
+          ptEl(bx, b2y, { fill: '#dc2626', r: 3.4 }), textEl(bx + 7, b2y + 13, p2, { fill: '#dc2626' }),
+          dimArrowEl(ax, b1y - 18, b1x, b1y - 18, `TL ${tl} mm`)
         ])
     ];
     return {
       viewBox: { minX: 0, minY: 0, width: 720, height: 420 },
-      metrics: [['True Length', `${tl} mm`], ['θ (HP)', `${theta}°`], ['φ (VP)', `${phi}°`], ['Method', 'Rotation']],
+      metrics: [['True Length', `${tl} mm`], ['θ / φ', `${theta}° / ${phi}°`], ['Apparent α / β', `${alphaDeg}° / ${betaDeg}°`], ['Method', 'Rotation']],
       steps
     };
   }
 
-  // 8. PLANES & SOLIDS & SECTIONS & OBJECT VIEWS
+  // 8. PARAMETRIC PLANES, SOLIDS, SECTIONS, ISOMETRIC & ORTHOGRAPHIC PROJECTION ENGINE
+  // Zero shared placeholder rectangle — builds distinct mathematically accurate geometry per question.
   function buildPlaneOrSolidModel(q, txt) {
-    const isSection = /section|cut by|AIP|true shape/i.test(txt);
-    const isObject = /Figure\s*[12]|Fig\.?-?\s*[12]/i.test(txt);
-    const isSolid = /pyramid|prism|cone|cylinder/i.test(txt);
+    const isIso = /\bisometric\b/i.test(txt);
+    const isSection = /\b(section(?:al)?|cut\s*by|cutting\s*plane|AIP|AVP|true\s*shape\s*of\s*section)\b/i.test(txt);
+    const isObject = /Figure\s*[12]|Fig\.?-?\s*[12]|\borthographic\b|\bfront\s*view\b.*\btop\s*view\b|\bsectional\s*elevation\b|\bbracket\b|\bmachine\s*block\b/i.test(txt);
+    const isSolid = /\b(pyramid|prism|cone|cylinder|cube|tetrahedron|frustum)\b/i.test(txt);
+    const isPyramid = /\b(pyramid|cone|tetrahedron)\b/i.test(txt);
+    const isRound = /\b(cone|cylinder|circle|circular|disc)\b/i.test(txt);
+    const shapeName = parseShapeName(txt);
+    const nSides = parseRegularSides(txt);
+    const dims = parsePrimaryDims(txt);
+    const { theta, phi } = parseAnglesFromText(txt, isSolid ? 40 : 45, 30);
+    const onVP = /rest(?:s|ing)?\s*(?:on|in)\s*(?:the\s*)?V\.?P|surface\s*in\s*V\.?P|base\s*in\s*V\.?P/i.test(txt);
+    const onCorner = /corner|point\s*on\s*H\.?P/i.test(txt) && !/edge\s*on\s*H\.?P|side\s*on\s*H\.?P/i.test(txt);
     const xy = 225;
 
-    if (isObject) {
+    // 8A. ISOMETRIC PROJECTION (30° Axes with Parsed L x W x H)
+    if (isIso) {
+      const Lmm = dims.allMm[0] || 60;
+      const Wmm = dims.allMm[1] || 40;
+      const Hmm = dims.allMm[2] || 45;
+      const hasHole = /hole|bore|cylind|circle|Ø|dia/i.test(txt);
+      const sc = Math.min(2.1, 145 / Math.max(Lmm, Wmm, Hmm, 35));
+      const L = Lmm * sc, W = Wmm * sc, H = Hmm * sc;
+      const ox = 360, oy = 325;
+      const dxL = L * Math.cos(30 * DEG), dyL = -L * Math.sin(30 * DEG);
+      const dxW = -W * Math.cos(30 * DEG), dyW = -W * Math.sin(30 * DEG);
+      const p0 = [ox, oy], pR = [ox + dxL, oy + dyL], pL = [ox + dxW, oy + dyW], pB = [ox + dxL + dxW, oy + dyL + dyW];
+      const p0t = [p0[0], p0[1] - H], pRt = [pR[0], pR[1] - H], pLt = [pL[0], pL[1] - H], pBt = [pB[0], pB[1] - H];
+      const topCx = (p0t[0] + pBt[0]) / 2, topCy = (p0t[1] + pBt[1]) / 2;
+      const steps = [
+        makeStep(1, 'Isometric Axes', `Set 30° Isometric Axes (L=${Lmm}, W=${Wmm}, H=${Hmm} mm)`,
+          `Draw horizontal ground line and three isometric axes at 30°, 90°, and 150° from origin O.`,
+          `મૂળબિંદુ O થી 30°, 90° અને 150° પર આઇસોમેટ્રિક અક્ષો દોરો.`, '2H', [
+            thinEl(140, oy, 580, oy),
+            thinEl(ox, oy, ox + 210 * Math.cos(30 * DEG), oy - 210 * Math.sin(30 * DEG)),
+            thinEl(ox, oy, ox - 210 * Math.cos(30 * DEG), oy - 210 * Math.sin(30 * DEG)),
+            thinEl(ox, oy, ox, oy - 190),
+            angleArcEl(ox, oy, 30, -30, 0), textEl(ox + 34, oy - 4, '30°', { fill: '#b45309', fontSize: 9.5 }),
+            angleArcEl(ox, oy, 30, 180, 210), textEl(ox - 54, oy - 4, '30°', { fill: '#b45309', fontSize: 9.5 }),
+            ptEl(ox, oy), textEl(ox - 4, oy + 16, 'O')
+          ]),
+        makeStep(2, 'Isometric Box', `Construct Enclosing Box ${Lmm}×${Wmm}×${Hmm} mm`,
+          `Mark length ${Lmm} mm, width ${Wmm} mm, and height ${Hmm} mm along the 3 isometric axes and complete the prism box.`,
+          `અક્ષો પર L=${Lmm}, W=${Wmm}, H=${Hmm} mm માપીને આઇસોમેટ્રિક બોક્સ બનાવો.`, 'H', [
+            lineEl(p0[0], p0[1], pR[0], pR[1], { strokeWidth: 2.2 }),
+            lineEl(p0[0], p0[1], pL[0], pL[1], { strokeWidth: 2.2 }),
+            lineEl(p0[0], p0[1], p0t[0], p0t[1], { strokeWidth: 2.2 }),
+            lineEl(pR[0], pR[1], pRt[0], pRt[1], { strokeWidth: 2.2 }),
+            lineEl(pL[0], pL[1], pLt[0], pLt[1], { strokeWidth: 2.2 }),
+            polyEl([p0t, pRt, pBt, pLt], { strokeWidth: 2.2 }),
+            hiddenEl(pB[0], pB[1], pR[0], pR[1]),
+            hiddenEl(pB[0], pB[1], pL[0], pL[1]),
+            hiddenEl(pB[0], pB[1], pBt[0], pBt[1])
+          ]),
+        makeStep(3, 'Features & Dimensions', hasHole ? 'Add Isometric Ellipse Feature & Dimensions' : 'Darken Visible Edges & Dimension Box',
+          hasHole ? 'Draw four-center isometric ellipse on top face with chain centerlines and label key mm dimensions.' : 'Darken all visible edges (H/HB), keep rear hidden edges dashed, and annotate L, W, H in mm.',
+          hasHole ? 'ટોપ સપાટી પર આઇસોમેટ્રિક ઇલિપ્સ અને માપ દર્શાવો.' : 'દૃશ્યમાન ધારો ઘાટી કરી mm માં માપ અંકિત કરો.', 'HB', [
+            ...(hasHole ? [
+              { type: 'ellipse', cx: r2(topCx), cy: r2(topCy), rx: r2(Math.min(L, W) * 0.28), ry: r2(Math.min(L, W) * 0.16), stroke: '#0f172a', strokeWidth: 2.1, fill: 'none' },
+              axisEl(topCx - 35, topCy, topCx + 35, topCy),
+              axisEl(topCx, topCy - 24, topCx, topCy + 24)
+            ] : []),
+            dimArrowEl(p0[0] + 10, p0[1] + 24, pR[0] + 10, pR[1] + 24, `${Lmm}`),
+            dimArrowEl(p0[0] - 10, p0[1] + 24, pL[0] - 10, pL[1] + 24, `${Wmm}`),
+            dimArrowEl(pR[0] + 22, pR[1], pRt[0] + 22, pRt[1], `${Hmm}`)
+          ])
+      ];
+      return {
+        viewBox: { minX: 0, minY: 0, width: 720, height: 420 },
+        metrics: [['View', 'Isometric (30°)'], ['L × W × H', `${Lmm}×${Wmm}×${Hmm}`], ['Scale', '1:1 (mm)'], ['Feature', hasHole ? 'Iso Ellipse' : 'Solid Block']],
+        steps
+      };
+    }
+
+    // 8B. ORTHOGRAPHIC / SECTIONAL OBJECT VIEWS (Parameterized L, W, H, Hole Ø, 1st/3rd Angle)
+    if (isObject && !isSolid) {
       const isThird = /third\s*angle/i.test(txt);
-      const fvY = isThird ? 235 : 75, tvY = isThird ? 75 : 255;
+      const Lmm = dims.allMm[0] || 80;
+      const Wmm = dims.allMm[1] || 50;
+      const Hmm = dims.allMm[2] || 60;
+      const holeMm = dims.dia || Math.round(Math.min(Wmm, Lmm) * 0.28);
+      const sc = Math.min(1.65, 132 / Math.max(Lmm, Wmm, Hmm, 40));
+      const L = Lmm * sc, W = Wmm * sc, H = Hmm * sc, hR = Math.max(6, (holeMm * sc) / 2);
+      const x0 = 110, x1y1 = Math.max(365, x0 + L + 78);
+      const fvY = isThird ? 248 : (xy - 24 - H);
+      const tvY = isThird ? (xy - 24 - W) : (xy + 24);
+      const svX = x1y1 + 32;
+      const stepW = Math.round(L * 0.36), stepH = Math.round(H * 0.42);
       const steps = [
-        makeStep(1, 'Projection Axes', `Set ${isThird ? 'Third' : 'First'} Angle Reference Axes`,
-          `Draw XY and X1Y1 reference axes for ${isThird ? 'Third' : 'First'} Angle Projection.`,
-          `${isThird ? 'થર્ડ' : 'ફર્સ્ટ'} એંગલ પ્રોજેક્શન માટે XY અને X1Y1 અક્ષો દોરો.`, '2H', [
-            lineEl(40, 215, 680, 215, { strokeWidth: 1.5 }),
-            lineEl(410, 35, 410, 395, { strokeWidth: 1.5 }),
-            textEl(45, 210, 'X'), textEl(668, 210, 'Y')
-          ]),
-        makeStep(2, 'Front / Sectional View', 'Draw Main Front View with Section Hatching',
-          'Construct the dimensioned Front View (sectional elevation where specified) with 45° metal hatching and centerlines.',
-          'ચોક્કસ માપ સાથે ફ્રન્ટ વ્યૂ (અને સેક્શનલ હેચિંગ) દોરો.', 'HB', [
-            polyEl([[95, fvY + 120], [345, fvY + 120], [345, fvY + 85], [240, fvY + 85], [240, fvY + 15], [140, fvY + 15], [140, fvY + 85], [95, fvY + 85]], { strokeWidth: 2.2 }),
-            { type: 'hatch', points: [[95, fvY + 120], [345, fvY + 120], [345, fvY + 85], [95, fvY + 85]], angle: 45, spacing: 7 },
-            dashEl(190, fvY, 190, fvY + 135),
-            textEl(165, fvY - 8, isSection ? 'SECTIONAL F.V.' : 'FRONT VIEW', { fill: '#1d4ed8' })
-          ]),
-        makeStep(3, 'Top & Side Views', 'Project Top View & Side View with Hidden Edges',
-          'Project vertical & horizontal projectors to complete Top View and Side View with bores, ribs, and dimensions.',
-          'પ્રોજેક્ટર દ્વારા ટોપ વ્યૂ અને સાઇડ વ્યૂ સંપૂર્ણ માપ સાથે પૂર્ણ કરો.', 'HB', [
-            polyEl([[95, tvY], [345, tvY], [345, tvY + 100], [95, tvY + 100]], { strokeWidth: 2 }),
-            circleEl(190, tvY + 50, 28, { strokeWidth: 1.8 }),
-            circleEl(190, tvY + 50, 14, { strokeWidth: 1.5 }),
-            polyEl([[460, fvY + 15], [610, fvY + 15], [610, fvY + 120], [460, fvY + 120]], { strokeWidth: 2 }),
-            textEl(175, tvY + 118, 'TOP VIEW', { fill: '#1d4ed8' }),
-            textEl(495, fvY - 8, isThird ? 'R.H.S.V.' : 'L.H.S.V.', { fill: '#1d4ed8' })
-          ])
-      ];
-      return {
-        viewBox: { minX: 0, minY: 0, width: 720, height: 420 },
-        metrics: [['Projection', isThird ? '3rd Angle' : '1st Angle'], ['Views', 'FV + TV + SV'], ['Section', isSection ? '45° Hatched' : 'Orthographic'], ['Source', q.questionId || 'GTU Fig']],
-        steps
-      };
-    }
-
-    if (isSection) {
-      const ang = numMatch(txt, /(\d+)°?\s*to\s*H\.?P/i, 45);
-      const steps = [
-        makeStep(1, 'Initial Solid', 'Draw Base Top View & Elevation on HP',
-          'Draw the solid resting on its base on HP (Top View below XY, Front View above XY).',
-          'ઘન પદાર્થના પાયાનો ટોપ વ્યૂ અને ફ્રન્ટ વ્યૂ દોરો.', 'H', [
+        makeStep(1, 'Projection Axes', `Set ${isThird ? 'Third' : 'First'} Angle XY, X1Y1 & 45° Mitre`,
+          `Draw XY, X1Y1, and 45° mitre line (${isThird ? '3rd' : '1st'} Angle: ${isThird ? 'TV above XY, FV below' : 'FV above XY, TV below'}).`,
+          `${isThird ? 'થર્ડ' : 'ફર્સ્ટ'} એંગલ પ્રોજેક્શન માટે XY, X1Y1 અને 45° માઇટર રેખા દોરો.`, '2H', [
             lineEl(40, xy, 680, xy, { strokeWidth: 1.6 }),
-            circleEl(190, xy + 85, 55, { strokeWidth: 1.8 }),
-            polyEl([[135, xy], [245, xy], [190, xy - 120]], { strokeWidth: 2 }),
-            dashEl(190, xy - 135, 190, xy + 150)
+            lineEl(x1y1, 28, x1y1, 395, { strokeWidth: 1.6 }),
+            dashEl(x1y1, xy, x1y1 + 145, xy + (isThird ? -145 : 145), { stroke: '#64748b' }),
+            textEl(44, xy - 6, 'X'), textEl(664, xy - 6, 'Y'),
+            textEl(x1y1 + 5, 40, 'X1', { fontSize: 10 }), textEl(x1y1 + 5, 390, 'Y1', { fontSize: 10 })
           ]),
-        makeStep(2, 'Section Plane & Cut TV', `Draw ${ang}° AIP Section Plane & Sectional Top View`,
-          `Draw cutting plane VT inclined at ${ang}° to XY, project cut points down to Top View, and hatch at 45°.`,
-          `${ang}° ખૂણે કટિંગ પ્લેન VT દોરી સેક્શનલ ટોપ વ્યૂ હેચિંગ સાથે પૂર્ણ કરો.`, 'HB', [
-            lineEl(115, xy - 35, 275, xy - 115, { stroke: '#dc2626', strokeWidth: 2.2, dash: '10,4,2,4' }),
-            textEl(278, xy - 112, `VT (${ang}°)`, { fill: '#dc2626' }),
-            { type: 'hatch', points: [[155, xy + 60], [225, xy + 60], [235, xy + 105], [145, xy + 105]], angle: 45, spacing: 6.5 },
-            polyEl([[155, xy + 60], [225, xy + 60], [235, xy + 105], [145, xy + 105]], { stroke: '#1d4ed8', strokeWidth: 1.8 })
+        makeStep(2, 'Front View', `Draw ${isSection ? 'Sectional ' : ''}Front View (${Lmm} × ${Hmm} mm)`,
+          `Draw Front View envelope ${Lmm}×${Hmm} mm with step profile, centerlines, and ${isSection ? '45° section hatching' : 'hidden bore lines'}.`,
+          `ફ્રન્ટ વ્યૂ (${Lmm}×${Hmm} mm) અને મુખ્ય વિગતો દોરો.`, 'HB', [
+            polyEl([[x0, fvY + H], [x0 + L, fvY + H], [x0 + L, fvY + H - stepH], [x0 + stepW, fvY + H - stepH], [x0 + stepW, fvY], [x0, fvY]], { strokeWidth: 2.2 }),
+            axisEl(x0 + L * 0.68, fvY + H - stepH - 12, x0 + L * 0.68, fvY + H + 12),
+            ...(isSection
+              ? [{ type: 'hatch', points: [[x0, fvY + H], [x0 + L, fvY + H], [x0 + L, fvY + H - stepH], [x0 + stepW, fvY + H - stepH], [x0 + stepW, fvY], [x0, fvY]], angle: 45, spacing: 7 }]
+              : [hiddenEl(x0 + L * 0.68 - hR, fvY + H - stepH, x0 + L * 0.68 - hR, fvY + H), hiddenEl(x0 + L * 0.68 + hR, fvY + H - stepH, x0 + L * 0.68 + hR, fvY + H)]),
+            dimArrowEl(x0, fvY - 14, x0 + L, fvY - 14, `${Lmm}`),
+            dimArrowEl(x0 - 16, fvY, x0 - 16, fvY + H, `${Hmm}`),
+            textEl(x0 + L / 2 - 38, fvY - 26, isSection ? 'SECTIONAL F.V.' : 'FRONT VIEW', { fill: '#1d4ed8', fontSize: 10.5 })
           ]),
-        makeStep(3, 'True Shape', 'Construct Auxiliary X1Y1 & True Shape of Section',
-          'Draw auxiliary line X1Y1 parallel to VT and transfer Top View distances from XY to construct the hatched True Shape.',
-          'VT ને સમાંતર X1Y1 દોરી સેક્શનનો સાચો આકાર (True Shape) દોરો.', 'HB', [
-            lineEl(370, 175, 590, 65, { stroke: '#15803d', strokeWidth: 1.5 }),
-            textEl(592, 65, 'X1Y1', { fill: '#15803d' }),
-            polyEl([[440, 105], [530, 80], [555, 130], [465, 155]], { stroke: '#15803d', strokeWidth: 2 }),
-            { type: 'hatch', points: [[440, 105], [530, 80], [555, 130], [465, 155]], angle: 45, spacing: 6.5 },
-            textEl(455, 175, 'TRUE SHAPE', { fill: '#15803d' })
+        makeStep(3, 'Top & Side Views', `Project Top View (${Lmm}×${Wmm}) & Side View (${Wmm}×${Hmm})`,
+          `Project vertical & horizontal projectors via 45° mitre line to complete Top View and ${isThird ? 'RHSV' : 'LHSV'} with Ø${holeMm} hole.`,
+          `45° માઇટર રેખા વડે ટોપ વ્યૂ અને સાઇડ વ્યૂ Ø${holeMm} હોલ સાથે પૂર્ણ કરો.`, 'HB', [
+            dashEl(x0, fvY + H, x0, tvY + W), dashEl(x0 + L, fvY + H, x0 + L, tvY + W),
+            polyEl([[x0, tvY], [x0 + L, tvY], [x0 + L, tvY + W], [x0, tvY + W]], { strokeWidth: 2.1 }),
+            lineEl(x0 + stepW, tvY, x0 + stepW, tvY + W, { strokeWidth: 1.9 }),
+            circleEl(x0 + L * 0.68, tvY + W / 2, hR, { strokeWidth: 1.8 }),
+            axisEl(x0 + L * 0.68 - hR - 8, tvY + W / 2, x0 + L * 0.68 + hR + 8, tvY + W / 2),
+            polyEl([[svX, fvY], [svX + W, fvY], [svX + W, fvY + H], [svX, fvY + H]], { strokeWidth: 2.1 }),
+            lineEl(svX, fvY + H - stepH, svX + W, fvY + H - stepH, { strokeWidth: 1.9 }),
+            hiddenEl(svX + W / 2 - hR, fvY + H - stepH, svX + W / 2 - hR, fvY + H),
+            hiddenEl(svX + W / 2 + hR, fvY + H - stepH, svX + W / 2 + hR, fvY + H),
+            dimArrowEl(x0 - 16, tvY, x0 - 16, tvY + W, `${Wmm}`),
+            textEl(x0 + L / 2 - 28, tvY + W + 16, 'TOP VIEW', { fill: '#1d4ed8', fontSize: 10 }),
+            textEl(svX + W / 2 - 24, fvY - 10, isThird ? 'R.H.S.V.' : 'L.H.S.V.', { fill: '#1d4ed8', fontSize: 10 })
           ])
       ];
       return {
         viewBox: { minX: 0, minY: 0, width: 720, height: 420 },
-        metrics: [['Operation', 'Section of Solid'], ['AIP Angle', `${ang}° to HP`], ['Views', 'FV + Sec TV'], ['Output', 'True Shape']],
+        metrics: [['Projection', isThird ? '3rd Angle' : '1st Angle'], ['L × W × H', `${Lmm}×${Wmm}×${Hmm}`], ['Hole Ø', `${holeMm} mm`], ['Type', isSection ? 'Sectional Ortho' : 'Orthographic']],
         steps
       };
     }
 
-    // Multi-stage Plane or Solid projection
-    const tilt = numMatch(txt, /(\d+)°?\s*to\s*(?:H\.?P|ground|V\.?P)/i, 45);
-    const beta = numMatch(txt, /(\d+)°?\s*to\s*V\.?P/i, 30);
+    // 8C. SOLIDS & SECTIONS OF SOLIDS (Exact polygonal/circular base, axis tilt θ & φ, cutting plane & True Shape)
+    if (isSolid) {
+      const baseMm = dims.dia || dims.side || 40;
+      const axisMm = dims.height || (shapeName === 'Cube' ? baseMm : 65);
+      const isCube = shapeName === 'Cube';
+      const isTetra = shapeName === 'Tetrahedron';
+      const isFrustum = shapeName === 'Frustum';
+      const sc = Math.min(1.65, 92 / Math.max(baseMm, axisMm * 0.72, 35));
+      const baseR = isRound ? (baseMm * sc) / 2 : (baseMm * sc) / (2 * Math.sin(Math.PI / Math.max(3, nSides)));
+      const sidePx = isRound ? 0 : baseMm * sc;
+      const hPx = isCube ? baseMm * sc : (isTetra ? baseMm * sc * 0.816 : axisMm * sc);
+      const cx1 = 128, cy1 = xy + 82;
+      const rot1 = onCorner ? 0 : (nSides === 4 ? 45 : (nSides === 3 ? 30 : (nSides === 6 ? 0 : -18)));
+      const basePts1 = isRound
+        ? Array.from({ length: 12 }, (_, i) => [cx1 + baseR * Math.cos((i * 30) * DEG), cy1 + baseR * Math.sin((i * 30) * DEG)])
+        : makePolygonPts(cx1, cy1, nSides, sidePx, rot1);
+      const xs1 = basePts1.map(p => p[0]);
+      const minX1 = Math.min(...xs1), maxX1 = Math.max(...xs1), midX1 = (minX1 + maxX1) / 2;
+      const topHalf = isFrustum ? (maxX1 - minX1) * 0.52 : 0;
+      const fv1Els = [];
+      if (isRound) {
+        fv1Els.push(circleEl(cx1, cy1, baseR, { strokeWidth: 2.0 }));
+        fv1Els.push(axisEl(cx1 - baseR - 10, cy1, cx1 + baseR + 10, cy1));
+        fv1Els.push(axisEl(cx1, xy - hPx - 14, cx1, cy1 + baseR + 10));
+      } else {
+        fv1Els.push(polyEl(basePts1, { strokeWidth: 2.0 }));
+        if (isPyramid || isTetra) basePts1.forEach(p => fv1Els.push(lineEl(p[0], p[1], cx1, cy1, { strokeWidth: 1.35 })));
+        basePts1.slice(0, Math.min(8, basePts1.length)).forEach((p, idx) => fv1Els.push(textEl(p[0] + (p[0] < cx1 ? -11 : 4), p[1] + (p[1] < cy1 ? -3 : 11), ptName(idx), { fontSize: 9.5 })));
+      }
+      if (isPyramid || isTetra) {
+        fv1Els.push(polyEl([[minX1, xy], [maxX1, xy], [midX1, xy - hPx]], { strokeWidth: 2.2 }));
+        fv1Els.push(axisEl(midX1, xy - hPx - 10, midX1, xy + 8));
+        fv1Els.push(textEl(midX1 + 5, xy - hPx - 3, "o'", { fill: '#1d4ed8', fontSize: 10 }));
+      } else if (isFrustum) {
+        fv1Els.push(polyEl([[minX1, xy], [maxX1, xy], [midX1 + topHalf / 2, xy - hPx], [midX1 - topHalf / 2, xy - hPx]], { strokeWidth: 2.2 }));
+        fv1Els.push(axisEl(midX1, xy - hPx - 10, midX1, xy + 8));
+      } else {
+        fv1Els.push(polyEl([[minX1, xy], [maxX1, xy], [maxX1, xy - hPx], [minX1, xy - hPx]], { strokeWidth: 2.2 }));
+        fv1Els.push(axisEl(midX1, xy - hPx - 10, midX1, xy + 8));
+      }
+      basePts1.slice(0, 4).forEach((p) => fv1Els.push(dashEl(p[0], xy, p[0], p[1])));
+      fv1Els.push(dimArrowEl(minX1 - 14, xy, minX1 - 14, xy - hPx, `${Math.round(axisMm)}`));
+      fv1Els.push(dimArrowEl(minX1, cy1 + baseR + 16, maxX1, cy1 + baseR + 16, isRound ? `Ø${baseMm}` : `${baseMm}`));
+
+      if (isSection) {
+        const cutY = xy - hPx * 0.48;
+        const cutHalf = Math.max(46, (maxX1 - minX1) * 0.72);
+        const cx2 = cutHalf, dxC = cutHalf * Math.cos(theta * DEG), dyC = cutHalf * Math.sin(theta * DEG);
+        const cutPts = basePts1.map(p => [p[0] * 0.72 + cx1 * 0.28, p[1] * 0.72 + cy1 * 0.28]);
+        const auxPts = cutPts.map(([x, y]) => rotPt(x + 295, y - 165, 425, 130, -theta));
+        const steps = [
+          makeStep(1, 'Initial Solid', `Draw ${shapeName} (${isRound ? `Ø${baseMm}` : `Side ${baseMm}`} × H ${axisMm} mm) on HP`,
+            `Draw XY line, Top View (below XY), and Front View (above XY) for ${shapeName} resting on its base on HP.`,
+            `HP પર સ્થિર ${shapeName} નો ટોપ વ્યૂ અને ફ્રન્ટ વ્યૂ દોરો.`, 'H', [
+              lineEl(38, xy, 682, xy, { strokeWidth: 1.7 }),
+              textEl(22, xy + 4, 'X'), textEl(686, xy + 4, 'Y'),
+              ...fv1Els
+            ]),
+          makeStep(2, 'AIP Section Plane', `Draw VT at ${theta}° to HP & Sectional Top View`,
+            `Draw cutting plane VT inclined at ${theta}° to XY passing through axis midpoint, project cut points downward, and hatch at 45°.`,
+            `${theta}° ખૂણે કટિંગ પ્લેન VT દોરી સેક્શનલ ટોપ વ્યૂ 45° હેચિંગ સાથે પૂર્ણ કરો.`, 'HB', [
+              lineEl(midX1 - dxC, cutY + dyC, midX1 + dxC, cutY - dyC, { stroke: '#dc2626', strokeWidth: 2.2, strokeDasharray: '10,3,2,3' }),
+              textEl(midX1 + dxC + 4, cutY - dyC, `VT (${theta}°)`, { fill: '#dc2626', fontSize: 10 }),
+              angleArcEl(midX1 - dxC * 0.45, cutY + dyC * 0.45, 22, -theta, 0),
+              { type: 'hatch', points: cutPts, angle: 45, spacing: 6.5 },
+              polyEl(cutPts, { stroke: '#1d4ed8', strokeWidth: 1.9 })
+            ]),
+          makeStep(3, 'True Shape', `Draw Auxiliary X1Y1 Parallel to VT & True Shape`,
+            `Draw X1Y1 parallel to VT (${theta}°), project perpendiculars from cut points, and transfer distances from XY to hatch the True Shape.`,
+            `VT ને સમાંતર X1Y1 દોરી સેક્શનનો સાચો આકાર (True Shape) દોરો.`, 'HB', [
+              lineEl(340, 200, 620, 200 - 280 * Math.tan(Math.min(38, theta) * DEG) * 0.65, { stroke: '#15803d', strokeWidth: 1.5 }),
+              textEl(622, 118, 'X1Y1', { fill: '#15803d', fontSize: 10 }),
+              polyEl(auxPts, { stroke: '#15803d', strokeWidth: 2.1 }),
+              { type: 'hatch', points: auxPts, angle: 45, spacing: 6.5 },
+              textEl(440, 212, `TRUE SHAPE (${shapeName})`, { fill: '#15803d', fontSize: 10 })
+            ])
+        ];
+        return {
+          viewBox: { minX: 0, minY: 0, width: 720, height: 420 },
+          metrics: [['Solid', shapeName], ['Size / H', `${baseMm} / ${axisMm} mm`], ['AIP Angle', `${theta}° to HP`], ['Output', 'Sec TV + True Shape']],
+          steps
+        };
+      }
+
+      // Stage 2: Tilt axis at theta to HP — base strictly perpendicular to axis!
+      const pivX = 296, pivY = xy;
+      const baseTilt = 90 - theta;
+      const wFull = maxX1 - minX1;
+      // Base goes up-left at (90 - theta) so outward normal (axis) goes up-right at +theta to XY
+      const bL = [pivX, pivY];
+      const bR = [pivX - wFull * Math.sin(theta * DEG), pivY - wFull * Math.cos(theta * DEG)];
+      const midB = [(bL[0] + bR[0]) / 2, (bL[1] + bR[1]) / 2];
+      const axDx = hPx * Math.cos(theta * DEG), axDy = -hPx * Math.sin(theta * DEG);
+      const apex2 = [midB[0] + axDx, midB[1] + axDy];
+      const tL = [bL[0] + axDx, bL[1] + axDy];
+      const tR = [bR[0] + axDx, bR[1] + axDy];
+      // Horizontal projection of Stage 1 points rotated onto the tilted base line (bL -> bR)
+      const st2TvPts = basePts1.map(([x, y]) => {
+        const u = (x - minX1) / Math.max(1, wFull); // 0..1 along base width
+        const projX = bL[0] + (bR[0] - bL[0]) * u;
+        return [projX, y];
+      });
+      const st2TopPts = st2TvPts.map(([px, y]) => [px + axDx, y]);
+      const st2ApexTv = [apex2[0], cy1];
+      const st2Els = [
+        lineEl(bL[0], bL[1], bR[0], bR[1], { strokeWidth: 2.2 }),
+        ...(isPyramid || isTetra
+          ? [lineEl(bL[0], bL[1], apex2[0], apex2[1], { strokeWidth: 2.2 }), lineEl(bR[0], bR[1], apex2[0], apex2[1], { strokeWidth: 2.2 }), axisEl(midB[0], midB[1], apex2[0], apex2[1])]
+          : [lineEl(bL[0], bL[1], tL[0], tL[1], { strokeWidth: 2.2 }), lineEl(bR[0], bR[1], tR[0], tR[1], { strokeWidth: 2.2 }), lineEl(tL[0], tL[1], tR[0], tR[1], { strokeWidth: 2.2 }), axisEl(midB[0], midB[1], (tL[0] + tR[0]) / 2, (tL[1] + tR[1]) / 2)]),
+        angleArcEl(midB[0], midB[1], 24, -theta, 0),
+        textEl(midB[0] + 24, midB[1] - 8, `θ=${theta}°`, { fill: '#b45309', fontSize: 9.5 }),
+        polyEl(st2TvPts, { stroke: '#1d4ed8', strokeWidth: 1.85, strokeDasharray: '5,3' }),
+        ...(isPyramid || isTetra
+          ? [
+              ...st2TvPts.map(p => lineEl(p[0], p[1], st2ApexTv[0], st2ApexTv[1], { strokeWidth: 1.15, stroke: '#1d4ed8' })),
+              ptEl(st2ApexTv[0], st2ApexTv[1], { fill: '#1d4ed8', r: 2.6 }),
+              dashEl(apex2[0], apex2[1], st2ApexTv[0], st2ApexTv[1])
+            ]
+          : [polyEl(st2TopPts, { strokeWidth: 2.0 }), ...st2TvPts.slice(0, 6).map((p, i) => lineEl(p[0], p[1], st2TopPts[i][0], st2TopPts[i][1], { strokeWidth: 1.15 })), dashEl(tL[0], tL[1], tL[0], cy1 + baseR + 6)]),
+        dashEl(bL[0], bL[1], bL[0], cy1 + baseR + 6),
+        dashEl(bR[0], bR[1], bR[0], cy1 + baseR + 6)
+      ];
+
+      // Stage 3: Rotate Stage 2 plan at phi to VP & project Final FV
+      const c3x = 528, c3y = cy1 + 4;
+      const st2CenterX = (midB[0] + (isPyramid || isTetra ? st2ApexTv[0] : (midB[0] + axDx))) / 2;
+      const st3Base = st2TvPts.map(([x, y]) => rotPt(x - st2CenterX + c3x, y, c3x, c3y, phi));
+      const st3Top = (isPyramid || isTetra)
+        ? [rotPt(st2ApexTv[0] - st2CenterX + c3x, st2ApexTv[1], c3x, c3y, phi)]
+        : st2TopPts.map(([x, y]) => rotPt(x - st2CenterX + c3x, y, c3x, c3y, phi));
+      const st3FvBase = st3Base.map(([x], i) => {
+        const u = (basePts1[i][0] - minX1) / Math.max(1, wFull);
+        return [x, bL[1] + (bR[1] - bL[1]) * u];
+      });
+      const st3FvApex = [st3Top[0][0], apex2[1]];
+      const st3FvTop = (isPyramid || isTetra) ? [st3FvApex] : st3Top.map(([x], i) => {
+        const u = (basePts1[i][0] - minX1) / Math.max(1, wFull);
+        return [x, tL[1] + (tR[1] - tL[1]) * u];
+      });
+      const st3Els = [
+        polyEl(st3Base, { strokeWidth: 1.85, strokeDasharray: '5,3' }),
+        ...(isPyramid || isTetra
+          ? [
+              ...st3Base.slice(0, 8).map(p => lineEl(p[0], p[1], st3Top[0][0], st3Top[0][1], { strokeWidth: 1.2 })),
+              polyEl(st3FvBase, { strokeWidth: 2.0 }),
+              ...st3FvBase.slice(0, 8).map(p => lineEl(p[0], p[1], st3FvApex[0], st3FvApex[1], { strokeWidth: 1.6 })),
+              ptEl(st3FvApex[0], st3FvApex[1], { fill: '#dc2626' }),
+              textEl(st3FvApex[0] + 5, st3FvApex[1] - 4, "o'", { fill: '#dc2626', fontSize: 10 })
+            ]
+          : [
+              polyEl(st3Top, { strokeWidth: 2.0 }),
+              polyEl(st3FvBase, { strokeWidth: 1.9 }),
+              polyEl(st3FvTop, { strokeWidth: 2.0 }),
+              ...st3FvBase.slice(0, 6).map((p, i) => lineEl(p[0], p[1], st3FvTop[i][0], st3FvTop[i][1], { strokeWidth: 1.3 }))
+            ]),
+        dashEl(st3Base[0][0], st3Base[0][1], st3FvBase[0][0], st3FvBase[0][1]),
+        dashEl(st3Top[0][0], st3Top[0][1], st3FvTop[0][0], st3FvTop[0][1]),
+        textEl(c3x - 24, cy1 + baseR + 18, `φ=${phi}° to VP`, { fill: '#15803d', fontSize: 10 })
+      ];
+
+      const steps = [
+        makeStep(1, 'Stage 1 (Base & Initial Views)', `Draw ${shapeName} (${isRound ? `Ø${baseMm}` : `Side ${baseMm}`} × H ${axisMm} mm) on ${onVP ? 'VP' : 'HP'}`,
+          `Draw XY line and construct Stage 1 true base shape and initial Front View (${shapeName}, ${axisMm} mm axis) with chain-thin axis line.`,
+          `તબક્કો 1: ${shapeName} નો સાચો પાયો અને પ્રારંભિક ફ્રન્ટ વ્યૂ દોરો.`, 'H', [
+            lineEl(34, xy, 686, xy, { strokeWidth: 1.7 }),
+            textEl(18, xy + 4, 'X'), textEl(690, xy + 4, 'Y'),
+            ...fv1Els
+          ]),
+        makeStep(2, 'Stage 2 (Axis Tilt)', `Tilt Axis at θ=${theta}° to HP & Project Stage 2 TV`,
+          `Reproduce Stage 1 elevation with axis inclined at ${theta}° to XY and project downward to construct the foreshortened Top View (hidden base dashed).`,
+          `તબક્કો 2: અક્ષને ${theta}° પર નમાવી ટોપ વ્યૂ (છૂપી ધાર ડેશ્ડ) મેળવો.`, 'H', st2Els),
+        makeStep(3, 'Stage 3 (Final Projection)', `Incline Top View at φ=${phi}° to VP & Project Final FV`,
+          `Rotate Stage 2 Top View at φ=${phi}° to XY and project upward with horizontal projectors from Stage 2 FV to complete final Front View.`,
+          `તબક્કો 3: ટોપ વ્યૂને φ=${phi}° પર ફેરવી અંતિમ ફ્રન્ટ વ્યૂ પૂર્ણ કરો.`, 'HB', st3Els)
+      ];
+      return {
+        viewBox: { minX: 0, minY: 0, width: 720, height: 420 },
+        metrics: [['Solid', shapeName], ['Base / H', `${baseMm} / ${axisMm} mm`], ['θ / φ', `${theta}° / ${phi}°`], ['Method', '3-Stage 1st Angle']],
+        steps
+      };
+    }
+
+    // 8D. PLANES / LAMINAE (Triangle, Square, Rectangle, Rhombus, Pentagon, Hexagon, Circle)
+    const d1 = dims.allMm[0] || dims.dia || dims.side || 40;
+    const d2 = dims.allMm[1] || (shapeName === 'Rhombus' ? Math.round(d1 * 0.55) : (shapeName === 'Rectangle' ? Math.round(d1 * 0.65) : d1));
+    const sc = Math.min(1.85, 86 / Math.max(d1, d2, 32));
+    const sidePx = d1 * sc;
+    const cx1 = 122, cy1 = onVP ? (xy - 78) : (xy + 82);
+    const rot1 = onCorner ? 0 : (nSides === 4 ? 45 : (nSides === 3 ? 30 : (nSides === 6 ? 0 : -18)));
+    const extra = shapeName === 'Rectangle' ? { kind: 'rect', wPx: d1 * sc, hPx: d2 * sc }
+      : (shapeName === 'Rhombus' ? { kind: 'rhombus', d1Px: d1 * sc, d2Px: d2 * sc } : null);
+    const pts1 = shapeName === 'Circle'
+      ? Array.from({ length: 12 }, (_, i) => [cx1 + (sidePx / 2) * Math.cos(i * 30 * DEG), cy1 + (sidePx / 2) * Math.sin(i * 30 * DEG)])
+      : makePolygonPts(cx1, cy1, nSides, shapeName === 'Rhombus' || shapeName === 'Rectangle' ? sidePx : sidePx * 0.72, rot1, extra);
+    const xs = pts1.map(p => p[0]);
+    const minX1 = Math.min(...xs), maxX1 = Math.max(...xs);
+    const len1 = maxX1 - minX1;
+    const st1Els = [
+      lineEl(34, xy, 686, xy, { strokeWidth: 1.7 }),
+      textEl(18, xy + 4, 'X'), textEl(690, xy + 4, 'Y'),
+      polyEl(pts1, { strokeWidth: 2.1 }),
+      lineEl(minX1, xy, maxX1, xy, { strokeWidth: 2.5 }),
+      ...pts1.slice(0, 6).map((p) => dashEl(p[0], xy, p[0], p[1])),
+      ...pts1.slice(0, 6).map((p, i) => textEl(p[0] + (p[0] < cx1 ? -11 : 4), p[1] + (p[1] < cy1 ? -4 : 11), onVP ? `${ptName(i)}'` : ptName(i), { fontSize: 9.5 })),
+      dimArrowEl(minX1, cy1 + 52, maxX1, cy1 + 52, shapeName === 'Circle' ? `Ø${d1}` : `${d1} mm`)
+    ];
+
+    // Stage 2: Surface inclined at theta to HP (or VP)
+    const p2x = 278, p2y = xy;
+    const end2 = [p2x + len1 * Math.cos(theta * DEG), onVP ? (p2y + len1 * Math.sin(theta * DEG)) : (p2y - len1 * Math.sin(theta * DEG))];
+    const pts2 = pts1.map(([x, y]) => [p2x + (x - minX1) * Math.cos(theta * DEG), y]);
+    const st2Els = [
+      lineEl(p2x, p2y, end2[0], end2[1], { strokeWidth: 2.5 }),
+      angleArcEl(p2x, p2y, 26, onVP ? 0 : -theta, onVP ? theta : 0),
+      textEl(p2x + 28, onVP ? p2y + 16 : p2y - 7, `θ=${theta}°`, { fill: '#b45309', fontSize: 9.5 }),
+      polyEl(pts2, { strokeWidth: 2.0 }),
+      ...pts2.slice(0, 6).map((p, i) => dashEl(p[0], onVP ? (p2y + (pts1[i][0] - minX1) * Math.sin(theta * DEG)) : (p2y - (pts1[i][0] - minX1) * Math.sin(theta * DEG)), p[0], p[1]))
+    ];
+
+    // Stage 3: Resting edge/diagonal inclined at phi to VP & Final projection
+    const c3x = 535, c3y = cy1;
+    const pts3Tv = pts2.map(([x, y]) => rotPt(x - p2x + c3x - len1 * Math.cos(theta * DEG) * 0.45, y, c3x, c3y, phi));
+    const pts3Fv = pts3Tv.map(([x], i) => [x, onVP ? (xy + (pts1[i][0] - minX1) * Math.sin(theta * DEG)) : (xy - (pts1[i][0] - minX1) * Math.sin(theta * DEG))]);
+    const st3Els = [
+      polyEl(pts3Tv, { strokeWidth: 2.0 }),
+      polyEl(pts3Fv, { strokeWidth: 2.3 }),
+      ...pts3Tv.slice(0, 6).map((p, i) => dashEl(p[0], p[1], pts3Fv[i][0], pts3Fv[i][1])),
+      ...pts3Fv.slice(0, 6).map((p, i) => textEl(p[0] + 4, p[1] - 4, `${ptName(i)}'`, { fill: '#dc2626', fontSize: 9.5 })),
+      textEl(c3x - 24, cy1 + 60, `φ=${phi}°`, { fill: '#15803d', fontSize: 10 })
+    ];
+
     const steps = [
-      makeStep(1, 'Stage 1 (True Shape)', `Draw Initial ${isSolid ? 'Solid' : 'Plane'} Resting on Reference Plane`,
-        'Draw Stage 1 true shape and initial elevation on XY.', 'તબક્કો 1: સાચો આકાર અને પ્રારંભિક પ્રોજેક્શન દોરો.', 'H', [
-          lineEl(40, xy, 680, xy, { strokeWidth: 1.6 }),
-          polyEl([[90, xy + 45], [160, xy + 45], [160, xy + 115], [90, xy + 115]], { strokeWidth: 1.8 }),
-          lineEl(90, xy, 160, xy, { strokeWidth: 2.3 }),
-          textEl(95, xy + 135, 'Stage 1', { fill: '#1d4ed8' })
-        ]),
-      makeStep(2, 'Stage 2 (Surface Tilt)', `Tilt Surface / Axis at ${tilt}° to Reference Plane`,
-        `Tilt Stage 1 elevation at ${tilt}° to XY and project down to obtain foreshortened Stage 2 view.`,
-        `તબક્કો 2: સપાટી/અક્ષને ${tilt}° પર નમાવી પ્રોજેક્શન મેળવો.`, 'H', [
-          lineEl(245, xy, 245 + 75 * Math.cos(tilt * DEG), xy - 75 * Math.sin(tilt * DEG), { strokeWidth: 2.3 }),
-          polyEl([[245, xy + 45], [298, xy + 45], [298, xy + 115], [245, xy + 115]], { strokeWidth: 1.8 }),
-          dashEl(245, xy, 245, xy + 115), dashEl(298, xy - 55, 298, xy + 115),
-          textEl(250, xy + 135, `Stage 2 (${tilt}°)`, { fill: '#1d4ed8' })
-        ]),
-      makeStep(3, 'Stage 3 (Final Projection)', `Orient at ${beta}° to VP & Project Final View`,
-        `Reproduce Stage 2 plan inclined at ${beta}° to XY and project upward with Stage 2 horizontal projectors for the Final Front View.`,
-        `તબક્કો 3: ${beta}° ખૂણે ગોઠવી અંતિમ ફ્રન્ટ વ્યૂ પૂર્ણ કરો.`, 'HB', [
-          polyEl([[440, xy + 70], [495, xy + 42], [535, xy + 95], [480, xy + 123]], { strokeWidth: 2 }),
-          polyEl([[440, xy], [495, xy - 52], [535, xy - 52], [480, xy]], { stroke: '#0f172a', strokeWidth: 2.3 }),
-          dashEl(440, xy, 440, xy + 70), dashEl(535, xy - 52, 535, xy + 95),
-          textEl(455, xy + 145, `Final (${beta}°)`, { fill: '#15803d' })
-        ])
+      makeStep(1, 'Stage 1 (True Shape)', `Draw ${shapeName} (${shapeName === 'Circle' ? `Ø${d1}` : `${d1}${d2 !== d1 ? `×${d2}` : ''} mm`}) True Shape on ${onVP ? 'VP' : 'HP'}`,
+        `Draw XY line and construct true shape of ${shapeName} (${onCorner ? 'corner' : 'edge'} on ${onVP ? 'VP' : 'HP'}) with prime/plain First-Angle labels.`,
+        `તબક્કો 1: ${onVP ? 'VP' : 'HP'} પર ${shapeName} નો સાચો આકાર અને પ્રારંભિક પ્રોજેક્શન દોરો.`, 'H', st1Els),
+      makeStep(2, 'Stage 2 (Surface Tilt)', `Incline Surface at θ=${theta}° to ${onVP ? 'VP' : 'HP'}`,
+        `Tilt the Stage 1 line view at θ=${theta}° to XY and project down to construct the foreshortened Stage 2 ${shapeName}.`,
+        `તબક્કો 2: સપાટીને θ=${theta}° ખૂણે નમાવી બીજો તબક્કો પૂર્ણ કરો.`, 'H', st2Els),
+      makeStep(3, 'Stage 3 (Final Projection)', `Rotate at φ=${phi}° to ${onVP ? 'HP' : 'VP'} & Project Final View`,
+        `Orient Stage 2 view at φ=${phi}° to XY and project with horizontal projectors from Stage 2 to complete the final view.`,
+        `તબક્કો 3: φ=${phi}° ખૂણે ગોઠવી અંતિમ પ્રોજેક્શન પૂર્ણ કરો.`, 'HB', st3Els)
     ];
     return {
       viewBox: { minX: 0, minY: 0, width: 720, height: 420 },
-      metrics: [['Category', isSolid ? 'Solid Projection' : 'Plane Projection'], ['Tilt (θ)', `${tilt}°`], ['VP Angle', `${beta}°`], ['Stages', '3-Stage']],
+      metrics: [['Plane', shapeName], ['Size', shapeName === 'Circle' ? `Ø${d1} mm` : `${d1}${d2 !== d1 ? `×${d2}` : ''} mm`], ['θ / φ', `${theta}° / ${phi}°`], ['Condition', onCorner ? 'On Corner' : 'On Edge']],
       steps
     };
   }
@@ -1022,36 +1430,69 @@
       stepPolicy: 'unique cumulative geometry actions; no repeated instruction filler'
     });
     model._deepConstructionStepsV440 = true;
-    model.solutionVersion = '4.4.0';
+    model.solutionVersion = '4.5.0';
     return model;
   }
 
   function normalizedDiagramId(value) {
     const key = String(value || '').trim().toUpperCase();
-    return /^(CH[1-7]-(Q\d+|P\d+)|SHEET_CH[1-7]_Q\d{3})$/.test(key) ? key : '';
+    return /^(CH[1-7]-(Q\d+|P\d+)|SHEET_CH[1-7]_Q\d{3}|SH1-Q\d+|BC-P\d+)$/.test(key) ? key : '';
+  }
+
+  function lookupPyqSheetId(value) {
+    const raw = String(value || '').trim().toUpperCase();
+    if (!raw || !Array.isArray(window.GTU_PYQ_BANK_2018_2026)) return '';
+    const hit = window.GTU_PYQ_BANK_2018_2026.find((p) => p && (
+      String(p.id || '').toUpperCase() === raw ||
+      String(p.sheetId || '').toUpperCase() === raw ||
+      String((p.ans && p.ans.cadId) || '').toUpperCase() === raw
+    ));
+    return hit ? String(hit.sheetId || (hit.ans && hit.ans.cadId) || '').trim().toUpperCase() : '';
   }
 
   function resolveRegisteredDiagram(item) {
-    const candidates = [
-      item && item.diagramId,
-      item && item.sheetId,
-      item && item.modelId,
-      item && item.canonicalQuestionId,
-      item && item.questionId,
-      item && item.contentId,
-      item && item.id
+    item = item || {};
+    const rawCandidates = [
+      item.diagramId,
+      item.sheetId,
+      item.modelId,
+      item.cadId,
+      item.canonicalQuestionId,
+      item.questionId,
+      item.questionNumber,
+      item.contentId,
+      item.id
     ];
-    const api = window.EGD_VERIFIED_DIAGRAMS_V400;
-    if (!api || typeof api.getModel !== 'function') return null;
-    for (const candidate of candidates) {
-      const key = normalizedDiagramId(candidate);
-      if (!key) continue;
-      const model = api.getModel(key);
-      if (model && Array.isArray(model.steps) && model.steps.length) {
-        return { key, model };
+    // Also extract embedded canonical IDs from title / statement (for cloud-published items)
+    const blob = `${item.questionNumber || ''} ${item.title || ''} ${item.statement || ''}`;
+    const embedded = blob.match(/\b(SHEET_CH[1-7]_Q\d{3}|PYQ-CH[1-7]-Q\d{3}|CH[1-7]-[QP]\d+|SH1-Q\d+|BC-P\d+)\b/i);
+    if (embedded && embedded[1]) rawCandidates.push(embedded[1]);
+
+    const v400 = window.EGD_VERIFIED_DIAGRAMS_V400;
+    const bc = window.EGD_BASIC_CONCEPTS_V405;
+    for (const candidate of rawCandidates) {
+      const pyqMapped = lookupPyqSheetId(candidate);
+      const tryKeys = [normalizedDiagramId(candidate), normalizedDiagramId(pyqMapped)].filter(Boolean);
+      for (const key of tryKeys) {
+        if (v400 && typeof v400.getModel === 'function') {
+          const model = v400.getModel(key);
+          if (model && Array.isArray(model.steps) && model.steps.length) {
+            return { key, model };
+          }
+        }
+        if (bc && typeof bc.getModel === 'function') {
+          const bcModel = bc.getModel(key);
+          if (bcModel && Array.isArray(bcModel.steps) && bcModel.steps.length) {
+            return { key, model: bcModel, source: 'basic_concepts' };
+          }
+        }
       }
     }
     return null;
+  }
+
+  function cloneModelSafe(m) {
+    try { return JSON.parse(JSON.stringify(m)); } catch (_) { return Object.assign({}, m); }
   }
 
   function buildGtuQuestionSpecificSheetModel(item) {
@@ -1059,23 +1500,25 @@
     const registered = resolveRegisteredDiagram(item);
     const sourceText = String(item.questionText || item.statement || item.title || '');
     const sourceSolution = String(item.solutionText || item.stepsText || '');
+    const qidOut = String(item.contentId || item.id || item.questionId || (registered && registered.key) || 'GTU_Q');
     if (registered) {
-      const exactModel = registered.model;
-      exactModel.questionId = String(item.contentId || item.id || item.questionId || registered.key);
+      const exactModel = cloneModelSafe(registered.model);
+      exactModel.questionId = qidOut;
       exactModel.diagramId = registered.key;
+      exactModel.renderKey = `${qidOut}::${registered.key}::${hashText(sourceText)}`;
       exactModel.sourceQuestionText = sourceText;
       exactModel.sourceSolutionText = sourceSolution;
       exactModel.qualityStatus = (exactModel.geometryMeta && (exactModel.geometryMeta.sourceGeometryVerified === false || exactModel.geometryMeta.internalDetailsVerified === false))
         ? 'registered_model_contains_unverified_source_geometry'
         : 'registered_question_specific_model';
-      exactModel.solutionVersion = '4.4.0';
+      exactModel.solutionVersion = '4.5.0';
       return expandToDeepConstructionSteps(exactModel, item);
     }
 
     const txt = `${item.title || ''} ${sourceText}`;
     let model;
     let modelFamily = '';
-    if (/diagonal\s*scale|construct\s*a\s*scale|scale\s*1:50/i.test(txt)) {
+    if (/diagonal\s*scale|plain\s*scale|construct\s*a\s*scale|scale\s*1:\d+/i.test(txt)) {
       model = buildScaleModel(item, txt); modelFamily = 'scale';
     } else if (/divide\s*\d+\s*mm\s*long\s*line/i.test(txt)) {
       model = buildLineDivisionModel(item, txt); modelFamily = 'line_division';
@@ -1085,43 +1528,46 @@
       model = buildEllipseModel(item, txt); modelFamily = 'ellipse';
     } else if (/spiral/i.test(txt)) {
       model = buildSpiralModel(item, txt); modelFamily = 'spiral';
-    } else if (/projection\s*of\s*points|following\s*points/i.test(txt)) {
+    } else if (/projection\s*of\s*points|following\s*points|point\s+[A-H]\s+\d+/i.test(txt)) {
       model = buildPointsModel(item, txt); modelFamily = 'points';
-    } else if (/line\s*(AB|PQ)|end\s*projectors/i.test(txt)) {
+    } else if (/\bline\s+(?:AB|PQ|CD)\b|end\s*projectors|true\s*length/i.test(txt)) {
       model = buildLineProjectionModel(item, txt); modelFamily = 'line_projection';
     } else {
-      model = buildPlaneOrSolidModel(item, txt); modelFamily = 'generic_plane_solid';
-      // Do not present a generic placeholder as an exact engineering answer.
-      model.qualityStatus = 'needs_original_figure_or_complete_dimensions';
-      model.calcLines = (model.calcLines || []).concat([
-        'SOURCE CHECK REQUIRED: The supplied question statement does not contain enough geometry/profile data to certify this as the exact final drawing.',
-        'This is a learning schematic only. Obtain the original pictorial figure and all dimensions before treating it as an exam-ready answer.'
-      ]);
-      model.metrics = (model.metrics || []).concat([['Geometry status', 'Needs original figure / dimensions']]);
-      if (model.steps && model.steps.length) {
-        model.steps[0].tip = `${model.steps[0].tip || ''} IMPORTANT: Generic schematic only — do not copy as final until the original object figure and dimensions are available.`.trim();
+      model = buildPlaneOrSolidModel(item, txt);
+      modelFamily = /isometric/i.test(txt) ? 'parametric_isometric'
+        : (/Figure\s*[12]|Fig\.?-?\s*[12]|orthographic|front\s*view.*top\s*view|sectional\s*elevation|bracket/i.test(txt) ? 'parametric_orthographic'
+        : (/pyramid|prism|cone|cylinder|cube|tetrahedron|frustum/i.test(txt) ? 'parametric_solid' : 'parametric_plane'));
+      if (/Figure\s*[12]|Fig\.?-?\s*[12]/i.test(txt)) {
+        model.qualityStatus = 'needs_original_figure_or_complete_dimensions';
+        model.calcLines = (model.calcLines || []).concat([
+          'SOURCE CHECK REQUIRED: Original pictorial figure was not attached; dimensions shown are parsed from text or schematic defaults.'
+        ]);
+      } else {
+        model.qualityStatus = 'parametric_first_angle_projection';
       }
     }
 
-    model.questionId = String(item.contentId || item.id || item.questionId || 'GTU_Q');
+    model.questionId = qidOut;
+    model.renderKey = `${qidOut}::${modelFamily}::${hashText(txt)}`;
     model.sourceQuestionText = sourceText;
     model.sourceSolutionText = sourceSolution;
     model.modelFamily = modelFamily;
-    if (!model.qualityStatus) model.qualityStatus = 'parameterized_from_question_text_not_independently_verified';
-    model.solutionVersion = '4.4.0';
+    if (!model.qualityStatus) model.qualityStatus = 'parametric_first_angle_projection';
+    model.solutionVersion = '4.5.0';
     return expandToDeepConstructionSteps(model, item);
   }
 
   function openForQuestion(item) {
+    item = item || {};
+    const model = buildGtuQuestionSpecificSheetModel(item);
     const q = {
-      id: item.contentId || item.id || item.questionId || 'GTU_Q',
-      questionId: item.questionNumber || item.title || item.questionId || 'GTU_Q',
+      id: item.contentId || item.id || item.questionId || model.diagramId || 'GTU_Q',
+      questionId: model.diagramId || item.diagramId || item.sheetId || item.cadId || item.questionId || item.questionNumber || item.contentId || 'GTU_Q',
       chapterId: item.chapterId || 'ALL',
-      title: item.title || 'Interactive Engineering Drawing',
+      title: item.title || model.diagramId || 'Interactive Engineering Drawing',
       questionText: item.questionText || item.statement || item.title || '',
       solutionText: item.solutionText || item.stepsText || ''
     };
-    const model = buildGtuQuestionSpecificSheetModel(item);
     if (window.EGD_INTERACTIVE_SHEET_V408 && typeof window.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408 === 'function') {
       window.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408(q, model, 1);
       return true;
@@ -1130,7 +1576,7 @@
   }
 
   window.egdInteractiveSheet = {
-    version: '4.4.0',
+    version: '4.5.0',
     resolveRegisteredDiagram,
     buildGtuQuestionSpecificSheetModel,
     openForQuestion

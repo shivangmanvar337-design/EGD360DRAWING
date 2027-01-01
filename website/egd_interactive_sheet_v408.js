@@ -519,7 +519,7 @@
         fill: isCurrent && filled ? activeBlue : (data.fill || 'none'),
         stroke: data.stroke ? (isCurrent ? activeBlue : data.stroke) : null,
         'stroke-width': data.stroke ? (isCurrent ? Number(data.strokeWidth || 1) + 0.6 : (data.strokeWidth || 1)) : null,
-        'stroke-dasharray': data.strokeDasharray || null
+        'stroke-dasharray': data.strokeDasharray || data.dash || null
       });
     }
     if (data.type === 'ellipse') {
@@ -528,7 +528,7 @@
         fill: data.fill || 'none',
         stroke: isCurrent ? activeBlue : (data.stroke || '#0f172a'),
         'stroke-width': isCurrent ? Number(data.strokeWidth || 1.1) + 0.6 : (data.strokeWidth || 1.1),
-        'stroke-dasharray': data.strokeDasharray || null,
+        'stroke-dasharray': data.strokeDasharray || data.dash || null,
         transform: data.transform || null
       });
     }
@@ -539,7 +539,7 @@
         fill: filled ? (isCurrent ? activeBlue : data.fill) : 'none',
         stroke: data.stroke === 'none' ? 'none' : (isCurrent ? activeBlue : (data.stroke || '#0f172a')),
         'stroke-width': data.stroke === 'none' ? null : (isCurrent ? Number(data.strokeWidth || 1.5) + 0.7 : (data.strokeWidth || 1.5)),
-        'stroke-dasharray': data.strokeDasharray || null
+        'stroke-dasharray': data.strokeDasharray || data.dash || null
       });
     }
     if (data.type === 'polyline' || data.type === 'polygon') {
@@ -550,7 +550,7 @@
         fill: (data.fill && data.fill !== 'none') ? data.fill : 'none',
         stroke: isCurrent ? activeBlue : (data.stroke || '#0f172a'),
         'stroke-width': isCurrent ? Number(data.strokeWidth || 1.5) + 0.7 : (data.strokeWidth || 1.5),
-        'stroke-dasharray': data.strokeDasharray || null
+        'stroke-dasharray': data.strokeDasharray || data.dash || null
       });
     }
     if (data.type === 'arc') {
@@ -567,7 +567,7 @@
         fill: 'none',
         stroke: isCurrent ? activeArc : (data.stroke || '#b45309'),
         'stroke-width': isCurrent ? Number(data.strokeWidth || 1) + 0.6 : (data.strokeWidth || 1),
-        'stroke-dasharray': data.strokeDasharray || null
+        'stroke-dasharray': data.strokeDasharray || data.dash || null
       });
     }
     if (data.type === 'path') {
@@ -675,8 +675,16 @@
     const appView = document.getElementById('appView');
     if (!appView) return;
 
+    // Strict cleanup of previous question's timers, RAF, and global window listeners
+    if (typeof window.__egds408ActiveCleanup === 'function') {
+      try { window.__egds408ActiveCleanup(); } catch (_) {}
+      window.__egds408ActiveCleanup = null;
+    }
+    const renderKey = String((model && model.renderKey) || `${qid}::${total}`);
+    appView.innerHTML = '';
+
     appView.innerHTML = `
-      <div class="egds408-root" id="photo4InteractiveSheet">
+      <div class="egds408-root" id="photo4InteractiveSheet" data-active-question-id="${esc(qid)}" data-render-key="${esc(renderKey)}">
         <header class="egds408-header">
           <div class="egds408-header-inner">
             <div class="egds408-brand">
@@ -1197,7 +1205,8 @@
     const vp = document.getElementById('egds408-viewport');
     let pan = false, sx = 0, sy = 0, sl = 0, st0 = 0, pinchDist = 0;
     vp.onmousedown = (e) => { pan = true; sx = e.pageX - vp.offsetLeft; sy = e.pageY - vp.offsetTop; sl = vp.scrollLeft; st0 = vp.scrollTop; };
-    window.addEventListener('mouseup', () => { pan = false; });
+    const onMouseUp = () => { pan = false; };
+    window.addEventListener('mouseup', onMouseUp);
     vp.onmousemove = (e) => {
       if (!pan) return;
       e.preventDefault();
@@ -1238,6 +1247,19 @@
     };
     window.addEventListener('keydown', window._egds408KeyHandler);
 
+    window.__egds408ActiveCleanup = () => {
+      try { stopAuto(); } catch (_) {}
+      try { if (sheetState.animFrame) { cancelAnimationFrame(sheetState.animFrame); sheetState.animFrame = null; } } catch (_) {}
+      try { window.removeEventListener('mouseup', onMouseUp); } catch (_) {}
+      try { window.removeEventListener('resize', onResizeRefit); } catch (_) {}
+      try { window.removeEventListener('orientationchange', onResizeRefit); } catch (_) {}
+      try { if (window._egds408KeyHandler) { window.removeEventListener('keydown', window._egds408KeyHandler); window._egds408KeyHandler = null; } } catch (_) {}
+      ['layer-tools', 'layer-construction', 'layer-projectors', 'layer-objects', 'layer-dimensions', 'layer-points', 'layer-pencil'].forEach((lid) => {
+        const el = document.getElementById(lid);
+        if (el) el.innerHTML = '';
+      });
+    };
+
     // Keep EGDSheetStudio global compatible with existing app hooks
     window.EGDSheetStudio = Object.assign(window.EGDSheetStudio || {}, {
       q, model, totalSteps: total,
@@ -1256,8 +1278,16 @@
     renderUI();
   }
 
+  function cleanupActiveSheet() {
+    if (typeof window.__egds408ActiveCleanup === 'function') {
+      try { window.__egds408ActiveCleanup(); } catch (_) {}
+      window.__egds408ActiveCleanup = null;
+    }
+  }
+
   window.EGD_INTERACTIVE_SHEET_V408 = {
-    version: '4.1.0',
-    mountExactSheetV408
+    version: '4.1.1',
+    mountExactSheetV408,
+    cleanupActiveSheet
   };
 })();

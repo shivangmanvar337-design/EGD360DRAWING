@@ -2359,6 +2359,9 @@
   }
 
   function returnFromEgdTool() {
+    if (window.EGD_INTERACTIVE_SHEET_V408 && typeof window.EGD_INTERACTIVE_SHEET_V408.cleanupActiveSheet === 'function') {
+      try { window.EGD_INTERACTIVE_SHEET_V408.cleanupActiveSheet(); } catch (_) {}
+    }
     document.body.classList.remove('gtu-egd-tool-active');
     document.getElementById('gtuEgdToolBackBar')?.remove();
     document.getElementById('egdwSheetBackBar')?.remove();
@@ -2485,15 +2488,24 @@
 
   function launchEgdCloudDrawing(item) {
     if (!item || typeof item !== 'object') return;
-    const explicitCad = String(item.cadId || item.sheetId || item.questionId || '').trim();
+    const explicitCad = String(item.diagramId || item.cadId || item.sheetId || item.modelId || item.canonicalQuestionId || item.questionId || '').trim();
     if (explicitCad && hasVerifiedCadModel(explicitCad)) {
       launchEgdDrawing(explicitCad, item.title || explicitCad);
       return;
     }
-    const qMatch = String(`${item.questionNumber || ''} ${item.title || ''}`).match(/\b((?:BC-P|SH1-Q|CH[1-7]-[QP])\d+|SHEET_CH[1-7]_Q\d+)\b/i);
-    if (qMatch && hasVerifiedCadModel(qMatch[1].toUpperCase())) {
-      launchEgdDrawing(qMatch[1].toUpperCase(), item.title || qMatch[1].toUpperCase());
-      return;
+    const qMatch = String(`${item.questionNumber || ''} ${item.title || ''} ${item.statement || ''}`).match(/\b(SHEET_CH[1-7]_Q\d{3}|PYQ-CH[1-7]-Q\d{3}|(?:BC-P|SH1-Q|CH[1-7]-[QP])\d+)\b/i);
+    if (qMatch) {
+      const hitId = qMatch[1].toUpperCase();
+      if (hasVerifiedCadModel(hitId)) {
+        launchEgdDrawing(hitId, item.title || hitId);
+        return;
+      }
+      const pyqHit = getEgdPyqs('ALL').find((p) => p && (String(p.id || '').toUpperCase() === hitId || String(p.sheetId || '').toUpperCase() === hitId));
+      const mapped = pyqHit && (pyqHit.sheetId || (pyqHit.ans && pyqHit.ans.cadId));
+      if (mapped && hasVerifiedCadModel(mapped)) {
+        launchEgdDrawing(mapped, item.title || mapped);
+        return;
+      }
     }
     if (window.egdInteractiveSheet && typeof window.egdInteractiveSheet.openForQuestion === 'function') {
       state.egdReturnCtx = {
@@ -2509,9 +2521,14 @@
       hideOverlayForEgdTool();
       document.body.classList.add('gtu-egd-tool-active');
       const ok = window.egdInteractiveSheet.openForQuestion({
-        id: item.contentId || 'GTU_Q',
-        contentId: item.contentId || 'GTU_Q',
-        questionId: item.questionNumber || item.contentId || 'GTU_Q',
+        id: item.contentId || item.id || 'GTU_Q',
+        contentId: item.contentId || item.id || 'GTU_Q',
+        diagramId: item.diagramId || '',
+        sheetId: item.sheetId || '',
+        cadId: item.cadId || '',
+        modelId: item.modelId || '',
+        canonicalQuestionId: item.canonicalQuestionId || '',
+        questionId: item.questionId || item.questionNumber || item.contentId || 'GTU_Q',
         questionNumber: item.questionNumber || '',
         chapterId: item.chapterId || '1',
         title: item.title || 'Interactive Engineering Drawing',
