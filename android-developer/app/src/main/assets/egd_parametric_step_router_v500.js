@@ -1,4 +1,4 @@
-/* EGD Drafting Studio — Exact Parametric Question Router v5.1.0
+/* EGD Drafting Studio — Exact Parametric Question Router v5.2.0
  * Fail-closed routing + atomic cumulative drafting steps across all 123 verified
  * generators (45 core Study Hub + 72 GTU PYQ sheets + 6 Basic Concepts / SH1).
  * Load AFTER egd_verified_diagrams_v400.js, egd_pyq_diagrams_v414.js,
@@ -7,9 +7,9 @@
  */
 (function installEGDParametricStepRouter(root) {
   'use strict';
-  if (!root || (root.EGD_PARAMETRIC_STEP_ROUTER_V500 && root.EGD_PARAMETRIC_STEP_ROUTER_V500.version === '5.1.0')) return;
+  if (!root || (root.EGD_PARAMETRIC_STEP_ROUTER_V500 && root.EGD_PARAMETRIC_STEP_ROUTER_V500.version === '5.2.0')) return;
 
-  const VERSION = '5.1.0';
+  const VERSION = '5.2.0';
   const VISUAL = new Set(['line', 'circle', 'rect', 'polygon', 'polyline', 'path', 'arc', 'ellipse', 'dimension', 'hatch', 'point', 'text']);
   const clean = (v) => String(v == null ? '' : v).trim();
   const keyOf = (v) => clean(v).toUpperCase().replace(/\s+/g, '');
@@ -132,14 +132,30 @@
     return out.length ? out : [el];
   }
 
-  function classifyLineStyle(e) {
+  function isXyDatumLine(e, stageTexts) {
+    if (!e || e.type !== 'line') return '';
+    const g = lineGeom(e);
+    if (!g || g.len < 90) return '';
+    const dash = String(e.strokeDasharray || e.dash || '').trim();
+    if (dash) return '';
+    const hasXY = stageTexts.some((t) => /^(X|Y|XY)$/i.test(t));
+    const hasX1Y1 = stageTexts.some((t) => /^(X1|Y1|X₁|Y₁|X1Y1|X₁Y₁)$/i.test(t));
+    if (hasXY && Math.abs(g.y2 - g.y1) <= 0.5) return 'XY';
+    if (hasX1Y1 && Math.abs(g.x2 - g.x1) <= 0.5) return 'X1Y1';
+    if (e.isDatum || e.isXY) return Math.abs(g.x2 - g.x1) <= 0.5 ? 'X1Y1' : 'XY';
+    return '';
+  }
+
+  function classifyLineStyle(e, datumKind) {
+    if (datumKind === 'XY') return { op: 'DATUM_XY_LINE', action: 'DRAW_XY_REFERENCE_LINE', style: 'continuous-thin-datum', grade: 'H', kindEn: 'XY reference datum line (First-Angle Projection)', kindGu: 'XY રેફરન્સ લાઈન (First-Angle Datum)', toolEn: 'Roller Scale / Mini-Drafter + H Pencil', toolGu: 'રોલર સ્કેલ / મિની-ડ્રાફ્ટર + H પેન્સિલ' };
+    if (datumKind === 'X1Y1') return { op: 'DATUM_X1Y1_LINE', action: 'DRAW_X1Y1_REFERENCE_LINE', style: 'continuous-thin-datum', grade: 'H', kindEn: 'X₁Y₁ profile plane reference line', kindGu: 'X₁Y₁ પ્રોફાઇલ પ્લેન રેફરન્સ લાઈન', toolEn: 'Roller Scale / Mini-Drafter + H Pencil', toolGu: 'રોલર સ્કેલ / મિની-ડ્રાફ્ટર + H પેન્સિલ' };
     const dash = String(e.strokeDasharray || e.dash || '').trim();
     const sw = Number(e.strokeWidth || 1.6);
-    if (e.isProjector) return { op: 'PROJECTOR_LINE', grade: '2H', kindEn: 'thin projector line', kindGu: 'પાતળી projector line (2H)', toolEn: 'Roller Scale + 2H Pencil', toolGu: 'રોલર સ્કેલ + 2H પેન્સિલ' };
-    if (e.isAxis || e.isCenter || (dash && /^\d+,\d+,\d+,\d+/.test(dash))) return { op: 'AXIS_LINE', grade: '2H', kindEn: 'chain-thin axis / center line', kindGu: 'ચેઈન-થીન axis / center line (2H)', toolEn: 'Roller Scale + 2H Pencil', toolGu: 'રોલર સ્કેલ + 2H પેન્સિલ' };
-    if (e.isHidden || (dash && !e.isConst && !e.isConstruction && sw >= 1.3)) return { op: 'HIDDEN_LINE', grade: '2H', kindEn: 'dashed hidden edge line', kindGu: 'તૂટક (dashed) hidden edge line (2H)', toolEn: 'Scale + 2H Pencil (Dashed)', toolGu: 'સ્કેલ + 2H પેન્સિલ (તૂટક લાઈન)' };
-    if (e.isConstruction || e.isConst || dash) return { op: 'CONSTRUCTION_LINE', grade: '2H', kindEn: 'light construction / locus line', kindGu: 'આછી construction / locus line (2H)', toolEn: 'Roller Scale + 2H Pencil (Light)', toolGu: 'રોલર સ્કેલ + 2H પેન્સિલ (લાઈટ)' };
-    return { op: 'DRAW_LINE', grade: 'H', kindEn: 'continuous visible outline', kindGu: 'સતત ડાર્ક visible outline (H)', toolEn: 'Scale + H Pencil (Dark)', toolGu: 'સ્કેલ + H પેન્સિલ (ડાર્ક)' };
+    if (e.isProjector) return { op: 'PROJECTOR_LINE', grade: '2H', action: 'DRAW_PROJECTOR_LINE', style: 'thin-projector', kindEn: 'thin projector line', kindGu: 'પાતળી projector line (2H)', toolEn: 'Roller Scale + 2H Pencil', toolGu: 'રોલર સ્કેલ + 2H પેન્સિલ' };
+    if (e.isAxis || e.isCenter || (dash && /^\d+,\d+,\d+,\d+/.test(dash))) return { op: 'AXIS_LINE', grade: '2H', action: 'DRAW_AXIS_LINE', style: 'chain-thin', kindEn: 'chain-thin axis / center line', kindGu: 'ચેઈન-થીન axis / center line (2H)', toolEn: 'Roller Scale + 2H Pencil', toolGu: 'રોલર સ્કેલ + 2H પેન્સિલ' };
+    if (e.isHidden || (dash && !e.isConst && !e.isConstruction && sw >= 1.3)) return { op: 'HIDDEN_LINE', grade: '2H', action: 'DRAW_HIDDEN_EDGE', style: 'medium-dashed', kindEn: 'dashed hidden edge line', kindGu: 'તૂટક (dashed) hidden edge line (2H)', toolEn: 'Scale + 2H Pencil (Dashed)', toolGu: 'સ્કેલ + 2H પેન્સિલ (તૂટક લાઈન)' };
+    if (e.isConstruction || e.isConst || dash) return { op: 'CONSTRUCTION_LINE', grade: '2H', action: 'DRAW_CONSTRUCTION_OR_LOCUS_LINE', style: 'thin-light-continuous', kindEn: 'light construction / locus line', kindGu: 'આછી construction / locus line (2H)', toolEn: 'Roller Scale + 2H Pencil (Light)', toolGu: 'રોલર સ્કેલ + 2H પેન્સિલ (લાઈટ)' };
+    return { op: 'DRAW_LINE', grade: 'H', action: 'DRAW_VISIBLE_EDGE', style: 'bold-continuous-hb', kindEn: 'continuous visible outline', kindGu: 'સતત ડાર્ક visible outline (H)', toolEn: 'Scale + H Pencil (Dark)', toolGu: 'સ્કેલ + H પેન્સિલ (ડાર્ક)' };
   }
 
   function lineGeom(e) {
@@ -329,7 +345,11 @@
       if (!src || typeof src !== 'object') return;
       const elements = Array.isArray(src.elements) ? src.elements : [];
       const phase = clean(src.phase) || `Stage ${stageIndex + 1}`;
+      const stageTexts = elements.filter((x) => x && x.type === 'text' && x.text).map((x) => clean(x.text));
+      const stageLabels = stageTexts.filter((t) => t.length <= 8);
       let emittedForStage = 0;
+      let xyMarked = false;
+      let x1y1Marked = false;
 
       elements.forEach((element, elementIndex) => {
         if (!element || !VISUAL.has(element.type)) return;
@@ -339,31 +359,74 @@
 
         pieces.forEach((piece, pieceIndex) => {
           const n = out.length + 1;
-          const titleEn = atomicTitle(piece, src, pieceIndex, pieces.length, 'en');
-          const titleGu = atomicTitle(piece, src, pieceIndex, pieces.length, 'gu');
+          let datumKind = '';
+          if (piece.type === 'line') {
+            const dk = isXyDatumLine(piece, stageTexts);
+            if (dk === 'XY' && !xyMarked) { datumKind = 'XY'; xyMarked = true; }
+            else if (dk === 'X1Y1' && !x1y1Marked) { datumKind = 'X1Y1'; x1y1Marked = true; }
+          }
+          const ls = piece.type === 'line' ? classifyLineStyle(piece, datumKind) : null;
+          const baseTitleEn = datumKind === 'XY' ? 'Draw XY reference line (First-Angle Datum)'
+            : (datumKind === 'X1Y1' ? 'Draw X₁Y₁ profile plane reference line' : atomicTitle(piece, src, pieceIndex, pieces.length, 'en'));
+          const baseTitleGu = datumKind === 'XY' ? 'XY રેફરન્સ લાઈન દોરો (First-Angle Datum)'
+            : (datumKind === 'X1Y1' ? 'X₁Y₁ પ્રોફાઇલ પ્લેન રેફરન્સ લાઈન દોરો' : atomicTitle(piece, src, pieceIndex, pieces.length, 'gu'));
           const info = atomicInstructions(piece, src, prevPhase);
-          const grade = gradeFor(piece);
+          const grade = ls ? ls.grade : gradeFor(piece);
+          const gLine = piece.type === 'line' ? lineGeom(piece) : null;
+          const geometryParameters = gLine
+            ? { x1: r2(gLine.x1), y1: r2(gLine.y1), x2: r2(gLine.x2), y2: r2(gLine.y2), length: r2(gLine.len), angleDeg: r2(gLine.deg) }
+            : (piece.type === 'circle' ? { cx: r2(piece.cx), cy: r2(piece.cy), r: r2(piece.r) }
+              : (piece.type === 'ellipse' ? { cx: r2(piece.cx), cy: r2(piece.cy), rx: r2(piece.rx), ry: r2(piece.ry) }
+              : (piece.type === 'rect' ? { x: r2(piece.x), y: r2(piece.y), width: r2(piece.width), height: r2(piece.height) }
+              : (piece.type === 'point' ? { x: r2(piece.x != null ? piece.x : piece.cx), y: r2(piece.y != null ? piece.y : piece.cy) }
+              : (piece.type === 'text' ? { x: r2(piece.x), y: r2(piece.y), text: clean(piece.text) }
+              : { type: piece.type })))));
+          const lineStyle = {
+            style: ls ? ls.style : (piece.isConstruction || piece.isConst ? 'thin-light-continuous' : (piece.type === 'dimension' || piece.type === 'hatch' ? 'thin-2h' : 'bold-continuous-hb')),
+            pencilGrade: grade,
+            strokeWidth: Number(piece.strokeWidth || (grade === 'H' ? 1.8 : 1.0)),
+            strokeDasharray: piece.strokeDasharray || piece.dash || null,
+            color: piece.stroke || piece.fill || (grade === 'H' ? '#0f172a' : '#64748b')
+          };
+          const drawingAction = ls ? ls.action : operationFor(piece);
+          const stepLabels = piece.type === 'text' && piece.text ? [clean(piece.text)] : stageLabels.slice(0, 8);
           const stepObj = {
             stepNumber: n,
             totalSteps: 0,
             sourceStage: stageIndex + 1,
             sourceElementIndex: elementIndex,
             phase,
-            operationType: operationFor(piece),
+            operationType: ls ? ls.op : operationFor(piece),
+            drawingAction,
+            geometryParameters,
+            lineStyle,
+            pointLabels: stepLabels,
             grade,
-            title: titleEn,
-            titleGu,
-            instruction_gu: info.gu,
-            instruction_en: info.en,
-            instructionGu: info.gu,
-            gu: info.gu,
-            en: info.en,
-            instruction: info.en,
+            title: baseTitleEn,
+            titleGu: baseTitleGu,
+            instruction_gu: datumKind === 'XY'
+              ? `રોલર સ્કેલ / મિની-ડ્રાફ્ટર અને H પેન્સિલથી (${gLine.x1.toFixed(1)}, ${gLine.y1.toFixed(1)}) થી (${gLine.x2.toFixed(1)}, ${gLine.y2.toFixed(1)}) સુધી આડી XY રેફરન્સ લાઈન દોરો. First-Angle Projection મુજબ Front View ઉપર (VP) અને Top View નીચે (HP) રહેશે.`
+              : (datumKind === 'X1Y1'
+                ? `રોલર સ્કેલ અને H પેન્સિલથી (${gLine.x1.toFixed(1)}, ${gLine.y1.toFixed(1)}) થી (${gLine.x2.toFixed(1)}, ${gLine.y2.toFixed(1)}) સુધી ઊભી X₁Y₁ પ્રોફાઇલ પ્લેન રેફરન્સ લાઈન દોરો.`
+                : info.gu),
+            instruction_en: datumKind === 'XY'
+              ? `Using a mini-drafter / roller scale and H pencil, draw the horizontal XY reference line from (${gLine.x1.toFixed(1)}, ${gLine.y1.toFixed(1)}) to (${gLine.x2.toFixed(1)}, ${gLine.y2.toFixed(1)}). Per First-Angle Projection, VP (Front View) lies above XY and HP (Top View) below XY.`
+              : (datumKind === 'X1Y1'
+                ? `Using a mini-drafter and H pencil, draw the vertical X₁Y₁ profile plane line from (${gLine.x1.toFixed(1)}, ${gLine.y1.toFixed(1)}) to (${gLine.x2.toFixed(1)}, ${gLine.y2.toFixed(1)}) for the side view projection.`
+                : info.en),
+            instructionGu: '',
+            gu: '',
+            en: '',
+            instruction: '',
             formula: clean(src.formula),
             tip: clean(src.tip),
             elements: [Object.assign({}, clone(piece), { id: piece.id ? String(piece.id) : `${qKey}-s${n}` })],
             activeElementIndex: 0
           };
+          stepObj.instructionGu = stepObj.instruction_gu;
+          stepObj.gu = stepObj.instruction_gu;
+          stepObj.en = stepObj.instruction_en;
+          stepObj.instruction = stepObj.instruction_en;
           if (info.lineSpec) {
             info.lineSpec.lineNumber = n;
             info.lineSpec.sequenceNum = stageIndex + 1;
@@ -404,6 +467,16 @@
 
     out.forEach((s) => {
       s.totalSteps = out.length;
+      if (!/^Step \d+ of \d+/i.test(s.title)) {
+        s.title = `Step ${s.stepNumber} of ${out.length}: ${s.title}`;
+      }
+      if (!/^પગલું \d+/.test(s.titleGu || '')) {
+        s.titleGu = `પગલું ${s.stepNumber} / ${out.length}: ${s.titleGu || s.title}`;
+      }
+      if (!s.drawingAction) s.drawingAction = s.operationType || 'ANNOTATION';
+      if (!s.geometryParameters) s.geometryParameters = {};
+      if (!s.lineStyle) s.lineStyle = { style: 'note', pencilGrade: s.grade || '2H', strokeWidth: 0, strokeDasharray: null, color: '#64748b' };
+      if (!Array.isArray(s.pointLabels)) s.pointLabels = [];
     });
 
     const vMeta = computeValidationMeta(qKey, model);
@@ -412,6 +485,7 @@
       totalSteps: out.length,
       _egdAtomicV500: true,
       _egdAtomicV510: true,
+      _egdAtomicV520: true,
       questionId: clean((question && (question.id || question.questionId)) || model.questionId || qKey),
       diagramId: qKey,
       sourceQuestionText: clean((question && (question.questionText || question.statement)) || model.sourceQuestionText || model.questionText),
@@ -555,7 +629,7 @@
     const id = qIn.interactiveSheetId || qIn.diagramId || qIn.sheetId || qIn.cadId || qIn.questionId || qIn.contentId || qIn.id;
     const result = getModel(id, qIn);
     if (!result.ok) {
-      if (root.console && console.warn) console.warn('[EGD exact router v5.1.0]', result);
+      if (root.console && console.warn) console.warn('[EGD exact router v5.2.0]', result);
       return result;
     }
     const mount = root.EGD_INTERACTIVE_SHEET_V408 && root.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408;
@@ -594,7 +668,7 @@
   };
   root.EGD_PARAMETRIC_STEP_ROUTER_V500 = api;
 
-  // Replace public question-open entry point with fail-closed exact v5.1.0 router
+  // Replace public question-open entry point with fail-closed exact v5.2.0 router
   // while preserving resolveRegisteredDiagram from legacy engine.
   root.egdInteractiveSheet = Object.assign(root.egdInteractiveSheet || {}, {
     version: VERSION,

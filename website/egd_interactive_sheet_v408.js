@@ -293,9 +293,12 @@
     let titleGu = st.titleGu || titleEn;
     let measureText = st.phase || `Step ${idx + 1}`;
 
-    if (op.includes('DATUM')) {
-      pencil = 'H'; toolGu = 'રોલર સ્કેલ (Roller Scale)'; toolEn = 'Roller Scale';
-      titleGu = 'XY રેફરન્સ લાઈન દોરો'; measureText = 'XY Horizontal (H Dark)';
+    if (op.includes('DATUM_X1Y1')) {
+      pencil = 'H'; toolGu = 'રોલર સ્કેલ / મિની-ડ્રાફ્ટર (H)'; toolEn = 'Mini-Drafter / Roller Scale (H)';
+      titleGu = st.titleGu || 'X₁Y₁ પ્રોફાઇલ પ્લેન રેફરન્સ લાઈન દોરો'; measureText = 'X₁Y₁ Profile Datum (H)';
+    } else if (op.includes('DATUM')) {
+      pencil = 'H'; toolGu = 'રોલર સ્કેલ / મિની-ડ્રાફ્ટર (H)'; toolEn = 'Mini-Drafter / Roller Scale (H)';
+      titleGu = st.titleGu || 'XY રેફરન્સ લાઈન દોરો'; measureText = 'XY Datum (H Dark)';
     } else if (op.includes('PROJECTOR') || op.includes('CENTRE')) {
       pencil = '2H'; toolGu = 'રોલર સ્કેલ (2H લાઈટ)'; toolEn = 'Roller Scale (2H Light)';
       titleGu = `પ્રોજેક્શન / કન્સ્ટ્રક્શન લાઈન દોરો (${idx + 1}/${total})`;
@@ -797,6 +800,7 @@
                   <button id="egds408-reset" type="button" class="egds408-btn">⏮ Step 1</button>
                   <button id="egds408-prev" type="button" class="egds408-btn">← Previous</button>
                   <button id="egds408-next" type="button" class="egds408-btn egds408-btn-dark">Next →</button>
+                  <button id="egds408-last" type="button" class="egds408-btn" title="Jump to final completed drawing">Last ⏭</button>
                   <button id="egds408-play" type="button" class="egds408-btn egds408-btn-emerald">▶ Auto</button>
                   <button id="egds408-stop" type="button" class="egds408-btn egds408-btn-rose" disabled>⏹ Stop</button>
                   <button id="egds408-replay" type="button" class="egds408-btn egds408-btn-blue-on">↻ ફરી દોરો</button>
@@ -807,7 +811,7 @@
                   </select>
                 </div>
                 <div class="egds408-slider-wrap">
-                  <input id="egds408-slider" type="range" class="egds408-slider" min="1" max="${total}" value="${initialStep}"/>
+                  <div style="width:100%;display:flex;flex-direction:column;gap:4px;"><div style="width:100%;height:5px;border-radius:99px;background:#e2e8f0;overflow:hidden;"><div id="egds408-prog-fill" style="height:100%;width:${((initialStep/Math.max(1,total))*100).toFixed(1)}%;background:linear-gradient(90deg,#1d4ed8,#2563eb);transition:width .18s ease;"></div></div><input id="egds408-slider" type="range" class="egds408-slider" min="1" max="${total}" value="${initialStep}"/></div>
                   <span id="egds408-counter" class="egds408-mono" style="font-size:12px;font-weight:700;color:#1d4ed8;white-space:nowrap;">${initialStep} / ${total}</span>
                 </div>
               </div>
@@ -1176,6 +1180,10 @@
       // Playback buttons
       document.getElementById('egds408-prev').disabled = sheetState.step <= 1 && (!activeSubAction || sheetState.subActionIndex <= 1);
       document.getElementById('egds408-next').disabled = sheetState.step >= total && (!activeSubAction || sheetState.subActionIndex >= nestedActions.length);
+      const _lastBtnEl = document.getElementById('egds408-last');
+      if (_lastBtnEl) { _lastBtnEl.disabled = sheetState.step >= total; _lastBtnEl.textContent = gu ? 'છેલ્લું ⏭' : 'Last ⏭'; }
+      const _progFill = document.getElementById('egds408-prog-fill');
+      if (_progFill) _progFill.style.width = `${Math.max(0, Math.min(100, (sheetState.step / Math.max(1, total)) * 100)).toFixed(1)}%`;
       document.getElementById('egds408-prev').textContent = gu ? '← Previous (પાછળ)' : '← Previous';
       document.getElementById('egds408-next').textContent = gu ? 'Next (આગળ) →' : 'Next →';
       document.getElementById('egds408-play').textContent = sheetState.playing ? (gu ? '▶ ચાલુ છે...' : '▶ Playing...') : '▶ Auto';
@@ -1289,6 +1297,8 @@
     document.getElementById('egds408-reset').onclick = () => { stopAuto(); setStep(1); };
     document.getElementById('egds408-prev').onclick = () => { stopAuto(); advanceBackward(); };
     document.getElementById('egds408-next').onclick = () => { stopAuto(); advanceForward(); };
+    const _lastBtnBind = document.getElementById('egds408-last');
+    if (_lastBtnBind) _lastBtnBind.onclick = () => { stopAuto(); setStep(total); };
     document.getElementById('egds408-play').onclick = startAuto;
     document.getElementById('egds408-stop').onclick = () => { stopAuto(); renderUI(); };
     document.getElementById('egds408-replay').onclick = () => { renderDrawing(); };
@@ -1410,7 +1420,7 @@
   }
 
   window.EGD_INTERACTIVE_SHEET_V408 = {
-    version: '4.2.2',
+    version: '4.2.3',
     mountExactSheetV408,
     cleanupActiveSheet
   };

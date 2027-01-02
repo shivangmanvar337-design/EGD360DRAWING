@@ -1270,7 +1270,7 @@ body.android-native-webview .main-container {
 <script src="egd_object_step_engine_v407.js"></script>
 <script src="egd_interactive_sheet_v408.js"></script>
 <script src="egd_gtu_interactive_engine_v428.js"></script>
-<script src="egd_parametric_step_router_v500.js?v=5.1.0"></script>
+<script src="egd_parametric_step_router_v500.js?v=5.2.0"></script>
 <script id="egd-v425-payment-gateway-removed">
 window.EGD_PAYMENT_GATEWAY_DISABLED = true;
 window.egdSyncPremiumEntitlement = async function() { return { isPremium: true, disabled: true }; };
@@ -16181,18 +16181,33 @@ window.handleAndroidBackPress = function() {
     const q = (typeof getQuestionById === 'function' ? getQuestionById(qid) : null) || (_pyqHit ? { questionId: qid, chapterId: _pyqHit.unit || 1, category: 'PYQ', title: `${_pyqHit.session} • ${_pyqHit.qCode} — ${(_pyqHit.ans && _pyqHit.ans.type) || 'GTU BE01000061 PYQ'}`, questionText: _pyqHit.text, question: _pyqHit.text } : { questionId:qid, chapterId:1, title:qid });
     const chId = q.chapterId != null ? q.chapterId : 1;
     const chTitle = (typeof CHAPTERS !== 'undefined' && CHAPTERS.find(c => c.id == chId)?.title) || `Chapter ${chId}`;
+    const _qLookup520 = Object.assign({}, q, { diagramId: q.diagramId || (_pyqHit && _pyqHit.sheetId) || qid, sheetId: q.sheetId || (_pyqHit && _pyqHit.sheetId) || qid });
+    if (window.EGD_PARAMETRIC_STEP_ROUTER_V500 && typeof window.EGD_PARAMETRIC_STEP_ROUTER_V500.getModel === 'function') {
+      const _routed520 = window.EGD_PARAMETRIC_STEP_ROUTER_V500.getModel(qid, _qLookup520);
+      if (_routed520 && _routed520.ok && _routed520.model) {
+        if (window.EGD_INTERACTIVE_SHEET_V408 && typeof window.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408 === 'function') {
+          window.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408(Object.assign({}, q, { diagramId: _routed520.diagramId }), _routed520.model, startStep);
+          return;
+        }
+      } else {
+        const _appV = document.getElementById('appView');
+        const _escD = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        if (_appV) {
+          _appV.innerHTML = `<div style="min-height:70vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#EFF6FF;font-family:system-ui,-apple-system,sans-serif;">
+            <div style="max-width:520px;width:100%;background:#FFFFFF;border:2px solid #93C5FD;border-radius:18px;padding:24px;box-shadow:0 12px 32px rgba(11,62,168,0.12);color:#0F172A;">
+              <div style="display:inline-block;background:#FEE2E2;color:#991B1B;font-size:11.5px;font-weight:900;padding:4px 10px;border-radius:999px;margin-bottom:10px;">${_escD((_routed520 && _routed520.code) || 'NO_EXACT_DIAGRAM')}</div>
+              <div style="font-size:18px;font-weight:900;color:#0B3EA8;margin-bottom:8px;">No Verified Diagram Registered</div>
+              <div style="font-size:13.5px;color:#334155;line-height:1.55;margin-bottom:12px;">${_escD((_routed520 && _routed520.message) || 'No exact verified drawing generator exists for this question yet. Generic placeholder fallback is strictly disabled.')}</div>
+              <div style="font-size:12px;font-family:monospace;background:#F1F5F9;padding:8px 10px;border-radius:8px;color:#475569;margin-bottom:16px;">Question ID: ${_escD(qid)}</div>
+              <button type="button" onclick="if(typeof navigateHome==='function')navigateHome();else history.back();" style="border:0;border-radius:12px;padding:11px 18px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13.5px;font-weight:800;cursor:pointer;">← Back</button>
+            </div>
+          </div>`;
+        }
+        return;
+      }
+    }
     const _rawModel407 = buildStudioModelForQuestion(q);
-    const _qLookup428 = Object.assign({}, q, { diagramId: q.diagramId || qid, sheetId: q.sheetId || qid });
-    const _isCustomOrBasic428 = Boolean(
-      (q && q.customStudioModel && Array.isArray(q.customStudioModel.steps) && q.customStudioModel.steps.length > 0) ||
-      (window.EGD_BASIC_CONCEPTS_V405 && typeof window.EGD_BASIC_CONCEPTS_V405.getModel === 'function' && window.EGD_BASIC_CONCEPTS_V405.getModel(String(q?.questionId || q?.id || qid).toUpperCase()))
-    );
-    const _deepModel428 = (!_isCustomOrBasic428 && window.egdInteractiveSheet && typeof window.egdInteractiveSheet.resolveRegisteredDiagram === 'function' && typeof window.egdInteractiveSheet.buildGtuQuestionSpecificSheetModel === 'function' && window.egdInteractiveSheet.resolveRegisteredDiagram(_qLookup428))
-      ? window.egdInteractiveSheet.buildGtuQuestionSpecificSheetModel(_qLookup428)
-      : null;
-    const model = _deepModel428
-      ? _deepModel428
-      : (window.EGD_OBJECT_STEP_ENGINE_V407 ? window.EGD_OBJECT_STEP_ENGINE_V407.decomposeToObjectSteps(_rawModel407, qid) : _rawModel407);
+    const model = window.EGD_OBJECT_STEP_ENGINE_V407 ? window.EGD_OBJECT_STEP_ENGINE_V407.decomposeToObjectSteps(_rawModel407, qid) : _rawModel407;
     if (window.EGD_INTERACTIVE_SHEET_V408 && typeof window.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408 === 'function') {
       window.EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408(q, model, startStep);
       return;
