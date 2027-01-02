@@ -323,10 +323,16 @@
         validationNote: `Outer 60×60×60 mm envelope for ${key} matches specification; internal step/ramp details remain illustrative pending verification against original Fig. 8.2.`
       };
     }
-    if (/assumption/i.test(qs)) {
+    if (gm.sourceTextConflict || /conflict/i.test(qs)) {
       return {
         validationStatus: 'VALIDATION_PENDING',
-        validationNote: `${key} is calculated accurately (TL = 1.7385 m ≈ 1.74 m) using the explicit wall-face offset assumption.`
+        validationNote: `${key} has a source statement conflict (9 km² -> R.F. 1/25,000, L.O.S. 40 cm vs printed working 36 km² -> R.F. 1/50,000, L.O.S. 20 cm). Primary model follows the 9 km² statement; confirm with faculty.`
+      };
+    }
+    if (gm.conventionalAssumption || /assumption/i.test(qs)) {
+      return {
+        validationStatus: 'VALIDATION_PENDING',
+        validationNote: gm.family === 'solid_section_pyramid' ? `${key} assumes cutting plane perpendicular to VP (trace not stated in scan).` : `${key} is calculated accurately (TL = 1.7385 m ≈ 1.74 m) using the explicit wall-face offset assumption.`
       };
     }
     return {

@@ -324,16 +324,25 @@
     metrics: [['R.F.', '7/10⁶'], ['M.L.', '25 km'], ['L.O.S.', '17.5 cm'], ['Main', '5 × 5 km'], ['Sub', '5 × 1 km'], ['Reading', '17.6 km']]
   });
 
-  BUILDERS['CH1-Q5'] = () => buildDiagonalScaleModel({
-    sourceRef: { exp: 2, pdfQ: 'Q-5', pdfPage: 6, fig: 'Fig 2.5' },
-    rfText: '1 / 50,000', rfValue: 1 / 50000, losText: '20 cm (200 mm)', losMm: 200,
-    mainParts: 10, mainStep: 1, mainUnit: 'KILOMETERS',
-    subParts: 10, subStep: 1, subUnit: 'HECTOMETERS', subLabels: [2, 4, 6, 8, 10],
-    diagParts: 10, diagUnit: 'DECAMETERS',
-    readMainIdx: 7, readSubIdx: 5, readDiagRow: 6, readingText: '7 km 5 hm 6 dam (7.56 km)', readingVal: 7.56,
-    calcLines: ['R.F. = √(144 cm² / 36×10¹⁰ cm²) = 1 / 50,000', 'Maximum Length = 10 km', 'L.O.S. = (1/50,000) × 10 km = 20 cm (200 mm)'],
-    metrics: [['R.F.', '1/50,000'], ['M.L.', '10 km'], ['L.O.S.', '20 cm'], ['Main', '10 × 1 km'], ['Sub', '10 × 1 hm'], ['Reading', '7.56 km']]
-  });
+  BUILDERS['CH1-Q5'] = () => {
+    const m = buildDiagonalScaleModel({
+      sourceRef: { exp: 2, pdfQ: 'Q-5', pdfPage: 6, fig: 'Fig 2.5' },
+      rfText: '1 / 25,000', rfValue: 1 / 25000, losText: '40 cm (400 mm)', losMm: 400,
+      mainParts: 10, mainStep: 1, mainUnit: 'KILOMETERS',
+      subParts: 10, subStep: 1, subUnit: 'HECTOMETERS', subLabels: [2, 4, 6, 8, 10],
+      diagParts: 10, diagUnit: 'DECAMETERS',
+      readMainIdx: 7, readSubIdx: 5, readDiagRow: 6, readingText: '7 km 5 hm 6 dam (7.56 km)', readingVal: 7.56,
+      calcLines: [
+        'Primary (per scan statement: 9 km²): R.F. = √(144 cm² / 9×10¹⁰ cm²) = 1 / 25,000',
+        'Maximum Length = 10 km; L.O.S. = (1/25,000) × 10 km = 40 cm (400 mm)',
+        'Alternate printed working (if 36 km²): R.F. = 1 / 50,000; L.O.S. = 20 cm (200 mm)'
+      ],
+      metrics: [['R.F.', '1/25,000'], ['M.L.', '10 km'], ['L.O.S.', '40 cm'], ['Main', '10 × 1 km'], ['Sub', '10 × 1 hm'], ['Reading', '7.56 km']]
+    });
+    m.geometryMeta = Object.assign({}, m.geometryMeta || {}, { sourceTextConflict: true, primaryAreaKm2: 9, alternateAreaKm2: 36 });
+    m.qualityStatus = 'source_text_conflict_primary_9km2';
+    return m;
+  };
 
   BUILDERS['CH1-Q6'] = () => buildDiagonalScaleModel({
     sourceRef: { exp: 2, pdfQ: 'Q-6', pdfPage: 7, fig: 'Fig 2.6' },
@@ -554,16 +563,16 @@
       solutionType: 'Parabola (Tangent Method)',
       sourceRef: { exp: 3, pdfQ: 'Q-3', pdfPage: 10, fig: 'Fig 3.3' },
       viewBox: { minX: 120, minY: 20, width: 520, height: 395 },
-      calcLines: ['Base AB = 90 mm, Midpoint C', 'Axis Height CV = 75 mm', 'Apex Height CO = 2 × 75 = 150 mm (10 equal divisions)'],
-      metrics: [['Base AB', '90 mm'], ['Height CV', '75 mm'], ['Apex CO', '150 mm'], ['Divisions', '10 equal'], ['Method', 'Tangent'], ['Curve', 'Parabola']],
+      calcLines: ['Base AB = 90 mm, Midpoint C', 'Axis Height CV = 75 mm', 'Auxiliary tangent intersection CO = 150 mm; actual vertex CV = 75 mm'],
+      metrics: [['Base AB', '90 mm'], ['Height CV', '75 mm'], ['Auxiliary CO', '150 mm'], ['Divisions', '10 equal'], ['Method', 'Tangent'], ['Curve', 'Parabola']],
       geometryMeta: { family: 'parabola_tangent', base, height: h, apexHeight: H, divisions: N },
       steps: [
-        { phase: 'Step 1 • Base & Axis', title: 'Draw Base AB = 90 mm & Axis CO = 150 mm', instruction: 'Draw horizontal base AB = 90 mm with midpoint C; erect axis CO = 150 mm and mark vertex V at 75 mm.', formula: 'CO = 2 × CV = 150 mm', tip: 'Vertex V lies at the exact midpoint of CO.', elements: [
+        { phase: 'Step 1 • Base & Axis', title: 'Draw Base AB = 90 mm & Auxiliary O at CO = 150 mm', instruction: 'Draw horizontal base AB = 90 mm with midpoint C; erect axis CO = 150 mm and mark vertex V at 75 mm.', formula: 'CV = 75 mm; CO = 2 × CV = 150 mm', tip: 'V is the curve vertex at 75 mm; O is an auxiliary construction point.', elements: [
           L(A[0], A[1], B[0], B[1], COL.VIS, 2.2),
           L(Cp[0], Cp[1] + 10, O[0], O[1] - 8, COL.CEN, 1.1, '8,3,2,3', { isConst: true }),
           PT(V[0], V[1], COL.ACC, 3.6),
           T(A[0] - 14, A[1] + 5, 'A', { anchor: 'end' }), T(B[0] + 10, B[1] + 5, 'B'),
-          T(O[0] + 10, O[1] + 4, 'O (2h = 150 mm)'), T(V[0] + 54, V[1] - 4, 'V (h = 75 mm)', { fill: COL.ACC })
+          T(O[0] + 10, O[1] + 4, 'O (auxiliary 2h = 150 mm)'), T(V[0] + 54, V[1] - 4, 'V (h = 75 mm)', { fill: COL.ACC })
         ]},
         { phase: 'Step 2 • Triangle & Divisions', title: 'Join OA, OB & Divide Each into 10 Equal Parts', instruction: 'Form isosceles triangle OAB; mark 1–9 upward on OA and 1′–9′ downward on OB.', formula: '10 equal segments on OA & OB', tip: 'Number OA upward and OB downward.', elements: [
           L(A[0], A[1], O[0], O[1], COL.CON, 1.2, null, { isConst: true }),
@@ -882,11 +891,11 @@
       solutionType: 'Epicycloid',
       sourceRef: { exp: 3, pdfQ: 'Q-7', pdfPage: 14, fig: 'Fig 3.7' },
       viewBox: { minX: 110, minY: 12, width: 540, height: 405 },
-      calcLines: ['Rolling radius r = 30 mm, Directing radius R = 90 mm', 'Included sector angle θ = (30/90) × 360° = 120°', 'Center locus radius = R + r = 120 mm'],
-      metrics: [['Rolling r', '30 mm'], ['Directing R', '90 mm'], ['Sector θ', '120°'], ['Center Arc', '120 mm'], ['Curve', 'Epicycloid'], ['Check', 'MN ⊥ Tangent']],
+      calcLines: ['Rolling radius r = 30 mm, Directing radius R = 90 mm', 'Included sector angle θ = (30/90) × 360° = 120°', 'Center-locus radius = R + r = 120 mm; 120° center-locus arc length = 251.33 mm'],
+      metrics: [['Rolling r', '30 mm'], ['Directing R', '90 mm'], ['Sector θ', '120°'], ['Center-locus r', '120 mm'], ['Curve', 'Epicycloid'], ['Check', 'MN ⊥ Tangent']],
       geometryMeta: { family: 'epicycloid', r, R, sectorDeg, M_mm, N_mm, normalDotTangent: nVec[0] * tUnit[0] + nVec[1] * tUnit[1] },
       steps: [
-        { phase: 'Step 1 • Sector', title: 'Draw 120° Directing Arc (R90) & Center Arc (R120)', instruction: 'With center O, construct a 120° sector of directing arc R = 90 mm and center locus arc R + r = 120 mm.', formula: 'θ = (r/R) × 360° = 120°', tip: 'Keep sector symmetric about the vertical centerline.', elements: s1 },
+        { phase: 'Step 1 • Sector', title: 'Draw 120° Directing Arc (R90) & Center-Locus Arc (R+r=120)', instruction: 'With center O, construct a 120° sector of directing arc R = 90 mm and center locus arc R + r = 120 mm.', formula: 'θ = (r/R) × 360° = 120°', tip: 'Keep sector symmetric about the vertical centerline.', elements: s1 },
         { phase: 'Step 2 • Rolling Circle', title: 'Draw Rolling Circle (r = 30 mm)', instruction: 'Place rolling circle tangent to directing arc at start ray and draw concentric division arcs.', formula: 'R + 2r = 150 mm outer arc', tip: 'Divide rolling circle and 120° sector into equal parts.', elements: s2 },
         { phase: 'Step 3 • Epicycloid', title: 'Plot Complete Epicycloid Curve', instruction: 'Cut arcs of radius 30 mm from each rolling center onto corresponding concentric arcs and join smoothly.', formula: 'One full revolution of r = 30 mm', tip: 'Curve starts and ends on the directing arc.', elements: s3 },
         { phase: 'Step 4 • Tangent & Normal', title: 'Draw Exact Normal MN & Tangent at M', instruction: 'Cut arc r = 30 mm from M on center locus at CM; join O–CM cutting directing arc at N; join MN (Normal) and draw perpendicular Tangent.', formula: 'MN ⊥ Tangent at M', tip: 'N is the exact instantaneous point of contact.', elements: s4 }
@@ -2875,6 +2884,31 @@
       return model;
     };
   });
+
+  // Teacher QA transparency notes (merged from EGD_GTU_STUDENT_SHARE_PACK audit):
+  if (typeof BUILDERS['CH5-Q2'] === 'function') {
+    const _origCh5Q2 = BUILDERS['CH5-Q2'];
+    BUILDERS['CH5-Q2'] = () => {
+      const m = _origCh5Q2();
+      m.geometryMeta = Object.assign({}, m.geometryMeta || {}, { conventionalAssumption: true });
+      m.qualityStatus = 'conventional_assumption_section_plane_perp_vp';
+      m.calcLines = (m.calcLines || []).concat([
+        'ASSUMPTION: The scan does not specify cutting-plane inclination to VP; model assumes the standard AIP perpendicular to VP.'
+      ]);
+      return m;
+    };
+  }
+  if (typeof BUILDERS['CH7-Q3'] === 'function') {
+    const _origCh7Q3 = BUILDERS['CH7-Q3'];
+    BUILDERS['CH7-Q3'] = () => {
+      const m = _origCh7Q3();
+      m.geometryMeta = Object.assign({}, m.geometryMeta || {}, { internalDetailsVerified: false });
+      m.calcLines = (m.calcLines || []).concat([
+        'VISUAL REVIEW NOTE: Compare outer plate, lug center, bores, and hatch boundaries against the original printed figure before exam submission.'
+      ]);
+      return m;
+    };
+  }
 
   // Expose globally for Android WebView and CommonJS for Node.js verification
   const api = {
