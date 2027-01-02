@@ -1069,7 +1069,7 @@
         RC(810, 110, 340, 16.5, COL.VIS, 2.0, '#e2e8f0'),
         T(980, 122, 'COMPOUND WALL — 15 cm = 7.5 mm', { anchor: 'middle', size: 9.5, fill: '#1e3a8a' }),
         PT(850, 55, COL.CEN, 4.2), T(840, 45, 'A — 0.50 m', { anchor: 'end', size: 9.5, fill: COL.CEN }),
-        PT(960, 209, COL.CEN, 4.2), T(974, 222, 'B — 0.75 m', { size: 9.5, fill: COL.CEN }),
+        PT(960, 209, COL.CEN, 4.2), T(948, 213, 'B — 0.75 m', { anchor: 'end', size: 9.5, fill: COL.CEN }),
         L(850, 55, 850, 110, COL.CON, 1.2, '4,3', { isConst: true }),
         L(960, 126.5, 960, 209, COL.CON, 1.2, '4,3', { isConst: true }),
         L(850, 91, 960, 91, COL.DIM, 1.1, '4,3', { isConst: true }),
@@ -1082,7 +1082,7 @@
         PT(850, 190, COL.CEN, 4), T(840, 180, 'A: 1.00 m', { anchor: 'end', size: 9.5, fill: COL.CEN }),
         PT(960, 162.5, COL.CEN, 4), T(974, 153, 'B: 1.25 m', { size: 9.5, fill: COL.CEN }),
         DIM(815, 190, 815, 300, '1.00 m'),
-        DIM(1000, 162.5, 1000, 300, '1.25 m'),
+        DIM(1062, 162.5, 1062, 300, '1.25 m'),
         T(980, 354, 'Δx = 1.00 m   |   Δy = 1.40 m   |   Δz = 0.25 m', { anchor: 'middle', size: 10, fill: COL.DIM }),
         T(980, 383, 'TRUE DISTANCE = 1.7385 m ≈ 1.74 m', { anchor: 'middle', size: 12, fill: '#15803d' })
       ]

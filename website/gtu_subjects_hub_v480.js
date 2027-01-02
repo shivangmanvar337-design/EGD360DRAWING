@@ -2559,14 +2559,16 @@
     }
     if (!opened && pyqHit && window.egdInteractiveSheet && typeof window.egdInteractiveSheet.openForQuestion === 'function') {
       try {
-        opened = Boolean(window.egdInteractiveSheet.openForQuestion({
+        const _pyqOpenRes = window.egdInteractiveSheet.openForQuestion({
           id: pyqHit.sheetId || pyqHit.id,
+          diagramId: pyqHit.sheetId || '',
           questionId: pyqHit.sheetId || pyqHit.id,
           chapterId: pyqHit.unit || 1,
           title: title || `${pyqHit.session} • ${pyqHit.qCode}`,
           questionText: pyqHit.text || '',
           statement: pyqHit.text || ''
-        }));
+        });
+        opened = Boolean(_pyqOpenRes && _pyqOpenRes.ok !== false);
       } catch (err) {
         console.warn('[GTU EGD] PYQ fallback interactive sheet error:', err);
       }
@@ -2628,11 +2630,13 @@
         interactiveSteps: item.interactiveSteps || null,
         customStudioModel: item.customStudioModel || null
       });
-      if (ok) {
+      if (ok && ok.ok !== false) {
         mountEgdToolBackBar(item.title || 'Interactive CAD', item.contentId || 'GTU_Q', backLabel);
         return;
       }
+      toast((ok && ok.message) || 'No verified interactive drawing generator is mapped for this question yet.');
       returnFromEgdTool();
+      return;
     }
     toast('Interactive CAD engine is loading. Please try again.');
   }
@@ -3180,6 +3184,7 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
             <button type="button" class="gtu-mini-btn primary" style="padding:8px 12px;font-size:12px;" id="gtuAddChBtn">+ Add New Chapter</button>
             <button type="button" class="gtu-mini-btn primary" style="padding:8px 12px;font-size:12px;" id="gtuAddSubContentBtn">+ Publish Content in EGD</button>
+            <button type="button" class="gtu-mini-btn" style="padding:8px 12px;font-size:12px;border-color:rgba(56,189,248,0.55);color:#7DD3FC;" id="gtuAuditSheetsBtn">📊 Audit Sheets</button>
           </div>
         ` : ''}
 
@@ -3237,6 +3242,44 @@
     if (isDev) {
       ov.querySelector('#gtuAddChBtn')?.addEventListener('click', () => openChapterModal('egd', null));
       ov.querySelector('#gtuAddSubContentBtn')?.addEventListener('click', () => openContentModal(null, 'egd', chapters[0]?.chapterId || ''));
+      ov.querySelector('#gtuAuditSheetsBtn')?.addEventListener('click', async () => {
+        const router = window.EGD_PARAMETRIC_STEP_ROUTER_V500;
+        if (!router || typeof router.auditQuestionList !== 'function') { toast('Sheet router v5.1.0 is not loaded.'); return; }
+        let studyQs = (typeof window.EGD_DATA !== 'undefined' && Array.isArray(window.EGD_DATA.questions)) ? window.EGD_DATA.questions : [];
+        if (!studyQs.length) {
+          try {
+            const resp = await fetch('egd_study_hub_data.json');
+            if (resp.ok) {
+              const jd = await resp.json();
+              if (jd && Array.isArray(jd.questions)) studyQs = jd.questions;
+            }
+          } catch (_) {}
+        }
+        const pyqQs = Array.isArray(window.GTU_PYQ_BANK_2018_2026) ? window.GTU_PYQ_BANK_2018_2026.map((p) => Object.assign({}, p, { diagramId: p.sheetId || '' })) : [];
+        const cloudQs = (Array.isArray(state.contentItems) ? state.contentItems : []).filter((it) => String(it.subjectId || '').toLowerCase() === 'egd');
+        const rep = router.auditQuestionList([].concat(studyQs, pyqQs, cloudQs));
+        const bg = document.createElement('div');
+        bg.style.cssText = 'position:fixed;inset:0;z-index:2147483500;background:rgba(2,6,23,0.82);display:flex;align-items:center;justify-content:center;padding:16px;';
+        bg.innerHTML = `<div style="width:min(94vw,640px);max-height:86vh;overflow:auto;background:#0F172A;border:1px solid rgba(56,189,248,0.4);border-radius:16px;padding:18px;color:#F8FAFC;font-family:system-ui,sans-serif;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+            <div style="font-size:16px;font-weight:900;">Interactive Sheet Coverage Audit (v${esc(router.version)})</div>
+            <button type="button" id="gtuAuditClose" class="gtu-mini-btn">Close</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px;font-size:13px;">
+            <div style="background:#1E293B;padding:10px;border-radius:10px;">Total Audited: <b>${rep.total}</b></div>
+            <div style="background:#1E293B;padding:10px;border-radius:10px;">Eligible Drawing: <b>${rep.eligible}</b></div>
+            <div style="background:rgba(16,185,129,0.16);padding:10px;border-radius:10px;color:#6EE7B7;">PASSED: <b>${rep.passed}</b></div>
+            <div style="background:rgba(245,158,11,0.16);padding:10px;border-radius:10px;color:#FCD34D;">VALIDATION_PENDING: <b>${rep.validationPending}</b></div>
+            <div style="background:rgba(148,163,184,0.16);padding:10px;border-radius:10px;color:#CBD5E1;">NOT_APPLICABLE: <b>${rep.notApplicable}</b></div>
+            <div style="background:rgba(239,68,68,0.16);padding:10px;border-radius:10px;color:#FCA5A5;">MISSING_GENERATOR: <b>${rep.missing.length}</b></div>
+          </div>
+          ${rep.missing.length ? `<div style="font-size:12px;color:#FCA5A5;margin-bottom:6px;font-weight:800;">Missing Generators:</div><div style="font-size:11.5px;font-family:monospace;background:#020617;padding:10px;border-radius:10px;max-height:200px;overflow:auto;">${rep.missing.map((m) => esc(m.questionId + ' — ' + m.reason)).join('<br>')}</div>` : `<div style="font-size:12.5px;color:#6EE7B7;font-weight:700;">All audited eligible items have an exact registered generator.</div>`}
+          <div style="font-size:11px;color:#94A3B8;margin-top:10px;">Sources: Study Hub (${studyQs.length}) + PYQ Bank (${pyqQs.length}) + Loaded Cloud EGD (${cloudQs.length}).</div>
+        </div>`;
+        document.body.appendChild(bg);
+        bg.querySelector('#gtuAuditClose').onclick = () => bg.remove();
+        bg.onclick = (ev) => { if (ev.target === bg) bg.remove(); };
+      });
       ov.querySelectorAll('[data-ch-expand]').forEach((b) => {
         b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); state.expandedChapters[b.dataset.chExpand] = !state.expandedChapters[b.dataset.chExpand]; renderEgdSubjectPage(); };
       });

@@ -328,9 +328,25 @@
       pencil = 'H'; toolGu = 'રોલર સ્કેલ + H પેન્સિલ'; toolEn = 'Roller Scale + H Pencil';
       titleGu = titleEn.replace(/^Draw closed polygon/i, 'બંધ આકૃતિ / વ્યુ દોરો').replace(/^Draw rectangle/i, 'લંબચોરસ દોરો');
       measureText = titleEn.replace(/^Draw\s+/i, '');
+    } else if (op.includes('HIDDEN_LINE')) {
+      pencil = '2H'; toolGu = 'સ્કેલ + 2H પેન્સિલ (તૂટક લાઈન)'; toolEn = 'Scale + 2H Pencil (Dashed)';
+      titleGu = st.titleGu || titleEn;
+      measureText = '2H Hidden (Dashed)';
+    } else if (op.includes('AXIS_LINE')) {
+      pencil = '2H'; toolGu = 'રોલર સ્કેલ + 2H પેન્સિલ'; toolEn = 'Roller Scale + 2H Pencil';
+      titleGu = st.titleGu || titleEn;
+      measureText = '2H Axis / Center';
+    } else if (op.includes('CONSTRUCTION_LINE')) {
+      pencil = '2H'; toolGu = 'રોલર સ્કેલ + 2H પેન્સિલ (લાઈટ)'; toolEn = 'Roller Scale + 2H Pencil (Light)';
+      titleGu = st.titleGu || titleEn;
+      measureText = '2H Construction (Light)';
+    } else if (op.includes('PROJECTOR_LINE')) {
+      pencil = '2H'; toolGu = 'રોલર સ્કેલ + 2H પેન્સિલ'; toolEn = 'Roller Scale + 2H Pencil';
+      titleGu = st.titleGu || titleEn;
+      measureText = '2H Projector';
     } else if (op.includes('LINE')) {
       pencil = 'H'; toolGu = 'સ્કેલ + H પેન્સિલ'; toolEn = 'Scale + H Pencil';
-      titleGu = titleEn.replace(/^Draw straight line/i, 'સીધી ડાર્ક લાઈન દોરો');
+      titleGu = st.titleGu || titleEn.replace(/^Draw straight line/i, 'સીધી ડાર્ક લાઈન દોરો');
       measureText = titleEn.replace(/^Draw\s+/i, '');
     }
 
@@ -821,6 +837,7 @@
               <div id="egds408-subnav" class="egds408-subnav" style="display:none;"></div>
               <ul id="egds408-bullets" class="egds408-bullets"></ul>
               <div id="egds408-calculations" class="egds408-calcs" style="display:none;"></div>
+              <div id="egds408-validation-note" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;font-size:11.5px;line-height:1.45;font-weight:600;"></div>
               <div id="egds408-tip" class="egds408-tip"></div>
             </div>
 
@@ -1143,6 +1160,17 @@
           calcBox.style.display = 'none';
         }
       }
+      const vNoteEl = document.getElementById('egds408-validation-note');
+      if (vNoteEl) {
+        const vNote = model.validationNote || '';
+        if (vNote && model.validationStatus === 'VALIDATION_PENDING') {
+          vNoteEl.style.display = 'block';
+          vNoteEl.textContent = (gu ? '⚠ ચકાસણી નોંધ: ' : '⚠ Validation Notice: ') + vNote;
+        } else {
+          vNoteEl.style.display = 'none';
+          vNoteEl.textContent = '';
+        }
+      }
       document.getElementById('egds408-tip').textContent = (gu ? '💡 નોંધ: ' : '💡 Tip: ') + (gu ? loc.tipGu : loc.tipEn);
 
       // Playback buttons
@@ -1382,7 +1410,7 @@
   }
 
   window.EGD_INTERACTIVE_SHEET_V408 = {
-    version: '4.2.1',
+    version: '4.2.2',
     mountExactSheetV408,
     cleanupActiveSheet
   };
