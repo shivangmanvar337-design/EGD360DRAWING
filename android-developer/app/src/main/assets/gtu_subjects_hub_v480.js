@@ -184,10 +184,13 @@
     bannerTimer: null,
     autoOpenedOnce: false,
     userClosedToEgd: false,
-    egdFilterPill: 'chapters', // 'chapters' | 'pyq' | 'drawings' | 'favs' | 'progress'
+    egdFilterPill: 'chapters', // 'chapters' | 'drawings' | 'favs' | 'progress'
     egdPyqUnit: 'ALL',
     egdPyqYear: 'ALL',
     egdPyqSearch: '',
+    pyqSolCh: null,
+    pyqSolExam: null,
+    pyqSolSearch: '',
     egdDrawCh: 'ALL',
     egdDrawSearch: '',
     egdFavTab: 'ALL',
@@ -1320,7 +1323,7 @@
     const url = String(rawUrl || '').trim();
     if (!url) { toast('No file link available.'); return; }
     const isHttp = /^https?:\/\//i.test(url);
-    const isAsset = url.startsWith('file:///android_asset/') || url.startsWith('syllabus/');
+    const isAsset = url.startsWith('file:///android_asset/') || url.startsWith('syllabus/') || url.startsWith('pyq/');
     const kind = classifyViewerTarget(url, opts.kindHint || title);
     try {
       if (window.AndroidFileBridge) {
@@ -2119,6 +2122,7 @@
       if (state.view === 'SUBJECTS') renderSubjectsHome();
       else if (state.view === 'CHAPTERS') renderSubjectChapters();
       else if (state.view === 'CONTENT') renderChapterContent();
+      else if (state.view === 'PYQ_SOLUTION') renderPyqSolutionView();
       if (force) {
         if (isDevSync && backfillFailErr) {
           toast(`⚠️ Student live sync failed: ${backfillFailErr}`);
@@ -2174,6 +2178,448 @@
     if (unitFilter === 'ALL' || unitFilter === '' || unitFilter == null) return all;
     return all.filter((p) => Number(p.unit) === Number(unitFilter));
   }
+  const PYQ_OFFICIAL_PDF_PATH = 'pyq/BE01000061_Professional_Chapter_Wise_PYQ.pdf';
+  const PYQ_SOLUTION_CHAPTERS = [
+    { chapterId: 1, title: 'Introduction to Engineering Graphics, Scales & Basic Drawing' },
+    { chapterId: 2, title: 'Engineering Curves' },
+    { chapterId: 3, title: 'Projections of Points and Lines' },
+    { chapterId: 4, title: 'Projections of Planes' },
+    { chapterId: 5, title: 'Projections and Sections of Solids' },
+    { chapterId: 6, title: 'Orthographic Projections and Sectional Views' },
+    { chapterId: 7, title: 'Computer Aided Drawing (AutoCAD)' }
+  ];
+  const PYQ_SESSION_ORDER = ['Winter 2024', 'Summer 2025', 'Winter 2025', 'Summer 2026'];
+  let _pyqSolCache = null;
+  let _pyqPendingDrawCb = null;
+
+  function normPyqSession(s) {
+    return String(s || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  }
+
+  function getPyqSessionSortIndex(s) {
+    const up = normPyqSession(s);
+    const idx = PYQ_SESSION_ORDER.findIndex((x) => normPyqSession(x) === up);
+    return idx >= 0 ? idx : 99;
+  }
+
+  function openPyqSourcePdf(pageNum) {
+    const base = isAndroidApp()
+      ? ('file:///android_asset/' + PYQ_OFFICIAL_PDF_PATH)
+      : ('./' + PYQ_OFFICIAL_PDF_PATH);
+    const target = pageNum ? `${base}#page=${Number(pageNum)}` : base;
+    openExternalOrPdf(target, 'GTU BE01000061 Chapter-Wise PYQ Source PDF', { kindHint: 'pdf' });
+  }
+
+  function getPyqSolutionBank() {
+    const rawBank = window.EGD_PYQ_ONLY_V520;
+    const rawQs = Array.isArray(rawBank?.questions) ? rawBank.questions : [];
+    const legacyArr = getEgdPyqs('ALL');
+    const eng = window.EGD_PYQ_STEP_ENGINE_V521;
+    const cacheSig = `${rawQs.length}:${legacyArr.length}:${eng ? eng.version : '0'}`;
+    if (_pyqSolCache && _pyqSolCache.sig === cacheSig) return _pyqSolCache.items;
+
+    const legacyById = new Map();
+    legacyArr.forEach((p) => { if (p && p.id) legacyById.set(String(p.id), p); });
+
+    const items = rawQs.map((q) => {
+      const legacy = legacyById.get(String(q.legacyQuestionId || '')) || null;
+      const ans = (legacy && legacy.ans && typeof legacy.ans === 'object') ? legacy.ans : null;
+      const hasLegacyAns = Boolean(ans && Array.isArray(ans.steps) && ans.steps.length > 0);
+      let stepCount = 0;
+      let dimPrimitives = 0;
+      let modelStatus = 'NOT_APPLICABLE';
+      let validationNote = '';
+      if (q.requiresDrawing && eng && typeof eng.getModel === 'function') {
+        const m = eng.getModel(q.questionId);
+        if (m) {
+          stepCount = Array.isArray(m.steps) ? m.steps.length : 0;
+          dimPrimitives = Number(m.dimensionAudit?.existingDimensionPrimitiveCount || 0);
+          modelStatus = String(m.validationStatus || 'PASSED');
+          validationNote = String(m.validationNote || '');
+        } else {
+          modelStatus = 'MISSING_MODEL';
+          validationNote = 'Interactive drawing model unavailable for this question.';
+        }
+      }
+      let answerStatus = 'VERIFIED';
+      let reviewReason = '';
+      if (!hasLegacyAns) {
+        answerStatus = 'FACULTY_REVIEW_REQUIRED';
+        reviewReason = 'Written step-by-step solution requires faculty verification.';
+      } else if (q.requiresDrawing && modelStatus !== 'PASSED') {
+        answerStatus = 'FACULTY_REVIEW_REQUIRED';
+        reviewReason = validationNote || 'Verify geometry and dimensions against the original GTU PDF figure.';
+      }
+      return {
+        ...q,
+        sessionKey: normPyqSession(q.sourcePaper),
+        sessionLabel: String(q.sourcePaper || '').trim() || 'UNSPECIFIED',
+        legacyAnswer: ans,
+        hasLegacyAnswer: hasLegacyAns,
+        stepCount,
+        dimPrimitives,
+        modelStatus,
+        answerStatus,
+        reviewReason
+      };
+    });
+    _pyqSolCache = { sig: cacheSig, items };
+    return items;
+  }
+
+  function getPyqSolutionChapters() {
+    const bank = getPyqSolutionBank();
+    return PYQ_SOLUTION_CHAPTERS.map((ch) => {
+      const qs = bank.filter((q) => Number(q.chapterId) === ch.chapterId);
+      const sessionMap = new Map();
+      qs.forEach((q) => {
+        if (!sessionMap.has(q.sessionKey)) sessionMap.set(q.sessionKey, q.sessionLabel);
+      });
+      const sessions = [...sessionMap.entries()]
+        .map(([key, label]) => {
+          const sqs = qs.filter((x) => x.sessionKey === key);
+          return {
+            key,
+            label,
+            count: sqs.length,
+            drawingCount: sqs.filter((x) => x.requiresDrawing).length,
+            theoryCount: sqs.filter((x) => !x.requiresDrawing).length
+          };
+        })
+        .sort((a, b) => getPyqSessionSortIndex(a.label) - getPyqSessionSortIndex(b.label));
+      return {
+        ...ch,
+        count: qs.length,
+        drawingCount: qs.filter((x) => x.requiresDrawing).length,
+        theoryCount: qs.filter((x) => !x.requiresDrawing).length,
+        verifiedCount: qs.filter((x) => x.answerStatus === 'VERIFIED').length,
+        reviewCount: qs.filter((x) => x.answerStatus === 'FACULTY_REVIEW_REQUIRED').length,
+        sessions
+      };
+    });
+  }
+
+  function getPyqStatusBadgeHtml(status) {
+    if (status === 'CORRECTED_AND_REVERIFIED') {
+      return `<span class="gtu-badge" style="background:rgba(56,189,248,0.18);color:#7DD3FC;border:1px solid rgba(56,189,248,0.45);">↻ CORRECTED &amp; REVERIFIED</span>`;
+    }
+    if (status === 'FACULTY_REVIEW_REQUIRED') {
+      return `<span class="gtu-badge" style="background:rgba(245,158,11,0.18);color:#FCD34D;border:1px solid rgba(245,158,11,0.45);">⚠ FACULTY REVIEW REQUIRED</span>`;
+    }
+    return `<span class="gtu-badge gtu-free">✓ VERIFIED</span>`;
+  }
+
+  function mountPyqSolutionDrawingAuthorized(questionId, title) {
+    const eng = window.EGD_PYQ_STEP_ENGINE_V521;
+    if (!eng || typeof eng.mountQuestion !== 'function') {
+      toast('PYQ interactive drawing engine v5.2.1 is still loading. Please try again.');
+      return;
+    }
+    const q = eng.getQuestion ? eng.getQuestion(questionId) : null;
+    if (!q || !q.requiresDrawing) {
+      toast('This theory question does not have an interactive drawing sheet.');
+      return;
+    }
+    state.egdReturnCtx = {
+      view: 'PYQ_SOLUTION',
+      subjectId: 'egd',
+      pyqSolCh: state.pyqSolCh,
+      pyqSolExam: state.pyqSolExam
+    };
+    hideOverlayForEgdTool();
+    document.body.classList.add('gtu-egd-tool-active');
+    const appView = document.getElementById('appView');
+    if (appView) {
+      appView.style.display = 'block';
+      appView.style.visibility = 'visible';
+      appView.style.opacity = '1';
+    }
+    let res = null;
+    try {
+      res = eng.mountQuestion(questionId, 1);
+    } catch (err) {
+      console.error('[PYQ SOLUTION] mountQuestion failed:', err);
+      res = { ok: false, code: String(err && err.message || 'MOUNT_ERROR') };
+    }
+    if (!res || !res.ok) {
+      toast('Could not open interactive drawing: ' + String(res?.code || 'UNAVAILABLE'));
+      returnFromEgdTool();
+      return;
+    }
+    const label = title || `${q.sourcePaper} • ${q.sourceExamQuestion}`;
+    mountEgdToolBackBar(label, questionId, '← PYQ SOLUTION');
+  }
+
+  function launchPyqSolutionDrawing(questionId, title = '') {
+    const qid = String(questionId || '').trim();
+    if (!qid) return;
+    const item = getPyqSolutionBank().find((x) => x.questionId === qid);
+    if (!item || !item.requiresDrawing) {
+      toast('No interactive drawing sheet applies to this theory question.');
+      return;
+    }
+    const isDevApp = Boolean(window.AndroidAdminProBridge && typeof window.AndroidAdminProBridge.openAdminProDashboard === 'function');
+    if (isDevApp || isVerifiedDeveloper()) {
+      mountPyqSolutionDrawingAuthorized(qid, title);
+      return;
+    }
+    if (window.AndroidProBridge && typeof window.AndroidProBridge.verifyOrPromptPro === 'function') {
+      if (_pyqPendingDrawCb) {
+        try { window.removeEventListener('egd-pro-interactive-authorized', _pyqPendingDrawCb); } catch (_) {}
+      }
+      _pyqPendingDrawCb = () => {
+        _pyqPendingDrawCb = null;
+        mountPyqSolutionDrawingAuthorized(qid, title);
+      };
+      window.addEventListener('egd-pro-interactive-authorized', _pyqPendingDrawCb, { once: true });
+      window.AndroidProBridge.verifyOrPromptPro('PYQ', qid);
+      return;
+    }
+    if (!hasProAccess()) {
+      promptUpgrade('PYQ Interactive Drawing Sheet');
+      return;
+    }
+    mountPyqSolutionDrawingAuthorized(qid, title);
+  }
+
+  function openPyqSolutionFolder(chNum = null, examKey = null) {
+    document.body.classList.remove('gtu-egd-tool-active');
+    document.getElementById('gtuEgdToolBackBar')?.remove();
+    pauseBannerCarousel();
+    if (window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.stopBackgroundTasks === 'function') {
+      window.GTU_MATHS1_QUIZ.stopBackgroundTasks();
+    }
+    state.selectedSubjectId = 'egd';
+    state.view = 'PYQ_SOLUTION';
+    state.pyqSolCh = chNum == null ? null : Number(chNum);
+    state.pyqSolExam = examKey ? normPyqSession(examKey) : null;
+    if (!state.pyqSolCh) state.pyqSolExam = null;
+    const ov = ensureShell();
+    ov.style.display = '';
+    ov.classList.add('gtu-open');
+    document.body.classList.add('gtu-subjects-open');
+    document.body.style.overflow = 'hidden';
+    updateEgdBackButtonVisibility();
+    renderPyqSolutionView();
+    try { ov.scrollTop = 0; } catch (_) {}
+  }
+
+  function renderPyqSolutionCard(q, favMap) {
+    const isFav = Boolean(favMap[q.questionId]);
+    const ans = q.legacyAnswer || {};
+    const dims = Array.isArray(q.givenDimensions) && q.givenDimensions.length ? q.givenDimensions : [];
+    const ansSteps = Array.isArray(ans.steps) ? ans.steps : [];
+    return `
+      <div class="gtu-res-card" data-pyq-sol-card="${esc(q.questionId)}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:nowrap;margin-bottom:8px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;flex:1;min-width:0;">
+            <span class="gtu-badge gtu-code">${esc(q.sourcePaper)} • ${esc(q.sourceExamQuestion)}</span>
+            <span class="gtu-badge gtu-pro">${esc(q.marks || '—')} Marks</span>
+            <span class="gtu-badge" style="background:${q.requiresDrawing ? 'rgba(56,189,248,0.16);color:#BAE6FD;border:1px solid rgba(56,189,248,0.4)' : 'rgba(139,92,246,0.18);color:#DDD6FE;border:1px solid rgba(139,92,246,0.42)'};">${q.requiresDrawing ? 'DRAWING' : 'THEORY'}</span>
+            ${q.sourcePdfPage ? `<span class="gtu-badge gtu-code">PDF p.${esc(q.sourcePdfPage)}</span>` : ''}
+            ${getPyqStatusBadgeHtml(q.answerStatus)}
+          </div>
+          <button type="button" class="gtu-egd-star-btn ${isFav ? 'active' : ''}" style="flex-shrink:0;" data-egd-fav="${esc(q.questionId)}" data-fav-kind="PYQS" data-fav-title="${esc(q.questionText)}">${isFav ? '★' : '☆'}</button>
+        </div>
+
+        <div style="font-size:13.6px;font-weight:800;color:#F8FAFC;line-height:1.5;margin-bottom:6px;">${esc(q.questionText)}</div>
+        <div style="font-size:10.5px;color:#94A3B8;font-family:monospace;margin-bottom:10px;">ID: ${esc(q.questionId)} • Ref: ${esc(q.legacyQuestionId || '—')}${q.requiresDrawing && q.diagramId ? ` • Diagram: ${esc(q.diagramId)}` : ''}</div>
+
+        ${(dims.length || ans.given) ? `
+          <div style="background:rgba(245,158,11,0.08);border-left:3px solid #F59E0B;border-radius:0 9px 9px 0;padding:8px 10px;margin-bottom:9px;">
+            <div style="font-size:10.5px;font-weight:900;color:#FCD34D;text-transform:uppercase;margin-bottom:3px;">Given Data / Parameters</div>
+            ${ans.given ? `<div style="font-size:12px;color:#E2E8F0;line-height:1.45;">${esc(ans.given)}</div>` : ''}
+            ${dims.length ? `<div style="font-size:11px;color:#FDE68A;margin-top:${ans.given ? '4px' : '0'};font-family:monospace;">Extracted Dimensions: ${esc(dims.join(' • '))}</div>` : ''}
+          </div>
+        ` : ''}
+
+        ${ansSteps.length ? `
+          <div style="margin-bottom:9px;">
+            <div style="font-size:10.5px;font-weight:900;color:#7DD3FC;text-transform:uppercase;margin-bottom:5px;">${q.requiresDrawing ? 'Step-by-Step Solution Procedure' : 'Written Exam Answer'}</div>
+            <div style="display:flex;flex-direction:column;gap:5px;">
+              ${ansSteps.map((st, idx) => `<div style="background:rgba(2,6,23,0.62);border:1px solid rgba(148,163,184,0.16);border-left:3px solid #38BDF8;border-radius:0 8px 8px 0;padding:6px 9px;font-size:12px;color:#E2E8F0;line-height:1.45;">${/^\d+\./.test(String(st).trim()) ? '' : `<strong>${idx + 1}.</strong> `}${esc(st)}</div>`).join('')}
+            </div>
+          </div>
+        ` : `<div style="font-size:12px;color:#FCD34D;margin-bottom:9px;">Written answer pending faculty verification.</div>`}
+
+        ${ans.result ? `
+          <div style="background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.42);border-radius:10px;padding:8px 10px;font-size:12px;font-weight:800;color:#6EE7B7;margin-bottom:9px;">✅ Required Answer: ${esc(ans.result)}</div>
+        ` : ''}
+
+        ${q.answerStatus === 'FACULTY_REVIEW_REQUIRED' && q.reviewReason ? `
+          <div style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.38);border-radius:10px;padding:7px 10px;font-size:11.2px;color:#FDE68A;line-height:1.4;margin-bottom:9px;">⚠ ${esc(q.reviewReason)}</div>
+        ` : ''}
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${q.requiresDrawing ? `<button type="button" class="gtu-mini-btn primary" style="flex:1;padding:9px 12px;font-size:12.2px;" data-launch-pyq-sol="${esc(q.questionId)}" data-pyq-sol-title="${esc(q.sourcePaper + ' • ' + q.sourceExamQuestion)}">▶ Open Interactive Drawing Sheet (${esc(q.stepCount)} Steps)</button>` : ''}
+          ${q.sourcePdfPage ? `<button type="button" class="gtu-mini-btn" style="padding:9px 12px;font-size:12px;border-color:rgba(148,163,184,0.4);" data-open-pyq-pdf-page="${esc(q.sourcePdfPage)}">📄 PDF p.${esc(q.sourcePdfPage)}</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPyqSolutionView() {
+    const ov = ensureShell();
+    const bank = getPyqSolutionBank();
+    const chList = getPyqSolutionChapters();
+    const favMap = getEgdFavMap();
+    const curCh = state.pyqSolCh ? chList.find((c) => c.chapterId === Number(state.pyqSolCh)) : null;
+    const curExam = (curCh && state.pyqSolExam) ? curCh.sessions.find((s) => s.key === normPyqSession(state.pyqSolExam)) : null;
+    const kw = (state.pyqSolSearch || '').trim().toLowerCase();
+
+    let backLabel = '← EGD';
+    let topBadge = 'BE01000061';
+    let headerHtml = '';
+    let bodyHtml = '';
+
+    if (!curCh) {
+      const totalDraw = bank.filter((q) => q.requiresDrawing).length;
+      const totalTheory = bank.filter((q) => !q.requiresDrawing).length;
+      const totalVerified = bank.filter((q) => q.answerStatus === 'VERIFIED').length;
+      const totalReview = bank.filter((q) => q.answerStatus === 'FACULTY_REVIEW_REQUIRED').length;
+      headerHtml = `
+        <div class="gtu-banner" style="background:linear-gradient(135deg,#0B1426 0%,#0E2A4F 62%,#0284C744 100%);border-color:rgba(56,189,248,0.45);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="min-width:0;flex:1;">
+              <div class="gtu-badge gtu-code" style="margin-bottom:6px;background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.42);color:#BAE6FD;">OFFICIAL GTU PYQ FOLDER • BE01000061</div>
+              <div style="font-size:19.5px;font-weight:900;color:#F8FAFC;">📂 PYQ SOLUTION</div>
+              <div style="font-size:12px;color:#CBD5E1;margin-top:4px;line-height:1.45;">7 Chapters • ${bank.length} Official PYQs (${totalDraw} Interactive Drawings, ${totalTheory} Theory) • Winter 2024 – Summer 2026</div>
+            </div>
+            <button type="button" class="gtu-egd-purple-btn" id="gtuOpenPyqSourcePdfBtn">📄 Source PYQ PDF</button>
+          </div>
+        </div>
+        <div style="background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.28);border-radius:12px;padding:10px 12px;font-size:11.5px;color:#CBD5E1;line-height:1.45;margin-bottom:12px;">
+          <strong style="color:#7DD3FC;">Syllabus Code Verified:</strong> Official GTU syllabus PDF confirms <strong style="color:#F8FAFC;">BE01000061</strong> (w.e.f. 2024-25; legacy alias <code>BE01R00061</code> preserved for compatibility). Status: <strong style="color:#6EE7B7;">${totalVerified} Verified</strong> • <strong style="color:#FCD34D;">${totalReview} Faculty Review Required</strong>.
+        </div>
+        <div style="position:relative;margin-bottom:12px;">
+          <span style="position:absolute;left:13px;top:12px;font-size:14px;">🔍</span>
+          <input type="text" class="gtu-search" id="gtuPyqSolSearchInp" value="${esc(state.pyqSolSearch)}" placeholder="Search all 96 PYQs by topic, exam session, Q number..." />
+        </div>
+      `;
+      if (kw) {
+        const hits = bank.filter((q) => [q.questionText, q.sourcePaper, q.sourceExamQuestion, q.questionId, q.legacyQuestionId, q.chapterTitle].join(' ').toLowerCase().includes(kw));
+        bodyHtml = `<div style="font-size:11.5px;color:#94A3B8;font-weight:700;margin-bottom:8px;">Showing ${hits.length} of ${bank.length} matching PYQs</div>`
+          + (hits.map((q) => renderPyqSolutionCard(q, favMap)).join('') || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:28px;">No PYQs matched "${esc(state.pyqSolSearch)}".</div>`);
+      } else {
+        bodyHtml = chList.map((ch) => `
+          <div class="gtu-ch-row" style="--sub-accent:#38BDF8;" data-pyq-sol-ch="${ch.chapterId}">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                <span class="gtu-badge gtu-code">CHAPTER ${ch.chapterId}</span>
+                <span class="gtu-badge gtu-free">${ch.count} PYQs</span>
+                <span style="font-size:11px;color:#94A3B8;font-weight:700;">${ch.drawingCount} drawing • ${ch.theoryCount} theory</span>
+              </div>
+              <div style="font-size:14px;font-weight:800;color:#F8FAFC;line-height:1.35;">${esc(ch.title)}</div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">
+                ${ch.sessions.map((s) => `<span class="gtu-badge" style="font-size:9.5px;background:rgba(14,165,233,0.14);color:#BAE6FD;border:1px solid rgba(56,189,248,0.28);">${esc(s.key)} (${s.count})</span>`).join('')}
+              </div>
+            </div>
+            <span class="gtu-egd-ch-play" aria-hidden="true">▶</span>
+          </div>
+        `).join('');
+      }
+    } else if (!curExam) {
+      backLabel = '← PYQ SOLUTION';
+      topBadge = `CHAPTER ${curCh.chapterId}`;
+      headerHtml = `
+        <div class="gtu-banner" style="background:linear-gradient(135deg,#0B1426 0%,#0E2A4F 62%,#0284C744 100%);border-color:rgba(56,189,248,0.45);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="min-width:0;flex:1;">
+              <div class="gtu-badge gtu-code" style="margin-bottom:6px;">PYQ SOLUTION • CHAPTER ${curCh.chapterId}</div>
+              <div style="font-size:18px;font-weight:900;color:#F8FAFC;line-height:1.3;">${esc(curCh.title)}</div>
+              <div style="font-size:12px;color:#CBD5E1;margin-top:4px;">${curCh.count} Official PYQs • ${curCh.drawingCount} Drawing • ${curCh.theoryCount} Theory • ${curCh.sessions.length} Exam Folder${curCh.sessions.length === 1 ? '' : 's'}</div>
+            </div>
+            <button type="button" class="gtu-egd-purple-btn" id="gtuOpenPyqSourcePdfBtn">📄 Source PDF</button>
+          </div>
+        </div>
+        <div style="font-size:11.5px;font-weight:800;color:#7DD3FC;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:8px;">Exam-Wise Folders (Non-Empty Only)</div>
+      `;
+      bodyHtml = curCh.sessions.map((s) => `
+        <div class="gtu-ch-row" style="--sub-accent:#38BDF8;" data-pyq-sol-exam="${esc(s.key)}">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+              <span class="gtu-badge gtu-pro">${esc(s.key)}</span>
+              <span class="gtu-badge gtu-free">${s.count} Question${s.count === 1 ? '' : 's'}</span>
+            </div>
+            <div style="font-size:14px;font-weight:800;color:#F8FAFC;">${esc(s.label)} Examination</div>
+            <div style="font-size:11.5px;color:#94A3B8;margin-top:2px;">${s.drawingCount} Interactive Drawing • ${s.theoryCount} Theory Written Answer</div>
+          </div>
+          <span class="gtu-egd-ch-play" aria-hidden="true">▶</span>
+        </div>
+      `).join('');
+    } else {
+      backLabel = `← CH ${curCh.chapterId}`;
+      topBadge = curExam.key;
+      const list = bank.filter((q) => Number(q.chapterId) === curCh.chapterId && q.sessionKey === curExam.key);
+      const filtered = kw ? list.filter((q) => [q.questionText, q.sourceExamQuestion, q.questionId, q.legacyQuestionId].join(' ').toLowerCase().includes(kw)) : list;
+      headerHtml = `
+        <div class="gtu-banner" style="background:linear-gradient(135deg,#0B1426 0%,#0E2A4F 62%,#0284C744 100%);border-color:rgba(56,189,248,0.45);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="min-width:0;flex:1;">
+              <div class="gtu-badge gtu-code" style="margin-bottom:6px;">PYQ SOLUTION • CH ${curCh.chapterId} • ${esc(curExam.key)}</div>
+              <div style="font-size:17.5px;font-weight:900;color:#F8FAFC;line-height:1.3;">${esc(curExam.label)} — ${esc(curCh.title)}</div>
+              <div style="font-size:12px;color:#CBD5E1;margin-top:4px;">${curExam.count} Official PYQ${curExam.count === 1 ? '' : 's'} • ${curExam.drawingCount} Drawing • ${curExam.theoryCount} Theory</div>
+            </div>
+            <button type="button" class="gtu-egd-purple-btn" id="gtuOpenPyqSourcePdfBtn">📄 Source PDF</button>
+          </div>
+        </div>
+        <div style="position:relative;margin-bottom:12px;">
+          <span style="position:absolute;left:13px;top:12px;font-size:14px;">🔍</span>
+          <input type="text" class="gtu-search" id="gtuPyqSolSearchInp" value="${esc(state.pyqSolSearch)}" placeholder="Filter questions in ${esc(curExam.label)}..." />
+        </div>
+      `;
+      bodyHtml = filtered.map((q) => renderPyqSolutionCard(q, favMap)).join('')
+        || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:28px;">No questions matched your filter.</div>`;
+    }
+
+    const bNav = window.GTU_ADMIN_MONETIZATION ? window.GTU_ADMIN_MONETIZATION.renderBottomNav('egd') : '';
+    ov.innerHTML = `
+      <div class="gtu-shell" style="padding-bottom:122px;">
+        <div class="gtu-topbar">
+          <button type="button" class="gtu-back-pill" id="gtuPyqSolBackBtn">${esc(backLabel)}</button>
+          <span class="gtu-badge gtu-code">${esc(topBadge)}</span>
+        </div>
+        ${headerHtml}
+        ${bodyHtml}
+      </div>
+      ${bNav}
+    `;
+    if (window.GTU_ADMIN_MONETIZATION) window.GTU_ADMIN_MONETIZATION.bindBottomNav(ov);
+
+    ov.querySelector('#gtuPyqSolBackBtn').onclick = () => {
+      state.pyqSolSearch = '';
+      if (curExam) openPyqSolutionFolder(curCh.chapterId, null);
+      else if (curCh) openPyqSolutionFolder(null, null);
+      else openEgdWorkspace();
+    };
+    ov.querySelector('#gtuOpenPyqSourcePdfBtn')?.addEventListener('click', () => openPyqSourcePdf());
+    ov.querySelectorAll('[data-pyq-sol-ch]').forEach((el) => {
+      el.onclick = () => { state.pyqSolSearch = ''; openPyqSolutionFolder(Number(el.dataset.pyqSolCh), null); };
+    });
+    ov.querySelectorAll('[data-pyq-sol-exam]').forEach((el) => {
+      el.onclick = () => { state.pyqSolSearch = ''; openPyqSolutionFolder(curCh.chapterId, el.dataset.pyqSolExam); };
+    });
+    ov.querySelectorAll('[data-launch-pyq-sol]').forEach((b) => {
+      b.onclick = () => launchPyqSolutionDrawing(b.dataset.launchPyqSol, b.dataset.pyqSolTitle || '');
+    });
+    ov.querySelectorAll('[data-open-pyq-pdf-page]').forEach((b) => {
+      b.onclick = () => openPyqSourcePdf(Number(b.dataset.openPyqPdfPage));
+    });
+    ov.querySelectorAll('[data-egd-fav]').forEach((b) => {
+      b.onclick = (e) => { e.stopPropagation(); toggleEgdFav(b.dataset.egdFav, { kind: b.dataset.favKind, title: b.dataset.favTitle }); };
+    });
+    const inp = ov.querySelector('#gtuPyqSolSearchInp');
+    if (inp) {
+      inp.oninput = () => {
+        const pos = inp.selectionStart;
+        state.pyqSolSearch = inp.value;
+        renderPyqSolutionView();
+        const el = document.getElementById('gtuPyqSolSearchInp');
+        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} }
+      };
+    }
+  }
+
   function getEgdChaptersData() {
     return Array.isArray(window.EGD_DATA?.chapters) ? window.EGD_DATA.chapters : [];
   }
@@ -2367,6 +2813,10 @@
     document.getElementById('egdwSheetBackBar')?.remove();
     const ctx = state.egdReturnCtx;
     state.egdReturnCtx = null;
+    if (ctx && ctx.view === 'PYQ_SOLUTION') {
+      openPyqSolutionFolder(ctx.pyqSolCh ?? null, ctx.pyqSolExam ?? null);
+      return;
+    }
     if (ctx && ctx.view === 'CONTENT' && ctx.chapterId) {
       state.egdChTab = ctx.egdChTab || 'all';
       openChapter('egd', ctx.chapterId);
@@ -2858,13 +3308,18 @@
     const chapters = getSubjectChapters('egd');
     const allDrawings = getEgdDrawings('ALL');
     const allPyqs = getEgdPyqs('ALL');
+    const pyqSolBank = getPyqSolutionBank();
     const favMap = getEgdFavMap();
     const solvedMap = getEgdSolvedMap();
     const favCount = Object.keys(favMap).length;
     const solvedCount = allDrawings.length ? allDrawings.filter((q) => solvedMap[q.questionId]).length : 0;
-    const yrRange = getEgdYearRangeLabel(allPyqs);
-    const pill = state.egdFilterPill || 'chapters';
-    const totalPyqLabel = allPyqs.length ? `${allPyqs.length}` : '0';
+    const pill = state.egdFilterPill === 'pyq' ? 'chapters' : (state.egdFilterPill || 'chapters');
+    if (state.egdFilterPill === 'pyq') {
+      state.egdFilterPill = 'chapters';
+      openPyqSolutionFolder(null, null);
+      return;
+    }
+    const totalPyqLabel = pyqSolBank.length ? `${pyqSolBank.length}` : `${allPyqs.length}`;
     const totalDrawLabel = allDrawings.length ? `${allDrawings.length}` : '30+';
 
     let bodyHtml = '';
@@ -2876,7 +3331,7 @@
         const cloudAll = isDev ? getItemsForChapter('egd', ch) : cloudPub;
         const builtinDraw = getEgdDrawings(chNum).length;
         const builtinPyq = getEgdPyqs(chNum).length;
-        const builtinTotal = builtinDraw + builtinPyq + 1; // +1 Theory & Formulas
+        const builtinTotal = builtinDraw + 1; // +1 Theory & Formulas (PYQs moved to PYQ SOLUTION folder)
         const totalForStudent = builtinTotal + cloudPub.length;
         const draftCount = Math.max(0, cloudAll.length - cloudPub.length);
         const isExpanded = isDev && Boolean(state.expandedChapters[ch.chapterId]);
@@ -2885,7 +3340,7 @@
           : (isItemLocked(ch) ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
         const countTxt = isDev
           ? `${totalForStudent} items${cloudPub.length || draftCount ? ` (${cloudPub.length} cloud${draftCount ? `, ${draftCount} draft` : ''})` : ''}`
-          : `${totalForStudent} items • ${builtinDraw} drawings • ${builtinPyq} PYQs`;
+          : `${totalForStudent} items • ${builtinDraw} drawings`;
         const chBusyPub = Boolean(state.busyKeys[`ch_pub_${ch.chapterId}`]);
         const chBusyLock = Boolean(state.busyKeys[`ch_lock_${ch.chapterId}`]);
         const chBusyDel = Boolean(state.busyKeys[`ch_del_${ch.chapterId}`]);
@@ -2972,7 +3427,21 @@
             </div>` : ''}
         </div>` : '';
 
-      bodyHtml = rowsHtml + renderEgdToolsStrip() + archivedTrayHtml;
+      const pyqSolFolderCard = `
+        <div class="gtu-ch-row" style="--sub-accent:#F59E0B;border-color:rgba(245,158,11,0.48);background:linear-gradient(135deg,rgba(15,23,42,0.96) 0%,rgba(30,41,59,0.92) 100%);" data-open-pyq-sol="1">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+              <span class="gtu-badge gtu-pro">📂 PYQ SOLUTION</span>
+              <span class="gtu-badge gtu-code">BE01000061</span>
+              <span class="gtu-badge gtu-free">${pyqSolBank.length || 96} Official PYQs</span>
+            </div>
+            <div style="font-size:14.5px;font-weight:900;color:#F8FAFC;line-height:1.35;">Chapter-Wise &amp; Exam-Wise PYQ Solutions (7 Subfolders)</div>
+            <div style="font-size:11.5px;color:#CBD5E1;margin-top:2px;">Winter 2024 • Summer 2025 • Winter 2025 • Summer 2026 • Interactive Drawings &amp; Written Answers</div>
+          </div>
+          <span class="gtu-egd-ch-play" aria-hidden="true">▶</span>
+        </div>
+      `;
+      bodyHtml = pyqSolFolderCard + rowsHtml + renderEgdToolsStrip() + archivedTrayHtml;
     } else if (pill === 'pyq') {
       const years = [...new Set(allPyqs.map((p) => String(p.year)))].sort((a, b) => b.localeCompare(a));
       const kw = (state.egdPyqSearch || '').trim().toLowerCase();
@@ -3068,6 +3537,8 @@
       const favItems = Object.keys(favMap).map((fid) => {
         const dq = getEgdQuestions().find((x) => x.questionId === fid);
         if (dq) return { id: fid, kind: 'DRAWINGS', title: dq.title, sub: `${dq.questionId} • CH ${dq.chapterId} • ${dq.category}`, cadId: fid, pyqId: '' };
+        const sq = pyqSolBank.find((x) => x.questionId === fid);
+        if (sq) return { id: fid, kind: 'PYQS', title: sq.questionText, sub: `${sq.sourcePaper} • ${sq.sourceExamQuestion} (${sq.marks || '—'}M) • CH ${sq.chapterId}`, cadId: '', pyqSolId: sq.requiresDrawing ? sq.questionId : '', pyqId: sq.legacyQuestionId || '' };
         const pq = allPyqs.find((x) => x.id === fid);
         if (pq) return { id: fid, kind: 'PYQS', title: pq.text, sub: `${pq.session} • ${pq.qCode} (${pq.marks || 7}M) • CH ${pq.unit}`, cadId: pq.ans?.cadId || pq.sheetId || '', pyqId: pq.id };
         return null;
@@ -3095,6 +3566,7 @@
             <div style="font-size:13.5px;font-weight:800;color:#F8FAFC;line-height:1.45;margin-bottom:10px;">${esc(it.title)}</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               ${it.pyqId ? `<button type="button" class="gtu-mini-btn primary" style="flex:1;padding:8px 12px;" data-open-pyq-ans="${esc(it.pyqId)}">💡 View Answer</button>` : ''}
+              ${it.pyqSolId ? `<button type="button" class="gtu-mini-btn primary" style="flex:1;padding:8px 12px;" data-launch-pyq-sol="${esc(it.pyqSolId)}" data-pyq-sol-title="${esc(it.sub)}">▶ Open Drawing</button>` : ''}
               ${it.cadId ? `<button type="button" class="gtu-mini-btn primary" style="flex:1;padding:8px 12px;" data-launch-cad="${esc(it.cadId)}" data-cad-title="${esc(it.title)}">▶ Open Drawing</button>` : ''}
             </div>
           </div>
@@ -3136,7 +3608,7 @@
           <div style="flex:1;min-width:180px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
             <div style="background:rgba(2,6,23,0.6);border-radius:11px;padding:10px;"><div style="font-size:10.5px;color:#94A3B8;">Chapters Ready</div><div style="font-size:17px;font-weight:900;color:#38BDF8;">${chapters.length} / 7</div></div>
             <div style="background:rgba(2,6,23,0.6);border-radius:11px;padding:10px;"><div style="font-size:10.5px;color:#94A3B8;">Solved Drawings</div><div style="font-size:17px;font-weight:900;color:#6EE7B7;">${solvedCount} / ${totalQ}</div></div>
-            <div style="background:rgba(2,6,23,0.6);border-radius:11px;padding:10px;"><div style="font-size:10.5px;color:#94A3B8;">Verified PYQs</div><div style="font-size:17px;font-weight:900;color:#FCD34D;">${allPyqs.length} Q&amp;A</div></div>
+            <div style="background:rgba(2,6,23,0.6);border-radius:11px;padding:10px;"><div style="font-size:10.5px;color:#94A3B8;">Official PYQs</div><div style="font-size:17px;font-weight:900;color:#FCD34D;">${totalPyqLabel} Q&amp;A</div></div>
             <div style="background:rgba(2,6,23,0.6);border-radius:11px;padding:10px;"><div style="font-size:10.5px;color:#94A3B8;">★ Favourites</div><div style="font-size:17px;font-weight:900;color:#F9A8D4;">${favCount}</div></div>
           </div>
         </div>
@@ -3165,7 +3637,7 @@
             <div style="min-width:0;flex:1;">
               <div class="gtu-badge gtu-code" style="margin-bottom:6px;background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.42);color:#BAE6FD;">OFFICIAL GTU SYLLABUS • ${esc(sub.code)}</div>
               <div style="font-size:19.5px;font-weight:900;color:#F8FAFC;">Engineering Graphics &amp; Design (EGD)</div>
-              <div style="font-size:12px;color:#CBD5E1;margin-top:4px;line-height:1.45;">${chapters.length} Chapters • ${totalDrawLabel} Interactive Drawings, ${totalPyqLabel} Verified PYQs (${esc(yrRange)}) &amp; Notes</div>
+              <div style="font-size:12px;color:#CBD5E1;margin-top:4px;line-height:1.45;">${chapters.length} Chapters • ${totalDrawLabel} Interactive Drawings, ${totalPyqLabel} Official PYQs (Winter 2024 – Summer 2026) &amp; Notes</div>
             </div>
             <button type="button" class="gtu-egd-purple-btn" id="gtuOpenEgdSyllabusBtn">📄 Syllabus PDF</button>
           </div>
@@ -3173,7 +3645,7 @@
 
         <div class="gtu-egd-pills" id="gtuEgdPillRow">
           <button type="button" class="gtu-egd-pill ${pill === 'chapters' ? 'active' : ''}" data-egd-pill="chapters">All Chapters (${chapters.length})</button>
-          <button type="button" class="gtu-egd-pill ${pill === 'pyq' ? 'active' : ''}" data-egd-pill="pyq">PYQ Bank (${totalPyqLabel} Q&amp;A)</button>
+          <button type="button" class="gtu-egd-pill" data-open-pyq-sol="1">📂 PYQ SOLUTION (${totalPyqLabel})</button>
           <button type="button" class="gtu-egd-pill ${pill === 'drawings' ? 'active' : ''}" data-egd-pill="drawings">${totalDrawLabel} Interactive Drawings</button>
           <button type="button" class="gtu-egd-pill ${pill === 'favs' ? 'active' : ''}" data-egd-pill="favs">★ Favourites (${favCount})</button>
           <button type="button" class="gtu-egd-pill ${pill === 'progress' ? 'active' : ''}" data-egd-pill="progress">Progress Overview</button>
@@ -3202,6 +3674,12 @@
     });
     ov.querySelectorAll('[data-egd-pill]').forEach((b) => {
       b.onclick = () => { state.egdFilterPill = b.dataset.egdPill; renderEgdSubjectPage(); };
+    });
+    ov.querySelectorAll('[data-open-pyq-sol]').forEach((el) => {
+      el.onclick = () => openPyqSolutionFolder(null, null);
+    });
+    ov.querySelectorAll('[data-launch-pyq-sol]').forEach((b) => {
+      b.onclick = (e) => { e.stopPropagation(); launchPyqSolutionDrawing(b.dataset.launchPyqSol, b.dataset.pyqSolTitle || ''); };
     });
     ov.querySelectorAll('[data-open-ch]').forEach((el) => {
       el.onclick = () => openChapter('egd', el.dataset.openCh);
@@ -3274,7 +3752,11 @@
             <div style="background:rgba(239,68,68,0.16);padding:10px;border-radius:10px;color:#FCA5A5;">MISSING_GENERATOR: <b>${rep.missing.length}</b></div>
           </div>
           ${rep.missing.length ? `<div style="font-size:12px;color:#FCA5A5;margin-bottom:6px;font-weight:800;">Missing Generators:</div><div style="font-size:11.5px;font-family:monospace;background:#020617;padding:10px;border-radius:10px;max-height:200px;overflow:auto;">${rep.missing.map((m) => esc(m.questionId + ' — ' + m.reason)).join('<br>')}</div>` : `<div style="font-size:12.5px;color:#6EE7B7;font-weight:700;">All audited eligible items have an exact registered generator.</div>`}
-          <div style="font-size:11px;color:#94A3B8;margin-top:10px;">Sources: Study Hub (${studyQs.length}) + PYQ Bank (${pyqQs.length}) + Loaded Cloud EGD (${cloudQs.length}).</div>
+          ${window.EGD_PYQ_STEP_ENGINE_V521 && typeof window.EGD_PYQ_STEP_ENGINE_V521.getAuditSummary === 'function' ? (() => {
+            const ps = window.EGD_PYQ_STEP_ENGINE_V521.getAuditSummary();
+            return `<div style="margin-top:10px;padding:10px;border-radius:10px;background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.3);font-size:11.5px;color:#BAE6FD;"><b>PYQ SOLUTION (BE01000061 v${esc(window.EGD_PYQ_STEP_ENGINE_V521.version)}):</b> ${ps.questionCount} Qs (${ps.drawingQuestionCount} drawing / ${ps.theoryQuestionCount} theory) • ${ps.uniqueGeneratorIds} unique generators • ${ps.stepCount} atomic ops • ${ps.diagramsWithSourceDimensionPrimitives} with source dim arrows / ${ps.diagramsWithoutSourceDimensionPrimitives} requiring review.</div>`;
+          })() : ''}
+          <div style="font-size:11px;color:#94A3B8;margin-top:10px;">Sources: Study Hub (${studyQs.length}) + Legacy PYQ (${pyqQs.length}) + Loaded Cloud EGD (${cloudQs.length}).</div>
         </div>`;
         document.body.appendChild(bg);
         bg.querySelector('#gtuAuditClose').onclick = () => bg.remove();
@@ -3337,18 +3819,18 @@
     const chQs = getEgdDrawings(chNum);
     const sheetQs = chQs.filter((q) => /sheet/i.test(String(q.category || '')));
     const assignQs = chQs.filter((q) => /assign/i.test(String(q.category || '')));
-    const chPyqs = getEgdPyqs(chNum);
+    const pyqSolChCount = getPyqSolutionBank().filter((q) => Number(q.chapterId) === chNum).length;
     const cloudItems = getItemsForChapter('egd', ch);
     const favMap = getEgdFavMap();
     const solvedMap = getEgdSolvedMap();
-    const tab = state.egdChTab || 'all';
+    const tab = state.egdChTab === 'pyq' ? 'all' : (state.egdChTab || 'all');
+    if (state.egdChTab === 'pyq') state.egdChTab = 'all';
     const th = chMeta?.theory || null;
 
     const tabs = [
-      { id: 'all', label: `All (${sheetQs.length + assignQs.length + chPyqs.length + cloudItems.length + (th ? 1 : 0)})` },
+      { id: 'all', label: `All (${sheetQs.length + assignQs.length + cloudItems.length + (th ? 1 : 0)})` },
       { id: 'sheet', label: `Sheet Questions (${sheetQs.length})` },
       { id: 'assignment', label: `Assignments (${assignQs.length})` },
-      { id: 'pyq', label: `PYQs (${chPyqs.length})` },
       { id: 'theory', label: 'Theory & Notes' },
       { id: 'files', label: `Files / Videos (${cloudItems.length})` }
     ];
@@ -3460,15 +3942,20 @@
       `;
     }).join('');
 
+    const pyqMoveBanner = pyqSolChCount > 0 ? `
+      <div class="gtu-res-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-color:rgba(245,158,11,0.42);background:rgba(15,23,42,0.9);">
+        <div style="font-size:12px;color:#E2E8F0;line-height:1.4;"><strong style="color:#FCD34D;">📂 PYQ SOLUTION:</strong> ${pyqSolChCount} official BE01000061 PYQs for CH ${chNum} are organized exam-wise inside the new folder.</div>
+        <button type="button" class="gtu-mini-btn primary" data-open-pyq-sol-ch="${chNum}">Open CH ${chNum} PYQs →</button>
+      </div>
+    ` : '';
+
     let sectionHtml = '';
     if (tab === 'all') {
-      sectionHtml = `${theoryHtml}${sheetQs.map(renderDrawingCard).join('')}${assignQs.map(renderDrawingCard).join('')}${chPyqs.map(renderPyqCard).join('')}${cloudHtml}`;
+      sectionHtml = `${pyqMoveBanner}${theoryHtml}${sheetQs.map(renderDrawingCard).join('')}${assignQs.map(renderDrawingCard).join('')}${cloudHtml}`;
     } else if (tab === 'sheet') {
       sectionHtml = sheetQs.map(renderDrawingCard).join('') || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:24px;">No sheet questions in this chapter.</div>`;
     } else if (tab === 'assignment') {
       sectionHtml = assignQs.map(renderDrawingCard).join('') || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:24px;">No assignment questions in this chapter.</div>`;
-    } else if (tab === 'pyq') {
-      sectionHtml = chPyqs.map(renderPyqCard).join('') || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:24px;">No PYQs in this chapter yet.</div>`;
     } else if (tab === 'theory') {
       sectionHtml = theoryHtml || `<div class="gtu-res-card" style="text-align:center;color:#94A3B8;padding:24px;">Theory notes coming soon.</div>`;
     } else if (tab === 'files') {
@@ -3500,6 +3987,9 @@
     });
     ov.querySelectorAll('[data-open-pyq-ans]').forEach((b) => {
       b.onclick = () => openPyqAnswerModal(b.dataset.openPyqAns);
+    });
+    ov.querySelectorAll('[data-open-pyq-sol-ch]').forEach((b) => {
+      b.onclick = () => openPyqSolutionFolder(Number(b.dataset.openPyqSolCh), null);
     });
     ov.querySelectorAll('[data-syl-page]').forEach((b) => {
       b.onclick = () => launchEgdPdfPage(Number(b.dataset.sylPage));
@@ -4339,7 +4829,8 @@
   }
 
   function refreshActiveCatalogView() {
-    if (state.view === 'CONTENT') renderChapterContent();
+    if (state.view === 'PYQ_SOLUTION') renderPyqSolutionView();
+    else if (state.view === 'CONTENT') renderChapterContent();
     else if (state.view === 'CHAPTERS') renderSubjectChapters();
     else if (state.view === 'SUBJECTS') renderSubjectsHome();
   }
@@ -5036,6 +5527,10 @@
     openChapter,
     openEgdSyllabusModal,
     openPyqAnswerModal,
+    openPyqSolutionFolder,
+    renderPyqSolutionView,
+    getPyqSolutionBank,
+    launchPyqSolutionDrawing,
     launchEgdDrawing,
     launchEgdCloudDrawing,
     openPdfViewer: openExternalOrPdf,
@@ -5090,6 +5585,12 @@
     }
     if (state.view === 'QUIZ' && window.GTU_MATHS1_QUIZ && typeof window.GTU_MATHS1_QUIZ.handleBackPress === 'function') {
       if (window.GTU_MATHS1_QUIZ.handleBackPress()) return 'HANDLED';
+    }
+    if (state.view === 'PYQ_SOLUTION') {
+      if (state.pyqSolExam && state.pyqSolCh) { openPyqSolutionFolder(state.pyqSolCh, null); return 'HANDLED'; }
+      if (state.pyqSolCh) { openPyqSolutionFolder(null, null); return 'HANDLED'; }
+      openEgdWorkspace();
+      return 'HANDLED';
     }
     if (state.view === 'CONTENT') {
       const sub = getSubject(state.selectedSubjectId);

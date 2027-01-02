@@ -1,0 +1,133 @@
+{
+  "courseCode": "BE01000061",
+  "legacyAltCodes": [
+    "BE01R00061"
+  ],
+  "sourcePdf": "BE01000061_Professional_Chapter_Wise_PYQ.pdf",
+  "officialSyllabusPdfVerified": true,
+  "totalQuestions": 96,
+  "drawingQuestions": 71,
+  "theoryQuestions": 25,
+  "uniqueDiagramIds": 71,
+  "uniqueGenerators": 70,
+  "totalAtomicDrawingSteps": 3839,
+  "diagramsWithSourceDimPrimitives": 34,
+  "diagramsWithoutSourceDimPrimitives": 37,
+  "nonEmptyExamSubfolders": 25,
+  "answerStatuses": {
+    "VERIFIED": 52,
+    "CORRECTED_AND_REVERIFIED": 0,
+    "FACULTY_REVIEW_REQUIRED": 44
+  },
+  "chapters": [
+    {
+      "chapterId": 1,
+      "title": "Introduction to Engineering Graphics, Scales & Basic Drawing",
+      "total": 13,
+      "drawing": 10,
+      "theory": 3,
+      "verified": 10,
+      "facultyReviewRequired": 3,
+      "sessions": {
+        "WINTER 2024": 3,
+        "SUMMER 2025": 5,
+        "WINTER 2025": 3,
+        "SUMMER 2026": 2
+      },
+      "nonEmptySessionCount": 4
+    },
+    {
+      "chapterId": 2,
+      "title": "Engineering Curves",
+      "total": 11,
+      "drawing": 7,
+      "theory": 4,
+      "verified": 7,
+      "facultyReviewRequired": 4,
+      "sessions": {
+        "WINTER 2024": 3,
+        "SUMMER 2025": 3,
+        "WINTER 2025": 3,
+        "SUMMER 2026": 2
+      },
+      "nonEmptySessionCount": 4
+    },
+    {
+      "chapterId": 3,
+      "title": "Projections of Points and Lines",
+      "total": 15,
+      "drawing": 15,
+      "theory": 0,
+      "verified": 13,
+      "facultyReviewRequired": 2,
+      "sessions": {
+        "WINTER 2024": 3,
+        "SUMMER 2025": 4,
+        "WINTER 2025": 4,
+        "SUMMER 2026": 4
+      },
+      "nonEmptySessionCount": 4
+    },
+    {
+      "chapterId": 4,
+      "title": "Projections of Planes",
+      "total": 16,
+      "drawing": 16,
+      "theory": 0,
+      "verified": 2,
+      "facultyReviewRequired": 14,
+      "sessions": {
+        "WINTER 2024": 5,
+        "SUMMER 2025": 4,
+        "WINTER 2025": 3,
+        "SUMMER 2026": 4
+      },
+      "nonEmptySessionCount": 4
+    },
+    {
+      "chapterId": 5,
+      "title": "Projections and Sections of Solids",
+      "total": 21,
+      "drawing": 14,
+      "theory": 7,
+      "verified": 9,
+      "facultyReviewRequired": 12,
+      "sessions": {
+        "WINTER 2024": 5,
+        "SUMMER 2025": 6,
+        "WINTER 2025": 4,
+        "SUMMER 2026": 6
+      },
+      "nonEmptySessionCount": 4
+    },
+    {
+      "chapterId": 6,
+      "title": "Orthographic Projections and Sectional Views",
+      "total": 16,
+      "drawing": 9,
+      "theory": 7,
+      "verified": 7,
+      "facultyReviewRequired": 9,
+      "sessions": {
+        "WINTER 2024": 3,
+        "SUMMER 2025": 3,
+        "WINTER 2025": 4,
+        "SUMMER 2026": 6
+      },
+      "nonEmptySessionCount": 4
+    },
+    {
+      "chapterId": 7,
+      "title": "Computer Aided Drawing (AutoCAD)",
+      "total": 4,
+      "drawing": 0,
+      "theory": 4,
+      "verified": 4,
+      "facultyReviewRequired": 0,
+      "sessions": {
+        "WINTER 2025": 4
+      },
+      "nonEmptySessionCount": 1
+    }
+  ]
+}
