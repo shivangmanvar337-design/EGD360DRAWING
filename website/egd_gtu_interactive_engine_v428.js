@@ -1,5 +1,5 @@
 /**
- * EGD Drafting Studio v4.2.8 — Question-Specific Parametric Interactive Sheet Engine
+ * EGD Drafting Studio v4.4.1 — Question-Specific Parametric Interactive Sheet Engine
  * Generates unique, dimensionally grounded, cumulative multi-step SVG geometry models
  * for EVERY GTU drawing question (Summer 2026, Summer 2025, Winter 2025, Winter 2024)
  * and mounts directly into EGD_INTERACTIVE_SHEET_V408.mountExactSheetV408().
@@ -948,14 +948,14 @@
   }
 
   // --------------------------------------------------------------------------
-  // v4.4.0 — DEEP, NON-REPEATING CONSTRUCTION STEPS (minimum 25 per drawing)
+  // v4.4.1 — DEEP, NON-REPEATING CONSTRUCTION STEPS (minimum 25 per drawing)
   // Each visible primitive is introduced progressively. Rectangles / polygons
   // are built vertex-by-vertex and edge-by-edge; long curves are built in
   // separate contiguous spans. Low-complexity diagrams receive relevant
   // preparation / projection / verification operations, never copied filler.
   // --------------------------------------------------------------------------
   function expandToDeepConstructionSteps(model, item) {
-    if (!model || !Array.isArray(model.steps) || !model.steps.length || model._deepConstructionStepsV440) return model;
+    if (!model || !Array.isArray(model.steps) || !model.steps.length || model._deepConstructionStepsV441) return model;
 
     const originalSteps = model.steps;
     const originalCount = originalSteps.length;
@@ -1377,9 +1377,18 @@
           const subActions = part.map((a, i) => ({
             order: i + 1,
             title: a.title,
+            titleGu: a.titleGu || a.title,
             instruction: a.instruction,
+            instructionGu: a.instructionGu || a.gu || `આ પગલામાં ${a.title} પૂર્ણ કરો. આપેલી geometry, માપ અને દિશા જાળવો.`,
+            gu: a.gu || `આ પગલામાં ${a.title} પૂર્ણ કરો. અગાઉની સાચી રચનાઓ જાળવો અને માપમાં ફેરફાર ન કરો.`,
             operationType: a.operationType,
-            phase: a.phase
+            phase: a.phase,
+            grade: a.grade || 'H',
+            formula: a.formula || '',
+            tip: a.tip || '',
+            // Keep every atomic operation's own geometry so the viewer can
+            // reveal one line/operation at a time instead of the whole group.
+            elements: Array.isArray(a.elements) ? a.elements : []
           }));
           const detail = subActions.map(a => `${a.order}. ${a.title}: ${a.instruction}`).join('\n');
           const titles = subActions.map(a => a.title);
@@ -1423,14 +1432,14 @@
     model.milestones = milestones;
     model.geometryMeta = Object.assign({}, model.geometryMeta || {}, {
       detailedConstructionSteps: true,
-      detailEngineVersion: '4.4.0',
+      detailEngineVersion: '4.5.1',
       originalGroupedStages: originalCount,
       detailedStepCount: total,
       minimumStepTarget: 25,
       stepPolicy: 'unique cumulative geometry actions; no repeated instruction filler'
     });
-    model._deepConstructionStepsV440 = true;
-    model.solutionVersion = '4.5.0';
+    model._deepConstructionStepsV441 = true;
+    model.solutionVersion = '4.5.1';
     return model;
   }
 
@@ -1453,6 +1462,7 @@
   function resolveRegisteredDiagram(item) {
     item = item || {};
     const rawCandidates = [
+      item.interactiveSheetId,
       item.diagramId,
       item.sheetId,
       item.modelId,
@@ -1469,6 +1479,7 @@
     if (embedded && embedded[1]) rawCandidates.push(embedded[1]);
 
     const v400 = window.EGD_VERIFIED_DIAGRAMS_V400;
+    const pyqLib = window.EGD_PYQ_DIAGRAMS_V414;
     const bc = window.EGD_BASIC_CONCEPTS_V405;
     for (const candidate of rawCandidates) {
       const pyqMapped = lookupPyqSheetId(candidate);
@@ -1478,6 +1489,12 @@
           const model = v400.getModel(key);
           if (model && Array.isArray(model.steps) && model.steps.length) {
             return { key, model };
+          }
+        }
+        if (pyqLib && typeof pyqLib.getModel === 'function') {
+          const pModel = pyqLib.getModel(key);
+          if (pModel && Array.isArray(pModel.steps) && pModel.steps.length) {
+            return { key, model: pModel, source: 'pyq_diagrams' };
           }
         }
         if (bc && typeof bc.getModel === 'function') {
@@ -1511,7 +1528,7 @@
       exactModel.qualityStatus = (exactModel.geometryMeta && (exactModel.geometryMeta.sourceGeometryVerified === false || exactModel.geometryMeta.internalDetailsVerified === false))
         ? 'registered_model_contains_unverified_source_geometry'
         : 'registered_question_specific_model';
-      exactModel.solutionVersion = '4.5.0';
+      exactModel.solutionVersion = '4.5.1';
       return expandToDeepConstructionSteps(exactModel, item);
     }
 
@@ -1553,7 +1570,7 @@
     model.sourceSolutionText = sourceSolution;
     model.modelFamily = modelFamily;
     if (!model.qualityStatus) model.qualityStatus = 'parametric_first_angle_projection';
-    model.solutionVersion = '4.5.0';
+    model.solutionVersion = '4.5.1';
     return expandToDeepConstructionSteps(model, item);
   }
 
@@ -1576,7 +1593,7 @@
   }
 
   window.egdInteractiveSheet = {
-    version: '4.5.0',
+    version: '4.5.1',
     resolveRegisteredDiagram,
     buildGtuQuestionSpecificSheetModel,
     openForQuestion

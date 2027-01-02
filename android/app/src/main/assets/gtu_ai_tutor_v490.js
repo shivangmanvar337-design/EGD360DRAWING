@@ -712,7 +712,7 @@
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${session.idToken}`
     };
-    if (recaptchaToken) headers['X-Recaptcha-Token'] = recaptchaToken;
+    // Keep recaptchaToken in the JSON body (read by Worker) to prevent CORS preflight rejection on Worker v4.2.2.
     const res = await fetch(WORKER_AI_ENDPOINT, {
       method: 'POST',
       headers,

@@ -10,6 +10,64 @@ const PRIMARY_DEV_UID = 'wndMxxj8LmOGBYkJX7gklU9J9ty1';
 const fsBase = (env) =>
   `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID || 'gen-lang-client-0312185195'}/databases/${env.FIRESTORE_DATABASE_ID}/documents`;
 
+
+const CANONICAL_SHEET_ID_RE = /^(CH[1-7]-(Q\d+|P\d+)|SHEET_CH[1-7]_Q\d{3}|BC-P[12]|SH1-Q[1-4])$/i;
+function isValidCanonicalSheetId(val) {
+  const s = String(val || '').trim().toUpperCase();
+  return CANONICAL_SHEET_ID_RE.test(s) ? s : '';
+}
+function isLikelyPdfUrl(url, mimeType, category) {
+  const u = String(url || '').trim();
+  if (!u) return false;
+  if (/youtu\.be|youtube\.com/i.test(u)) return false;
+  const clean = u.split('?')[0].split('#')[0].toLowerCase();
+  if (/\.(png|jpe?g|webp|gif|mp4|webm|mov|zip)$/i.test(clean)) return false;
+  if (/^data:image\/|^data:video\//i.test(u)) return false;
+  const mime = String(mimeType || '').trim().toLowerCase();
+  if (mime === 'application/pdf') return true;
+  if (/^data:application\/pdf/i.test(u)) return true;
+  if (clean.endsWith('.pdf')) return true;
+  if (u.includes('res.cloudinary.com') && u.includes('/raw/upload/')) return true;
+  if (String(category || '').toUpperCase() === 'PDF') return true;
+  return false;
+}
+function parseJsonStepsArray(field) {
+  if (!field) return null;
+  if (field.arrayValue && Array.isArray(field.arrayValue.values)) {
+    const arr = field.arrayValue.values
+      .map((v) => v?.mapValue?.fields || null)
+      .filter(Boolean);
+    return arr.length ? arr : null;
+  }
+  if (field.stringValue) {
+    try {
+      const parsed = JSON.parse(field.stringValue);
+      if (Array.isArray(parsed) && parsed.length && parsed.every((x) => x && typeof x === 'object')) return parsed;
+    } catch (_) {}
+  }
+  return null;
+}
+function classifyContentMeta({ fileUrl, pdfUrl, mimeType, category, contentType, interactiveSheetId, interactiveSteps }) {
+  const resolvedPdfUrl = String(pdfUrl || (isLikelyPdfUrl(fileUrl, mimeType, category) ? fileUrl : '') || '').trim();
+  const hasValidPdf = Boolean(resolvedPdfUrl) && isLikelyPdfUrl(resolvedPdfUrl, mimeType, category);
+  const validSheetId = isValidCanonicalSheetId(interactiveSheetId);
+  const hasValidSteps = Array.isArray(interactiveSteps) && interactiveSteps.length > 0 && interactiveSteps.every((s) => s && typeof s === 'object');
+  const hasValidInteractiveSheet = Boolean(validSheetId || hasValidSteps);
+  let resolvedType = String(contentType || '').trim().toUpperCase();
+  if (hasValidPdf && hasValidInteractiveSheet) resolvedType = 'PDF_AND_INTERACTIVE';
+  else if (hasValidPdf && !hasValidInteractiveSheet) resolvedType = 'PDF';
+  else if (!hasValidPdf && hasValidInteractiveSheet) resolvedType = 'INTERACTIVE_SHEET';
+  else if (!resolvedType || resolvedType === 'INTERACTIVE_SHEET') resolvedType = String(category || '').toUpperCase() === 'VIDEO' ? 'VIDEO' : 'CONTENT';
+  return {
+    contentType: resolvedType,
+    pdfUrl: hasValidPdf ? resolvedPdfUrl : '',
+    mimeType: hasValidPdf ? (String(mimeType || '').trim() || 'application/pdf') : String(mimeType || '').trim(),
+    interactiveSheetId: validSheetId || null,
+    hasValidPdf,
+    hasValidInteractiveSheet
+  };
+}
+
 function json(data, status, hdrs) {
   return new Response(JSON.stringify(data), { status, headers: hdrs });
 }
@@ -361,7 +419,30 @@ function parseContentDoc(doc) {
     examSession: f.examSession?.stringValue || '',
     marks: f.marks?.stringValue || '',
     verifiedPyq: Boolean(f.verifiedPyq?.booleanValue),
-    interactiveSheetEnabled: f.interactiveSheetEnabled ? Boolean(f.interactiveSheetEnabled.booleanValue) : true,
+    interactiveSheetId: isValidCanonicalSheetId(f.interactiveSheetId?.stringValue || f.diagramId?.stringValue || f.cadId?.stringValue || f.sheetId?.stringValue || '') || null,
+    cadId: isValidCanonicalSheetId(f.cadId?.stringValue || '') || '',
+    sheetId: isValidCanonicalSheetId(f.sheetId?.stringValue || '') || '',
+    diagramId: isValidCanonicalSheetId(f.diagramId?.stringValue || '') || '',
+    mimeType: f.mimeType?.stringValue || (isLikelyPdfUrl(fileUrl, '', category) ? 'application/pdf' : ''),
+    pdfUrl: f.pdfUrl?.stringValue || (isLikelyPdfUrl(fileUrl, f.mimeType?.stringValue, category) ? fileUrl : ''),
+    interactiveSteps: parseJsonStepsArray(f.interactiveSteps),
+    ...(() => {
+      const _cls = classifyContentMeta({
+        fileUrl,
+        pdfUrl: f.pdfUrl?.stringValue || '',
+        mimeType: f.mimeType?.stringValue || '',
+        category,
+        contentType: f.contentType?.stringValue || '',
+        interactiveSheetId: f.interactiveSheetId?.stringValue || f.diagramId?.stringValue || f.cadId?.stringValue || f.sheetId?.stringValue || '',
+        interactiveSteps: parseJsonStepsArray(f.interactiveSteps)
+      });
+      return {
+        contentType: _cls.contentType,
+        hasValidPdf: _cls.hasValidPdf,
+        hasValidInteractiveSheet: _cls.hasValidInteractiveSheet,
+        interactiveSheetEnabled: f.interactiveSheetEnabled?.booleanValue === true && _cls.hasValidInteractiveSheet
+      };
+    })(),
     englishOverview: f.englishOverview?.stringValue || '',
     gujaratiOverview: f.gujaratiOverview?.stringValue || '',
     formulas: f.formulas?.stringValue || '',
@@ -479,7 +560,7 @@ export async function handleListCentralizedContent(url, user, env, hdrs) {
           chapterId: item.chapterId,
           category: cat === 'PYQ' ? 'PYQ' : 'SHEET_QUESTION',
           questionId: item.contentId,
-          contentType: cat === 'PYQ' ? 'PYQ' : 'INTERACTIVE_SHEET'
+          contentType: item.contentType || (item.hasValidPdf ? 'PDF' : (cat === 'PYQ' ? 'PYQ' : 'CONTENT'))
         }));
       }
       const gate = await gateCache.get(gateKey);
@@ -681,7 +762,44 @@ export async function handleAdminUpsertContent(body, user, env, hdrs) {
     examSession: fsStr(pickStr('examSession')),
     marks: fsStr(pickStr('marks')),
     verifiedPyq: fsBool(pickBool('verifiedPyq', false)),
-    interactiveSheetEnabled: fsBool(pickBool('interactiveSheetEnabled', true)),
+    ...(() => {
+      const explicitDetach = body.detachInteractiveSheet === true || (body.interactiveSheetId !== undefined && !String(body.interactiveSheetId || '').trim());
+      const incomingRawSheetId = body.interactiveSheetId !== undefined
+        ? body.interactiveSheetId
+        : (body.diagramId !== undefined ? body.diagramId : (body.cadId !== undefined ? body.cadId : body.sheetId));
+      const existingSheetId = existing ? (existing.interactiveSheetId || existing.diagramId || existing.cadId || existing.sheetId || '') : '';
+      const resolvedSheetIdRaw = explicitDetach ? '' : (incomingRawSheetId !== undefined ? incomingRawSheetId : existingSheetId);
+      const validSheetId = isValidCanonicalSheetId(resolvedSheetIdRaw);
+      const incomingSteps = Array.isArray(body.interactiveSteps) && body.interactiveSteps.length && body.interactiveSteps.every((s) => s && typeof s === 'object')
+        ? body.interactiveSteps
+        : null;
+      const resolvedSteps = explicitDetach ? null : (body.interactiveSteps !== undefined ? incomingSteps : (existing?.interactiveSteps || null));
+      const sameFileAsExisting = Boolean(!hasNewFileUrl || incomingFileUrl === existingFileUrl);
+      const incomingMime = String(body.mimeType || '').trim().toLowerCase();
+      const effectiveMime = incomingMime || (sameFileAsExisting ? String(existing?.mimeType || '').trim().toLowerCase() : '');
+      const candidatePdfUrl = body.pdfUrl !== undefined ? String(body.pdfUrl || '').trim() : finalFileUrl;
+      const resolvedPdfUrl = isLikelyPdfUrl(candidatePdfUrl, effectiveMime, category) ? candidatePdfUrl : '';
+      const cls = classifyContentMeta({
+        fileUrl: finalFileUrl,
+        pdfUrl: resolvedPdfUrl,
+        mimeType: effectiveMime,
+        category,
+        contentType: body.contentType || '',
+        interactiveSheetId: validSheetId,
+        interactiveSteps: resolvedSteps
+      });
+      return {
+        contentType: fsStr(cls.contentType),
+        mimeType: fsStr(cls.mimeType),
+        pdfUrl: fsStr(cls.pdfUrl),
+        interactiveSheetId: cls.interactiveSheetId ? fsStr(cls.interactiveSheetId) : { nullValue: null },
+        diagramId: fsStr(cls.interactiveSheetId || ''),
+        cadId: fsStr(cls.interactiveSheetId || ''),
+        sheetId: fsStr(cls.interactiveSheetId || ''),
+        interactiveSteps: resolvedSteps ? fsStr(JSON.stringify(resolvedSteps)) : { nullValue: null },
+        interactiveSheetEnabled: fsBool(Boolean(cls.hasValidInteractiveSheet))
+      };
+    })(),
     englishOverview: fsStr(pickStr('englishOverview')),
     gujaratiOverview: fsStr(pickStr('gujaratiOverview')),
     formulas: fsStr(pickStr('formulas')),

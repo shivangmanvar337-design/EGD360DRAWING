@@ -414,14 +414,38 @@
   async function postUnified(path, payload, authToken, recaptchaToken) {
     const headers = { 'Content-Type': 'application/json' };
     if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
-    if (recaptchaToken) headers['X-Recaptcha-Token'] = recaptchaToken;
-    const res = await fetch(`${WORKER_BASE}${path}`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload || {})
-    });
-    const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
-    return { status: res.status, data };
+    // Send recaptchaToken in the JSON body (read by Worker unified-auth-security.js & ai-egd-tutor-v450.js)
+    // instead of a custom X-Recaptcha-Token header, which triggers CORS preflight rejection on Worker v4.2.2.
+    const bodyObj = Object.assign({}, payload || {});
+    if (recaptchaToken && !bodyObj.recaptchaToken) bodyObj.recaptchaToken = recaptchaToken;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
+    try {
+      const res = await fetch(`${WORKER_BASE}${path}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(bodyObj),
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: `Server returned invalid response (HTTP ${res.status}).` }));
+      return { status: res.status, data };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function mapAuthFetchError(err, fallbackAction) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { code: 'OFFLINE', msg: 'You appear to be offline. Check your internet connection and try again.' };
+    }
+    if (err && (err.name === 'AbortError' || /abort|timeout/i.test(String(err.message || '')))) {
+      return { code: 'TIMEOUT', msg: 'Authentication server timed out. Please try again in a moment.' };
+    }
+    const raw = String((err && (err.message || err.code)) || err || '');
+    if (/failed to fetch|networkerror|load failed/i.test(raw)) {
+      return { code: 'SERVER_UNREACHABLE', msg: `Could not reach the authentication server while ${fallbackAction}. Check your network or try again shortly.` };
+    }
+    return { code: 'AUTH_ERROR', msg: raw ? raw.slice(0, 220) : `Unable to complete ${fallbackAction}. Please try again.` };
   }
 
   async function egdUnifiedLogin(emailRaw, password) {
@@ -454,11 +478,18 @@
         return { ok: false, blocked: true, data };
       }
 
+      if (status >= 500) {
+        const msg = data.message || data.error || `Authentication server is temporarily unavailable (HTTP ${status}). Please try again shortly.`;
+        showAuthInlineError(msg);
+        notifyToast(msg);
+        return { ok: false, code: 'SERVER_ERROR', status, data };
+      }
+
       if (!data.ok) {
         const msg = data.message || data.error || 'Invalid email or password.';
         showAuthInlineError(msg);
         notifyToast(msg);
-        return { ok: false, data };
+        return { ok: false, code: data.code || 'LOGIN_FAILED', status, data };
       }
 
       showAuthInlineError('');
@@ -472,10 +503,10 @@
       }
       return { ok: true, data };
     } catch (err) {
-      const msg = 'Network error while connecting to authentication server. Please try again.';
-      showAuthInlineError(msg);
-      notifyToast(msg);
-      return { ok: false, code: 'NETWORK_ERROR' };
+      const mapped = mapAuthFetchError(err, 'signing in');
+      showAuthInlineError(mapped.msg);
+      notifyToast(mapped.msg);
+      return { ok: false, code: mapped.code };
     }
   }
 
@@ -495,7 +526,7 @@
     if (recaptchaToken) updateRecaptchaBadgeText('🛡️ reCAPTCHA v3 verified', '#6EE7B7');
 
     try {
-      const { data } = await postUnified('/api/auth/unified-signup', {
+      const { status, data } = await postUnified('/api/auth/unified-signup', {
         name,
         email,
         password,
@@ -507,11 +538,18 @@
         recaptchaAction: 'auth_signup'
       }, '', recaptchaToken);
 
+      if (status >= 500) {
+        const msg = data.message || data.error || `Authentication server is temporarily unavailable (HTTP ${status}). Please try again shortly.`;
+        showAuthInlineError(msg);
+        notifyToast(msg);
+        return { ok: false, code: 'SERVER_ERROR', status, data };
+      }
+
       if (!data.ok) {
         const msg = data.message || data.error || 'Could not create account.';
         showAuthInlineError(msg);
         notifyToast(msg);
-        return { ok: false, data };
+        return { ok: false, code: data.code || 'SIGNUP_FAILED', status, data };
       }
 
       showAuthInlineError('');
@@ -525,10 +563,10 @@
       }
       return { ok: true, data };
     } catch (err) {
-      const msg = 'Network error while creating account. Please try again.';
-      showAuthInlineError(msg);
-      notifyToast(msg);
-      return { ok: false, code: 'NETWORK_ERROR' };
+      const mapped = mapAuthFetchError(err, 'creating your account');
+      showAuthInlineError(mapped.msg);
+      notifyToast(mapped.msg);
+      return { ok: false, code: mapped.code };
     }
   }
 

@@ -1,5 +1,5 @@
 // ============================================================================
-// EGD DRAFTING STUDIO v4.1.0 — PATCHED INTERACTIVE ENGINEERING DRAWING SHEET UI
+// EGD DRAFTING STUDIO v4.2.0 — PATCHED INTERACTIVE ENGINEERING DRAWING SHEET UI
 // Reproduces the supplied Gujarati/English warm drafting-paper design verbatim
 // with 100% offline scoped CSS, 7-layer cumulative SVG renderer, animated pencil,
 // EN/ગુજ live toggle, touch/mouse pan & zoom, and question-specific geometry
@@ -226,6 +226,10 @@
       .egds408-substeps li { margin: 0 0 7px; padding-left: 2px; overflow-wrap: anywhere; }
       .egds408-substep-title { display: block; font-weight: 750; color: #0f172a; margin-bottom: 1px; }
       .egds408-substep-instruction { display: block; color: #475569; }
+      .egds408-subnav { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 7px 8px; border: 1px solid #bfdbfe; border-radius: 9px; background: #eff6ff; }
+      .egds408-subnav button { border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #1e40af; padding: 6px 9px; font-size: 11px; font-weight: 700; cursor: pointer; }
+      .egds408-subnav button:disabled { opacity: .4; cursor: not-allowed; }
+      .egds408-subnav-status { flex: 1; min-width: 84px; text-align: center; color: #1e3a8a; font-size: 11px; font-weight: 800; }
       .egds408-calcs { padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 9px; background: #f8fafc; color: #334155; }
       .egds408-calcs-title { margin: 0 0 5px 0; font-size: 11px; font-weight: 800; color: #1e3a8a; text-transform: uppercase; letter-spacing: .03em; }
       .egds408-source-question { margin: 0 0 8px 0; padding: 7px 8px; border-left: 3px solid #2563eb; border-radius: 5px; background: #ffffff; font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -661,6 +665,7 @@
       model,
       total,
       step: initialStep,
+      subActionIndex: 1,
       lang: 'gu',
       showGrid: true,
       showDims: true,
@@ -675,7 +680,6 @@
     const appView = document.getElementById('appView');
     if (!appView) return;
 
-    // Strict cleanup of previous question's timers, RAF, and global window listeners
     if (typeof window.__egds408ActiveCleanup === 'function') {
       try { window.__egds408ActiveCleanup(); } catch (_) {}
       window.__egds408ActiveCleanup = null;
@@ -814,6 +818,7 @@
                 <p id="egds408-tool-line" class="egds408-tool-line"></p>
               </div>
               <div id="egds408-linespec" class="egds408-linespec"></div>
+              <div id="egds408-subnav" class="egds408-subnav" style="display:none;"></div>
               <ul id="egds408-bullets" class="egds408-bullets"></ul>
               <div id="egds408-calculations" class="egds408-calcs" style="display:none;"></div>
               <div id="egds408-tip" class="egds408-tip"></div>
@@ -892,7 +897,8 @@
       const gridRect = document.getElementById('egds408-grid-rect');
       if (gridRect) gridRect.style.display = sheetState.showGrid ? 'block' : 'none';
 
-      // True cumulative active-Map with removedIds support
+      // True cumulative active-Map with removedIds support. Compound visible
+      // steps retain their atomic geometry and reveal it one operation at a time.
       const active = new Map();
       let seq = 0;
       for (let i = 0; i < sheetState.step; i++) {
@@ -903,9 +909,26 @@
             if (en.element && en.element.id && rem.has(en.element.id)) active.delete(k);
           }
         }
-        for (let j = 0; j < (st.elements || []).length; j++) {
-          const el = st.elements[j];
-          active.set(el.id ? `id:${el.id}` : `st:${i}:${j}`, { element: el, stepIndex: i, seq: seq++ });
+        const nested = Array.isArray(st.subActions) && st.subActions.length > 0;
+        const visibleActionCount = nested
+          ? (i < sheetState.step - 1 ? st.subActions.length : Math.max(0, Math.min(st.subActions.length, sheetState.subActionIndex)))
+          : 0;
+        if (nested) {
+          for (let a = 0; a < visibleActionCount; a++) {
+            const action = st.subActions[a] || {};
+            const actionElements = Array.isArray(action.elements) ? action.elements : [];
+            for (let j = 0; j < actionElements.length; j++) {
+              const el = actionElements[j];
+              active.set(el.id ? `id:${el.id}` : `st:${i}:a${a}:${j}`, {
+                element: el, stepIndex: i, subActionIndex: a + 1, seq: seq++
+              });
+            }
+          }
+        } else {
+          for (let j = 0; j < (st.elements || []).length; j++) {
+            const el = st.elements[j];
+            active.set(el.id ? `id:${el.id}` : `st:${i}:${j}`, { element: el, stepIndex: i, subActionIndex: 0, seq: seq++ });
+          }
         }
       }
 
@@ -914,7 +937,8 @@
       for (const entry of ordered) {
         const el = entry.element;
         if ((el.type === 'dimension' || el.isDim) && !sheetState.showDims) continue;
-        const isCurrent = (entry.stepIndex === sheetState.step - 1) && (sheetState.step < total);
+        const isCurrent = entry.stepIndex === sheetState.step - 1 &&
+          (!entry.subActionIndex || entry.subActionIndex === sheetState.subActionIndex);
         const node = createLayerNode(el, isCurrent, activeStrokes);
         if (!node) continue;
         const targetLayer = layers[classifyLayer(el)] || layers.objects;
@@ -924,7 +948,8 @@
       // Subtle start/end point & compass tool hints on current step when Tools ON
       if (sheetState.showTools) {
         const curSt = model.steps[sheetState.step - 1] || {};
-        const curElems = curSt.elements || [];
+        const curAction = Array.isArray(curSt.subActions) ? curSt.subActions[sheetState.subActionIndex - 1] : null;
+        const curElems = curAction && Array.isArray(curAction.elements) ? curAction.elements : (curSt.elements || []);
         const ls = curSt.lineSpec;
         const mScale = Math.max(1, vb.width / 420);
         if (ls && ls.startCoord && Number.isFinite(ls.startCoord.x) && Number.isFinite(ls.startCoord.y)) {
@@ -945,7 +970,14 @@
     function renderUI() {
       const gu = sheetState.lang === 'gu';
       const st = model.steps[sheetState.step - 1] || {};
-      const loc = getStepLocalization(st, sheetState.step - 1, total);
+      const nestedActions = Array.isArray(st.subActions) ? st.subActions : [];
+      const activeSubAction = nestedActions.length ? (nestedActions[sheetState.subActionIndex - 1] || nestedActions[0]) : null;
+      const displayStep = activeSubAction ? Object.assign({}, st, activeSubAction, {
+        titleGu: activeSubAction.titleGu || activeSubAction.title,
+        gu: activeSubAction.instructionGu || activeSubAction.gu || st.gu,
+        instructionGu: activeSubAction.instructionGu || activeSubAction.gu || st.gu
+      }) : st;
+      const loc = getStepLocalization(displayStep, sheetState.step - 1, total);
 
       document.getElementById('egds408-btn-grid').textContent = (gu ? 'ગ્રીડ: ' : 'Grid: ') + (sheetState.showGrid ? (gu ? 'ચાલુ' : 'ON') : (gu ? 'બંધ' : 'OFF'));
       document.getElementById('egds408-btn-grid').className = 'egds408-btn ' + (sheetState.showGrid ? 'egds408-btn-blue-on' : 'egds408-btn-off');
@@ -959,7 +991,9 @@
       document.getElementById('egds408-leg-proj').textContent = gu ? 'પ્રોજેક્ટર' : 'Projector';
       document.getElementById('egds408-leg-act').textContent = gu ? 'હાલનું પગલું' : 'Current Step';
 
-      document.getElementById('egds408-hud-step').textContent = `STEP ${sheetState.step}/${total}`;
+      document.getElementById('egds408-hud-step').textContent = activeSubAction
+        ? `STEP ${sheetState.step}/${total} · LINE ${sheetState.subActionIndex}/${nestedActions.length}`
+        : `STEP ${sheetState.step}/${total}`;
       document.getElementById('egds408-hud-title').textContent = gu ? loc.titleGu : loc.titleEn;
       const hp = document.getElementById('egds408-hud-pencil');
       hp.textContent = loc.pencil === 'H' ? (gu ? '✏️ H (ડાર્ક)' : '✏️ H (Dark)') : (gu ? '✏️ 2H (લાઈટ)' : '✏️ 2H (Light)');
@@ -982,7 +1016,10 @@
       // Right detail card
       document.getElementById('egds408-stage-badge').textContent = st.phase || (gu ? `તબક્કો ${st.sourceStage || 1}` : `Stage ${st.sourceStage || 1}`);
       document.getElementById('egds408-pencil-badge').textContent = loc.pencil === 'H' ? (gu ? '✏️ H પેન્સિલ (ડાર્ક)' : '✏️ H Pencil (Dark)') : (gu ? '✏️ 2H/4H પેન્સિલ (લાઈટ)' : '✏️ 2H/4H Pencil (Light)');
-      document.getElementById('egds408-step-title').textContent = `${sheetState.step}. ${gu ? loc.titleGu : loc.titleEn}`;
+      const linePrefix = activeSubAction
+        ? (gu ? `લાઇન ${sheetState.subActionIndex}/${nestedActions.length}: ` : `Line ${sheetState.subActionIndex}/${nestedActions.length}: `)
+        : '';
+      document.getElementById('egds408-step-title').textContent = `${sheetState.step}. ${linePrefix}${gu ? loc.titleGu : loc.titleEn}`;
       const ls = st.lineSpec || null;
       const instrText = ls ? (gu ? ls.instrumentGu : ls.instrumentEn) : (gu ? loc.toolGu : loc.toolEn);
       document.getElementById('egds408-tool-line').textContent = (gu ? 'સાધન: ' : 'Instrument: ') + instrText;
@@ -1017,35 +1054,49 @@
 
       const ul = document.getElementById('egds408-bullets');
       ul.innerHTML = '';
-      if (Array.isArray(st.subActions) && st.subActions.length) {
-        const lead = document.createElement('li');
-        lead.textContent = gu
-          ? `આ પગલામાં ${st.subActions.length} અલગ drawing operations છે. દરેકને નીચેના ક્રમમાં પૂર્ણ કરો:`
-          : `This step contains ${st.subActions.length} distinct drawing operations. Complete them in this order:`;
-        ul.appendChild(lead);
-        const nested = document.createElement('ol');
-        nested.className = 'egds408-substeps';
-        st.subActions.forEach((action, actionIndex) => {
-          const sub = document.createElement('li');
-          const title = document.createElement('span');
-          title.className = 'egds408-substep-title';
-          title.textContent = `${action.order || actionIndex + 1}. ${action.title || 'Construction operation'}`;
-          const detail = document.createElement('span');
-          detail.className = 'egds408-substep-instruction';
-          detail.textContent = String(action.instruction || 'Complete this separate operation using the supplied geometry.');
-          sub.appendChild(title);
-          sub.appendChild(detail);
-          nested.appendChild(sub);
-        });
-        ul.appendChild(nested);
+      const subnav = document.getElementById('egds408-subnav');
+      if (activeSubAction) {
+        subnav.style.display = 'flex';
+        subnav.replaceChildren();
+        const prevLine = document.createElement('button');
+        prevLine.type = 'button';
+        prevLine.textContent = gu ? '← અગાઉની લાઇન' : '← Previous line';
+        prevLine.disabled = sheetState.subActionIndex <= 1;
+        prevLine.onclick = () => { stopAuto(); sheetState.subActionIndex = Math.max(1, sheetState.subActionIndex - 1); renderDrawing(); renderUI(); };
+        const lineStatus = document.createElement('span');
+        lineStatus.className = 'egds408-subnav-status';
+        lineStatus.textContent = gu
+          ? `ઓપરેશન ${sheetState.subActionIndex} / ${nestedActions.length}`
+          : `Operation ${sheetState.subActionIndex} / ${nestedActions.length}`;
+        const nextLine = document.createElement('button');
+        nextLine.type = 'button';
+        nextLine.textContent = gu ? 'આગળની લાઇન →' : 'Next line →';
+        nextLine.disabled = sheetState.subActionIndex >= nestedActions.length;
+        nextLine.onclick = () => { stopAuto(); sheetState.subActionIndex = Math.min(nestedActions.length, sheetState.subActionIndex + 1); renderDrawing(); renderUI(); };
+        subnav.append(prevLine, lineStatus, nextLine);
+
+        const item = document.createElement('li');
+        const actionTitle = document.createElement('strong');
+        actionTitle.className = 'egds408-substep-title';
+        actionTitle.textContent = `${sheetState.subActionIndex}. ${gu ? (activeSubAction.titleGu || activeSubAction.title) : activeSubAction.title}`;
+        const actionInstruction = document.createElement('span');
+        actionInstruction.className = 'egds408-substep-instruction';
+        actionInstruction.textContent = gu
+          ? (activeSubAction.instructionGu || activeSubAction.gu || loc.instGu)
+          : (activeSubAction.instruction || loc.instEn);
+        item.append(actionTitle, actionInstruction);
+        ul.appendChild(item);
       } else {
+        subnav.style.display = 'none';
+        subnav.replaceChildren();
         const li1 = document.createElement('li');
         li1.textContent = gu ? loc.instGu : loc.instEn;
         ul.appendChild(li1);
       }
-      if (st.formula) {
+      const formulaToShow = activeSubAction && activeSubAction.formula ? activeSubAction.formula : st.formula;
+      if (formulaToShow) {
         const li2 = document.createElement('li');
-        li2.textContent = st.formula;
+        li2.textContent = formulaToShow;
         ul.appendChild(li2);
       }
       const calcBox = document.getElementById('egds408-calculations');
@@ -1095,15 +1146,17 @@
       document.getElementById('egds408-tip').textContent = (gu ? '💡 નોંધ: ' : '💡 Tip: ') + (gu ? loc.tipGu : loc.tipEn);
 
       // Playback buttons
-      document.getElementById('egds408-prev').disabled = sheetState.step <= 1;
-      document.getElementById('egds408-next').disabled = sheetState.step >= total;
+      document.getElementById('egds408-prev').disabled = sheetState.step <= 1 && (!activeSubAction || sheetState.subActionIndex <= 1);
+      document.getElementById('egds408-next').disabled = sheetState.step >= total && (!activeSubAction || sheetState.subActionIndex >= nestedActions.length);
       document.getElementById('egds408-prev').textContent = gu ? '← Previous (પાછળ)' : '← Previous';
       document.getElementById('egds408-next').textContent = gu ? 'Next (આગળ) →' : 'Next →';
       document.getElementById('egds408-play').textContent = sheetState.playing ? (gu ? '▶ ચાલુ છે...' : '▶ Playing...') : '▶ Auto';
       document.getElementById('egds408-stop').disabled = !sheetState.playing;
       document.getElementById('egds408-replay').textContent = gu ? '↻ ફરી દોરો' : '↻ Replay';
       document.getElementById('egds408-slider').value = sheetState.step;
-      document.getElementById('egds408-counter').textContent = `${sheetState.step} / ${total}`;
+      document.getElementById('egds408-counter').textContent = activeSubAction
+        ? `${sheetState.step} / ${total} · ${gu ? `લાઇન ${sheetState.subActionIndex}/${nestedActions.length}` : `Line ${sheetState.subActionIndex}/${nestedActions.length}`}`
+        : `${sheetState.step} / ${total}`;
       document.getElementById('egds408-list-heading').textContent = gu ? `બધા ${total} પગલાં (Step-by-Step)` : `All ${total} Steps`;
 
       // Checklist
@@ -1140,10 +1193,47 @@
       document.getElementById('egds408-zlabel').textContent = `${Math.round(sheetState.zoom * 100)}%`;
     }
 
-    function setStep(n) {
-      sheetState.step = Math.max(1, Math.min(total, n));
+    function setStep(n, subIndex) {
+      sheetState.step = Math.max(1, Math.min(total, Number(n) || 1));
+      const current = model.steps[sheetState.step - 1] || {};
+      const actionCount = Array.isArray(current.subActions) ? current.subActions.length : 0;
+      sheetState.subActionIndex = actionCount
+        ? Math.max(1, Math.min(actionCount, Number(subIndex) || 1))
+        : 1;
       renderDrawing();
       renderUI();
+    }
+    function advanceForward() {
+      const current = model.steps[sheetState.step - 1] || {};
+      const count = Array.isArray(current.subActions) ? current.subActions.length : 0;
+      if (count && sheetState.subActionIndex < count) {
+        sheetState.subActionIndex++;
+        renderDrawing();
+        renderUI();
+        return true;
+      }
+      if (sheetState.step < total) { setStep(sheetState.step + 1); return true; }
+      return false;
+    }
+    function advanceBackward() {
+      if (sheetState.subActionIndex > 1) {
+        sheetState.subActionIndex--;
+        renderDrawing();
+        renderUI();
+        return true;
+      }
+      if (sheetState.step > 1) {
+        const prior = model.steps[sheetState.step - 2] || {};
+        const priorCount = Array.isArray(prior.subActions) ? prior.subActions.length : 0;
+        setStep(sheetState.step - 1, priorCount || 1);
+        return true;
+      }
+      return false;
+    }
+    function isAtEnd() {
+      const current = model.steps[sheetState.step - 1] || {};
+      const count = Array.isArray(current.subActions) ? current.subActions.length : 0;
+      return sheetState.step >= total && (!count || sheetState.subActionIndex >= count);
     }
     function stopAuto() {
       if (sheetState.timer) { clearInterval(sheetState.timer); sheetState.timer = null; }
@@ -1151,12 +1241,11 @@
     }
     function startAuto() {
       if (sheetState.playing) return;
-      if (sheetState.step >= total) setStep(1);
+      if (isAtEnd()) setStep(1);
       sheetState.playing = true;
       renderUI();
       sheetState.timer = setInterval(() => {
-        if (sheetState.step < total) setStep(sheetState.step + 1);
-        else { stopAuto(); renderUI(); }
+        if (!advanceForward()) { stopAuto(); renderUI(); }
       }, sheetState.speedMs);
     }
 
@@ -1170,12 +1259,17 @@
     document.getElementById('egds408-btn-dims').onclick = () => { sheetState.showDims = !sheetState.showDims; renderDrawing(); renderUI(); };
     document.getElementById('egds408-btn-tools').onclick = () => { sheetState.showTools = !sheetState.showTools; renderDrawing(); renderUI(); };
     document.getElementById('egds408-reset').onclick = () => { stopAuto(); setStep(1); };
-    document.getElementById('egds408-prev').onclick = () => { stopAuto(); setStep(sheetState.step - 1); };
-    document.getElementById('egds408-next').onclick = () => { stopAuto(); setStep(sheetState.step + 1); };
+    document.getElementById('egds408-prev').onclick = () => { stopAuto(); advanceBackward(); };
+    document.getElementById('egds408-next').onclick = () => { stopAuto(); advanceForward(); };
     document.getElementById('egds408-play').onclick = startAuto;
     document.getElementById('egds408-stop').onclick = () => { stopAuto(); renderUI(); };
     document.getElementById('egds408-replay').onclick = () => { renderDrawing(); };
-    document.getElementById('egds408-full').onclick = () => { stopAuto(); setStep(total); };
+    document.getElementById('egds408-full').onclick = () => {
+      stopAuto();
+      const last = model.steps[total - 1] || {};
+      const lastCount = Array.isArray(last.subActions) ? last.subActions.length : 1;
+      setStep(total, lastCount);
+    };
     document.getElementById('egds408-speed').onchange = (e) => {
       sheetState.speedMs = Number(e.target.value);
       if (sheetState.playing) { stopAuto(); startAuto(); }
@@ -1241,8 +1335,8 @@
     window._egds408KeyHandler = (e) => {
       if (!document.getElementById('egds408-viewport')) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-      if (e.key === 'ArrowRight') { stopAuto(); setStep(sheetState.step + 1); }
-      else if (e.key === 'ArrowLeft') { stopAuto(); setStep(sheetState.step - 1); }
+      if (e.key === 'ArrowRight') { stopAuto(); advanceForward(); }
+      else if (e.key === 'ArrowLeft') { stopAuto(); advanceBackward(); }
       else if (e.key === ' ') { e.preventDefault(); if (sheetState.playing) { stopAuto(); renderUI(); } else startAuto(); }
     };
     window.addEventListener('keydown', window._egds408KeyHandler);
@@ -1263,15 +1357,17 @@
     // Keep EGDSheetStudio global compatible with existing app hooks
     window.EGDSheetStudio = Object.assign(window.EGDSheetStudio || {}, {
       q, model, totalSteps: total,
-      get currentStep() { return sheetState.step; },
-      set currentStep(v) { sheetState.step = Math.max(1, Math.min(total, Number(v) || 1)); },
       stopTimer: stopAuto,
       jump: (n) => { stopAuto(); setStep(Number(n) || 1); },
-      next: () => { stopAuto(); setStep(sheetState.step + 1); },
-      prev: () => { stopAuto(); setStep(sheetState.step - 1); },
+      next: () => { stopAuto(); advanceForward(); },
+      prev: () => { stopAuto(); advanceBackward(); },
       reset: () => { stopAuto(); setStep(1); },
       applyViewBox: () => {},
       renderStep: () => { renderDrawing(); renderUI(); }
+    });
+    Object.defineProperties(window.EGDSheetStudio, {
+      currentStep: { configurable: true, enumerable: true, get: () => sheetState.step, set: (v) => { stopAuto(); setStep(Number(v) || 1); } },
+      currentSubAction: { configurable: true, enumerable: true, get: () => sheetState.subActionIndex }
     });
 
     renderDrawing();
@@ -1286,7 +1382,7 @@
   }
 
   window.EGD_INTERACTIVE_SHEET_V408 = {
-    version: '4.1.1',
+    version: '4.2.1',
     mountExactSheetV408,
     cleanupActiveSheet
   };

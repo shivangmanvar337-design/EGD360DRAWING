@@ -19611,10 +19611,10 @@ window.handleAndroidBackPress = function() {
   window.__egdV372TokenRefreshInstalled = true;
 
   function getCandidateApiKeys() {
-    const keys = [];
+    const keys = ['AIzaSyDHcyWoN9dBwiYJZIwQPW-D87WqZDO5wQ4'];
+    try { if (typeof FB_WEB_API_KEY === 'string' && FB_WEB_API_KEY) keys.unshift(FB_WEB_API_KEY); } catch (_) {}
     try { if (typeof FB_API_KEY === 'string' && FB_API_KEY) keys.push(FB_API_KEY); } catch (_) {}
     keys.push('AIzaSyDK986_-UnfzUFXe_K1aOSt4TOYBBCPb14');
-    keys.push('AIzaSyDHcyWoN9dBwiYJZIwQPW-D87WqZDO5wQ4');
     return [...new Set(keys)];
   }
 
@@ -22816,6 +22816,20 @@ window.handleAndroidBackPress = function() {
       const isPdfOnly = catUpper === 'PDF';
       const isImageOnly = catUpper === 'IMAGE';
       const isTheoryOnly = qType === 'THEORY';
+      const _egdCls = (typeof window.egdClassifyContentItem === 'function')
+        ? window.egdClassifyContentItem(item)
+        : (() => {
+            const _reId = /^(CH[1-7]-(Q\d+|P\d+)|SHEET_CH[1-7]_Q\d{3}|BC-P[12]|SH1-Q[1-4])$/i;
+            const _sid = [item.interactiveSheetId, item.diagramId, item.cadId, item.sheetId, item.canonicalQuestionId, item.modelId]
+              .map((v) => String(v || '').trim().toUpperCase())
+              .find((v) => _reId.test(v) && ((window.EGD_VERIFIED_DIAGRAMS_V400 && window.EGD_VERIFIED_DIAGRAMS_V400.getModel && window.EGD_VERIFIED_DIAGRAMS_V400.getModel(v)) || (window.EGD_BASIC_CONCEPTS_V405 && window.EGD_BASIC_CONCEPTS_V405.getModel && window.EGD_BASIC_CONCEPTS_V405.getModel(v)) || (window.EGD_PYQ_DIAGRAMS_V414 && ((window.EGD_PYQ_DIAGRAMS_V414.getModel && window.EGD_PYQ_DIAGRAMS_V414.getModel(v)) || (window.EGD_PYQ_DIAGRAMS_V414.MODELS && window.EGD_PYQ_DIAGRAMS_V414.MODELS[v]))))) || '';
+            const _hasSteps = (Array.isArray(item.interactiveSteps) && item.interactiveSteps.length > 0 && item.interactiveSteps.every((x) => x && typeof x === 'object')) || (item.customStudioModel && Array.isArray(item.customStudioModel.steps) && item.customStudioModel.steps.length > 0);
+            const _urlVal = typeof effUrl !== 'undefined' ? effUrl : String(item.pdfUrl || item.fileUrl || item.attachmentUrl || '').trim();
+            const _hasPdf = Boolean(_urlVal && !mediaInfo.isYoutube && !mediaInfo.isImage && (mediaInfo.isPdf || String(item.mimeType || '').toLowerCase() === 'application/pdf' || /\.pdf(\?|$)/i.test(_urlVal) || isPdfOnly));
+            return { hasValidPdf: _hasPdf, hasValidInteractiveSheet: Boolean(_sid || _hasSteps), interactiveSheetId: _sid || null, pdfUrl: _hasPdf ? _urlVal : '' };
+          })();
+      const hasValidInteractive = Boolean(_egdCls && _egdCls.hasValidInteractiveSheet && !isTheoryOnly);
+      const isStrictPdfOnly = Boolean((_egdCls && _egdCls.hasValidPdf && !hasValidInteractive) || (isPdfOnly && !hasValidInteractive));
       const isDevCard = Boolean(typeof window.isVerifiedDeveloper === 'function' && window.isVerifiedDeveloper() && window.egdProductionV417);
       const isItemPublished = item.isPublished !== false && String(item.status || 'published').toLowerCase() !== 'draft';
       const isItemLocked = Boolean(item.isLocked);
@@ -22845,15 +22859,15 @@ window.handleAndroidBackPress = function() {
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
           ${isYtAtt ? `
             <button type="button" data-egd-media-view="yt" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#B91C1C,#EF4444);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">▶️ Watch Video</button>
-          ` : isPdfOnly ? `
+          ` : isStrictPdfOnly ? `
             <button type="button" data-egd-media-view="pdf" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">📄 View PDF</button>
             <button type="button" data-egd-media-dl="pdf" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Save Offline</button>
           ` : isImageOnly ? `
             <button type="button" data-egd-media-view="img" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">🖼️ View Image</button>
             <button type="button" data-egd-media-dl="img" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">⬇️ Save Offline</button>
           ` : `
-            <button type="button" data-view-item="1" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">💡 View Answer</button>
-            ${!isTheoryOnly ? `<button type="button" data-open-sheet="1" style="flex:1;min-width:140px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">☰ Interactive CAD</button>` : ''}
+            ${(!hasValidInteractive || item.solutionText || item.stepsText) ? `<button type="button" data-view-item="1" style="flex:1;min-width:130px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#0B3EA8,#1D4ED8);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">💡 View Answer</button>` : ''}
+            ${hasValidInteractive ? `<button type="button" data-open-sheet="1" style="flex:1;min-width:140px;border:0;border-radius:12px;padding:11px 12px;background:linear-gradient(135deg,#15803D,#22C55E);color:#FFFFFF;font-size:13px;font-weight:800;cursor:pointer;">☰ Open Interactive Sheet</button>` : ''}
             ${isPdfAtt ? `<button type="button" data-egd-media-view="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#E0F2FE;color:#075985;font-size:12.5px;font-weight:800;cursor:pointer;">📄 View PDF</button><button type="button" data-egd-media-dl="pdf" style="border:0;border-radius:11px;padding:10px 12px;background:#DCFCE7;color:#166534;font-size:12.5px;font-weight:800;cursor:pointer;">⬇️ Save Offline</button>` : ''}
           `}
         </div>
@@ -22927,14 +22941,19 @@ window.handleAndroidBackPress = function() {
       };
       const sheetBtn = card.querySelector('[data-open-sheet]');
       if (sheetBtn) sheetBtn.onclick = () => {
-        if (isTheoryOnly) {
-          if (typeof window.openCentralizedContentNotificationDetail === 'function') window.openCentralizedContentNotificationDetail(item);
+        if (!hasValidInteractive) {
+          if (isPdfAtt) handleMediaAction('pdf', false);
+          else if (typeof window.openCentralizedContentNotificationDetail === 'function') window.openCentralizedContentNotificationDetail(item);
           return;
         }
         if (window.egdInteractiveSheet && typeof window.egdInteractiveSheet.openForQuestion === 'function') {
           window.egdInteractiveSheet.openForQuestion({
             id: item.contentId || `GTU_${qIdx}`,
             contentId: item.contentId || `GTU_${qIdx}`,
+            interactiveSheetId: _egdCls.interactiveSheetId || item.interactiveSheetId || '',
+            diagramId: _egdCls.interactiveSheetId || item.diagramId || '',
+            cadId: item.cadId || '',
+            sheetId: item.sheetId || '',
             questionId: item.questionNumber || item.contentId || `Q${qIdx}`,
             questionNumber: item.questionNumber || `Q${qIdx}`,
             chapterId: item.chapterId || chapterId,
@@ -22942,7 +22961,9 @@ window.handleAndroidBackPress = function() {
             statement: item.statement || item.title || '',
             questionText: item.statement || item.title || '',
             solutionText: item.solutionText || item.stepsText || '',
-            stepsText: item.stepsText || ''
+            stepsText: item.stepsText || '',
+            interactiveSteps: item.interactiveSteps || null,
+            customStudioModel: item.customStudioModel || null
           });
         } else {
           toast('Interactive CAD engine is loading. Please try again.');

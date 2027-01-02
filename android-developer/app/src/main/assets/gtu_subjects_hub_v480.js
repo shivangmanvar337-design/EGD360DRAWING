@@ -2403,12 +2403,105 @@
     }, 45);
   }
 
+  const CANONICAL_SHEET_ID_RE = /^(CH[1-7]-(Q\d+|P\d+)|SHEET_CH[1-7]_Q\d{3}|BC-P[12]|SH1-Q[1-4])$/i;
+  function isValidPdfResource(url, mimeType, category) {
+    const u = String(url || '').trim();
+    if (!u) return false;
+    if (/youtu\.be|youtube\.com/i.test(u)) return false;
+    const clean = u.split('?')[0].split('#')[0].toLowerCase();
+    if (/\.(png|jpe?g|webp|gif|mp4|webm|mov|zip)$/i.test(clean)) return false;
+    if (/^data:image\/|^data:video\//i.test(u)) return false;
+    const mime = String(mimeType || '').trim().toLowerCase();
+    if (mime === 'application/pdf' || /^data:application\/pdf/i.test(u)) return true;
+    if (clean.endsWith('.pdf')) return true;
+    if (u.includes('res.cloudinary.com') && u.includes('/raw/upload/')) return true;
+    if (String(category || '').toUpperCase() === 'PDF') return true;
+    return false;
+  }
+  function resolveVerifiedInteractiveSheetId(item) {
+    if (!item || typeof item !== 'object') return '';
+    const explicitIds = [item.interactiveSheetId, item.diagramId, item.cadId, item.sheetId, item.canonicalQuestionId, item.modelId];
+    for (const raw of explicitIds) {
+      const id = String(raw || '').trim().toUpperCase();
+      if (!id || !CANONICAL_SHEET_ID_RE.test(id)) continue;
+      if (hasVerifiedCadModel(id)) return id;
+    }
+    return '';
+  }
+  function hasValidInteractiveStepsData(item) {
+    if (!item || typeof item !== 'object') return false;
+    if (Array.isArray(item.interactiveSteps) && item.interactiveSteps.length > 0 && item.interactiveSteps.every((s) => s && typeof s === 'object')) return true;
+    if (item.customStudioModel && Array.isArray(item.customStudioModel.steps) && item.customStudioModel.steps.length > 0) return true;
+    return false;
+  }
+  function classifyContentItem(item) {
+    item = item || {};
+    const cat = String(item.category || '').toUpperCase();
+    const rawUrl = String(item.pdfUrl || item.fileUrl || item.attachmentUrl || '').trim();
+    const hasValidPdf = isValidPdfResource(rawUrl, item.mimeType, cat);
+    const isYt = Boolean(rawUrl && /youtu\.be|youtube\.com/i.test(rawUrl));
+    const isImg = Boolean(rawUrl && !isYt && !hasValidPdf && (/^data:image\//i.test(rawUrl) || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(rawUrl) || (rawUrl.includes('res.cloudinary.com') && rawUrl.includes('/image/upload/')) || cat === 'IMAGE'));
+    const validSheetId = resolveVerifiedInteractiveSheetId(item);
+    const hasSteps = hasValidInteractiveStepsData(item);
+    const hasValidInteractiveSheet = Boolean(validSheetId || hasSteps);
+    let contentType = 'CONTENT';
+    if (hasValidPdf && hasValidInteractiveSheet) contentType = 'PDF_AND_INTERACTIVE';
+    else if (hasValidPdf) contentType = 'PDF';
+    else if (hasValidInteractiveSheet) contentType = 'INTERACTIVE_SHEET';
+    else if (isYt || cat === 'VIDEO') contentType = 'VIDEO';
+    else if (isImg || cat === 'IMAGE') contentType = 'IMAGE';
+    return {
+      contentType,
+      pdfUrl: hasValidPdf ? rawUrl : '',
+      fileUrl: rawUrl,
+      mimeType: hasValidPdf ? 'application/pdf' : String(item.mimeType || '').trim(),
+      interactiveSheetId: validSheetId || null,
+      hasValidPdf,
+      hasValidInteractiveSheet,
+      isYoutube: isYt,
+      isImage: isImg
+    };
+  }
+  window.egdClassifyContentItem = classifyContentItem;
+
+  function downloadFileDirect(rawUrl, title = 'Document') {
+    const url = String(rawUrl || '').trim();
+    if (!url) { toast('No PDF file link available.'); return; }
+    const fileName = (String(title || 'Document').replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 60) || 'Document') + (/\.pdf$/i.test(title) ? '' : '.pdf');
+    try {
+      if (window.AndroidFileBridge && typeof window.AndroidFileBridge.saveAndOpenFile === 'function' && url.startsWith('data:')) {
+        window.AndroidFileBridge.saveAndOpenFile(url, fileName, 'application/pdf', false);
+        toast('Saved ' + fileName + ' offline!');
+        return;
+      }
+      if (window.AndroidFileBridge && typeof window.AndroidFileBridge.openDocumentWithTitle === 'function' && /^https?:\/\//i.test(url)) {
+        window.AndroidFileBridge.openDocumentWithTitle(url, String(title || 'Document'));
+        toast('Opening PDF for offline save...');
+        return;
+      }
+    } catch (_) {}
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast('Downloading ' + fileName + '...');
+    } catch (_) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }
+
   function hasVerifiedCadModel(id) {
     const clean = String(id || '').trim();
     if (!clean) return false;
     try {
       if (window.EGD_BASIC_CONCEPTS_V405 && typeof window.EGD_BASIC_CONCEPTS_V405.getModel === 'function' && window.EGD_BASIC_CONCEPTS_V405.getModel(clean)) return true;
       if (window.EGD_VERIFIED_DIAGRAMS_V400 && typeof window.EGD_VERIFIED_DIAGRAMS_V400.getModel === 'function' && window.EGD_VERIFIED_DIAGRAMS_V400.getModel(clean)) return true;
+      if (window.EGD_PYQ_DIAGRAMS_V414 && ((typeof window.EGD_PYQ_DIAGRAMS_V414.getModel === 'function' && window.EGD_PYQ_DIAGRAMS_V414.getModel(clean)) || (window.EGD_PYQ_DIAGRAMS_V414.MODELS && window.EGD_PYQ_DIAGRAMS_V414.MODELS[clean]))) return true;
     } catch (_) {}
     return false;
   }
@@ -2488,24 +2581,19 @@
 
   function launchEgdCloudDrawing(item) {
     if (!item || typeof item !== 'object') return;
-    const explicitCad = String(item.diagramId || item.cadId || item.sheetId || item.modelId || item.canonicalQuestionId || item.questionId || '').trim();
+    const cls = classifyContentItem(item);
+    if (!cls.hasValidInteractiveSheet) {
+      if (cls.hasValidPdf && cls.pdfUrl) {
+        openExternalOrPdf(cls.pdfUrl, item.title || 'PDF Document', { kindHint: 'pdf' });
+        return;
+      }
+      toast('No valid interactive sheet is attached to this item.');
+      return;
+    }
+    const explicitCad = String(cls.interactiveSheetId || item.interactiveSheetId || item.diagramId || item.cadId || item.sheetId || item.modelId || item.canonicalQuestionId || '').trim().toUpperCase();
     if (explicitCad && hasVerifiedCadModel(explicitCad)) {
       launchEgdDrawing(explicitCad, item.title || explicitCad);
       return;
-    }
-    const qMatch = String(`${item.questionNumber || ''} ${item.title || ''} ${item.statement || ''}`).match(/\b(SHEET_CH[1-7]_Q\d{3}|PYQ-CH[1-7]-Q\d{3}|(?:BC-P|SH1-Q|CH[1-7]-[QP])\d+)\b/i);
-    if (qMatch) {
-      const hitId = qMatch[1].toUpperCase();
-      if (hasVerifiedCadModel(hitId)) {
-        launchEgdDrawing(hitId, item.title || hitId);
-        return;
-      }
-      const pyqHit = getEgdPyqs('ALL').find((p) => p && (String(p.id || '').toUpperCase() === hitId || String(p.sheetId || '').toUpperCase() === hitId));
-      const mapped = pyqHit && (pyqHit.sheetId || (pyqHit.ans && pyqHit.ans.cadId));
-      if (mapped && hasVerifiedCadModel(mapped)) {
-        launchEgdDrawing(mapped, item.title || mapped);
-        return;
-      }
     }
     if (window.egdInteractiveSheet && typeof window.egdInteractiveSheet.openForQuestion === 'function') {
       state.egdReturnCtx = {
@@ -2523,7 +2611,8 @@
       const ok = window.egdInteractiveSheet.openForQuestion({
         id: item.contentId || item.id || 'GTU_Q',
         contentId: item.contentId || item.id || 'GTU_Q',
-        diagramId: item.diagramId || '',
+        interactiveSheetId: cls.interactiveSheetId || '',
+        diagramId: cls.interactiveSheetId || item.diagramId || '',
         sheetId: item.sheetId || '',
         cadId: item.cadId || '',
         modelId: item.modelId || '',
@@ -2535,7 +2624,9 @@
         statement: item.statement || item.title || '',
         questionText: item.questionText || item.statement || item.title || '',
         solutionText: item.solutionText || item.stepsText || '',
-        stepsText: item.stepsText || ''
+        stepsText: item.stepsText || '',
+        interactiveSteps: item.interactiveSteps || null,
+        customStudioModel: item.customStudioModel || null
       });
       if (ok) {
         mountEgdToolBackBar(item.title || 'Interactive CAD', item.contentId || 'GTU_Q', backLabel);
@@ -3295,18 +3386,25 @@
       const badge = !itPub ? `<span class="gtu-badge gtu-draft">DRAFT</span>` : (itLock ? `<span class="gtu-badge gtu-pro">🔒 PRO</span>` : `<span class="gtu-badge gtu-free">FREE</span>`);
       const busy = Boolean(state.busyKeys[`it_pub_${it.contentId}`] || state.busyKeys[`it_lock_${it.contentId}`] || state.busyKeys[`it_del_${it.contentId}`]);
       const catUpper = String(it.category || '').toUpperCase();
-      const canLaunchCad = itTab !== 'videos' && !/^(THEORY|SYLLABUS|VIDEO|IMAGE)$/.test(catUpper) &&
-        (Boolean(it.cadId || it.sheetId || it.questionNumber) || /SHEET|ASSIGN|PYQ|QUESTION|DRAW|LAB/.test(catUpper) || !url);
+      const cls = classifyContentItem(it);
+      const canLaunchCad = cls.hasValidInteractiveSheet;
+      const isPdfOnlyItem = cls.hasValidPdf && !canLaunchCad;
+      const primaryUrl = cls.pdfUrl || url;
+      const typeChip = cls.contentType === 'PDF_AND_INTERACTIVE' ? 'PDF + SHEET'
+        : (cls.contentType === 'PDF' ? 'PDF'
+        : (cls.contentType === 'INTERACTIVE_SHEET' ? 'INTERACTIVE SHEET' : itTab.toUpperCase()));
       return `
-        <div class="gtu-res-card">
+        <div class="gtu-res-card" ${isPdfOnlyItem ? `data-card-open-pdf="${esc(primaryUrl)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}" style="cursor:pointer;"` : ''}>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-            <span class="gtu-badge gtu-code">${esc(itTab.toUpperCase())}</span>${badge}
+            <span class="gtu-badge gtu-code">${esc(typeChip)}</span>${badge}
           </div>
           <div style="font-size:14.5px;font-weight:800;color:#F8FAFC;">${esc(it.title)}</div>
           ${it.statement ? `<div style="font-size:12px;color:#CBD5E1;margin-top:4px;">${esc(it.statement)}</div>` : ''}
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:9px;">
-            ${canLaunchCad ? `<button type="button" class="gtu-mini-btn" style="padding:7px 14px;border-color:rgba(16,185,129,0.55);color:#6EE7B7;" data-launch-cloud-cad="${esc(it.contentId)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}">📐 Interactive CAD</button>` : ''}
-            ${url ? `<button type="button" class="gtu-mini-btn primary" style="padding:7px 14px;" data-open-url="${esc(url)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}" data-open-kind="${esc(catUpper || itTab)}">${itTab === 'videos' ? '▶ Open Video' : '📄 Open / Download'}</button>` : ''}
+            ${cls.hasValidPdf ? `<button type="button" class="gtu-mini-btn primary" style="padding:7px 14px;" data-open-url="${esc(cls.pdfUrl)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}" data-open-kind="pdf">📄 Open PDF</button>` : ''}
+            ${cls.hasValidPdf ? `<button type="button" class="gtu-mini-btn" style="padding:7px 14px;border-color:rgba(56,189,248,0.5);color:#7DD3FC;" data-dl-url="${esc(cls.pdfUrl)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}">⬇ Download PDF / Save Offline</button>` : ''}
+            ${canLaunchCad ? `<button type="button" class="gtu-mini-btn" style="padding:7px 14px;border-color:rgba(16,185,129,0.55);color:#6EE7B7;" data-launch-cloud-cad="${esc(it.contentId)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}">📐 Open Interactive Sheet</button>` : ''}
+            ${!cls.hasValidPdf && primaryUrl ? `<button type="button" class="gtu-mini-btn primary" style="padding:7px 14px;" data-open-url="${esc(primaryUrl)}" data-open-lock="${itLock ? '1' : '0'}" data-open-title="${esc(it.title)}" data-open-kind="${esc(catUpper || itTab)}">${cls.isYoutube || itTab === 'videos' ? '▶ Open Video' : '📄 Open File'}</button>` : ''}
           </div>
           ${isDev ? `
             <div class="gtu-admin-row" style="margin-top:9px;">
@@ -3377,9 +3475,24 @@
       };
     });
     ov.querySelectorAll('[data-open-url]').forEach((b) => {
-      b.onclick = () => {
+      b.onclick = (e) => {
+        e.stopPropagation();
         if (b.dataset.openLock === '1' && !hasProAccess()) { promptUpgrade(b.dataset.openTitle); return; }
         openExternalOrPdf(b.dataset.openUrl, b.dataset.openTitle, { kindHint: b.dataset.openKind || '' });
+      };
+    });
+    ov.querySelectorAll('[data-dl-url]').forEach((b) => {
+      b.onclick = (e) => {
+        e.stopPropagation();
+        if (b.dataset.openLock === '1' && !hasProAccess()) { promptUpgrade(b.dataset.openTitle); return; }
+        downloadFileDirect(b.dataset.dlUrl, b.dataset.openTitle);
+      };
+    });
+    ov.querySelectorAll('[data-card-open-pdf]').forEach((card) => {
+      card.onclick = (e) => {
+        if (e.target.closest('button')) return;
+        if (card.dataset.openLock === '1' && !hasProAccess()) { promptUpgrade(card.dataset.openTitle); return; }
+        openExternalOrPdf(card.dataset.cardOpenPdf, card.dataset.openTitle, { kindHint: 'pdf' });
       };
     });
     if (isDev) {
@@ -4666,6 +4779,8 @@
         <div id="gtuCntProgTxt" style="font-size:11px;color:#94A3B8;margin-top:4px;">${existing?.fileUrl ? 'Existing file preserved unless you upload/paste a new one.' : 'Ready (upload or paste direct URL below)'}</div>
         <label class="gtu-lbl">OR Paste Direct URL (YouTube / GitHub Releases PDF)</label>
         <input id="gtuCntUrl" class="gtu-inp" value="${esc(existing?.fileUrl || existing?.attachmentUrl || '')}" placeholder="https://..." />
+        <label class="gtu-lbl">Optional: Attach Valid Interactive Sheet ID (Leave blank for PDF-only)</label>
+        <input id="gtuCntSheetId" class="gtu-inp" value="${esc(existing?.interactiveSheetId || existing?.diagramId || existing?.cadId || existing?.sheetId || '')}" placeholder="e.g. CH4-Q1, SHEET_CH3_Q015, BC-P1 (optional)" />
         <div style="display:flex;gap:14px;margin-top:12px;font-size:13px;">
           <label><input type="checkbox" id="gtuCntPub" ${existing ? (existing.isPublished ? 'checked' : '') : 'checked'} /> Published</label>
           <label><input type="checkbox" id="gtuCntLock" ${existing?.isLocked || existing?.premiumOnly ? 'checked' : ''} /> Pro Locked</label>
@@ -4741,6 +4856,20 @@
         const isLock = bg.querySelector('#gtuCntLock').checked;
         const contentId = existing?.contentId || `cnt_${chosenSubId}_${Date.now().toString(36)}`;
         const nowIso = new Date().toISOString();
+        const rawAttachedSheetId = String(bg.querySelector('#gtuCntSheetId')?.value || '').trim().toUpperCase();
+        if (rawAttachedSheetId && !hasVerifiedCadModel(rawAttachedSheetId)) {
+          throw new Error(`Invalid Interactive Sheet ID "${rawAttachedSheetId}". Leave it blank for a PDF-only upload, or enter a valid registered ID (e.g. CH4-Q1, SHEET_CH3_Q015, BC-P1).`);
+        }
+        const finalFileUrl = fileUrl || existing?.fileUrl || existing?.attachmentUrl || '';
+        const sameExistingUrl = Boolean(!pickedFile && (!existing || !fileUrl || fileUrl === (existing?.fileUrl || existing?.attachmentUrl || '')));
+        const pickedMime = pickedFile ? String(pickedFile.type || '').toLowerCase() : (sameExistingUrl ? (existing?.mimeType || '') : '');
+        const isPdfFinal = isValidPdfResource(finalFileUrl, pickedMime, catVal);
+        const existingSteps = Array.isArray(existing?.interactiveSteps) && existing.interactiveSteps.length ? existing.interactiveSteps : null;
+        const effectiveSheetId = rawAttachedSheetId || null;
+        const hasInteractiveFinal = Boolean(effectiveSheetId || existingSteps);
+        const resolvedContentType = (isPdfFinal && hasInteractiveFinal)
+          ? 'PDF_AND_INTERACTIVE'
+          : (isPdfFinal ? 'PDF' : (hasInteractiveFinal ? 'INTERACTIVE_SHEET' : (catVal === 'VIDEO' ? 'VIDEO' : (catVal === 'IMAGE' ? 'IMAGE' : 'CONTENT'))));
         const payload = {
           contentId,
           subjectId: chosenSubId,
@@ -4748,11 +4877,21 @@
           subjectChapterId: selectedCh.chapterId,
           chapterId: String(selectedCh.chapterNumber || '1'),
           category: catVal,
+          contentType: resolvedContentType,
+          mimeType: isPdfFinal ? 'application/pdf' : (pickedMime || ''),
+          pdfUrl: isPdfFinal ? finalFileUrl : '',
+          interactiveSheetId: effectiveSheetId,
+          diagramId: effectiveSheetId || '',
+          cadId: effectiveSheetId || '',
+          sheetId: effectiveSheetId || '',
+          interactiveSteps: existingSteps,
+          interactiveSheetEnabled: hasInteractiveFinal,
+          detachInteractiveSheet: !rawAttachedSheetId && !existingSteps && Boolean(existing?.interactiveSheetId || existing?.cadId || existing?.sheetId),
           contentTab: tabMap[catVal] || 'notes',
           title,
           statement: bg.querySelector('#gtuCntDesc').value.trim(),
-          fileUrl: fileUrl || existing?.fileUrl || existing?.attachmentUrl || '',
-          attachmentUrl: fileUrl || existing?.fileUrl || existing?.attachmentUrl || '',
+          fileUrl: finalFileUrl,
+          attachmentUrl: finalFileUrl,
           cloudinaryPublicId,
           preserveExistingFile: !pickedFile && Boolean(existing?.fileUrl),
           isPublished: isPub,
